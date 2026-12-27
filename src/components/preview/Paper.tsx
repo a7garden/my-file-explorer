@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { forget } from '../../lib/held';
 import type { Paged } from '../../lib/paged';
 
 /** 캔버스 하나가 가질 수 있는 픽셀 수. 이보다 크게 확대하면 조금 흐리게 그린다. */
@@ -46,6 +47,7 @@ export const Paper = memo(function Paper({ doc, page, edition, label, scale, sha
       onDrawn(page);
     }, () => {
       if (stop.signal.aborted) return;
+      forget();
       setBroken(true);
       onDrawn(page);
       onCovered(page, []);

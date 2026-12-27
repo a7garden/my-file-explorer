@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { copied, expect, found, look, search, shown, test } from './app';
 import { docx, hangul, pptx, xlsx, type SheetMade } from './documents';
-import { png } from './made';
+import { pdf, png } from './made';
 
 /** 그 자리에서 만들 수 없는 옛 형식의 견본 */
 const old = (name: string) => readFileSync(join(import.meta.dirname, 'files', name));
@@ -403,4 +403,46 @@ test('이진 엑셀 파일은 시트마다 값을 표로 보여 준다', async (
   await look(app, '매출.xlsb');
   await expect(shown(page)).toContainText('모양은 보여 줄 수 없어 값만 보입니다');
   await expect(page.getByRole('tablist', { name: '시트' }).getByRole('tab')).toHaveText(['매출', '메모']);
+});
+
+interface Spied {
+  __core: (cmd: string, args: { path: string }) => Promise<unknown>;
+  reads: string[];
+}
+
+test('작게 보던 문서를 크게 열면 읽어 둔 것을 그대로 쓰고, 새로 고치면 다시 읽는다', async ({ app }) => {
+  app.files({ 'A/가.pdf': pdf(['한 쪽']), 'A/나.docx': docx([LONG]), 'A/다.xlsx': xlsx({ 표: { rows: PLAN } }), 'A/라.txt': '글' });
+  await app.start();
+  const { page } = app;
+  await app.go(app.path('A'));
+  // 파일의 내용을 읽을 때마다 이름을 적는다.
+  await page.evaluate(() => {
+    const [{ __core: core }, reads] = [window as unknown as Spied, [] as string[]];
+    Object.assign(window, {
+      reads,
+      __core: (cmd: string, args: { path: string }) => {
+        if (cmd === 'preview_bytes') reads.push(args.path.split('/').at(-1)!);
+        return core(cmd, args);
+      },
+    });
+  });
+  const reads = () => page.evaluate(() => (window as unknown as Spied).reads.splice(0));
+  const large = page.locator('.preview').locator('.paper canvas, .cells canvas').first();
+  for (const name of ['가.pdf', '나.docx', '다.xlsx']) {
+    await app.row(name).click({ position: { x: 60, y: 12 } });
+    await expect(page.locator('.panel .small-take[data-look="ready"] canvas')).toBeVisible();
+    expect(await reads(), `${name}을 작게`).toEqual([name]);
+    await page.keyboard.press('Space');
+    await expect(large).toBeVisible();
+    expect(await reads(), `${name}을 크게`).toEqual([]);
+    await page.keyboard.press('F5');
+    await expect.poll(reads, `${name}을 새로 고치면`).toContain(name);
+    await expect(page.locator('.preview .take')).toHaveCount(1);
+    await expect(large).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.preview')).toHaveCount(0);
+    await app.row('라.txt').click({ position: { x: 60, y: 12 } });
+    await expect(page.locator('.panel .small-take')).toHaveText(['글']);
+    await reads();
+  }
 });

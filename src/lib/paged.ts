@@ -52,7 +52,6 @@ export interface Paged {
   notes?(page: number): string;
   /** 발표할 때 건너뛰는 슬라이드인지 */
   hidden?(page: number): boolean;
-  close(): void;
 }
 
 /** 암호가 걸려 열 수 없는 문서 */

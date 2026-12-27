@@ -9,7 +9,6 @@ export abstract class Drawn extends Growing {
   /** 엔진에게는 한 번에 하나씩만 시킨다. 그래야 지나쳐 간 쪽을 그리느라 보고 있는 쪽이 늦어지지 않는다. */
   protected readonly line = new Line();
   private readonly runs = new Map<number, Promise<Run[]>>();
-  private readonly fonts = new Set<string>();
 
   abstract size(page: number): Promise<PageSize>;
   protected abstract readRuns(page: number): Promise<Run[]>;
@@ -42,8 +41,7 @@ export abstract class Drawn extends Growing {
   }
 
   async missingFonts(page: number) {
-    const names = (await this.fontsIn(page)).filter((name) => !this.fonts.has(name));
-    for (const name of names) this.fonts.add(name);
+    const names = await this.fontsIn(page);
     const installed = await Promise.all(names.map(isInstalled));
     return names.filter((_, i) => !installed[i]);
   }

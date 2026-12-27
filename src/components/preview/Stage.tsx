@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState, type ComponentType } from 'react';
 import type { Entry } from '../../bindings/core';
 import * as act from '../../actions';
 import { fileSize } from '../../lib/format';
+import { forget } from '../../lib/held';
 import { host, nextId, toAppError } from '../../lib/host';
 import { nameOf } from '../../lib/paths';
 import { isTooBig, viewerOf, type ViewerKind } from '../../lib/preview';
@@ -93,6 +94,7 @@ export function Stage({ path, seen }: { path: string; seen: string }) {
   };
 
   const begin = (again: boolean) => {
+    if (again) forget();
     const id = (now.current.id = nextId());
     setTakes((all) => {
       const motion = again || !all.length ? undefined : lastStep() > 0 ? 'forward' : 'back';

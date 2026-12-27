@@ -47,7 +47,7 @@ export async function openPdf(path: string, size: number, signal: AbortSignal, f
   const close = () => void task.destroy();
   signal.addEventListener('abort', close);
   try {
-    return new Pdf(await Promise.race([task.promise, broken]), close);
+    return new Pdf(await Promise.race([task.promise, broken]));
   } catch (error) {
     close();
     throw error instanceof PasswordException ? new LockedError() : error;
@@ -58,9 +58,8 @@ class Pdf implements Paged {
   readonly progress: Progress;
   readonly watch = () => () => {};
   private readonly texts = new Map<number, Promise<Letters>>();
-  private readonly fonts = new Set<string>();
 
-  constructor(private readonly document: PDFDocumentProxy, readonly close: () => void) {
+  constructor(private readonly document: PDFDocumentProxy) {
     this.progress = { count: document.numPages, done: true, edition: 0 };
   }
 
@@ -151,9 +150,7 @@ class Pdf implements Paged {
     for (const [, value] of page.commonObjs as Iterable<[string, FontData | null]>) {
       // 파일이 들어 있지 않은 글꼴은 엔진이 붙인 이름 대신 원래 이름을 갖고 있다.
       const name = value?.missingFile ? value.loadedName : undefined;
-      if (!name || this.fonts.has(name) || STANDARD.test(name)) continue;
-      this.fonts.add(name);
-      if (!(await isInstalled(name))) missing.push(name);
+      if (name && !STANDARD.test(name) && !(await isInstalled(name))) missing.push(name);
     }
     return missing;
   }

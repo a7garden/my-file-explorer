@@ -42,10 +42,10 @@ async function make(entry: Entry, side: number): Promise<Thumb | null> {
   // Windows가 만들지 못하는 것은 미리보기와 같은 방법으로 직접 그린다.
   const kind = viewerOf(entry.name);
   if (isTooBig(kind, entry.size, isRemote(entry.path))) return null;
-  if (isPaper(kind)) return drawn((signal) => drawFirst(kind, entry, (width, height) => side / Math.max(width, height), signal));
+  if (isPaper(kind)) return drawn((signal) => drawFirst(kind, entry, (width, height) => side / Math.max(width, height), signal, true));
   if (kind === 'sheets') {
     const corner = { width: side, height: Math.round(side * 0.72), scale: side / 480, dense: 1 };
-    return drawn(async (signal) => (await import('../lib/book')).drawCorner(entry, corner, signal));
+    return drawn(async (signal) => (await import('../lib/book')).drawCorner(entry, corner, signal, true));
   }
   if (kind !== 'picture' || entry.size > DRAWN) return null;
   const file = await host.previewBytes(entry.path, 0, entry.size);

@@ -1,5 +1,6 @@
 import type { XlsxWorkbook } from '@silurus/ooxml/xlsx';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import type { Entry } from '../../bindings/core';
 import { openBook } from '../../lib/book';
 import { host, isAppError, nextId } from '../../lib/host';
 import { useMark } from '../../lib/motion';
@@ -41,15 +42,15 @@ interface Opened {
   plain: Map<number, string>;
 }
 
-async function open(path: string, size: number, id: number, signal: AbortSignal): Promise<Opened> {
+async function open(entry: Entry, id: number, signal: AbortSignal): Promise<Opened> {
   // 칸이 너무 많은 시트는 엔진이 한참 읽다가 그만둔다. 여는 동안 함께 알아 둔다.
-  const listed = size > SMALL ? host.listSheets(id, path) : null;
+  const listed = entry.size > SMALL ? host.listSheets(id, entry.path) : null;
   listed?.catch(() => {});
-  const book = await openBook(path, size, signal).catch((error: unknown) => {
+  const book = await openBook(entry, signal).catch((error: unknown) => {
     if (error instanceof LockedError || isAppError(error) || signal.aborted) throw error;
     return null;
   });
-  const sheets = book ? await listed?.catch(() => null) : await (listed ?? host.listSheets(id, path));
+  const sheets = book ? await listed?.catch(() => null) : await (listed ?? host.listSheets(id, entry.path));
   const names = book?.sheetNames ?? sheets!.map((sheet) => sheet.name);
   const isHidden = (i: number) => (book ? book.isHidden(i) : sheets![i]!.hidden);
   const all = names.map((name, index): Tab => ({ index, name, tone: book?.tabColors[index] ?? null }));
@@ -66,8 +67,7 @@ async function open(path: string, size: number, id: number, signal: AbortSignal)
 
 /** 엑셀 파일. 시트마다 엔진이 그린 모습이나, 그릴 수 없으면 값만 담은 표를 보여 준다. */
 export default function Book({ entry, on, onReady, onTrouble }: ViewerProps) {
-  const { path, size } = entry;
-  const [place] = useState(() => placeIn<Place>(path));
+  const [place] = useState(() => placeIn<Place>(entry.path));
   const [opened, setOpened] = useState<Opened | null>(null);
   const [wanted, setWanted] = useState(0);
   /** 지금 보이는 시트. 새로 고른 시트가 준비되면 바뀐다. */
@@ -76,7 +76,7 @@ export default function Book({ entry, on, onReady, onTrouble }: ViewerProps) {
   useEffect(() => {
     const stop = new AbortController();
     const id = nextId();
-    open(path, size, id, stop.signal).then((found) => {
+    open(entry, id, stop.signal).then((found) => {
       if (stop.signal.aborted) return;
       if (!found.tabs.length) return onTrouble(BROKEN);
       setWanted(found.tabs.find((tab) => tab.index === place.sheet)?.index ?? found.tabs[0]!.index);

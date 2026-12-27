@@ -18,7 +18,7 @@ export default function PagedView({ entry, on, onReady, onTrouble }: ViewerProps
     const stop = new AbortController();
     const fail = (error: unknown) => stop.signal.aborted || onTrouble(error);
     const open = async () => {
-      const opened = await openPaper(kind)(entry.path, entry.size, stop.signal, fail);
+      const opened = await openPaper(kind, entry, stop.signal, fail);
       // 전에 보던 쪽이 아직 놓이지 않았으면, 거기까지 놓은 다음에 보여 준다.
       await reaching(opened, placeIn<Place>(entry.path).last ?? 0);
       if (stop.signal.aborted) return;

@@ -5,6 +5,7 @@ import { copyText } from '../../actions';
 import { blockAt, copyOf, countOf, holds, moved, spotsOf, totalOf, writtenIn, type Spot, type Total, type Written } from '../../lib/cells';
 import { isInstalled } from '../../lib/fonts';
 import { count } from '../../lib/format';
+import { forget } from '../../lib/held';
 import { play } from '../../lib/motion';
 import { BLANK } from '../../lib/office';
 import { nextZoom } from '../../lib/preview';
@@ -68,7 +69,9 @@ export function Cells({ book, tabs, sheet, name, place, on, skips, turn, onGo, o
   /** 지금 그려 달라고 한 시트. 늦게 온 답은 버린다. */
   const asked = useRef<number | null>(null);
   const refuse = (error: unknown) => {
-    if (asked.current !== null) latest.current.onRefused(asked.current, isResourceLimit(error));
+    if (asked.current === null) return;
+    forget();
+    latest.current.onRefused(asked.current, isResourceLimit(error));
   };
 
   // ── 엔진 붙이기
