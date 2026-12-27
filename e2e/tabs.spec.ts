@@ -109,7 +109,19 @@ test('나란히 보고, 사이에서 끌어 옮긴다', async ({ app }) => {
     before: () => expect(page.locator('.drag-label')).toContainText('1개 이동 ·'),
   });
   await expect(panes.nth(1).locator('.row')).toHaveCount(0);
-  await expect(panes.nth(0).locator('.row').filter({ hasText: '다.txt' })).toBeVisible();
+  const moved = panes.nth(0).locator('.row').filter({ hasText: '다.txt' });
+  await expect(moved).toBeVisible();
+  // 방금 옮겼다고 알리는 것이 가리고 있는 자리에도 놓는다.
+  const notice = page.locator('.toast');
+  await app.drag(moved, notice, {
+    before: async () => {
+      const box = (await notice.boundingBox())!;
+      await page.mouse.move(box.x + box.width - 12, box.y + box.height / 2);
+      await expect(page.locator('.drag-label')).toHaveText('1개 이동 · C');
+    },
+  });
+  await expect.poll(() => app.has('C/다.txt')).toBe(true);
+  await expect(moved).toHaveCount(0);
 
   // 우클릭으로도 연다. 한쪽을 닫으면 다시 하나가 된다.
   await tabs(page).filter({ has: page.locator('svg') }).first().click({ button: 'right' });

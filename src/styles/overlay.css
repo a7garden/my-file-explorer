@@ -204,6 +204,9 @@
 .toast > button:hover { text-decoration: underline; }
 .tip { position: fixed; z-index: 70; top: 0; left: 0; max-width: min(480px, calc(100vw - 16px)); padding: 4px 8px; overflow-wrap: anywhere; pointer-events: none; animation: appear var(--t-hover); }
 
+/* 알림과 진행 막대에는 놓을 수 없다. 끄는 동안에는 그 뒤의 폴더가 대신 받는다. */
+.dock[data-through] > :is(.toast, .jobs) { pointer-events: none; }
+
 /* ── 끌어 옮기는 표시 ────────────────────────────────────── */
 
 .drag-label {

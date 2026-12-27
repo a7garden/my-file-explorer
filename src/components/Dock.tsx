@@ -69,11 +69,12 @@ export function Dock() {
   const lift = useDockSlot((state) => (previewing ? state.lift : state.foot));
   // 끄는 동안에는 버튼을 누를 수 없으므로 담을 자리가 대신 나온다.
   const dragging = useDrag(({ payload, outside }) => payload?.kind === 'files' && !payload.shelf && !outside);
+  const through = useDrag(({ payload }) => payload !== null);
   // 아래에 새 막대가 나오면 위에 있던 것들이 자리를 비켜 올라간다.
   const dock = useRef<HTMLDivElement>(null);
   useSlide(dock, '.pill, .toast', [jobs.length > 0, previewing, dragging, holds, many !== null].join());
   return (
-    <div ref={dock} className="dock" data-low={previewing || undefined} style={{ '--lift': `${lift}px` } as CSSProperties}>
+    <div ref={dock} className="dock" data-low={previewing || undefined} data-through={through || undefined} style={{ '--lift': `${lift}px` } as CSSProperties}>
       <ToastView />
       {jobs.length > 0 && <Jobs jobs={jobs} />}
       <div ref={setSlot} className="dock-slot" />
