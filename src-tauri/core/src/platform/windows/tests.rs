@@ -27,10 +27,14 @@ use windows::Win32::{
             REG_VALUE_TYPE,
         },
     },
-    UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, GetClientRect, GetWindow, GetWindowRect, IsZoomed, SendMessageW, GW_CHILD,
-        HTMAXBUTTON, HTTRANSPARENT, SW_MAXIMIZE, WINDOW_EX_STYLE, WINDOW_STYLE, WM_NCHITTEST, WM_NCLBUTTONDOWN,
-        WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WS_CHILD, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    UI::{
+        Shell::{DefSubclassProc, SetWindowSubclass},
+        WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, GetClientRect, GetWindow, GetWindowRect, IsZoomed, SendMessageW, GW_CHILD,
+            HTMAXBUTTON, HTTRANSPARENT, SC_KEYMENU, SC_MINIMIZE, SW_MAXIMIZE, WINDOW_EX_STYLE, WINDOW_STYLE,
+            WM_NCHITTEST, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_SYSCOMMAND, WS_CHILD,
+            WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+        },
     },
 };
 
@@ -735,6 +739,40 @@ fn plain_window(parent: Option<HWND>, style: WINDOW_STYLE, width: i32, height: i
 }
 
 #[test]
+fn the_menu_key_alone_does_not_lead_into_an_empty_menu() {
+    thread_local!(static ASKED: RefCell<Vec<(u32, isize)>> = const { RefCell::new(Vec::new()) });
+    /// 창이 할 일을 적어 두기만 한다. 정말 메뉴로 들어가면 무엇을 고를 때까지 돌아오지 않는다.
+    unsafe extern "system" fn note(
+        window: HWND,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        _id: usize,
+        _data: usize,
+    ) -> LRESULT {
+        if message == WM_SYSCOMMAND {
+            ASKED.with_borrow_mut(|asked| asked.push((wparam.0 as u32, lparam.0)));
+            return LRESULT(0);
+        }
+        unsafe { DefSubclassProc(window, message, wparam, lparam) }
+    }
+    let window = plain_window(None, WS_OVERLAPPEDWINDOW | WS_VISIBLE, 600, 400);
+    assert!(unsafe { SetWindowSubclass(window, Some(note), 2, 0) }.as_bool());
+    skip_menu_keys(window.0 as isize);
+    let say = |command: u32, key: char| {
+        let (command, key) = (WPARAM(command as usize), LPARAM(key as isize));
+        unsafe { SendMessageW(window, WM_SYSCOMMAND, Some(command), Some(key)) }
+    };
+    say(SC_KEYMENU, '\0');
+    assert_eq!(ASKED.take(), []);
+    // Alt+스페이스바로 여는 창 메뉴와, 창을 내리는 것은 그대로다.
+    say(SC_KEYMENU, ' ');
+    say(SC_MINIMIZE, '\0');
+    assert_eq!(ASKED.take(), [(SC_KEYMENU, 32), (SC_MINIMIZE, 0)]);
+    unsafe { DestroyWindow(window) }.unwrap();
+}
+
+#[test]
 fn windows_is_told_where_the_maximize_button_is() {
     let owner = plain_window(None, WS_OVERLAPPEDWINDOW | WS_VISIBLE, 600, 400);
     let page = plain_window(Some(owner), WS_CHILD | WS_VISIBLE, 600, 400);
@@ -797,7 +835,7 @@ fn windows_is_told_where_the_maximize_button_is() {
     ask(WM_NCMOUSELEAVE, x, y);
     ask(WM_NCMOUSEMOVE, x, y);
     ask(WM_NCLBUTTONUP, x, y);
-    assert_eq!(heard(), [MaxButton::Down, MaxButton::Away, MaxButton::Over]);
+    assert_eq!(heard(), [MaxButton::Over, MaxButton::Down, MaxButton::Away, MaxButton::Over]);
     // 옛 모양의 버튼을 그리거나 창을 스스로 키우지 않는다.
     assert!(!unsafe { IsZoomed(owner) }.as_bool());
 

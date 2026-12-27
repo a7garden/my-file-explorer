@@ -260,6 +260,7 @@ fn open<R: Runtime>(handle: &AppHandle<R>, saved: Saved) -> Result<()> {
         });
     let window = builder.build().map_err(error)?;
     set_icon(&window);
+    skip_menu_keys(&window);
     match saved.frame.filter(|frame| is_visible(&window, *frame)) {
         Some(frame) => {
             let _ = window.set_position(PhysicalPosition::new(frame.x, frame.y));
@@ -281,6 +282,17 @@ fn open<R: Runtime>(handle: &AppHandle<R>, saved: Saved) -> Result<()> {
 pub fn set_icon<R: Runtime>(window: &WebviewWindow<R>) {
     #[cfg(windows)]
     platform::set_app_icon(owner(window));
+    #[cfg(not(windows))]
+    let _ = window;
+}
+
+/// Alt나 F10만 눌렀을 때, 보여 줄 것이 없는 창의 메뉴를 기다리느라 화면이 멈추지 않게 한다.
+fn skip_menu_keys<R: Runtime>(window: &WebviewWindow<R>) {
+    #[cfg(windows)]
+    {
+        let there = window.clone();
+        let _ = window.run_on_main_thread(move || platform::skip_menu_keys(owner(&there)));
+    }
     #[cfg(not(windows))]
     let _ = window;
 }

@@ -16,7 +16,7 @@ mod templates;
 #[cfg(test)]
 mod tests;
 
-pub use caption::{cover_maximize, follow_maximize};
+pub use caption::{cover_maximize, follow_maximize, skip_menu_keys};
 pub use clipboard::{
     clear_clipboard, clipboard, clipboard_picture, clipboard_signature, clipboard_text, drag_out, modifiers,
     set_clipboard,

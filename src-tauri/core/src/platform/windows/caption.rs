@@ -1,8 +1,11 @@
-//! 직접 그린 최대화 버튼을 Windows가 알아보게 한다.
+//! 제목 줄을 직접 그린 창이 Windows와 어긋나지 않게 한다.
 //!
-//! Windows 11은 최대화 버튼에 마우스를 올리면 창을 나누어 놓을 자리들을 보여 준다. 마우스가 그 버튼 위에 있는지는
+//! 하나는 최대화 버튼이다. Windows 11은 최대화 버튼에 마우스를 올리면 창을 나누어 놓을 자리들을 보여 준다. 마우스가 그 버튼 위에 있는지는
 //! 창에 물어서 아는데, 웹뷰가 창을 통째로 덮고 있어 물음이 창까지 오지 않는다. 그래서 버튼 위에 보이지 않는 작은 창을
 //! 놓고 거기서 답한다. 마우스도 이 창이 받으므로, 버튼은 여기서 알려 주는 대로 모습을 바꾸고 일을 한다.
+//!
+//! 다른 하나는 메뉴 키다. Alt나 F10만 눌렀다 떼면 Windows는 창의 메뉴에서 고르기를 기다린다. 이 앱의 창에는 보여 줄 메뉴가
+//! 없어 아무것도 나오지 않는데, 다음에 누르는 것은 그 메뉴가 가져가고, 키를 넘긴 웹뷰는 다 고를 때까지 멈춰 화면이 얼어붙는다.
 
 use super::registry;
 use crate::model::{ButtonArea, MaxButton};
@@ -19,17 +22,38 @@ use windows::{
         UI::{
             HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
             Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT},
+            Shell::{DefSubclassProc, SetWindowSubclass},
             WindowsAndMessaging::{
                 CreateWindowExW, DefWindowProcW, FindWindowExW, GetClientRect, GetParent, GetWindowLongPtrW,
                 GetWindowRect, IsZoomed, LoadCursorW, RegisterClassW, SetWindowLongPtrW, SetWindowPos, CREATESTRUCTW,
-                CS_DBLCLKS, GWLP_USERDATA, HTMAXBUTTON, HTTRANSPARENT, HWND_TOP, IDC_ARROW, SM_CYFRAME, SWP_NOACTIVATE,
-                SWP_NOOWNERZORDER, WINDOW_EX_STYLE, WM_ERASEBKGND, WM_NCCREATE, WM_NCDESTROY, WM_NCHITTEST,
-                WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WNDCLASSW,
-                WS_CHILD, WS_CLIPSIBLINGS, WS_VISIBLE,
+                CS_DBLCLKS, GWLP_USERDATA, HTMAXBUTTON, HTTRANSPARENT, HWND_TOP, IDC_ARROW, SC_KEYMENU, SM_CYFRAME,
+                SWP_NOACTIVATE, SWP_NOOWNERZORDER, WINDOW_EX_STYLE, WM_ERASEBKGND, WM_NCCREATE, WM_NCDESTROY,
+                WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE,
+                WM_SYSCOMMAND, WNDCLASSW, WS_CHILD, WS_CLIPSIBLINGS, WS_VISIBLE,
             },
         },
     },
 };
+
+/// Alt나 F10만 눌렀을 때 창의 메뉴로 들어가지 않게 한다. Alt+스페이스바로 여는 창 메뉴는 그대로 둔다. 그 창을 만든 스레드에서 부른다.
+pub fn skip_menu_keys(window: isize) {
+    unsafe extern "system" fn skip(
+        window: HWND,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        _id: usize,
+        _data: usize,
+    ) -> LRESULT {
+        // 뒤의 네 자리는 Windows가 따로 쓴다. 함께 누른 글자가 있으면 `lparam`에 들어 있다.
+        let command = wparam.0 as u32 & 0xFFF0;
+        if message == WM_SYSCOMMAND && command == SC_KEYMENU && lparam.0 == 0 {
+            return LRESULT(0);
+        }
+        unsafe { DefSubclassProc(window, message, wparam, lparam) }
+    }
+    let _ = unsafe { SetWindowSubclass(HWND(window as *mut _), Some(skip), 1, 0) };
+}
 
 const CLASS: PCWSTR = w!("MyFileExplorer.MaximizeButton");
 
@@ -139,6 +163,20 @@ fn held(window: HWND) -> Option<Rc<Cover>> {
 }
 
 impl Cover {
+    /// 밖에 있던 마우스가 들어왔으면, 나갈 때 알려 달라고 한다. 움직이지 않고 바로 누르기도 한다.
+    fn enter(&self, window: HWND) {
+        if self.now.get() == MaxButton::Away {
+            let mut leave = TRACKMOUSEEVENT {
+                cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                dwFlags: TME_LEAVE | TME_NONCLIENT,
+                hwndTrack: window,
+                dwHoverTime: 0,
+            };
+            let _ = unsafe { TrackMouseEvent(&mut leave) };
+            self.turn(MaxButton::Over);
+        }
+    }
+
     fn turn(&self, now: MaxButton) {
         if self.now.replace(now) != now {
             (self.tell)(now);
@@ -170,16 +208,7 @@ unsafe extern "system" fn answer(window: HWND, message: u32, wparam: WPARAM, lpa
                 return LRESULT(if edge { HTTRANSPARENT as isize } else { HTMAXBUTTON as isize });
             }
             WM_NCMOUSEMOVE => {
-                if cover.now.get() == MaxButton::Away {
-                    let mut leave = TRACKMOUSEEVENT {
-                        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-                        dwFlags: TME_LEAVE | TME_NONCLIENT,
-                        hwndTrack: window,
-                        dwHoverTime: 0,
-                    };
-                    let _ = unsafe { TrackMouseEvent(&mut leave) };
-                    cover.turn(MaxButton::Over);
-                }
+                cover.enter(window);
                 return LRESULT(0);
             }
             WM_NCMOUSELEAVE => {
@@ -188,6 +217,7 @@ unsafe extern "system" fn answer(window: HWND, message: u32, wparam: WPARAM, lpa
             }
             // Windows에 넘기면 옛 모양의 버튼을 그 자리에 그린다.
             WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK => {
+                cover.enter(window);
                 cover.turn(MaxButton::Down);
                 return LRESULT(0);
             }
