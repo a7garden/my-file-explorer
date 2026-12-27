@@ -6,6 +6,7 @@ import { flushSync } from 'react-dom';
 import type { Delimiter, Encoding, TableBlock, TableCell, TableInfo, TableOptions, TableRow, TableSum } from '../../bindings/core';
 import { copyText } from '../../actions';
 import { count } from '../../lib/format';
+import { drift } from '../../lib/glide';
 import { host, nextId, toAppError } from '../../lib/host';
 import { menu } from '../../lib/menu';
 import { MOVE, play } from '../../lib/motion';
@@ -374,19 +375,20 @@ function Sheet({ id, info, rows: ready, name, place, on, turn, onTrouble }: Shee
     scroller.setPointerCapture(event.pointerId);
     const now = { x: event.clientX, y: event.clientY };
     let frame = 0;
+    const drive = drift();
     // 끝을 넘어 끌면 그쪽으로 스크롤하며 이어서 고른다.
-    const follow = () => {
+    const follow = (time: number) => {
       const { left, right, top, bottom } = scroller.getBoundingClientRect();
       const over = (value: number, low: number, end: number) => (value < low ? value - low : value > end ? value - end : 0);
       const [dx, dy] = [over(now.x, left + numbers, right), over(now.y, top + height, bottom)];
-      if (dx || dy) scroller.scrollBy(dx / 4, dy / 4);
+      drive(time, dx, dy, scroller);
       const to = cellAt(now.x, now.y);
       setChosen((old) => (old && old.to.row === to.row && old.to.column === to.column ? old : { whole, from, to }));
       frame = dx || dy ? requestAnimationFrame(follow) : 0;
     };
     const move = (e: globalThis.PointerEvent) => {
       [now.x, now.y] = [e.clientX, e.clientY];
-      if (!frame) follow();
+      if (!frame) follow(performance.now());
     };
     const stop = () => {
       cancelAnimationFrame(frame);

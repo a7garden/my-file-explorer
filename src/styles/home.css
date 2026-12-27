@@ -16,7 +16,10 @@
 .folder-card:hover { background: var(--bg-hover); }
 .folder-card > button:first-child { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 4px 12px; border-radius: inherit; }
 .folder-card > button:first-child > svg { color: var(--text-secondary); }
-.folder-card .icon-button { margin-right: 4px; }
+/* 등록하지 않은 폴더에만 있어서, 늘 보이면 몇 장만 다르게 생긴 까닭을 알 수 없다. */
+.folder-card .icon-button { margin-right: 4px; opacity: 0; }
+.folder-card:is(:hover, :focus-within) .icon-button { opacity: 1; }
+@media (hover: none) { .folder-card .icon-button { opacity: 1; } }
 .folder-card strong { font-weight: 500; }
 .folder-card .lines { line-height: 1.2; }
 .folder-card small { color: var(--text-secondary); font-size: var(--f-12); }

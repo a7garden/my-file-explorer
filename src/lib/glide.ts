@@ -1,4 +1,4 @@
-/** 위아래로 미끄러져 가기. 가는 중에 또 넘기면 지금 자리가 아니라 가려던 곳에서부터 센다. */
+/** 미끄러져 가기와, 끄는 동안 저절로 넘어가기. 미끄러지는 중에 또 넘기면 지금 자리가 아니라 가려던 곳에서부터 센다. */
 
 import { still } from './motion';
 
@@ -26,6 +26,23 @@ export function glide(scroller: HTMLElement, to: number) {
   if (smooth) going.set(scroller, top);
   else stopGlide(scroller);
   scroller.scrollTo({ top, behavior: smooth ? 'smooth' : 'instant' });
+}
+
+/**
+ * 끝을 넘어 끄는 동안 저절로 스크롤한다. 넘어간 만큼(`dx`, `dy`) 빨리 가고, 화면을 1초에 몇 번 그리든 같은 빠르기다.
+ * 1px이 되지 않는 움직임은 스크롤한 자리에 남지 않으므로 모아 두었다가 옮긴다.
+ */
+export function drift() {
+  let [at, x, y] = [0, 0, 0];
+  return (now: number, dx: number, dy: number, list: Element | null | undefined, line = list) => {
+    const share = Math.min(Math.max(now - at, 0), 50) / 16.7 / 4;
+    at = now;
+    [x, y] = [x + dx * share, y + dy * share];
+    const [across, down] = [Math.trunc(x), Math.trunc(y)];
+    [x, y] = [x - across, y - down];
+    if (across && line) line.scrollLeft += across;
+    if (down && list) list.scrollTop += down;
+  };
 }
 
 /**

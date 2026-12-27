@@ -210,6 +210,30 @@ fn moves_within_a_disk_and_to_another_disk() {
 }
 
 #[test]
+fn the_list_of_clashes_is_sent_once_not_with_every_tick_of_another_job() {
+    let lab = Lab::new();
+    lab.write("C/a.txt", "새 것");
+    lab.write("D/a.txt", "예전 것");
+    let told = || -> Vec<usize> {
+        let said = std::mem::take(&mut *lab.events.lock());
+        let jobs =
+            said.into_iter().filter_map(|event| if let CoreEvent::Jobs(jobs) = event { Some(jobs) } else { None });
+        jobs.filter(|jobs| jobs[0].phase == JobPhase::NeedsDecision).map(|jobs| jobs[0].conflicts.len()).collect()
+    };
+    let id = lab.copy(&["C/a.txt"], "D");
+    lab.until(id, "묻기", |_| told() == [1]);
+    thread::sleep(Duration::from_millis(120));
+    assert!(lab.engine.publish_soon());
+    assert_eq!(told(), [0]);
+    // 새로 연 창에는 다 알려 주고, 답도 그대로 듣는다.
+    assert_eq!(lab.engine.jobs()[0].conflicts.len(), 1);
+    lab.answer(id, ConflictChoice::KeepBoth);
+    lab.done(id);
+    assert_eq!(lab.read("D/a.txt").unwrap(), "예전 것");
+    assert_eq!(lab.tree("D").len(), 2);
+}
+
+#[test]
 fn never_overwrites_without_asking() {
     for mode in [Mode::Copy, Mode::Move] {
         for dst in ["C/dst", "D/dst"] {
@@ -348,10 +372,13 @@ fn undo_and_redo_walk_back_and_forth() {
     lab.write("C/a.txt", "a");
     lab.done(lab.copy(&["C/a.txt"], "D"));
     lab.done(lab.move_(&["D/a.txt"], "E"));
+    let moved = lab.engine.history().last;
     let renamed = lab.engine.rename(&lab.path("E/a.txt"), "b.txt", None).unwrap();
     assert_eq!(renamed, lab.path("E/b.txt"));
     assert_eq!(lab.engine.history().undo.as_deref(), Some("이름 변경"));
+    assert!(lab.engine.history().last > moved);
     lab.undo();
+    assert_eq!(lab.engine.history().last, moved);
     assert_eq!(lab.tree("E"), ["a.txt"]);
     lab.undo();
     assert_eq!((lab.tree("D"), lab.tree("E")), (vec!["a.txt".to_string()], vec![]));

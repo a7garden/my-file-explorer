@@ -1,5 +1,5 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { expect, test } from './app';
+import { copied, expect, test } from './app';
 import { png } from './made';
 
 test('복사해 붙여넣으면 같은 이름은 묻고, 묻지 않고 덮어쓰지 않는다', async ({ app }) => {
@@ -345,6 +345,38 @@ test('지우자마자 되돌리면 그 앞에 한 일이 아니라 지운 것이
   await expect(app.row('가.txt')).toBeVisible();
 });
 
+test('알림의 실행 취소는 알린 그 일만 되돌리고, 다른 일을 하면 알림이 사라진다', async ({ app }) => {
+  app.files({ 'A/가.txt': '', 'A/나.txt': '', 'A/다.txt': '새것', 'B/다.txt': '옛것' });
+  await app.start();
+  const { page } = app;
+  const undo = app.toast().getByRole('button', { name: '실행 취소' });
+  await app.go(app.path('A'));
+  await app.row('가.txt').click();
+  await page.keyboard.press('Delete');
+  await expect(undo).toBeVisible();
+  // 이제 되돌리기는 새 폴더를 되돌린다. 지웠다는 알림의 버튼이 남아 있으면 엉뚱한 것을 되돌린다.
+  await page.keyboard.press('Control+Shift+n');
+  await expect(page.getByLabel('새 이름')).toHaveValue('새 폴더');
+  await expect(app.toast()).toHaveCount(0);
+  await page.keyboard.press('Enter');
+
+  await app.row('나.txt').click();
+  await page.keyboard.press('Delete');
+  await undo.click();
+  await expect(app.row('나.txt')).toBeVisible();
+  expect(app.has('A/새 폴더')).toBe(true);
+
+  // 건너뛰어서 바뀐 것이 없으면 되돌릴 것도 없다.
+  await app.row('다.txt').click();
+  await page.keyboard.press('Control+c');
+  await app.go(app.path('B'));
+  await page.keyboard.press('Control+v');
+  await page.getByRole('dialog').getByRole('button', { name: '건너뛰기' }).click();
+  await expect(app.toast()).toHaveText('바뀐 것이 없습니다');
+  expect(app.read('B/다.txt')).toBe('옛것');
+  expect(app.has('A/새 폴더')).toBe(true);
+});
+
 test('새 폴더를 만들면 바로 이름을 적고, 지운 것은 휴지통에서 복원한다', async ({ app }) => {
   app.files({ 'A/가.txt': '가', 'A/나.txt': '나' });
   await app.start();
@@ -379,6 +411,62 @@ test('새 폴더를 만들면 바로 이름을 적고, 지운 것은 휴지통�
   await page.keyboard.press('Shift+Delete');
   await page.getByRole('dialog').getByRole('button', { name: '삭제' }).click();
   await expect.poll(() => app.has('A/나.txt')).toBe(false);
+});
+
+test('Ctrl+Shift+C는 고른 것의 경로를, 고르지 않았으면 보고 있는 폴더의 경로를 복사한다', async ({ app }) => {
+  app.files({ 'A/가.txt': '', 'A/나.txt': '' });
+  await app.start();
+  const { page } = app;
+  await app.go(app.path('A'));
+  expect(await copied(page, ['Control+Shift+c'])).toBe(app.path('A'));
+  await app.all();
+  expect((await copied(page, ['Control+Shift+c'])).split('\r\n')).toEqual([app.path('A/가.txt'), app.path('A/나.txt')]);
+  await expect(app.toast()).toHaveText('경로를 복사했습니다');
+  // 휴지통에 있는 것은 경로가 없다.
+  await page.keyboard.press('Delete');
+  await app.side('휴지통').click();
+  await app.row('가.txt').click();
+  await page.keyboard.press('Control+Shift+c');
+  await expect(app.toast()).not.toHaveText('경로를 복사했습니다');
+});
+
+test('휴지통에서는 하나만 골라도 복원하는 버튼이 나오고, 위의 버튼으로 비운다', async ({ app }) => {
+  app.files({ 'A/가.txt': '가', 'A/나.txt': '나' });
+  await app.start();
+  const { page } = app;
+  await app.go(app.path('A'));
+  await app.row('가.txt').click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  await expect.poll(() => app.names()).toEqual([]);
+  await app.side('휴지통').click();
+  await expect.poll(async () => (await app.names()).sort()).toEqual(['가.txt', '나.txt']);
+  const tools = page.getByRole('toolbar', { name: '고른 항목' });
+  await expect(tools).toHaveCount(0);
+  await app.row('가.txt').click();
+  await expect(tools.getByRole('button', { name: '완전 삭제' })).toBeVisible();
+  await tools.getByRole('button', { name: '복원' }).click();
+  await expect.poll(() => app.has('A/가.txt')).toBe(true);
+  await expect(tools).toHaveCount(0);
+
+  const empty = page.locator('.toolbar').getByRole('button', { name: '휴지통 비우기' });
+  await empty.click();
+  await expect(page.getByRole('dialog')).toContainText('휴지통에 있는 1개를 모두 삭제합니다');
+  await page.getByRole('dialog').getByRole('button', { name: '휴지통 비우기' }).click();
+  await expect(page.locator('.empty')).toHaveText('휴지통이 비어 있습니다');
+  await expect(empty).toHaveCount(0);
+
+  // 비운 것은 되살릴 수 없다고 알리고, 소용없는 ‘다시 시도’는 두지 않는다.
+  await page.keyboard.press('Control+z');
+  await expect(app.row('가.txt')).toBeVisible();
+  await page.keyboard.press('Control+z');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('1개를 되돌리지 못했습니다');
+  await expect(dialog).toContainText('1개는 끝났습니다');
+  await expect(dialog).toContainText('휴지통에 없어 되살릴 수 없습니다');
+  await expect(dialog.getByRole('button', { name: '다시 시도' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: '확인' }).click();
+  await expect(dialog).toHaveCount(0);
 });
 
 test('여러 개를 고르면 아래 도구막대가 나오고, 다른 폴더로 옮긴다', async ({ app }) => {
@@ -498,6 +586,40 @@ test('영역을 끌어 고르고, 선택을 반전하고, 글자로 찾아간다
   await expect.poll(() => app.selected()).toEqual(['apple.txt']);
 });
 
+test('끌거나 영역을 고르다가 목록의 끝에 닿으면 저절로 넘어간다', async ({ app }) => {
+  app.files(Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`A/자료 ${String(i).padStart(3, '0')}.txt`, ''])));
+  await app.start();
+  const { page } = app;
+  await app.go(app.path('A'));
+  const list = page.locator('.pane .scroller');
+  const scrolled = () => list.evaluate((element) => element.scrollTop);
+  const box = (await list.boundingBox())!;
+
+  // 영역을 고르던 포인터가 아래로 벗어나면 넘어가면서 이어서 고르고, 돌아오면 멈춘다.
+  await page.mouse.move(box.x + 330, box.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 100, box.y + box.height - 60, { steps: 4 });
+  const before = (await app.selected()).length;
+  await page.mouse.move(box.x + 100, box.y + box.height + 40);
+  await expect.poll(scrolled).toBeGreaterThan(300);
+  await page.mouse.move(box.x + 100, box.y + box.height - 60);
+  await page.waitForTimeout(60);
+  const at = await scrolled();
+  await page.waitForTimeout(200);
+  expect(await scrolled()).toBe(at);
+  await page.mouse.up();
+  await expect(page.locator('footer.status')).toContainText(/\d+개 선택/);
+  expect(Number((await page.locator('footer.status').textContent())!.match(/(\d+)개 선택/)![1])).toBeGreaterThan(before);
+
+  // 파일을 끌 때에는 끝에 가까이만 가도 넘어간다.
+  await page.keyboard.press('Home');
+  await expect.poll(scrolled).toBe(0);
+  await app.drag(app.row('자료 001.txt'), { x: box.x + 200, y: box.y + box.height - 12 }, { before: async () => {
+    await expect.poll(scrolled).toBeGreaterThan(200);
+    await page.keyboard.press('Escape');
+  } });
+});
+
 test('끌어서 폴더에 넣고, Ctrl을 누르면 복사하고, 다른 디스크로도 옮긴다', async ({ app }) => {
   const long = `${'긴 이름 '.repeat(12)}.txt`;
   app.files({ 'A/폴더/': '', 'A/가.txt': '가', 'A/나.txt': '나', 'A/다.txt': '다', [`A/${long}`]: '' });
@@ -612,7 +734,7 @@ test('권한이 없는 파일은 끝난 것과 나누어 알리고 다시 시도
   await app.go(app.path('B'));
   await page.keyboard.press('Control+v');
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('1개를 처리하지 못했습니다');
+  await expect(dialog).toContainText('1개를 복사하지 못했습니다');
   await expect(dialog).toContainText('2.txt');
   expect(app.has('B/1.txt')).toBe(true);
   writeFileSync(app.path('A/2.txt'), '돌아옴');
@@ -633,7 +755,7 @@ test('되돌리지 못한 것은 까닭을 알리고, 고친 다음 다시 시�
   writeFileSync(app.path('A/가.txt'), '그사이에 생긴 것');
   await page.keyboard.press('Control+z');
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('1개를 처리하지 못했습니다');
+  await expect(dialog).toContainText('1개를 되돌리지 못했습니다');
   await expect(dialog).toContainText('1개는 끝났습니다');
   expect([app.read('A/가.txt'), app.read('A/나.txt')]).toEqual(['그사이에 생긴 것', '나']);
   rmSync(app.path('A/가.txt'));

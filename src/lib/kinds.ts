@@ -1,8 +1,8 @@
 /** 확장자로 파일 종류를 정한다. */
 
 import {
-  Cloud, Disc, Folder, FolderNetwork, FolderSymlink, HardDrive, Monitor, Network, Smartphone, SquareTerminal, Trash2, Usb,
-  type LucideIcon,
+  Cloud, Disc, Download, FileText, Folder, FolderNetwork, FolderSymlink, HardDrive, Image, Monitor, Music, Network, PcCase, Smartphone,
+  SquarePlay, SquareTerminal, Trash2, Usb, type LucideIcon,
 } from 'lucide-react';
 import type { Disk, Entry, Location } from '../bindings/core';
 import * as icons from './icons';
@@ -57,7 +57,7 @@ export const FOLDER = place('폴더', Folder, icons.FolderIcon);
 const LINKED_FOLDER = place('폴더', FolderSymlink, icons.LinkedFolderIcon);
 
 const NETWORK = place('네트워크', Network);
-const COMPUTER = place('컴퓨터', Monitor);
+const COMPUTER = place('컴퓨터', PcCase);
 const SHARED_FOLDER = place('공유 폴더', FolderNetwork, icons.SharedFolderIcon);
 const LINUX = place('Linux', SquareTerminal);
 const BIN = place('휴지통', Trash2);
@@ -85,6 +85,10 @@ export const isShortcut = (name: string) => extOf(name) === 'lnk';
 export const isProgram = (name: string) => ['exe', 'msi', 'bat', 'cmd'].includes(extOf(name));
 /** 이 앱이 풀 수 있는 압축 파일 */
 export const isZip = (name: string) => extOf(name) === 'zip';
+
+/** 누구나 쓰는 폴더. 사이드바에 나란히 있어도 이름을 읽기 전에 알아보게 저마다 다르게 그린다. */
+const KNOWN: Record<string, LucideIcon> = { 바탕화면: Monitor, 다운로드: Download, 문서: FileText, 사진: Image, 음악: Music, 동영상: SquarePlay };
+export const knownIcon = (name: string): LucideIcon => KNOWN[name] ?? Folder;
 
 export function locationIcon(location: Location): LucideIcon {
   return { phone: Smartphone, cloud: Cloud, network: Network, linux: SquareTerminal }[location.kind];

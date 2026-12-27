@@ -26,7 +26,7 @@ test('긴 이름은 가운데를 줄여 끝의 글자와 확장자를 남긴다'
 
 test('문제를 알리는 말은 이름이 길어도 한 줄이다', () => {
   const codes: ErrorCode[] = [
-    'notFound', 'alreadyExists', 'invalidName', 'accessDenied', 'inUse', 'diskFull', 'disconnected', 'notConnected', 'loginNeeded', 'wrongPassword', 'readOnly',
+    'notFound', 'alreadyExists', 'invalidName', 'accessDenied', 'inUse', 'diskFull', 'disconnected', 'notConnected', 'loginNeeded', 'wrongPassword', 'readOnly', 'noRecycleBin',
   ];
   for (const code of codes) {
     for (const path of [null, `C:\\Users\\minji\\${LONG}.xlsx`, `\\\\${LONG.replaceAll(' ', '-')}\\자료`]) {

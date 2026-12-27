@@ -87,7 +87,7 @@ function Shape({ pane, view }: { pane: Pane; view: FolderView }) {
   return (
     <div ref={row} className="view-shape">
       {family === 'tree' ? (
-        <Button icon={any ? ChevronsDownUp : ChevronsUpDown} onClick={() => act.toggleAll(pane.id)}>{any ? '모두 접기' : '모두 펼치기'}</Button>
+        <Button kind="plain" icon={any ? ChevronsDownUp : ChevronsUpDown} onClick={() => act.toggleAll(pane.id)}>{any ? '모두 접기' : '모두 펼치기'}</Button>
       ) : family === 'columns' ? <p>폴더를 고르면 그 안이 옆에 이어서 나옵니다</p>
         : <Segmented label="모양" value={view.mode} options={SHAPES[family]} onChange={(mode) => changeMode(pane.id, mode)} />}
     </div>

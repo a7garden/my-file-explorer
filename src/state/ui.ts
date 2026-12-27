@@ -10,7 +10,8 @@ import { toAppError } from '../lib/host';
 export interface Toast {
   id: number;
   text: string;
-  action?: { label: string; run: () => void };
+  /** `undoes`는 이 버튼이 되돌릴 일의 번호. 아직 모르면 null이다 */
+  action?: { label: string; run: () => void; undoes?: number | null };
 }
 
 /** 메뉴가 붙을 자리. 누른 점이면 너비와 높이가 없고, 버튼이면 버튼의 네모다. */
@@ -28,6 +29,9 @@ export interface OpenMenu {
   at: At;
   items: MenuEntry[];
 }
+
+/** 설정의 갈래 */
+export type SettingsTab = 'view' | 'open' | 'panels' | 'records' | 'update';
 
 export type Dialog =
   | { kind: 'confirm'; title: string; body?: string; action: string; danger?: boolean; answer: (yes: boolean) => void }
@@ -50,7 +54,7 @@ export type Dialog =
   | { kind: 'unlock'; zip: string; paths: string[]; dest: string | null; passwords: string[] }
   /** 만들 곳을 고르고 돌아왔을 때 적던 것이 그대로 있게, 고친 이름과 건 비밀번호를 함께 둔다. */
   | { kind: 'pack'; paths: string[]; plan: PackPlan; name: string | null; password: string | null }
-  | { kind: 'settings' }
+  | { kind: 'settings'; tab?: SettingsTab }
   | { kind: 'notices' }
   | { kind: 'closing' };
 
@@ -106,6 +110,19 @@ export function openMenu(at: At, items: MenuEntry[]) {
 }
 
 export const closeMenu = () => set({ menu: null });
+
+/** 지금까지 누른 횟수 */
+let pressed = 0;
+const HOLDS = ['Control', 'Shift', 'Alt', 'Meta'];
+addEventListener('pointerdown', () => void pressed++, true);
+addEventListener('keydown', ({ key }) => void (HOLDS.includes(key) || pressed++), true);
+
+/** 넣을 것을 물어본 다음에 여는 메뉴. 그사이에 다른 것을 누르거나 Esc를 눌렀으면, 이제 와서 그 자리에 열지 않는다. */
+export async function openMenuWith(at: At, items: Promise<MenuEntry[] | null>) {
+  const before = pressed;
+  const ready = await items;
+  if (ready && before === pressed) openMenu(at, ready);
+}
 
 /** 떠 있는 메뉴의 바깥에 있는 버튼을 눌렀다. 그 메뉴를 연 버튼이면, 누를 때 닫힌 메뉴가 손을 떼면서 다시 열리지 않게 한다. */
 export function pressOutside(at: At, button: Element | null) {

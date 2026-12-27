@@ -5,12 +5,12 @@ import type { Connection, Disk, Favorite, Location, SidebarSectionId } from '../
 import { useDrag, watchDrag } from '../drag';
 import { count, diskSize } from '../lib/format';
 import type { Icon } from '../lib/icons';
-import { diskIcon, folderKind, kindOf, locationIcon } from '../lib/kinds';
+import { diskIcon, kindOf, locationIcon } from '../lib/kinds';
 import { useSlide } from '../lib/motion';
 import { pathKey, samePath, serverOf } from '../lib/paths';
 import { compareNames } from '../lib/sort';
 import { openConnectionMenu, openDiskMenu, openFavoriteMenu, openPlaceMenu, openSectionMenu, openTreeMenu } from '../menus';
-import { changeSettings, connectionOf, core, useCore } from '../state/core';
+import { changeSettings, connectionOf, core, placeIcon, useCore } from '../state/core';
 import { useDirs } from '../state/dirs';
 import { activePane, folder, folderOf, go, HOME, openTab, placeOf, samePlace, TRASH, useTabs, type Place } from '../state/tabs';
 import { connectionKey, diskKey, isInTree, nodeKey, setExpanded, useTree } from '../state/tree';
@@ -153,7 +153,7 @@ function Branch({ parent, path, depth }: { parent: string; path: string; depth: 
         return (
           <div key={entry.path} role="group">
             <Item
-              icon={folderKind(entry.path, entry.isLink).line} name={name} place={folder(entry.path)} depth={depth} tree={key} current={here}
+              icon={placeIcon(core(), entry.path, entry.isLink)} name={name} place={folder(entry.path)} depth={depth} tree={key} current={here}
               onMenu={(at) => openTreeMenu(entry.path, at)}
             />
             <Branch parent={key} path={entry.path} depth={depth + 1} />
@@ -208,7 +208,7 @@ function Favorites() {
         <div key={favorite.id}>
           {at === index && <div className="side-line" />}
           <Item
-            icon={favorite.isDir ? folderKind(favorite.path).line : kindOf({ name: favorite.path, isDir: false }).icon}
+            icon={favorite.isDir ? placeIcon(core(), favorite.path) : kindOf({ name: favorite.path, isDir: false }).icon}
             name={favorite.name} place={folder(favorite.path)} favorite={favorite}
             current={samePlace(place, folder(favorite.path))} tree={`favorite:${favorite.id}`}
             drop={{ 'data-drop-favorite': String(index) }}

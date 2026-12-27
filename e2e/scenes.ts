@@ -28,7 +28,7 @@ export const buildJob = (more: Partial<Job>, build: Partial<BuildProgress> = {},
   build: { project: APP, goal: 'releaseApk', since: NOW - 83_000, line: '> Task :app:compileReleaseKotlin', trouble: null, caution: null, ...build }, ...more,
 });
 const brief = (path: string, name: string, size: number, modified: number) => ({ path: `${path}\\${name}`, name, size, modified, isDir: false });
-const conflict = (id: number, name: string): Conflict => ({
+export const conflict = (id: number, name: string): Conflict => ({
   id, source: brief(`${HOME}\\Downloads`, name, 9_900_000, NOW), target: brief(`${HOME}\\Documents\\${LONG}`, name, 1_023_000, NOW - 9e9), canReplace: true,
 });
 
@@ -55,10 +55,11 @@ const weigh = (...panes: ReturnType<typeof visit>[]): Partial<Boot> => ({ tabs: 
 const halfway = (paused: boolean) => ({
   survey_look: ({ dir }: { dir: string }) => surveyOf(dir, { done: false, paused, locked: 1284, counted: 130e9 }),
 });
-const setting = async (page: Page) => {
+const setting = async (page: Page, tab?: string) => {
   await page.getByRole('button', { name: '더보기' }).first().click();
   await page.locator('.menu-item', { hasText: '설정' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
+  if (tab) await page.getByRole('tab', { name: tab }).click();
 };
 const OFFICE = '\\\\FILES\\공용';
 const fail = (code: AppError['code'], path = OFFICE) => () => Promise.reject(problem(code, path));
@@ -384,9 +385,12 @@ export const SCENES: Record<string, Scene> = {
     await page.mouse.move(box.x + 40, box.y + 40, { steps: 4 });
     await expect(page.locator('.shelf-zone')).toBeVisible();
   } },
-  '설정': { boot: open(SITE), act: setting },
+  '설정': { boot: open(SITE), act: (page) => setting(page) },
+  '설정의 열기': { boot: open(SITE), act: (page) => setting(page, '열기') },
+  '설정의 패널': { boot: open(SITE), act: (page) => setting(page, '패널') },
+  '설정의 기록': { boot: open(SITE), act: (page) => setting(page, '기록') },
   '오픈 소스 고지': { boot: open(SITE), act: async (page) => {
-    await setting(page);
+    await setting(page, '업데이트');
     await page.locator('.setting', { hasText: '오픈 소스 고지' }).getByRole('button').click();
     await expect(page.locator('.notices')).toContainText('MIT');
   } },
@@ -461,8 +465,7 @@ export const SCENES: Record<string, Scene> = {
   '설정의 업데이트': {
     boot: { update: { ...NEWER, found: { version: '0.3.0', notes: `${NEWEST}\n- ${'https://'.repeat(20)}` } } },
     act: async (page) => {
-      await setting(page);
-      await page.getByText('새 버전 자동으로 확인').scrollIntoViewIfNeeded();
+      await setting(page, '업데이트');
     },
   },
   '프로젝트 메뉴': { boot: open(APP), act: async (page) => {

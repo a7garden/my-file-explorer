@@ -192,6 +192,14 @@ export class App {
   menu = (label: string, page = this.page) => item(page, label);
   /** 메뉴에서 고른다. 하위 메뉴에 든 것이면 그 하위 메뉴의 이름부터 차례로 적는다. */
   pick = (...labels: string[]) => pick(this.page, ...labels);
+  /** 설정의 한 갈래를 연다. 업데이트하는 시험은 갈래가 없던 앞 버전에서 시작하기도 한다. */
+  settings = async (tab = '보기') => {
+    await this.page.getByRole('button', { name: '더보기' }).first().click();
+    await this.menu('설정').click();
+    const tabs = this.page.getByRole('dialog', { name: '설정' }).getByRole('tab');
+    await expect(this.page.getByRole('dialog', { name: '설정' })).toBeVisible();
+    if (await tabs.count()) await tabs.filter({ hasText: tab }).click();
+  };
   side = (name: string, page = this.page) => page.locator('.side-item').filter({ hasText: name }).first();
   toast = (page = this.page) => page.locator('.toast');
 

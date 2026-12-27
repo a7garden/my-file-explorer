@@ -6,7 +6,7 @@ import type { VisitedFolder } from './bindings/core';
 import { host } from './lib/host';
 import type { Icon } from './lib/icons';
 import type { Findable } from './lib/jump';
-import { diskIcon, folderKind, locationIcon } from './lib/kinds';
+import { diskIcon, folderKind, knownIcon, locationIcon } from './lib/kinds';
 import type { MenuEntry, MenuItem } from './lib/menu';
 import { crumbs, nameOf, parentOf, pathKey } from './lib/paths';
 import { commands } from './menus';
@@ -52,7 +52,7 @@ function landmarks(): Map<string, Look> {
   const { known, locations, disks, connections, favorites } = core();
   const found = new Map<string, Look>();
   const line = (path: string) => folderKind(path).line;
-  for (const { path, name } of known) found.set(pathKey(path), { name, icon: line(path) });
+  for (const { path, name } of known) found.set(pathKey(path), { name, icon: knownIcon(name) });
   for (const item of locations) found.set(pathKey(item.path), { name: item.name, icon: locationIcon(item) });
   for (const item of disks) found.set(pathKey(item.path), { name: item.name, icon: diskIcon(item) });
   for (const { path, name } of connections) found.set(pathKey(path), { name, icon: Network });

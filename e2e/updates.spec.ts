@@ -66,17 +66,13 @@ const env = (app: App, url: string, key = publicKey) => ({
   EXPLORER_UPDATES: url, EXPLORER_UPDATE_KEY: key, EXPLORER_VERSION: '0.2.0', EXPLORER_INSTALLER: app.path('받은 설치 파일.exe'),
 });
 const card = (app: App) => app.page.locator('.side-update');
-const settings = async (app: App) => {
-  await app.page.getByRole('button', { name: '더보기' }).first().click();
-  await app.menu('설정').click();
-};
 
 test('새 버전이 나오면 알리고, 한 번 누르면 받아서 설치하고 하던 그대로 다시 켜진다', async ({ app }) => {
   const server = await serve({});
   app.files({ 'A/가.txt': '가', 'B/나.txt': '나' });
   await app.start(env(app, server.url));
   // 지난번 창을 되살리지 않는 설정이어도, 업데이트하느라 꺼진 것은 이어 간다.
-  await settings(app);
+  await app.settings('열기');
   await app.page.getByText('앱을 켤 때 지난번 창과 탭 되살리기').click();
   await app.page.getByRole('button', { name: '닫기' }).last().click();
   await app.go(app.path('A'));
@@ -176,7 +172,7 @@ test('설정에서 직접 확인하고, 자동으로 확인하지 않게 할 수
   await app.start(env(app, server.url));
   await expect.poll(() => server.asked.length, { timeout: 8_000 }).toBe(1);
   let dialog = app.page.getByRole('dialog');
-  await settings(app);
+  await app.settings('업데이트');
   await expect(dialog).toContainText('버전 0.2.0');
   await dialog.getByRole('button', { name: '업데이트 확인' }).click();
   await expect(dialog).toContainText('최신 버전입니다');
@@ -190,7 +186,7 @@ test('설정에서 직접 확인하고, 자동으로 확인하지 않게 할 수
   await app.page.waitForTimeout(1_500);
   expect(server.asked.length).toBe(before);
   await expect(card(app)).toHaveCount(0);
-  await settings(app);
+  await app.settings('업데이트');
   await dialog.getByRole('button', { name: '업데이트 확인' }).click();
   await expect(dialog).toContainText(`${NEW} 버전이 나왔습니다`);
   await expect(dialog.getByRole('list', { name: '바뀐 점' }).getByRole('listitem')).toHaveText(['첫째로 바뀐 점', '둘째로 바뀐 점']);
@@ -205,7 +201,7 @@ test('확인하지 못한 까닭은 직접 눌렀을 때만 알린다', async ({
   await app.page.waitForTimeout(300);
   await expect(app.toast()).toHaveCount(0);
   const dialog = app.page.getByRole('dialog');
-  await settings(app);
+  await app.settings('업데이트');
   await dialog.getByRole('button', { name: '업데이트 확인' }).click();
   await expect(dialog).toContainText('배포한 버전을 찾지 못했습니다');
   await missing.close();
@@ -215,7 +211,7 @@ test('확인하지 못한 까닭은 직접 눌렀을 때만 알린다', async ({
 
 test('직접 빌드한 앱은 아무 데도 물어보지 않는다', async ({ app }) => {
   await app.start();
-  await settings(app);
+  await app.settings('업데이트');
   const dialog = app.page.getByRole('dialog');
   await expect(dialog).toContainText('직접 빌드한 앱이라 새 버전을 확인하지 않습니다');
   await expect(dialog.getByRole('button', { name: '업데이트 확인' })).toHaveCount(0);
@@ -225,8 +221,7 @@ test('직접 빌드한 앱은 아무 데도 물어보지 않는다', async ({ ap
 test('앱에 들어 있는 공개 프로그램과 그 사용 조건을 설정에서 본다', async ({ app }) => {
   await app.start();
   const { page } = app;
-  await page.getByRole('button', { name: '더보기' }).first().click();
-  await app.menu('설정').click();
+  await app.settings('업데이트');
   await page.locator('.setting', { hasText: '오픈 소스 고지' }).getByRole('button', { name: '보기' }).click();
   const text = page.getByRole('document', { name: '오픈 소스 고지' });
   // 화면에 쓴 것, 문서 엔진과 그 안에 든 것, 글꼴, 핵심에 쓴 것
@@ -235,5 +230,5 @@ test('앱에 들어 있는 공개 프로그램과 그 사용 조건을 설정에
   // 시험에만 쓰는 것은 앱에 들어가지 않는다.
   await expect(text).not.toContainText('@playwright/test ');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: '설정' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '설정' }).getByRole('tab', { name: '업데이트' })).toHaveAttribute('aria-selected', 'true');
 });

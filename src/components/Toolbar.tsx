@@ -1,9 +1,10 @@
-import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Package, PanelRight, Search, X } from 'lucide-react';
+import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Package, PanelRight, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { togglePanel } from '../actions';
+import { emptyTrash, togglePanel } from '../actions';
 import { fadeAway } from '../lib/motion';
 import { KINDS } from '../lib/projects';
 import { openMoreMenu, openProjectMenu } from '../menus';
+import { usePlaces } from '../state/places';
 import { useProject } from '../state/projects';
 import { focusList } from '../state/shown';
 import { cleanOf, folderOf, focusPane, goUp, isWorking, parentPlace, placeOf, searchDeep, setQuery, step, tidyOf, type Pane } from '../state/tabs';
@@ -42,6 +43,7 @@ export function Toolbar({ pane, split }: { pane: Pane; split: boolean }) {
       )}
       <PathBar pane={pane} />
       <ProjectButton pane={pane} />
+      {place.kind === 'trash' && <EmptyButton />}
       <SearchField pane={pane} />
       {isFolder && !isWorking(pane) && <ViewButton pane={pane} />}
       <IconButton icon={Ellipsis} label="더보기" {...more} />
@@ -56,14 +58,26 @@ function ProjectButton({ pane }: { pane: Pane }) {
   const button = useMenuButton(pane, (at) => project && openProjectMenu(project, at));
   if (!project) return null;
   return (
-    <button ref={fadeAway} type="button" className="icon-button project-open" aria-label="프로젝트" data-tip={KINDS[project.kind]} {...button}>
+    <button ref={fadeAway} type="button" className="icon-button labeled" aria-label="프로젝트" data-tip={KINDS[project.kind]} {...button}>
       <Package size={16} strokeWidth={1.5} /><span>프로젝트</span><ChevronDown size={14} strokeWidth={1.5} />
     </button>
   );
 }
 
+/** 휴지통에 무엇이 있을 때만 나온다. */
+function EmptyButton() {
+  const isEmpty = usePlaces((state) => !state.trash?.length);
+  if (isEmpty) return null;
+  return (
+    <button ref={fadeAway} type="button" className="icon-button labeled" aria-label="휴지통 비우기" data-tip="휴지통 비우기" onClick={emptyTrash}>
+      <Trash2 size={16} strokeWidth={1.5} /><span>비우기</span>
+    </button>
+  );
+}
+
 function SearchField({ pane }: { pane: Pane }) {
-  const label = placeOf(pane).kind === 'home' ? '파일과 폴더 찾기' : tidyOf(pane) !== undefined ? '바뀌는 이름에서 찾기' : cleanOf(pane) !== undefined ? '찾은 것에서 찾기' : '이 폴더에서 찾기';
+  const { kind } = placeOf(pane);
+  const label = kind === 'home' ? '파일과 폴더 찾기' : kind === 'trash' ? '휴지통에서 찾기' : tidyOf(pane) !== undefined ? '바뀌는 이름에서 찾기' : cleanOf(pane) !== undefined ? '찾은 것에서 찾기' : '이 폴더에서 찾기';
   const opened = useUi((state) => state.searching === pane.id);
   const input = useRef<HTMLInputElement>(null);
   const open = opened || pane.query !== '';

@@ -107,7 +107,7 @@ impl Engine {
     /// `dir`에 새 폴더를 만들고 고른 것을 모두 넣는다. 하나라도 안 되면 아무것도 바꾸지 않는다.
     pub fn new_folder_with(&self, list: &[PathBuf], dir: &Path) -> Result<PathBuf> {
         if let Some(path) = list.iter().find(|path| paths::is_inside(dir, path)) {
-            return Err(AppError::new(ErrorCode::IntoItself, "폴더를 그 폴더 안으로 옮길 수 없습니다").at(path));
+            return Err(AppError::new(ErrorCode::IntoItself, "폴더를 그 폴더 안에 넣을 수 없습니다").at(path));
         }
         let folder = paths::free_name(dir, "새 폴더", true, &|_| false);
         fs::create_dir(&folder).at(&folder)?;

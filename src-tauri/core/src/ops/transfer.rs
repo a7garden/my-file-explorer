@@ -241,7 +241,7 @@ pub fn restore(action: &Action, bin: &mut Bin) -> Result<PathBuf> {
         Some(item) => item,
         None => bin
             .take(path, *at_secs)?
-            .ok_or_else(|| AppError::new(ErrorCode::NotFound, "휴지통에서 찾을 수 없습니다").at(path))?,
+            .ok_or_else(|| AppError::new(ErrorCode::NotInBin, "휴지통에 없어 되살릴 수 없습니다").at(path))?,
     };
     restore_item(item)?;
     Ok(path.clone())

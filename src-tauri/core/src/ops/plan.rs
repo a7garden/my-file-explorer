@@ -121,7 +121,7 @@ impl<'a> Planner<'a> {
         let (mut to, is_dir) = (pair.target(), meta.is_dir());
         let dir = to.parent().unwrap_or(&to).to_path_buf();
         if is_dir && paths::is_inside(&dir, from) {
-            return Err(AppError::new(ErrorCode::IntoItself, "폴더를 그 폴더 안으로 옮길 수 없습니다").at(from));
+            return Err(AppError::new(ErrorCode::IntoItself, "폴더를 그 폴더 안에 넣을 수 없습니다").at(from));
         }
         if pair.finish {
             let mut nodes = Vec::new();

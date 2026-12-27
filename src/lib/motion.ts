@@ -297,23 +297,26 @@ export function useSlide(container: RefObject<HTMLElement | null>, items: string
   }, [order]);
 }
 
-/** 고른 것의 바탕이 놓일 자리. 처음에는 바로 제자리에 나오고, 그다음부터 미끄러진다. */
-export function useMark(container: RefObject<HTMLElement | null>, chosen: string, watch: unknown[]) {
-  const [mark, setMark] = useState<{ left: number; width: number; moves: boolean } | null>(null);
+/** 고른 것의 바탕이 놓일 자리. 처음에는 바로 제자리에 나오고, 그다음부터 미끄러진다. `rows`면 위아래로도 옮긴다. */
+export function useMark(container: RefObject<HTMLElement | null>, chosen: string, watch: unknown[], rows = false) {
+  const [mark, setMark] = useState<{ left: number; top: number; width: number; height: number; moves: boolean } | null>(null);
   useLayoutEffect(() => {
     const element = container.current!;
     const place = () => {
       const item = element.querySelector<HTMLElement>(chosen);
       if (!item) return setMark(null);
-      const { offsetLeft: left, offsetWidth: width } = item;
-      setMark((old) => (old?.left === left && old.width === width ? old : { left, width, moves: old !== null }));
+      const { offsetLeft: left, offsetTop: top, offsetWidth: width, offsetHeight: height } = item;
+      const isSame = (old: typeof mark) => old?.left === left && old.top === top && old.width === width && old.height === height;
+      setMark((old) => (isSame(old) ? old : { left, top, width, height, moves: old !== null }));
     };
     place();
     const observer = new ResizeObserver(place);
     observer.observe(element);
     return () => observer.disconnect();
   }, watch);
-  return mark && { 'data-move': mark.moves || undefined, style: { transform: `translateX(${mark.left}px)`, width: mark.width } };
+  if (!mark) return null;
+  const place = rows ? { transform: `translate(${mark.left}px, ${mark.top}px)`, height: mark.height } : { transform: `translateX(${mark.left}px)` };
+  return { 'data-move': mark.moves || undefined, style: { ...place, width: mark.width } };
 }
 
 /** 같은 자리의 내용이 통째로 바뀌면 흐릿하게 시작해 또렷해진다. 처음 그릴 때는 움직이지 않는다. */

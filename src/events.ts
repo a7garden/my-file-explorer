@@ -51,10 +51,10 @@ function finishJobs(jobs: Job[]) {
     }
     if (handled.has(job.id)) continue;
     handled.add(job.id);
-    // 디스크 정리에서 되돌릴 수 있는 것은 휴지통으로 옮긴 내 파일뿐이다.
-    const canUndo = job.kind !== 'delete' && job.kind !== 'undo' && job.kind !== 'redo' && (job.cleaned === null || job.cleaned.moved > 0) && core().history.undo !== null;
+    // 모두 건너뛰어 바뀐 것이 없거나 그 뒤에 다른 일을 했으면, 되돌리기는 이 일이 아니라 다른 일을 되돌린다.
+    const canUndo = job.kind !== 'undo' && job.kind !== 'redo' && core().history.last === job.id;
     if (job.phase === 'done' || job.filesDone > 0 || job.kind !== 'copy') {
-      const undoes = canUndo && job.phase === 'done' ? { label: '실행 취소', run: undo } : undefined;
+      const undoes = canUndo && job.phase === 'done' ? { label: '실행 취소', run: undo, undoes: job.id } : undefined;
       // 묶은 파일은 보통 프로젝트 폴더의 바깥에 생기고, 압축은 다른 폴더에 풀기도 한다. 보이지 않으면 거기로 데려다준다.
       const goes = ['bundle', 'unpack', 'pack'].includes(job.kind) && job.results.length > 0 && !isInView(job);
       notify(finished(job), goes ? { label: '폴더에서 보기', run: () => showResults(job) } : undoes);
@@ -63,6 +63,20 @@ function finishJobs(jobs: Job[]) {
     if (job.kind === 'trash' || job.kind === 'delete' || job.kind === 'move') void dropGone(begun.get(job.id)!.chosen);
     void host.dismissJob(job.id);
   }
+}
+
+/**
+ * 알림의 실행 취소는 알린 그 일을 되돌리는 버튼이다. 그 뒤에 다른 일을 시켰으면 엉뚱한 것을 되돌리지 않게 알림을 거둔다.
+ * 번호를 아직 모르는 일은 이번에 적힌 것(`recorded`)이 그 일이다.
+ */
+function checkUndo(recorded?: number) {
+  const { toast } = useUi.getState();
+  const { undoes } = toast?.action ?? {};
+  if (undoes === undefined || (undoes === null && recorded === undefined)) return;
+  if (undoes === null) return useUi.setState({ toast: { ...toast!, action: { ...toast!.action!, undoes: recorded } } });
+  // 되돌리기는 나중에 시킨 일이 끝나기를 기다렸다가 그것을 되돌린다. 아주 지우는 것과 빌드는 되돌릴 수 없어 기다리지 않는다.
+  const comesFirst = ({ id, kind, phase }: Job) => id > undoes && phase !== 'done' && phase !== 'cancelled' && kind !== 'delete' && kind !== 'build';
+  if (core().history.last !== undoes || core().jobs.some(comesFirst)) useUi.setState({ toast: null });
 }
 
 /** 푼 zip을 아직 크게 들여다보고 있는지. 그러면 목록으로 돌아가 푼 것을 보여 준다. */
@@ -92,11 +106,17 @@ async function dropGone(chosen: string[]) {
 
 function handle(event: CoreEvent) {
   switch (event.type) {
-    case 'jobs':
-      useCore.setState({ jobs: event.data });
-      return finishJobs(event.data);
+    case 'jobs': {
+      // 다른 일이 되어 가는 것을 알리는 소식에는 겹친 이름의 목록이 빠져 있다. 답을 기다리는 일은 그대로이므로 가지고 있던 것을 쓴다.
+      const asked = (job: Job) => job.phase === 'needsDecision' && !job.conflicts.length && core().jobs.find((old) => old.id === job.id && old.conflicts.length);
+      const jobs = event.data.map((job) => asked(job) || job);
+      useCore.setState({ jobs });
+      checkUndo();
+      return finishJobs(jobs);
+    }
     case 'history':
-      return useCore.setState({ history: event.data });
+      useCore.setState({ history: event.data });
+      return checkUndo(event.data.last);
     case 'dirs':
       onDirsChanged(event.data);
       wakeSurveys();

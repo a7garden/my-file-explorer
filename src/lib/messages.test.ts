@@ -1,10 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import type { Job } from '../bindings/core';
-import { doing, finished } from './messages';
+import type { ErrorCode, Job } from '../bindings/core';
+import { doing, finished, notDone } from './messages';
 
 const job = (more: Partial<Job>): Job => ({
   id: 1, kind: 'unpack', phase: 'done', window: 'w1', count: 1, firstName: '견적서.zip', dest: null, filesDone: 0, filesTotal: 0, progress: 0,
-  etaSecs: null, verifying: false, conflicts: [], failures: [], results: [], build: null, cleaned: null, links: 0, ...more,
+  etaSecs: null, verifying: false, conflicts: [], failures: [], results: ['C:\\일\\견적서'], build: null, cleaned: null, links: 0, ...more,
+});
+const failed = (...codes: ErrorCode[]): Partial<Job> => ({
+  failures: codes.map((code, i) => ({ name: `${i}.txt`, path: `C:\\일\\${i}.txt`, error: { code, message: '', path: null, program: null } })),
+});
+
+describe('일을 마친 뒤의 말', () => {
+  it('모두 건너뛰어 바뀐 것이 없으면 했다고 하지 않는다', () => {
+    for (const kind of ['copy', 'move', 'unpack'] as const) expect(finished(job({ kind, results: [] })), kind).toBe('바뀐 것이 없습니다');
+    // 지우고 나면 남는 것이 없는 일은 결과로 알 수 없다.
+    expect(finished(job({ kind: 'trash', count: 3, results: [] }))).toBe('3개 항목을 휴지통으로 옮겼습니다');
+    expect(finished(job({ kind: 'undo', results: [] }))).toBe('실행을 취소했습니다');
+  });
+
+  it('다 하지 못했으면 몇 개를 무엇하지 못했는지 적는다', () => {
+    expect(notDone(job({ kind: 'copy', ...failed('locked', 'notFound') }))).toBe('2개를 복사하지 못했습니다');
+    expect(notDone(job({ kind: 'restore', ...failed('notInBin') }))).toBe('1개를 복원하지 못했습니다');
+    // 하나라도 읽지 못하면 zip을 만들지 않으므로 수를 세지 않는다.
+    expect(notDone(job({ kind: 'pack', ...failed('locked', 'locked') }))).toBe('압축하지 못했습니다');
+    // 찾은 뒤에 바뀐 것은 일부러 지우지 않은 것이다.
+    expect(notDone(job({ kind: 'clean', ...failed('verifyFailed') }))).toBe('1개를 그대로 두었습니다');
+    expect(notDone(job({ kind: 'clean', ...failed('verifyFailed', 'locked') }))).toBe('2개를 비우지 못했습니다');
+  });
 });
 
 describe('압축을 풀고 만든 뒤의 말', () => {

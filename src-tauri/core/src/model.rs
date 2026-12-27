@@ -934,6 +934,9 @@ pub struct HistoryState {
     /// `3개 이동`처럼 되돌릴 일의 이름
     pub undo: Option<String>,
     pub redo: Option<String>,
+    /// 되돌릴 일을 시킨 차례. 작업이면 그 작업의 번호와 같고, 되돌릴 것이 없으면 0이다
+    #[ts(type = "number")]
+    pub last: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]

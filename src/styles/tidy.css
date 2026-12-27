@@ -220,6 +220,11 @@
 .tidy-row[aria-selected="true"] > .tidy-acts { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg-subtle); }
 .tidy-row:hover > .tidy-acts, .tidy-acts:focus-within { opacity: 1; }
 .tidy-row:hover .tidy-note { opacity: 0; }
+/* 손가락으로 쓰면 가리킬 수 없으니, 눌러서 고른 줄에 나온다. */
+@media (hover: none) {
+  .tidy-title .icon-button, .tidy-row[aria-selected="true"] > .tidy-acts { opacity: 1; }
+  .tidy-row[aria-selected="true"] .tidy-note { opacity: 0; }
+}
 
 /* 끌어다 놓을 폴더는 상자만 밝힌다. */
 .tidy-rows > section[data-over] {

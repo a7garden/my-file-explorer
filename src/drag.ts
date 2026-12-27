@@ -9,6 +9,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import { create } from 'zustand';
 import * as act from './actions';
 import type { Connection, Favorite, Modifiers } from './bindings/core';
+import { drift } from './lib/glide';
 import { appWindow, host } from './lib/host';
 import type { Icon } from './lib/icons';
 import { FOLDER, kindOf } from './lib/kinds';
@@ -277,15 +278,16 @@ const NEAR = 48;
 /** 어느 끝에 가까운 만큼. 양쪽에서 모두 멀면 0 */
 const past = (at: number, from: number, to: number) => (at < from + NEAR ? at - from - NEAR : at > to - NEAR ? at - to + NEAR : 0);
 
+const drive = drift();
+
 /** 목록의 위아래 끝에 가까이 가면 저절로 움직인다. 단과 탭 줄은 옆으로 움직인다. */
-function scrollNearEdge() {
+function scrollNearEdge(now: number) {
   if (!useDrag.getState().payload) return;
   const under = document.elementFromPoint(point.x, point.y);
   const [list, line] = [under?.closest('[data-scroll]'), under?.closest('.steps, .tabs')];
   const [tall, wide] = [list?.getBoundingClientRect(), line?.getBoundingClientRect()];
   const [down, along] = [tall ? past(point.y, tall.top, tall.bottom) : 0, wide ? past(point.x, wide.left, wide.right) : 0];
-  if (down) list!.scrollTop += down / 4;
-  if (along) line!.scrollLeft += along / 4;
+  drive(now, along, down, list, line);
   if (down || along) update(point.x, point.y);
   requestAnimationFrame(scrollNearEdge);
 }

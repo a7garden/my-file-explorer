@@ -7,7 +7,7 @@ import * as act from '../actions';
 import type { Entry, FolderView, SortKey, ViewMode } from '../bindings/core';
 import { wasDrag, watchDrag } from '../drag';
 import type { Sight } from '../lib/anchor';
-import { glide } from '../lib/glide';
+import { drift, glide } from '../lib/glide';
 import { jamo, startsWith } from '../lib/hangul';
 import { kindOf } from '../lib/kinds';
 import { boxOf, EDGE, frameOf, inArea, layOut, stepFrom, stripOf, stripSize, type Box, type Layout, type Strip } from '../lib/layout';
@@ -559,25 +559,30 @@ export function FileList(props: FileListProps) {
     let pointer = { x: event.clientX, y: event.clientY };
     let started = false;
     let frame = 0;
+    let drawn: { x: number; y: number; entries: unknown } | null = null;
+    const drive = drift();
 
     const draw = () => {
       const { x, y } = pointer;
       const to = inside(x, y);
       if (!started && Math.hypot(to.x - from.x, to.y - from.y) < 4) return;
+      // 누른 채 가만히 있는 동안에는 다시 고를 것이 없다.
+      const { entries } = latest.current;
+      if (drawn && drawn.x === to.x && drawn.y === to.y && drawn.entries === entries) return;
+      drawn = { ...to, entries };
       started = true;
       pressed.current = null;
       const area = { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), width: Math.abs(to.x - from.x), height: Math.abs(to.y - from.y) };
       setMarquee(area);
-      const current = latest.current.entries;
       const shifted = layout.sideways ? { ...area, y: area.y - top } : area;
-      const hit = inArea(layout, shifted, startOf, width).map((i) => current[i]!.path);
+      const hit = inArea(layout, shifted, startOf, width).map((i) => entries[i]!.path);
       const last = hit.at(-1) ?? now().cursor;
       setSelection(pane.id, [...kept, ...hit], last);
     };
-    const roll = () => {
+    const roll = (time: number) => {
       const { x, y } = pointer;
-      if (layout.sideways) element.scrollLeft += x < box.left ? (x - box.left) / 4 : x > box.right ? (x - box.right) / 4 : 0;
-      else element.scrollTop += y < box.top + bar ? (y - box.top - bar) / 4 : y > box.bottom ? (y - box.bottom) / 4 : 0;
+      if (layout.sideways) drive(time, x < box.left ? x - box.left : x > box.right ? x - box.right : 0, 0, element);
+      else drive(time, 0, y < box.top + bar ? y - box.top - bar : y > box.bottom ? y - box.bottom : 0, element);
       draw();
       frame = requestAnimationFrame(roll);
     };

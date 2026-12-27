@@ -654,14 +654,24 @@ impl Engine {
 
     /// 하는 동안에는 못 한 것을 빼고 돌려준다. 수천 개가 되기도 하는데, 화면은 다 끝난 다음에만 본다.
     pub fn jobs(&self) -> Vec<JobView> {
+        self.views(true)
+    }
+
+    /// `whole`이 거짓이면 같은 이름이 겹친 것의 목록도 뺀다. 이것도 수천 개가 되기도 하는데 답을 기다리는 동안 바뀌지 않아서,
+    /// 화면은 처음 받은 것을 그대로 쓴다.
+    fn views(&self, whole: bool) -> Vec<JobView> {
         let shown = |job: &Arc<Job>| {
             let mut view = job.view.lock();
             if matches!(view.phase, JobPhase::Done | JobPhase::Cancelled) {
                 return view.clone();
             }
             let failures = std::mem::take(&mut view.failures);
+            let conflicts = if whole { None } else { Some(std::mem::take(&mut view.conflicts)) };
             let copy = view.clone();
             view.failures = failures;
+            if let Some(conflicts) = conflicts {
+                view.conflicts = conflicts;
+            }
             copy
         };
         self.jobs.lock().values().map(shown).collect()
@@ -846,17 +856,21 @@ impl Engine {
     // ── 알림 ──────────────────────────────────────────────────
 
     fn publish(&self) {
+        self.tell_jobs(true);
+    }
+
+    fn tell_jobs(&self, whole: bool) {
         // 여러 스레드가 함께 알려도 마지막에 보낸 것이 가장 새로운 상태가 되게 한다.
         let mut last = self.publishing.lock();
         *last = Instant::now();
-        (self.emit)(CoreEvent::Jobs(self.jobs()));
+        (self.emit)(CoreEvent::Jobs(self.views(whole)));
     }
 
     /// 방금 알렸으면 이번에는 넘어가고 거짓을 돌려준다.
-    fn publish_soon(&self) -> bool {
+    pub(super) fn publish_soon(&self) -> bool {
         let due = self.publishing.try_lock().is_some_and(|last| last.elapsed() >= TICK);
         if due {
-            self.publish();
+            self.tell_jobs(false);
         }
         due
     }

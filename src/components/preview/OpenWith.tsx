@@ -9,7 +9,7 @@ import { programChoices } from '../../menus';
 import { useCore } from '../../state/core';
 import { programsOf, useProgramNames } from '../../state/places';
 import { activePane } from '../../state/tabs';
-import { openMenu, report } from '../../state/ui';
+import { openMenuWith, report } from '../../state/ui';
 
 /** ‘엑셀로 열기’. 옆의 화살표를 누르면 다른 프로그램이 나온다. 미리보기의 주요 버튼인데, zip에서는 바로 아래의 ‘압축 풀기’가 그렇다. */
 export function OpenWith({ path }: { path: string }) {
@@ -34,7 +34,7 @@ export function OpenWith({ path }: { path: string }) {
           type="button" className="button" data-kind={kind} aria-label="다른 프로그램" data-tip="다른 프로그램" aria-haspopup="menu"
           onClick={(event) => {
             const { x, y, width, height } = event.currentTarget.getBoundingClientRect();
-            void programsOf(path).then((programs) => openMenu({ x, y, width, height }, programChoices(path, programs)));
+            void openMenuWith({ x, y, width, height }, programsOf(path).then((programs) => programChoices(path, programs)));
           }}
         >
           <ChevronDown size={16} strokeWidth={1.5} />

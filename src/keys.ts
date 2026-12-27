@@ -56,6 +56,7 @@ const ANYWHERE: Record<string, Run> = {
   },
   'Ctrl+Shift+KeyH': () => isPreviewing() || isWorking() || tabs.showFlat(pane().id, !tabs.isFlat(pane())),
   F5: () => refresh(tabs.placeOf(pane())),
+  'Ctrl+KeyR': () => refresh(tabs.placeOf(pane())),
   F6: (event) => nextArea(event.shiftKey ? -1 : 1),
   'Shift+F6': () => nextArea(-1),
   F11: () => void appWindow.isFullscreen().then((on) => appWindow.setFullscreen(!on)),
@@ -90,11 +91,17 @@ const IN_LIST: Record<string, Run> = {
   },
   'Ctrl+KeyC': () => isTrash() || isNetwork() || act.copyFiles(paths(), false),
   'Ctrl+Insert': () => isTrash() || isNetwork() || act.copyFiles(paths(), false),
+  'Ctrl+Shift+KeyC': () => {
+    const list = paths().length || !dir() ? paths() : [dir()!];
+    // 휴지통에서 고른 것은 경로가 아니라 휴지통에서 부르는 이름이다.
+    if (list.length && !isTrash()) void act.copyPath(list);
+  },
   'Ctrl+KeyX': () => dir() && act.copyFiles(paths(), true),
   'Ctrl+KeyV': () => dir() && void act.pasteInto(act.pasteTo(pane())!),
   'Shift+Insert': () => dir() && void act.pasteInto(act.pasteTo(pane())!),
   'Ctrl+KeyZ': act.undo,
   'Ctrl+KeyY': act.redo,
+  'Ctrl+Shift+KeyZ': act.redo,
   'Ctrl+KeyA': () => isHome() || selectAll(pane().id),
   F2: () => dir() && void act.renameSelected(pane()),
   Delete: () => remove(false),
@@ -139,6 +146,7 @@ const IN_CLEAN: Record<string, Run> = {
   'Ctrl+KeyC': () => act.copyFiles(ownPaths(pane()), false),
   'Ctrl+KeyZ': act.undo,
   'Ctrl+KeyY': act.redo,
+  'Ctrl+Shift+KeyZ': act.redo,
   'Ctrl+KeyA': () => selectKind(pane()),
   ArrowRight: () => stepKind(pane(), true),
   ArrowLeft: () => stepKind(pane(), false),

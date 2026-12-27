@@ -37,7 +37,7 @@ import { canSurvey, wakeSurveys } from './state/survey';
 import * as tabs from './state/tabs';
 import type { Pane, Place, Tab } from './state/tabs';
 import { canTidy, lookAgain } from './state/tidy';
-import { confirm, openDialog, openMenu, report, useUi, type At } from './state/ui';
+import { confirm, openDialog, openMenu, openMenuWith, report, useUi, type At } from './state/ui';
 import { askPack, chooseWhereToUnpack, unpack } from './zip';
 
 const ELLIPSIS: MenuItem = { label: 'Windows 메뉴', icon: Ellipsis, keys: 'Shift+우클릭' };
@@ -104,7 +104,7 @@ const download = (paths: string[]): MenuItem | false =>
   paths.every((path) => connectionOf(core(), path)) && { label: '내려받기', icon: Download, run: () => act.download(paths) };
 
 export const copyPath = (paths: string[]): MenuItem => ({
-  label: paths.every(act.isAddress) ? '주소 복사' : '경로 복사', icon: Link, run: () => void act.copyPath(paths),
+  label: paths.every(act.isAddress) ? '주소 복사' : '경로 복사', icon: Link, keys: 'Ctrl+Shift+C', run: () => void act.copyPath(paths),
 });
 
 /** 네트워크에서 찾은 컴퓨터나 공유 폴더를 사이드바에 등록한다. */
@@ -193,10 +193,7 @@ async function sendItems(paths: string[], ...more: (MenuItem | false)[]): Promis
 }
 
 /** 아래 도구막대의 ‘다른 폴더로’ */
-export async function openMoveMenu(paths: string[], at: At) {
-  const item = await elsewhere(paths);
-  if (item) openMenu(at, item.items!);
-}
+export const openMoveMenu = (paths: string[], at: At) => openMenuWith(at, elsewhere(paths).then((item) => (item ? item.items! : null)));
 
 const renameItem = (pane: Pane, paths: string[]): MenuItem | false => !locked(paths) && {
   label: paths.length > 1 ? '이름 한꺼번에 변경' : '이름 변경', short: '이름 변경', icon: Pencil, keys: 'F2', run: () => void act.renameSelected(pane),
@@ -513,13 +510,13 @@ export async function openListMenu(paneId: string, at: At) {
   const place = tabs.placeOf(pane);
   if (place.kind === 'network') return openMenu(at, networkMenu(pane, place.path, entries));
   const dir = tabs.folderOf(pane);
-  if (dir !== null) openMenu(at, await listMenu(pane, dir, entries, at));
+  if (dir !== null) await openMenuWith(at, listMenu(pane, dir, entries, at));
 }
 
 /** 위쪽 막대의 더보기. 보기와 프로젝트는 바로 옆에 버튼이 있어서 넣지 않는다. */
 export async function openMoreMenu(paneId: string, at: At) {
   const jump = { label: '이름으로 가기', icon: Compass, keys: 'Ctrl+K', run: () => useUi.setState({ jumping: true }) };
-  openMenu(at, await moreItems(tabs.useTabs.getState().panes[paneId]!, jump));
+  await openMenuWith(at, moreItems(tabs.useTabs.getState().panes[paneId]!, jump));
 }
 
 async function moreItems(pane: Pane, jump?: MenuItem): Promise<MenuEntry[]> {
@@ -766,10 +763,12 @@ export function openSectionMenu(id: SidebarSectionId, at: At) {
 
 // ── 홈과 휴지통 ───────────────────────────────────────────────
 
-export async function openRecentMenu(paneId: string, item: RecentItem, at: At) {
+export const openRecentMenu = (paneId: string, item: RecentItem, at: At) => openMenuWith(at, recentItems(paneId, item));
+
+async function recentItems(paneId: string, item: RecentItem): Promise<MenuEntry[]> {
   const entry = { path: item.path, name: item.name, isDir: false };
   const [program, send] = await Promise.all([programItems(item.path), sendItems([item.path])]);
-  openMenu(at, menu(
+  return menu(
     { label: program.open, icon: ExternalLink, keys: 'Enter', run: () => void act.openEntry(paneId, entry) },
     unpackItem([item.path]),
     !program.here && previewItem(entry),
@@ -786,7 +785,7 @@ export async function openRecentMenu(paneId: string, item: RecentItem, at: At) {
     },
     '-',
     properties([item.path]),
-  ));
+  );
 }
 
 export function openFrequentMenu(item: FrequentFolder, at: At) {

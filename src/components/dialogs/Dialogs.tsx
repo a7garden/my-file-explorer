@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { undo } from '../../actions';
+import { undoAction } from '../../actions';
 import { host, toAppError } from '../../lib/host';
 import { explain } from '../../lib/messages';
 import { splitName } from '../../lib/paths';
-import { useCore } from '../../state/core';
+import { core, useCore } from '../../state/core';
 import { activePane, folder, go } from '../../state/tabs';
 import { closeDialog, notify, report, useUi, type Dialog as Open } from '../../state/ui';
 import { AskBuild, ObstacleDialog } from './BuildDialogs';
@@ -88,7 +88,7 @@ function One({ dialog }: { dialog: Open }) {
     case 'pack':
       return <PackDialog {...dialog} />;
     case 'settings':
-      return <SettingsDialog />;
+      return <SettingsDialog start={dialog.tab} />;
     case 'closing':
       return <Closing />;
   }
@@ -188,10 +188,11 @@ function RenameMany({ paths, name }: { paths: string[]; name: string }) {
   const ext = splitName(name, false)[1];
   const submit = async () => {
     setBusy(true);
+    const { last } = core().history;
     try {
       await host.renameMany(paths, base.trim());
       closeDialog();
-      notify(`${paths.length}개의 이름을 바꿨습니다`, { label: '실행 취소', run: undo });
+      notify(`${paths.length}개의 이름을 바꿨습니다`, undoAction(last));
     } catch (error) {
       setProblem(explain(toAppError(error)));
       setBusy(false);

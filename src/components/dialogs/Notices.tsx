@@ -15,7 +15,7 @@ export function Notices() {
     })().catch((error) => stop.signal.aborted || report(error));
     return () => stop.abort();
   }, []);
-  const back = () => openDialog({ kind: 'settings' });
+  const back = () => openDialog({ kind: 'settings', tab: 'update' });
   return (
     <Dialog wide title="오픈 소스 고지" onClose={back} footer={<Button kind="primary" autoFocus onClick={back}>닫기</Button>}>
       <div ref={box} className="log notices" role="document" aria-label="오픈 소스 고지" tabIndex={0} />

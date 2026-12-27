@@ -73,8 +73,7 @@ test('앱 프로젝트에서는 버튼 하나로 만들고, 실행할 명령은 
   await expect(dialog.locator('.command')).toContainText('assembleRelease');
   await page.keyboard.press('Escape');
 
-  await page.getByRole('button', { name: '더보기' }).click();
-  await app.menu('설정').click();
+  await app.settings('기록');
   await expect(dialog).toContainText('프로젝트 1개는 묻지 않고 빌드합니다');
   await dialog.getByRole('button', { name: '모두 다시 묻기' }).click();
   await expect(dialog.getByRole('button', { name: '모두 다시 묻기' })).toBeDisabled();

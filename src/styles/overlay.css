@@ -71,7 +71,8 @@
 .view-shape { display: flex; align-items: center; min-height: var(--h-control); }
 .view-shape > .segmented { flex: 1; }
 .view-shape > .segmented > button { flex: 1 1 auto; min-width: 0; }
-.view-shape > .button { flex: 1; justify-content: center; }
+/* 바로 아래의 고르는 줄과 그림도 글자도 나란하다. */
+.view-shape > .button { flex: 1; justify-content: flex-start; gap: var(--s-12); margin-inline: calc(-1 * var(--s-8)); padding-inline: var(--s-8); max-width: none; color: var(--text-primary); font-weight: 400; }
 .view-sheet p { margin: 0; color: var(--text-secondary); font-size: var(--f-12); word-break: keep-all; overflow-wrap: anywhere; }
 .view-sheet header { display: flex; align-items: center; justify-content: space-between; gap: var(--s-8); min-height: calc(4px + 2rem); }
 .view-sheet h4 { margin: 0; color: var(--text-secondary); font-weight: 500; font-size: var(--f-12); }
@@ -148,7 +149,7 @@
 .shelf-sheet li:not(.shelf-rest):hover { background: var(--bg-hover); }
 .shelf-line { display: flex; flex: 1; align-self: stretch; align-items: center; gap: var(--s-8); min-width: 0; padding-left: var(--s-8); border-radius: inherit; }
 .shelf-line > svg, .shelf-line > img { flex: none; }
-.shelf-line > small { flex: 0 1 auto; max-width: 45%; margin-left: auto; padding-left: var(--s-8); color: var(--text-secondary); font-size: var(--f-12); }
+.shelf-line > small { flex: none; max-width: 45%; margin-left: auto; padding-left: var(--s-8); color: var(--text-secondary); font-size: var(--f-12); }
 .shelf-rest { justify-content: center; color: var(--text-secondary); font-size: var(--f-12); }
 .shelf-sheet > footer { display: flex; flex: none; flex-wrap: wrap; gap: 4px; margin-top: 4px; padding: var(--s-8) 4px 4px; border-top: 1px solid var(--border); }
 .shelf-sheet > footer .button { min-height: var(--h-menu); padding: 0 var(--s-8); font-size: var(--f-12); white-space: nowrap; }
@@ -265,7 +266,16 @@ body:has(.ghost) { background: none; }
 .dialog > header > div { min-width: 0; }
 .dialog > header h2 { font-size: var(--f-16); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .dialog > header p { margin-top: 4px; color: var(--text-secondary); white-space: pre-line; overflow-wrap: anywhere; word-break: keep-all; }
-.dialog-body { flex: 0 1 auto; min-height: 0; overflow: hidden auto; padding: 16px 24px 0; }
+/* 위나 아래에 더 있으면 그쪽에 가는 선이 나온다. 끝까지 굴리면 내용과 함께 움직이는 덮개가 선을 가린다. */
+.dialog-body {
+  --cover: linear-gradient(var(--bg-surface), var(--bg-surface)) no-repeat local;
+  --edge: linear-gradient(var(--border), var(--border)) no-repeat scroll;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 16px 24px 0;
+  background: var(--cover) top / 100% 2px, var(--cover) bottom / 100% 2px, var(--edge) top / 100% 1px, var(--edge) bottom / 100% 1px;
+}
 .dialog > footer { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-8); padding: 24px; }
 .dialog > footer > :first-child:not(:only-child)[data-start] { margin-right: auto; }
 
@@ -303,6 +313,35 @@ body:has(.ghost) { background: none; }
 .setting .cut { flex: 1; }
 .dialog-body h3 { margin: 16px 0 4px; color: var(--text-secondary); font-size: var(--f-12); font-weight: 500; }
 .dialog-body h3:first-child { margin-top: 0; }
+
+/* ── 설정 ────────────────────────────────────────────────── */
+
+.dialog:has(.settings) { width: min(640px, calc(100vw - 32px)); }
+.dialog-body:has(> .settings) { container-type: inline-size; }
+/* 갈래를 바꾸어도 창의 크기는 그대로다. */
+.settings { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--s-24); min-height: 32rem; }
+.settings-tabs { position: sticky; top: 0; display: flex; flex-direction: column; min-width: 13rem; }
+.settings-tabs button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  min-height: var(--h-control);
+  padding: 0 var(--s-12) 0 var(--s-8);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: color var(--t-hover);
+}
+.settings-tabs button:is(:hover, [data-state="active"]) { color: var(--text-primary); }
+.settings-tabs button[data-state="active"] { font-weight: 500; }
+.settings-mark { position: absolute; inset: 0 auto auto 0; border-radius: var(--radius-sm); background: var(--bg-active); }
+.settings-mark[data-move] { transition: transform var(--t-move) var(--ease), width var(--t-move) var(--ease); }
+/* 좁으면 갈래가 위로 올라간다. */
+@container (width < 46rem) {
+  .settings { grid-template-columns: minmax(0, 1fr); gap: var(--s-12); min-height: 0; }
+  .settings-tabs { position: relative; flex-flow: row wrap; min-width: 0; }
+}
 
 /* ── 프로젝트에서 띄우는 창 ──────────────────────────────── */
 

@@ -129,25 +129,28 @@ test('숨긴 항목과 확장자, 확인란을 켜고 끈다', async ({ app }) =
   const { page } = app;
   await app.go(app.path('A'));
   await expect.poll(() => app.names()).toEqual(['가.txt', '나.txt']);
-  await page.getByRole('button', { name: '더보기' }).click();
-  await app.menu('설정').click();
+  await app.settings();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('checkbox', { name: '숨긴 항목 보기' }).click();
   await expect.poll(async () => (await app.names()).length).toBe(3);
   await dialog.getByRole('checkbox', { name: '파일 확장자 보기' }).click();
   await expect.poll(async () => (await app.names()).slice(-2)).toEqual(['가', '나']);
   await dialog.getByRole('checkbox', { name: '선택 확인란' }).click();
+  // 갈래는 화살표로도 옮긴다.
+  await dialog.getByRole('tab', { name: '보기' }).press('ArrowDown');
+  await expect(dialog.getByRole('tab', { name: '열기' })).toBeFocused();
   await dialog.getByRole('checkbox', { name: '한 번 눌러 열기' }).click();
   await dialog.getByRole('button', { name: '닫기' }).click();
   await app.row('가').locator('[data-check]').click();
   await app.row('나').locator('[data-check]').click();
   await expect.poll(() => app.selected()).toEqual(['가', '나']);
 
-  await page.getByRole('button', { name: '더보기' }).click();
-  await app.menu('설정').click();
+  await app.settings('열기');
   await dialog.getByRole('button', { name: '기본값으로 되돌리기' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '되돌리기', exact: true }).click();
   await expect.poll(() => app.names()).toEqual(['가.txt', '나.txt']);
+  // 묻고 나면 보던 갈래로 돌아온다.
+  await expect(dialog.getByRole('checkbox', { name: '한 번 눌러 열기' })).not.toBeChecked();
 });
 
 test('사이드바에서 폴더를 펼쳐 내려간다', async ({ app }) => {
@@ -293,8 +296,7 @@ test('Windows의 애니메이션 설정이 꺼져 있어도 움직이고, 앱의
   await page.keyboard.press('Escape');
   await expect(page.locator('.stage')).toHaveCount(1);
 
-  await page.getByRole('button', { name: '더보기' }).first().click();
-  await app.menu('설정').click();
+  await app.settings();
   await page.getByRole('checkbox', { name: '부드럽게 움직이기' }).click();
   await expect(page.locator('html[data-still]')).toHaveCount(1);
   await page.keyboard.press('Escape');

@@ -11,7 +11,7 @@ import { askLogin, mayChange, needsLogin } from './state/connections';
 import { changeSettings, connectionOf, core, diskOf, isFavorite, isRemote, useCore, viewOf } from './state/core';
 import { onRenamed, readDir, useDirs } from './state/dirs';
 import { chosenOne, isBeside, usePanel } from './state/panel';
-import { isOwnZip, programsOf, startMeasuring } from './state/places';
+import { isOwnZip, programsOf, startMeasuring, usePlaces } from './state/places';
 import { closePreview, isPreviewing, previewFile } from './state/preview';
 import { shownList } from './state/shown';
 import {
@@ -31,7 +31,11 @@ export function selectedEntries(pane: Pane): Entry[] {
 
 export const undo = () => void host.undo().catch(report);
 export const redo = () => void host.redo().catch(report);
-const undoAction = { label: '실행 취소', run: undo };
+/** 방금 한 일을 되돌리는 버튼. `before`는 그 일을 하기 전의 마지막 일이다. 일이 적혔다는 소식은 끝났다는 답보다 늦게 오기도 한다. */
+export function undoAction(before: number) {
+  const { last } = core().history;
+  return { label: '실행 취소', run: undo, undoes: last === before ? null : last };
+}
 
 // ── 열기 ──────────────────────────────────────────────────────
 
@@ -339,9 +343,10 @@ export async function pasteInto(dir: string, picture = false) {
   const since = pickCount();
   try {
     await copied;
+    const { last } = core().history;
     const path = await host.paste(dir, picture);
     if (path === null) return;
-    notify(`복사한 ${object(path.endsWith('.png') ? '그림' : '글자')} 파일로 붙여넣었습니다`, undoAction);
+    notify(`복사한 ${object(path.endsWith('.png') ? '그림' : '글자')} 파일로 붙여넣었습니다`, undoAction(last));
     const pane = activePane();
     if (samePath(dir, folderOf(pane) ?? '')) backToList(pane);
     selectWhenListed(dir, [path], since);
@@ -462,7 +467,6 @@ export const copyPath = (paths: string[]) =>
 
 // ── 지우기 ────────────────────────────────────────────────────
 
-/** 휴지통으로 보낸다. 다른 컴퓨터에는 휴지통이 없을 수 있어, 거기서는 되돌릴 수 없다고 알리고 지운다. */
 /** 디스크의 휴지통 폴더를 버리거나 지우라고 하면 휴지통을 비운다. 다른 것과 함께 골랐으면 그것만 뺀다. */
 function withoutBin(chosen: string[]): string[] {
   const paths = chosen.filter((path) => !isBin(path));
@@ -470,6 +474,7 @@ function withoutBin(chosen: string[]): string[] {
   return paths;
 }
 
+/** 휴지통으로 보낸다. 다른 컴퓨터에는 휴지통이 없을 수 있어, 거기서는 되돌릴 수 없다고 알리고 지운다. */
 export function trashFiles(chosen: string[]) {
   const paths = withoutBin(chosen);
   if (paths.some(isRemote)) return void deleteFiles(paths);
@@ -488,9 +493,13 @@ export const emptyTrash = () => void host.trashEntries().then((entries) => purge
 
 export async function purgeTrash(ids: string[] | null, count: number) {
   if (count === 0) return;
-  const title = ids ? `${count}개를 완전히 삭제합니다` : `휴지통에 있는 ${count}개를 모두 삭제합니다`;
+  const only = ids?.length === 1 ? usePlaces.getState().trash?.find((entry) => entry.id === ids[0]) : undefined;
+  const title = !ids ? `휴지통에 있는 ${count}개를 모두 삭제합니다` : `${only ? quoted(brief(only.name), object) : `${count}개를`} 완전히 삭제합니다`;
   const yes = await confirm({ title, body: '되돌릴 수 없습니다', action: ids ? '삭제' : '휴지통 비우기', danger: true });
-  if (yes) await host.purge(ids).catch(report);
+  if (!yes) return;
+  // 방금 휴지통으로 옮겼다는 알림이 남아 있으면, 그 실행 취소는 이제 되살릴 것이 없다.
+  if (useUi.getState().toast?.action?.undoes !== undefined) useUi.setState({ toast: null });
+  await host.purge(ids).catch(report);
 }
 
 // ── 만들기와 이름 ─────────────────────────────────────────────
@@ -605,9 +614,10 @@ export async function addFavorite(path: string, at: number | null = null) {
 }
 
 export async function removeFavorite(id: number) {
+  const { last } = core().history;
   try {
     await host.removeFavorite(id);
-    notify('즐겨찾기에서 뺐습니다', undoAction);
+    notify('즐겨찾기에서 뺐습니다', undoAction(last));
   } catch (error) {
     report(error);
   }

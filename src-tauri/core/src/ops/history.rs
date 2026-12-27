@@ -80,7 +80,7 @@ impl History {
 
     pub fn state(&self) -> HistoryState {
         let label = |steps: &[Step]| steps.last().map(|s| s.label.clone());
-        HistoryState { undo: label(&self.undo), redo: label(&self.redo) }
+        HistoryState { undo: label(&self.undo), redo: label(&self.redo), last: self.last() }
     }
 }
 

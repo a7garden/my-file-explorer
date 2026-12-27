@@ -1,7 +1,7 @@
 import { ArrowUp, Network } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { host, toAppError } from '../../lib/host';
-import { diskIcon, FOLDER, kindOf, locationIcon } from '../../lib/kinds';
+import { diskIcon, kindOf, knownIcon, locationIcon } from '../../lib/kinds';
 import { pathKey, samePath, serverOf } from '../../lib/paths';
 import { compareNames } from '../../lib/sort';
 import { connectionOf, core, trail, useCore } from '../../state/core';
@@ -45,7 +45,7 @@ export function FolderPicker({ value, onChange, problem }: Props) {
   };
 
   const roots = [
-    ...known.map((item) => ({ path: item.path, name: item.name, icon: FOLDER.icon })),
+    ...known.map((item) => ({ path: item.path, name: item.name, icon: knownIcon(item.name) })),
     ...connections.map((item) => ({ path: item.path, name: item.name, icon: Network })),
     ...disks.filter((disk) => disk.ready).map((disk) => ({ path: disk.path, name: disk.name, icon: diskIcon(disk) })),
     ...locations.map((location) => ({ path: location.path, name: location.name, icon: locationIcon(location) })),

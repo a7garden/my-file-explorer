@@ -108,20 +108,20 @@ export function explainFolder(error: AppError, path: string): string {
   }
 }
 
-const VERB: Record<Job['kind'], [doing: string, done: string]> = {
-  copy: ['복사 중', '복사했습니다'],
-  move: ['이동 중', '옮겼습니다'],
-  trash: ['휴지통으로 이동 중', '휴지통으로 옮겼습니다'],
-  delete: ['삭제 중', '완전히 삭제했습니다'],
-  restore: ['복원 중', '원래 자리로 되돌렸습니다'],
-  undo: ['실행 취소 중', '실행을 취소했습니다'],
-  redo: ['다시 실행 중', '다시 실행했습니다'],
-  build: ['만드는 중', '만들었습니다'],
-  bundle: ['묶는 중', '묶었습니다'],
-  unpack: ['압축 푸는 중', '압축을 풀었습니다'],
-  pack: ['압축하는 중', '압축했습니다'],
-  tidy: ['정리 중', '정리했습니다'],
-  clean: ['비우는 중', '비웠습니다'],
+const VERB: Record<Job['kind'], [doing: string, done: string, failed: string]> = {
+  copy: ['복사 중', '복사했습니다', '복사하지 못했습니다'],
+  move: ['이동 중', '옮겼습니다', '옮기지 못했습니다'],
+  trash: ['휴지통으로 이동 중', '휴지통으로 옮겼습니다', '휴지통으로 옮기지 못했습니다'],
+  delete: ['삭제 중', '완전히 삭제했습니다', '삭제하지 못했습니다'],
+  restore: ['복원 중', '원래 자리로 되돌렸습니다', '복원하지 못했습니다'],
+  undo: ['실행 취소 중', '실행을 취소했습니다', '되돌리지 못했습니다'],
+  redo: ['다시 실행 중', '다시 실행했습니다', '다시 실행하지 못했습니다'],
+  build: ['만드는 중', '만들었습니다', '만들지 못했습니다'],
+  bundle: ['묶는 중', '묶었습니다', '묶지 못했습니다'],
+  unpack: ['압축 푸는 중', '압축을 풀었습니다', '풀지 못했습니다'],
+  pack: ['압축하는 중', '압축했습니다', '압축하지 못했습니다'],
+  tidy: ['정리 중', '정리했습니다', '정리하지 못했습니다'],
+  clean: ['비우는 중', '비웠습니다', '비우지 못했습니다'],
 };
 
 /** 되돌리기와 다시 실행은 무엇을 했는지 이름 대신 일로 말한다. 디스크 정리는 여러 곳의 것을 한꺼번에 비워서 부를 이름이 없다. */
@@ -145,10 +145,19 @@ export function doing(job: Job): [what: string, doing: string] {
       return ['', '공간이 부족해 멈췄습니다'];
     case 'done':
     case 'cancelled':
-      return ['', `${count(job.failures.length)}개를 처리하지 못했습니다`];
+      return ['', notDone(job)];
     default:
       return [what, job.verifying ? '확인 중' : VERB[job.kind][0]];
   }
+}
+
+/** 디스크 정리에서 찾은 뒤에 바뀐 것뿐인지. 일부러 지우지 않은 것이다. */
+export const isLeftAlone = (job: Job) => job.kind === 'clean' && job.failures.every(({ error }) => error.code === 'verifyFailed');
+
+/** 다 하지 못한 일의 제목. ‘3개를 복사하지 못했습니다’. 하나라도 읽지 못하면 zip을 만들지 않으므로, 묶고 압축하는 일은 개수를 세지 않는다. */
+export function notDone(job: Job): string {
+  const failed = isLeftAlone(job) ? '그대로 두었습니다' : VERB[job.kind][2];
+  return job.kind === 'bundle' || job.kind === 'pack' ? failed : `${count(job.failures.length)}개를 ${failed}`;
 }
 
 /** 다른 곳을 가리키는 링크는 푼 자리 밖을 건드릴 수 있어 zip에 넣지도, 풀지도 않는다. */
@@ -160,6 +169,8 @@ export function finished(job: Job): string {
   if (job.cleaned && (job.phase !== 'cancelled' || job.cleaned.freed || job.cleaned.moved)) return doneText(job.cleaned);
   if (isPlain(job) && job.kind !== 'clean') return verb;
   if (job.phase === 'cancelled') return '작업을 그만두었습니다';
+  // 모두 건너뛰었거나, 잘라낸 것을 있던 폴더에 도로 붙여넣었다.
+  if (['copy', 'move', 'unpack'].includes(job.kind) && !job.results.length && !job.links) return '바뀐 것이 없습니다';
   if (job.kind === 'tidy') return `‘${brief(job.firstName)}’ 폴더를 ${verb}`;
   const without = job.links ? ` · ${linksText(job.links)}` : '';
   if (job.kind === 'bundle' || job.kind === 'pack') return `${quoted(brief(nameOf(job.results[0] ?? '')), toward)} ${verb}${without}`;

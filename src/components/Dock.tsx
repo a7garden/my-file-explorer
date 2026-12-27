@@ -28,11 +28,14 @@ const isOver = (job: Job) => job.phase === 'done' || job.phase === 'cancelled';
 const isShown = (job: Job) => !isOver(job) || job.failures.length > 0 || (job.build !== null && job.phase === 'done');
 const useJobs = () => useCore(useShallow((state) => state.jobs.filter((job) => job.window === state.window && isShown(job))));
 
+/** 고른 것에 할 일을 아래에 늘어놓을 화면. 휴지통에서는 되살리거나 지우는 것뿐이고 두 번 눌러 열 수도 없어서, 하나만 골라도 나온다. */
 const useMany = () =>
   useTabs((state) => {
     const pane = state.tabs.length ? activePane(state) : null;
+    if (!pane) return null;
+    const { kind } = placeOf(pane);
     // 정리하는 화면에서 고른 것은 바뀔 이름이나 지울 것이라, 파일을 옮기고 지우는 버튼을 두지 않는다.
-    return pane && !['home', 'network'].includes(placeOf(pane).kind) && !isWorking(pane) && pane.selected.size > 1 ? pane : null;
+    return !['home', 'network'].includes(kind) && !isWorking(pane) && pane.selected.size > (kind === 'trash' ? 0 : 1) ? pane : null;
   });
 
 /** 아래에 떠 있는 막대가 마지막 줄을 가리지 않게 남길 높이 */
@@ -87,6 +90,8 @@ function Jobs({ jobs }: { jobs: Job[] }) {
   const spread = open && rest.length > 0;
   const box = useLeave<HTMLDivElement>();
   useOutside(box, () => spread && useUi.setState({ jobsOpen: false }));
+  // 다 끝나 막대가 사라졌으면, 다음 일은 접힌 채로 시작한다.
+  useEffect(() => () => useUi.setState({ jobsOpen: false }), []);
   return (
     <div ref={box} className="pill jobs" data-one={rest.length || first!.build ? undefined : ''} role="status">
       <JobLine job={first!} more={spread ? -1 : rest.length} />
@@ -204,7 +209,7 @@ function BuildLine({ job, build: { goal, since, line, caution }, more }: LinePro
   );
 }
 
-/** 두 개 이상 고르면 나오는 버튼들. 개수와 크기는 맨 아래 줄에 있다. */
+/** 여러 개를 고르면 나오는 버튼들. 개수와 크기는 맨 아래 줄에 있다. */
 function Tools({ pane }: { pane: Pane }) {
   const paths = [...pane.selected];
   const connection = useCore((state) => connectionOf(state, paths[0]!));

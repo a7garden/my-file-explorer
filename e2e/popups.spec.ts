@@ -208,3 +208,36 @@ test('적은 것이 없는 창은 바깥을 누르면 닫히고, 적던 것이 �
   await connect.getByRole('button', { name: '취소' }).click();
   await expect(connect).toHaveCount(0);
 });
+
+test('메뉴에 넣을 것을 묻는 사이에 다른 것을 누르면, 앞의 메뉴는 뒤늦게 열리지 않는다', async ({ app }) => {
+  app.files({ '자료/가.txt': '', '자료/나/': '' });
+  await app.start();
+  const { page } = app;
+  await app.go(app.path('자료'));
+  // 이 파일을 여는 프로그램이 무엇인지 묻는 답이 오지 않는다. 메뉴는 조금 기다렸다가 이름 없이 열린다.
+  await page.evaluate(() => {
+    const shim = window as unknown as { __core: (cmd: string, args: unknown) => Promise<unknown> };
+    const ask = shim.__core;
+    shim.__core = (cmd, args) => (cmd === 'programs' ? new Promise(() => {}) : ask(cmd, args));
+  });
+  const late = () => page.waitForTimeout(400);
+  const ask = async (name: string) => {
+    const asked = page.evaluate(() => new Promise<void>((done) => addEventListener('contextmenu', () => done(), { once: true })));
+    await app.row(name).click({ button: 'right' });
+    await asked;
+  };
+  await ask('가.txt');
+  await expect(app.menu('이름 변경')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  await ask('가.txt');
+  await page.keyboard.press('Escape');
+  await late();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  await ask('가.txt');
+  await ask('나');
+  await late();
+  await expect(app.menu('새 탭에서 열기')).toBeVisible();
+});

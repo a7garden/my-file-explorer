@@ -1,8 +1,10 @@
 /** 모든 창이 함께 보는 상태. 핵심이 알려 주는 대로 바뀐다. */
 
+import { Network, type LucideIcon } from 'lucide-react';
 import { create } from 'zustand';
 import type { Boot, Connection, Entry, FolderView, Order, Settings, ViewChange } from '../bindings/core';
 import { host } from '../lib/host';
+import { diskIcon, folderKind, knownIcon, locationIcon } from '../lib/kinds';
 import { computerOf, crumbs, isBin, isInside, isLinux, nameOf, pathKey, setWindowsPaths, volumeOf, type Crumb } from '../lib/paths';
 
 export type CoreState = Omit<Boot, 'tabs'>;
@@ -126,6 +128,15 @@ export function placeName(state: Named, path: string): string {
   const key = pathKey(path);
   const named = [state.connections, state.disks, state.known, state.locations].flat().find((item) => pathKey(item.path) === key);
   return named?.name ?? nameOf(path).normalize('NFC');
+}
+
+/** 사이드바와 탭처럼 다니는 자리에 그릴 아이콘 */
+export function placeIcon(state: Named, path: string, isLink = false): LucideIcon {
+  const key = pathKey(path);
+  const at = <T extends { path: string }>(list: T[]) => list.find((item) => pathKey(item.path) === key);
+  const [connection, disk, known, location] = [at(state.connections), at(state.disks), at(state.known), at(state.locations)];
+  if (connection) return Network;
+  return disk ? diskIcon(disk) : known ? knownIcon(known.name) : location ? locationIcon(location) : folderKind(path, isLink).line;
 }
 
 /** 어디인지 짧게. 문서나 다운로드처럼 이름이 있는 곳에서부터 적는다. ‘다운로드 › 여행’ */

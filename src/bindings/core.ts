@@ -365,7 +365,7 @@ system: boolean, readOnly: boolean,
  */
 isLink: boolean, };
 
-export type ErrorCode = "notFound" | "accessDenied" | "inUse" | "diskFull" | "disconnected" | "alreadyExists" | "invalidName" | "intoItself" | "noRecycleBin" | "verifyFailed" | "notConnected" | "loginNeeded" | "wrongPassword" | "loginRefused" | "loginConflict" | "readOnly" | "changed" | "locked" | "cancelled" | "unsupported" | "other";
+export type ErrorCode = "notFound" | "accessDenied" | "inUse" | "diskFull" | "disconnected" | "alreadyExists" | "invalidName" | "intoItself" | "noRecycleBin" | "notInBin" | "verifyFailed" | "notConnected" | "loginNeeded" | "wrongPassword" | "loginRefused" | "loginConflict" | "readOnly" | "changed" | "locked" | "cancelled" | "unsupported" | "other";
 
 export type Failure = { path: string, name: string, error: AppError, };
 
@@ -394,7 +394,11 @@ export type HistoryState = {
 /**
  * `3개 이동`처럼 되돌릴 일의 이름
  */
-undo: string | null, redo: string | null, };
+undo: string | null, redo: string | null, 
+/**
+ * 되돌릴 일을 시킨 차례. 작업이면 그 작업의 번호와 같고, 되돌릴 것이 없으면 0이다
+ */
+last: number, };
 
 export type Job = { id: number, kind: JobKind, phase: JobPhase, 
 /**

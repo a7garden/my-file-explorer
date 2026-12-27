@@ -22,6 +22,8 @@ pub enum ErrorCode {
     IntoItself,
     /// 휴지통이 없거나, 너무 커서 휴지통에 들어가지 않음
     NoRecycleBin,
+    /// 휴지통을 비워서 되살릴 것이 없음
+    NotInBin,
     /// 옮긴 뒤 확인했을 때 내용이 원본과 다름
     VerifyFailed,
     /// 등록했지만 아직 접속하지 않은 주소
