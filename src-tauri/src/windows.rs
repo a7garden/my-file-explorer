@@ -322,29 +322,33 @@ pub fn follow_maximize<R: Runtime>(window: &WebviewWindow<R>) {
 }
 
 /// 창을 내렸는지 다시 올렸는지 적는다. 쉬던 창은 올리자마자 깨운다.
-pub fn lowered<R: Runtime>(handle: &AppHandle<R>, label: &str, down: bool) {
-    let app = app(handle);
+///
+/// 창의 크기로는 알 수 없다. 제목 줄을 직접 그린 창은 내려도 크기가 0이 되지 않는다.
+pub fn lowered<R: Runtime>(window: &WebviewWindow<R>) {
+    let app = app(window.app_handle());
+    let down = window.is_minimized().unwrap_or(false);
+    let mut all = app.windows.down.lock();
     if down {
-        app.windows.down.lock().entry(label.to_string()).or_insert(Some(Instant::now()));
-        return;
-    }
-    let slept = app.windows.down.lock().remove(label) == Some(None);
-    if slept {
-        handle.get_webview_window(label).iter().for_each(|window| spare(window, false));
+        all.entry(window.label().to_string()).or_insert(Some(Instant::now()));
+    } else if all.remove(window.label()) == Some(None) {
+        drop(all);
+        spare(window, false);
     }
 }
 
 /// 한동안 내려 둔 창이 쓰던 메모리를 돌려준다. 풀어 둔 그림처럼, 다시 볼 때 만들면 되는 것을 비운다.
 pub fn rest<R: Runtime>(handle: &AppHandle<R>) {
-    let mut tired = Vec::new();
-    for (label, since) in app(handle).windows.down.lock().iter_mut() {
-        if since.is_some_and(|at| at.elapsed() > REST_AFTER) {
-            *since = None;
-            tired.push(label.clone());
+    let app = app(handle);
+    let down: Vec<String> = app.windows.down.lock().keys().cloned().collect();
+    for window in down.iter().filter_map(|label| handle.get_webview_window(label)) {
+        // 다시 올렸다는 소식을 놓쳤으면 여기서라도 깨운다.
+        lowered(&window);
+        let mut all = app.windows.down.lock();
+        let tired = all.get_mut(window.label()).and_then(|since| since.take_if(|at| at.elapsed() > REST_AFTER));
+        drop(all);
+        if tired.is_some() {
+            spare(&window, true);
         }
-    }
-    for window in tired.iter().filter_map(|label| handle.get_webview_window(label)) {
-        spare(&window, true);
     }
 }
 
@@ -358,7 +362,12 @@ fn spare<R: Runtime>(window: &WebviewWindow<R>, on: bool) {
         use windows_core::Interface;
         let low =
             if on { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+        let there = window.clone();
         let _ = window.with_webview(move |webview| {
+            // 이 차례가 오기 전에 다시 올렸을 수 있다. 보고 있는 창은 쉬게 하지 않는다.
+            if on && !there.is_minimized().unwrap_or(false) {
+                return;
+            }
             let page = unsafe { webview.controller().CoreWebView2() }.and_then(|page| page.cast::<ICoreWebView2_19>());
             if let Ok(page) = page {
                 let _ = unsafe { page.SetMemoryUsageTargetLevel(low) };

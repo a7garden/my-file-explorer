@@ -15,8 +15,9 @@ import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { App, look, shown } from './app';
 import {
-  captureWindow, closeChrome, closeExplorers, desktopFolder, effects, explorers, folderSettings, front, memoryOfPages, openChrome, openFromProgram, openInDialog,
-  openInExplorer, openOnDesktop, overMaximize, powershell, raiseWindow, shootDesktop, SHOTS, unzipByExplorer, wheel, winE, zipByExplorer,
+  captureWindow, closeChrome, closeExplorers, closeMenuOnMaximize, desktopFolder, effects, explorers, folderSettings, front, KEY, memoryOfPages,
+  openChrome, openFromProgram, openInDialog, openInExplorer, openOnDesktop, overMaximize, powershell, raiseWindow, shootDesktop, SHOTS, typeKeys,
+  unzipByExplorer, useKorean, wheel, winE, zipByExplorer,
 } from './desktop';
 import { docx, hangul, pptx, xlsx } from './documents';
 import { pdf, png, scenery, video } from './made';
@@ -322,6 +323,60 @@ if (previous) {
     effects(true);
   });
 
+  if (WINDOWS) test('Alt만 눌러도 화면이 멈추지 않고, 진짜 한글 입력기로 이름을 쳐서 찾는다', async ({ app }) => {
+    app.files({ 'A/회의/회의록.txt': '', 'A/가지.txt': '', 'A/감자.txt': '감자 이야기', 'A/고구마.txt': '', 'A/도라지.txt': '' });
+    useKorean(true);
+    try {
+      await app.start();
+      const { page } = app;
+      const { alt, ctrl, down, enter, f2, f10, hangul, home, space, up } = KEY;
+      const chosen = (name: string) => expect.poll(() => app.selected()).toEqual([name]);
+      await app.go(app.path('A'));
+      await app.row('회의').click();
+      raiseWindow();
+      // 보여 줄 메뉴가 없는 창에서 메뉴 키를 누르면, 무엇이든 하나 더 누를 때까지 화면이 멈추던 일이 있었다.
+      typeKeys(alt, down);
+      await chosen('가지.txt');
+      typeKeys(f10, down);
+      await chosen('감자.txt');
+      typeKeys(home, enter);
+      await expect(app.row('회의록.txt')).toBeVisible();
+      typeKeys([alt, up], down);
+      await chosen('가지.txt');
+
+      // 두벌식 자판에서 ㄱ, ㅏ, ㅁ, ㄷ, ㅎ이 있는 자리
+      const [ㄱ, ㅏ, ㅁ, ㄷ, ㅎ] = [0x52, 0x4B, 0x41, 0x45, 0x47];
+      const list = page.locator('.typed');
+      await list.evaluate((input) => input.addEventListener('input', (event) => input.setAttribute('data-first', (event as InputEvent).data!), { once: true }));
+      typeKeys(hangul, home, ㄱ);
+      const letter = await list.getAttribute('data-first');
+      console.log(`한글 입력기로 친 글자: ${letter}`);
+      test.skip(letter !== 'ㄱ', '이 Windows에서는 한글 입력기를 켤 수 없다');
+      await chosen('가지.txt');
+      typeKeys(home, ㄱ, ㄱ);
+      await chosen('감자.txt');
+      typeKeys(home, ㄱ, down);
+      await chosen('감자.txt');
+      typeKeys(home, ㄷ, f2);
+      await expect(page.locator('.rename')).toHaveValue('도라지.txt');
+      await page.keyboard.press('Escape');
+      typeKeys(home, ㄷ, [ctrl, 0x46]);
+      const search = page.getByRole('textbox', { name: '이 폴더에서 찾기' });
+      await expect(search).toBeFocused();
+      await expect(search).toHaveValue('');
+      await page.keyboard.press('Escape');
+      typeKeys(home, ㄱ, ㅏ, ㅁ, space);
+      await expect(shown(page)).toContainText('감자 이야기');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.preview')).toHaveCount(0);
+      typeKeys(home, ㅎ, enter);
+      await expect(app.row('회의록.txt')).toBeVisible();
+      expect(await app.selected()).toEqual([]);
+    } finally {
+      useKorean(false);
+    }
+  });
+
   if (WINDOWS) test('Windows가 최대화 버튼을 알아보고, 한동안 내려 둔 창은 메모리를 돌려준다', async ({ app, shoot }) => {
     app.files(Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`사진/${i}.png`, png(1600, 1000, scenery(i / 24))])));
     await app.start();
@@ -346,6 +401,9 @@ if (previous) {
     await expect.poll(name).not.toBe(before);
     overMaximize(true);
     await expect.poll(name).toBe(before);
+    // Alt+스페이스바로 여는 창 메뉴는 그대로 나온다. 버튼을 눌러 닫은 다음 마우스가 나가면 버튼의 색도 돌아온다.
+    expect(closeMenuOnMaximize()).toBe(true);
+    await expect(maximize).not.toHaveAttribute('data-hover');
 
     await app.go(app.path('사진'));
     await app.row('0.png').click();
@@ -356,13 +414,19 @@ if (previous) {
       await page.waitForTimeout(150);
     }
     await page.keyboard.press('Escape');
+    await page.keyboard.press('Home');
     const used = memoryOfPages();
     await page.getByRole('button', { name: '최소화' }).click();
     await page.waitForTimeout(75_000);
     const rested = memoryOfPages();
+    app.files({ '사진/쉬는 동안 생긴 폴더/': '' });
     raiseWindow();
+    // 올리면 쉬는 동안 바뀐 것이 보이고, 진짜 키보드도 바로 듣는다.
+    await expect(app.row('쉬는 동안 생긴 폴더')).toBeVisible();
     await app.row('3.png').click();
-    await expect(app.row('3.png')).toHaveAttribute('aria-selected', 'true');
+    typeKeys(KEY.down);
+    await expect.poll(() => app.selected()).toEqual(['4.png']);
+    await page.waitForTimeout(3000);
     console.log(`화면이 쓰는 메모리: ${used}MB → 내려 둔 지 1분 뒤 ${rested}MB → 다시 올린 다음 ${memoryOfPages()}MB`);
     expect(rested, '내려 두면 줄어든다').toBeLessThan(used * 0.9);
   });

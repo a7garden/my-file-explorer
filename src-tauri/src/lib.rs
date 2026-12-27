@@ -107,12 +107,16 @@ pub fn on_event<R: Runtime>(handle: &AppHandle<R>, event: &RunEvent) {
             api.prevent_close();
             windows::close(handle, label);
         }
-        WindowEvent::Focused(true) if label != windows::GHOST => windows::focused(handle, label),
+        WindowEvent::Focused(true) if label != windows::GHOST => {
+            handle.get_webview_window(label).iter().for_each(windows::lowered);
+            windows::focused(handle, label);
+        }
         WindowEvent::Moved(_) => windows::moved(handle, label),
-        WindowEvent::Resized(size) => {
-            handle.get_webview_window(label).iter().for_each(windows::follow_maximize);
-            // Windows는 창을 내리면 크기가 없어졌다고 알린다.
-            windows::lowered(handle, label, size.width == 0);
+        WindowEvent::Resized(_) => {
+            if let Some(window) = handle.get_webview_window(label) {
+                windows::follow_maximize(&window);
+                windows::lowered(&window);
+            }
             windows::moved(handle, label);
         }
         WindowEvent::ScaleFactorChanged { .. } if label != windows::GHOST => {

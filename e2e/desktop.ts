@@ -112,6 +112,7 @@ const HAND = `
 Add-Type -Namespace Win -Name Hand -UsingNamespace System.Threading -MemberDefinition '
   [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
   [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, int data, IntPtr extra);
+  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint key, uint how);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
@@ -120,6 +121,15 @@ Add-Type -Namespace Win -Name Hand -UsingNamespace System.Threading -MemberDefin
     foreach (byte key in keys) keybd_event(key, 0, 0, IntPtr.Zero);
     Thread.Sleep(50);
     for (int i = keys.Length; i-- > 0;) keybd_event(keys[i], 0, 2, IntPtr.Zero);
+  }
+  // 입력기는 자판의 자리까지 본다. 화살표와 Home은 숫자판에도 같은 자리가 있어 따로 알린다.
+  static void Stroke(byte key, uint how) {
+    keybd_event(key, (byte)MapVirtualKey(key, 0), how | (key >= 0x21 && key <= 0x2E ? 1u : 0u), IntPtr.Zero); Thread.Sleep(15);
+  }
+  public static void Type(params byte[] keys) {
+    foreach (byte key in keys) Stroke(key, 0);
+    for (int i = keys.Length; i-- > 0;) Stroke(keys[i], 2);
+    Thread.Sleep(40);
   }
   public static void Point(double x, double y) { SetCursorPos((int)x, (int)y); Thread.Sleep(200); }
   public static void Click() { mouse_event(2, 0, 0, 0, IntPtr.Zero); mouse_event(4, 0, 0, 0, IntPtr.Zero); Thread.Sleep(80); }
@@ -170,6 +180,14 @@ Add-Type -Namespace Win -Name Frame -MemberDefinition '
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int size);
   [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string name, string title);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  public static IntPtr Seen(string name) {
+    IntPtr window = IntPtr.Zero;
+    do window = FindWindowEx(IntPtr.Zero, window, name, null); while (window != IntPtr.Zero && !IsWindowVisible(window));
+    return window;
+  }
+  public static bool IsMenuOpen() { return Seen("#32768") != IntPtr.Zero; }
   public static Point Corner(IntPtr window) {
     Rect inside; GetClientRect(window, out inside);
     Point point; point.X = inside.Right; point.Y = 0; ClientToScreen(window, ref point); return point;
@@ -183,7 +201,8 @@ Add-Type -Namespace Win -Name Frame -MemberDefinition '
   }
 '
 $frame = [Win.Frame]
-$window = (Get-Process my-file-explorer | ? { $_.MainWindowHandle -ne 0 } | select -First 1).MainWindowHandle
+# 앱에는 두 번 켜지는 것을 막는 창도 있다. 앱의 창을 내려 두면 Windows는 그 창을 앱의 창이라고 알려 준다.
+$window = Wait-For '앱의 창이 없습니다' { $seen = $frame::Seen('Tauri Window'); if ($seen -ne [IntPtr]::Zero) { $seen } }
 `;
 
 /** 최대화 버튼에 진짜 마우스를 올린 다음 Windows에 물어본 것 */
@@ -214,6 +233,19 @@ export const overMaximize = (press = false): MaximizeButton => JSON.parse(powers
   if (${press ? '$true' : '$false'}) { $hand::Click() }
   $seen | ConvertTo-Json -Compress`)) as MaximizeButton;
 
+/** Alt+스페이스바로 연 창 메뉴를 최대화 버튼을 눌러 닫고, 마우스를 치운다. 메뉴가 떠 있는 동안에는 마우스가 어디에 있는지 창이 듣지 못한다. 메뉴가 보였는지 알려 준다. */
+export const closeMenuOnMaximize = () => powershell(`${FRAME}
+  $hand::Raise($window)
+  $at = $frame::Corner($window)
+  $hand::Point($at.X - 400, $at.Y + 300)
+  $hand::Type(0x12, 0x20)
+  Start-Sleep -Milliseconds 300
+  $frame::IsMenuOpen()
+  $hand::Point($at.X - 72, $at.Y + 20)
+  $hand::Click()
+  Start-Sleep -Milliseconds 300
+  $hand::Point($at.X - 400, $at.Y + 300)`) === 'True';
+
 /** 내려 둔 창을 다시 올린다. */
 export const raiseWindow = () => powershell(`${FRAME} [void]$frame::ShowWindow($window, 9); $hand::Raise($window)`);
 
@@ -242,6 +274,17 @@ export const openChrome = (cache: string) => powershell(`
 export const closeChrome = () => powershell(`
   Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force
   for ($i = 0; $i -lt 50 -and (Get-Process chrome -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 200 }`);
+
+export const KEY = { enter: 0x0D, shift: 0x10, ctrl: 0x11, alt: 0x12, hangul: 0x15, space: 0x20, home: 0x24, up: 0x26, down: 0x28, f2: 0x71, f10: 0x79 };
+/** 맨 앞의 창에서 키를 차례로 눌렀다 뗀다. 배열로 준 것은 앞의 키를 누른 채 뒤의 키를 누른다. */
+export const typeKeys = (...keys: (number | number[])[]) =>
+  powershell(`${HAND} ${keys.map((key) => `$hand::Type(${[key].flat().join(', ')})`).join('; ')}`);
+
+/** 한글 입력기를 넣거나 뺀다. GitHub의 Windows에는 영어 자판만 있다. */
+export const useKorean = (on: boolean) => powershell(`
+  Set-WinUserLanguageList (New-WinUserLanguageList ${on ? 'ko-KR' : 'en-US'}) -Force
+  if (-not (Get-Process ctfmon -ErrorAction SilentlyContinue)) { Start-Process ctfmon }
+  Start-Sleep 4`);
 
 /** Win+E */
 export const winE = () => powershell(`${HAND} $hand::Press(0x5B, 0x45)`);
