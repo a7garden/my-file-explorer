@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { menu } from '../../lib/menu';
 import { useRelay } from '../../lib/motion';
 import { nextZoom } from '../../lib/preview';
+import { previewed, useTabs } from '../../state/tabs';
 import { openMenu, under } from '../../state/ui';
 import { useDockSlot } from '../Dock';
 import { IconButton } from '../parts';
@@ -16,7 +17,9 @@ interface Props {
 /** 아래에 떠 있는 도구막대. 쪽, 배율, 재생처럼 보는 동안 쓰는 것을 담는다. 진행 상황과 알림의 아래에 놓인다. */
 export function Pill(props: Props) {
   const slot = useDockSlot((state) => state.element);
-  return slot && createPortal(<Box {...props} />, slot);
+  // 닫기 시작하면 함께 물러난다. 미리보기가 다 사라진 다음까지 혼자 남아 있지 않게 한다.
+  const open = useTabs((state) => previewed(state) !== null);
+  return open && slot && createPortal(<Box {...props} />, slot);
 }
 
 function Box({ label, children }: Props) {

@@ -45,6 +45,8 @@
   list-style: none;
 
   > li { display: flex; align-items: center; min-width: 0; }
+  /* 막대에서도 오른쪽 끝에 있다. 고를 때마다 앞의 것이 생기고 없어져도 밀리지 않는다. */
+  > :last-child { margin-left: auto; }
   i { flex: none; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; }
   /* 바탕과 거의 같은 색이라 테두리가 있어야 보인다. */
   [data-part="free"] { box-shadow: inset 0 0 0 1px var(--border); }

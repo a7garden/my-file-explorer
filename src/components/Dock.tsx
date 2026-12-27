@@ -72,7 +72,7 @@ export function Dock() {
   const through = useDrag(({ payload }) => payload !== null);
   // 아래에 새 막대가 나오면 위에 있던 것들이 자리를 비켜 올라간다.
   const dock = useRef<HTMLDivElement>(null);
-  useSlide(dock, '.pill, .toast', [jobs.length > 0, previewing, dragging, holds, many !== null].join());
+  useSlide(dock, '.pill, .toast', 'y', [jobs.length > 0, previewing, dragging, holds, many !== null].join());
   return (
     <div ref={dock} className="dock" data-low={previewing || undefined} data-through={through || undefined} style={{ '--lift': `${lift}px` } as CSSProperties}>
       <ToastView />
@@ -94,7 +94,7 @@ function Jobs({ jobs }: { jobs: Job[] }) {
   // 다 끝나 막대가 사라졌으면, 다음 일은 접힌 채로 시작한다.
   useEffect(() => () => useUi.setState({ jobsOpen: false }), []);
   return (
-    <div ref={box} className="pill jobs" data-one={rest.length || first!.build ? undefined : ''} role="status">
+    <div ref={box} className="pill jobs" role="status">
       <JobLine job={first!} more={spread ? -1 : rest.length} />
       <Fold open={spread}>{rest.map((job) => <JobLine key={job.id} job={job} more={0} />)}</Fold>
     </div>

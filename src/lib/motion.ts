@@ -256,11 +256,12 @@ export function roll(element: HTMLElement, open: boolean, now: number): Animatio
 // ── 자리 옮기기 ───────────────────────────────────────────────
 
 /**
- * 차례가 바뀌거나 사이에 무엇이 들어오면, 남은 것들이 새 자리까지 미끄러져 간다.
+ * 차례가 바뀌거나 사이에 무엇이 들어오면, 남은 것들이 새 자리까지 늘어선 쪽(`way`)으로 미끄러져 간다.
  * `order`가 달라질 때만 잰다. 새로 들어온 것은 그 자리에서 나타난다.
+ * 패널이 오가며 옮기는 것(`transform`)과 겹쳐도 함께 움직이게 `translate`로 옮긴다.
  * 스크롤처럼 다 바뀐 너비로 맞춰야 하는 것은 `settle`에서 한다. 움직이기 시작하면 너비가 아직 옛것이다.
  */
-export function useSlide(container: RefObject<HTMLElement | null>, items: string, order: string, settle?: () => void) {
+export function useSlide(container: RefObject<HTMLElement | null>, items: string, way: 'x' | 'y', order: string, settle?: () => void) {
   const last = useRef(order);
   const running = useRef<(Animation | null)[]>([]);
   const before = useRef<{ at: Map<Element, DOMRect>; width: number } | null>(null);
@@ -283,11 +284,11 @@ export function useSlide(container: RefObject<HTMLElement | null>, items: string
     const width = widthOf();
     const moves = all().map((element) => ({ element, from: old.at.get(element), to: element.getBoundingClientRect() }));
     for (const { element, from, to } of moves) {
-      const [x, y] = from ? [from.left - to.left, from.top - to.top] : [0, 0];
+      const by = from ? from[way] - to[way] : 0;
       if (!from) slide(element, [{ opacity: 0 }, { opacity: 1 }]);
-      else if (Math.abs(x) > 0.5 || Math.abs(y) > 0.5) slide(element, [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }]);
+      else if (Math.abs(by) > 0.5) slide(element, [{ translate: way === 'x' ? `${by}px` : `0 ${by}px` }, { translate: 'none' }]);
     }
-    if (!old.width || Math.abs(width - old.width) < 1) return;
+    if (way === 'y' || !old.width || Math.abs(width - old.width) < 1) return;
     // 줄이 길어지거나 짧아지면 끝도 함께 움직여, 옆에 붙은 것이 따라온다. 그동안 안의 것은 다 바뀐 다음의 너비로 둔다.
     slide(container.current, [{ width: `${old.width}px` }, { width: `${width}px` }]);
     for (const { element, to } of moves) {

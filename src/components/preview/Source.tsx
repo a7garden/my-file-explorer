@@ -129,6 +129,8 @@ export function Source({ entry, on, onReady, onTrouble }: ViewerProps) {
       const top = place.top ?? 0;
       editor.current?.destroy();
       const view = (editor.current = new EditorView({ state, parent: box.current! }));
+      // 처음 그리기 전에 줄의 높이를 재게 한다. 그러지 않으면 첫 장면에서 줄 번호가 글과 어긋난다.
+      view.lineBlockAtHeight(0);
       setRead({ encoding: part.encoding, next: part.next });
       while (live && now.next !== null && view.state.doc.length < top) await more();
       if (!live) return;

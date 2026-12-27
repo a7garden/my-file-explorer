@@ -318,7 +318,7 @@ export function Sidebar() {
   const { place } = useCurrent();
   const list = useRef<HTMLDivElement>(null);
   // 차례를 바꾸거나, 등록하거나, 빼면 나머지가 그 자리로 미끄러져 간다.
-  useSlide(list, '.side-item, .side-section', useCore((state) => [
+  useSlide(list, '.side-item, .side-section', 'y', useCore((state) => [
     ...state.settings.sidebar.map((section) => section.id), ...state.favorites.map((item) => `favorite ${item.id}`),
     ...state.connections.map((item) => `connection ${item.id}`), ...[...state.disks, ...state.locations].map((item) => item.path),
   ].join('|')));

@@ -64,7 +64,7 @@ export function TitleBar() {
   useLayoutEffect(reveal, [active]);
   // 고른 탭의 흰 바탕은 탭 사이를 미끄러져 다니고, 탭도 새 자리까지 미끄러진다.
   const mark = useMark(strip, '[aria-selected="true"]', [tabs, active, stripAt]);
-  useSlide(strip, '.tab', tabs.map((tab) => tab.id).join('|'), reveal);
+  useSlide(strip, '.tab', 'x', tabs.map((tab) => tab.id).join('|'), reveal);
 
   const folders = payload?.kind === 'files' && payload.allFolders;
   const gap = (index: number) => stripAt === index && <i key={`gap${index}`} className="tab-gap" />;
