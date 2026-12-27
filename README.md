@@ -1,6 +1,6 @@
 # 나만의 파일 탐색기
 
-Windows 11에서 쓰는 개인용 파일 탐색기. 무엇을 만드는지는 [docs/기능명세서.md](docs/기능명세서.md)에, 버전마다 바뀐 점은 [CHANGELOG.md](CHANGELOG.md)에 있다.
+Windows 11에서 쓰는 개인용 파일 탐색기. 무엇을 만드는지는 [docs/기능명세서.md](docs/기능명세서.md)에, 버전마다 바뀐 점은 [CHANGELOG.md](CHANGELOG.md)에, 다음에 할 일은 [docs/남은일.md](docs/남은일.md)에 있다.
 
 지금은 명세서의 개발 순서 가운데 **4단계**까지 만들었고, 매일 쓰는 길을 다듬고 있다.
 
