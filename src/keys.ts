@@ -358,10 +358,10 @@ function goToFound(event: KeyboardEvent): boolean {
   return true;
 }
 
-/** 스페이스바. 고른 파일이면 크게 미리 보고, Ctrl+화살표로 옮겨 온 것이면 고른다. Ctrl과 함께 누르면 고르거나 뺀다. */
+/** 스페이스바. 고른 파일이면 크게 미리 보고, Ctrl+화살표로 옮겨 온 것이면 고른다. Ctrl과 함께 누르면 고르거나 뺀다. Alt와 함께 누르면 Windows가 창 메뉴를 연다. */
 function pressSpace(event: KeyboardEvent): boolean {
   const now = pane();
-  if (event.code !== 'Space' || now.cursor === null) return false;
+  if (event.code !== 'Space' || event.altKey || now.cursor === null) return false;
   if (!event.ctrlKey && now.selected.has(now.cursor) && openPreview()) return true;
   if (isHome()) return true;
   const next = new Set(now.selected);

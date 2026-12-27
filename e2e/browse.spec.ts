@@ -70,6 +70,21 @@ test('NumLock을 끈 숫자판의 화살표와 Home, End로도 목록을 오간�
   await expect(app.row('속.txt')).toBeVisible();
 });
 
+test('Alt+스페이스바는 창 메뉴를 여는 Windows에 맡긴다', async ({ app }) => {
+  app.files({ 'A/가.txt': '첫째' });
+  await app.start();
+  const { page } = app;
+  await app.go(app.path('A'));
+  await app.row('가.txt').click();
+  await page.evaluate(() => addEventListener('keydown', ({ code, defaultPrevented }) => (document.body.dataset[code] = String(defaultPrevented))));
+  await page.keyboard.press('Alt+Space');
+  await expect(page.locator('body')).toHaveAttribute('data--space', 'false');
+  await expect(page.locator('.preview')).toHaveCount(0);
+  await page.keyboard.press('Space');
+  await expect(page.locator('.preview')).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data--space', 'true');
+});
+
 test('보기, 정렬, 묶기, 열은 폴더마다 기억한다', async ({ app }) => {
   app.files({ 'A/큰.txt': 5000, 'A/작은.txt': 10, 'A/중간.png': 900, 'A/폴더/': '', 'B/나.txt': '' });
   await app.start();
