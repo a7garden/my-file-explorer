@@ -133,7 +133,7 @@
 .tidy-rows > section { position: absolute; inset-inline: 0; }
 .tidy-ghosts { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
 
-.tidy-card { position: absolute; inset: 0 12px 0 var(--half); border-radius: var(--radius-md); background: var(--bg-subtle); }
+.tidy-card { position: absolute; inset: 0 calc(12px - var(--w-bar)) 0 var(--half); border-radius: var(--radius-md); background: var(--bg-subtle); }
 .tidy-title {
   position: sticky;
   z-index: 2;
@@ -146,7 +146,7 @@
   > .tidy-from { padding-left: 16px; }
 }
 /* 상자의 윗부분. 위에 붙어 있을 때 지나가는 줄을 가린다. */
-.tidy-cap { position: absolute; z-index: -1; inset: 0 12px 0 var(--half); border-radius: var(--radius-md) var(--radius-md) 0 0; background: var(--bg-subtle); }
+.tidy-cap { position: absolute; z-index: -1; inset: 0 calc(12px - var(--w-bar)) 0 var(--half); border-radius: var(--radius-md) var(--radius-md) 0 0; background: var(--bg-subtle); }
 .tidy-title[data-shut] > .tidy-cap { border-radius: var(--radius-md); }
 .tidy-from { display: flex; grid-column: 1; align-items: center; gap: var(--s-8); min-width: 0; }
 .tidy-from > small { flex: 0 1 auto; color: var(--text-secondary); font-size: var(--f-12); }
@@ -159,7 +159,7 @@
   gap: var(--s-8);
   min-width: 0;
   height: 100%;
-  margin-right: 12px;
+  margin-right: calc(12px - var(--w-bar));
   padding: 0 4px 0 12px;
 
   > button:not(.icon-button) { display: flex; align-items: center; gap: var(--s-8); min-width: 0; height: 100%; }
@@ -174,7 +174,7 @@
 
 .tidy-row {
   position: absolute;
-  inset: 0 16px auto 8px;
+  inset: 0 calc(16px - var(--w-bar)) auto 8px;
   display: grid;
   grid-template-columns: calc(var(--half) - 40px) 32px minmax(0, 1fr);
   align-items: center;
@@ -235,13 +235,13 @@
 
 /* 좁으면 한 파일을 두 줄로 놓는다. 윗줄이 지금 이름, 아랫줄이 새 이름이다. */
 .tidy-list[data-stacked] {
-  .tidy-card, .tidy-cap { left: 8px; right: 8px; }
-  .tidy-title { grid-template-columns: fit-content(40%) auto minmax(0, 1fr); padding-inline: 8px; }
+  .tidy-card, .tidy-cap { left: 8px; right: 0; }
+  .tidy-title { grid-template-columns: fit-content(40%) auto minmax(0, 1fr); padding: 0 0 0 8px; }
   .tidy-title > .tidy-from { padding-left: 12px; }
   .tidy-title > .tidy-arrow { margin-left: 8px; }
   .tidy-title:not([data-was]) > :is(.tidy-from, .tidy-arrow) { display: none; }
   .tidy-place { margin-right: 0; }
-  .tidy-row { inset-inline: 12px; grid-template: 1fr 1fr / 32px minmax(0, 1fr); padding: 4px 0; }
+  .tidy-row { inset-inline: 12px 4px; grid-template: 1fr 1fr / 32px minmax(0, 1fr); padding: 4px 0; }
   .tidy-row > .tidy-from { grid-area: 1 / 1 / auto / 3; padding-right: 8px; color: var(--text-secondary); font-size: var(--f-12); }
   .tidy-row > .tidy-arrow { grid-area: 2 / 1; }
   .tidy-to { grid-area: 2 / 2; padding-left: 0; }
@@ -272,12 +272,12 @@
 
   .tidy-ask { padding-right: calc(8px + var(--w-tuck)); }
   .tidy-asks, .tidy-foot { padding-right: calc(16px + var(--w-tuck)); }
-  .tidy-body::before { right: calc(3px + var(--w-tuck)); }
+  .tidy-body::before { right: calc(2px + var(--w-tuck)); }
   .tidy-body::after { right: var(--w-tuck); }
   .tidy-body > .tidy-tools { padding-right: calc(12px + var(--w-tuck)); }
   .tidy-pane > .empty { right: var(--w-tuck); }
-  .tidy-card, .tidy-cap { right: calc(12px + var(--w-tuck)); }
-  .tidy-place { margin-right: calc(12px + var(--w-tuck)); }
+  .tidy-card, .tidy-cap { right: calc(12px - var(--w-bar) + var(--w-tuck)); }
+  .tidy-place { margin-right: calc(12px - var(--w-bar) + var(--w-tuck)); }
   .tidy-row { padding-right: var(--w-tuck); }
   .tidy-acts { right: calc(2px + var(--w-tuck)); }
 }

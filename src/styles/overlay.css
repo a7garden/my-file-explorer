@@ -276,8 +276,11 @@ body:has(.ghost) { background: none; }
   flex: 0 1 auto;
   min-height: 0;
   overflow: hidden auto;
-  padding: 16px 24px 0;
-  background: var(--cover) top / 100% 2px, var(--cover) bottom / 100% 2px, var(--edge) top / 100% 1px, var(--edge) bottom / 100% 1px;
+  scrollbar-gutter: stable;
+  padding: 16px calc(24px - var(--w-bar)) 0 24px;
+  /* 덮개는 막대의 자리까지 가리지 못한다. 선도 그 앞에서 멈춘다. */
+  --long: calc(100% - var(--w-bar)) 1px;
+  background: var(--cover) top / 100% 2px, var(--cover) bottom / 100% 2px, var(--edge) left top / var(--long), var(--edge) left bottom / var(--long);
 }
 .dialog > footer { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-8); padding: 24px; }
 .dialog > footer > :first-child:not(:only-child)[data-start] { margin-right: auto; }

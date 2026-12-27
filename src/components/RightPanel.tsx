@@ -26,10 +26,12 @@ export function RightPanel() {
   const found = useEntry(useTabs(chosenOne));
   const asked = usePanel((state) => state.held);
   const over = useUi((state) => state.panelOver);
-  // 고른 것을 풀어 접히는 동안에는 보던 것을 그대로 보여 준다.
-  const last = useRef<Entry | null>(null);
-  if (found) last.current = found;
-  const entry = found ?? (asked || over ? null : last.current);
+  const here = useCurrentFolder();
+  // 고른 것을 풀어 접히는 동안에는 보던 것을 그대로 보여 준다. 어느 폴더에서 보던 것인지도 함께 둔다.
+  const last = useRef<{ entry: Entry; here: string | null } | null>(null);
+  if (found) last.current = { entry: found, here };
+  const shown = found || !(asked || over) ? last.current : null;
+  const entry = shown?.entry ?? null;
   // 지웠거나 옮겨 간 것은 흐리게 두고 누르지 못하게 한다. 손을 멈추면 접힌다.
   const gone = useTabs((state) => state.tabs.length > 0 && activePane(state).selected === LEFT) && !found && entry !== null;
   const panel = useRef<HTMLElement>(null);
@@ -39,7 +41,7 @@ export function RightPanel() {
       ref={panel} className="panel" aria-label="오른쪽 패널" data-area="panel" inert={gone}
       onContextMenu={(event) => openPanelMenu({ x: event.clientX, y: event.clientY })}
     >
-      {entry ? <Info entry={entry} /> : <Disks />}
+      {shown ? <Info {...shown} /> : <Disks />}
     </aside>
   );
 }
@@ -117,11 +119,10 @@ function DiskCard({ disk, icon: Icon, first, onMenu }: DiskCardProps) {
   );
 }
 
-function Info({ entry }: { entry: Entry }) {
+function Info({ entry, here }: { entry: Entry; here: string | null }) {
   const { showExtensions, panelPreview, panelInfo } = useCore((state) => state.settings);
   const shown = usePanelShown();
   const state = useCore();
-  const here = useCurrentFolder();
   const parent = parentOf(entry.path);
   const program = useProgramNames((names) => names[extOf(entry.name)]?.default);
   useEffect(() => {

@@ -396,10 +396,11 @@ export function FileList(props: FileListProps) {
 
   const down = (event: PointerEvent) => {
     if (event.target !== event.currentTarget && (event.target as Element).closest('.columns')) return;
-    // 스크롤 막대를 누른 것은 목록을 누른 것이 아니다.
+    // 스크롤 막대를 누른 것은 목록을 누른 것이 아니다. 막대가 없으면 그 자리는 목록의 빈 곳이다.
     const element = scroller.current!;
     const box = element.getBoundingClientRect();
-    if (event.clientX - box.left >= element.clientWidth || event.clientY - box.top >= element.clientHeight) return;
+    const barred = element.scrollHeight > element.clientHeight;
+    if ((barred && event.clientX - box.left >= element.clientWidth) || event.clientY - box.top >= element.clientHeight) return;
     clearTimeout(slowClick.current);
     focusPane(pane.id);
     latest.current.focus();

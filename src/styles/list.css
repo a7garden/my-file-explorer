@@ -1,6 +1,6 @@
 .list { position: absolute; inset: 0; }
 .list .scroller { overflow: hidden auto; }
-.list[data-mode="list"] .scroller { overflow: auto hidden; }
+.list[data-mode="list"] .scroller { overflow: auto hidden; scrollbar-gutter: auto; }
 /* 글자를 받는 칸. 한글도 목록에서 바로 칠 수 있게 늘 포커스를 갖는다. */
 .typed { position: absolute; top: 50%; left: 50%; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 
@@ -9,14 +9,14 @@
 .list[data-mode="list"] .rows { animation-name: appear !important; }
 /* 물러나는 앞의 목록 */
 .passing { container: pane / inline-size; position: fixed; inset: auto; overflow: clip; }
-.strip { position: absolute; inset: 0 16px auto; display: grid; }
+.strip { position: absolute; inset: 0 calc(16px - var(--w-bar)) auto 16px; display: grid; }
 /* 있던 줄이 먼저 비켜서고, 새로 나온 줄은 그다음에 나타난다. 함께 움직이면 글자가 겹쳐 보인다. */
 .list[data-settle] .strip { transition: top var(--t-move) var(--ease), left var(--t-move) var(--ease), opacity var(--t-hover) 120ms; }
 @starting-style { .list[data-settle] .strip { opacity: 0; } }
 .list[data-mode="list"] .strip { inset: 0 auto auto 0; }
 
 /* 트리의 줄이 놓이는 자리. 펼친 폴더의 자리는 안에 든 줄까지 덮어서, 그 안을 보는 동안 폴더의 줄이 위에 붙어 있다. */
-.hold { position: absolute; inset: 0 16px auto; pointer-events: none; }
+.hold { position: absolute; inset: 0 calc(16px - var(--w-bar)) auto 16px; pointer-events: none; }
 .hold > .strip { position: sticky; inset: auto; pointer-events: auto; }
 .list[data-settle] .hold { transition: top var(--t-move) var(--ease), opacity var(--t-hover) 120ms; }
 @starting-style { .list[data-settle] .hold { opacity: 0; } }
@@ -35,7 +35,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--values,);
   height: calc(var(--h-control) + 8px);
-  margin: 0 16px;
+  margin: 0 calc(16px - var(--w-bar)) 0 16px;
   padding: 8px 8px 0;
   background: var(--bg-surface);
   color: var(--text-secondary);
@@ -164,7 +164,7 @@
 .steps :is(.rows, .empty:not(.slow)) { animation: none !important; }
 .steps .empty { padding: var(--s-16); }
 .step-grip { position: absolute; z-index: 5; top: var(--h-bar); right: -5px; bottom: 0; width: 9px; cursor: col-resize; }
-.list[data-mode="columns"] .strip { inset: 0 8px auto; }
+.list[data-mode="columns"] .strip { inset: 0 0 auto 8px; }
 .list[data-mode="columns"] .grip { flex: 0 1 auto; }
 .onward { margin-left: auto; }
 .row[data-passed] { background: var(--bg-active); }

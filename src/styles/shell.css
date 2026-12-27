@@ -170,7 +170,7 @@
   background: var(--bg-app);
   visibility: hidden;
 }
-.panel { height: 100%; padding: 16px 12px; overflow: hidden auto; }
+.panel { height: 100%; padding: 16px calc(12px - var(--w-bar)) 16px 12px; overflow: hidden auto; scrollbar-gutter: stable; }
 
 @container app (width >= 108rem) {
   .shell[data-panel] > .panel-slot { width: var(--w-panel); }
@@ -206,7 +206,7 @@
     position: absolute;
     z-index: 6;
     top: var(--thumb-top);
-    right: 3px;
+    right: 2px;
     width: 6px;
     height: var(--thumb);
     border-radius: var(--radius-full);
@@ -229,11 +229,11 @@
     .pane > :is(.toolbar, .survey) { right: calc(-1 * var(--w-tuck)); padding-right: calc(8px + var(--w-tuck)); }
     .pane > .clean-over { margin-right: calc(-1 * var(--w-tuck)); padding-right: calc(24px + var(--w-tuck)); }
     .pane > .pane-body { margin-right: calc(-1 * var(--w-tuck)); }
-    .pane-body::before { right: calc(3px + var(--w-tuck)); }
+    .pane-body::before { right: calc(2px + var(--w-tuck)); }
     .pane-body::after { right: var(--w-tuck); }
     .pane-body > :is(.steps, .scroller), .pane-body > .list > .scroller { padding-right: var(--w-tuck); }
-    .pane-body > .list > .scroller > .columns { margin-right: calc(16px - var(--w-tuck)); padding-right: calc(8px + var(--w-tuck)); }
-    .pane-body > .list:is([data-mode="details"], [data-mode="tree"], [data-mode="content"], [data-mode="clean"]) .rows > :is(.strip, .hold) { right: calc(16px - var(--w-tuck)); }
+    .pane-body > .list > .scroller > .columns { margin-right: calc(16px - var(--w-bar) - var(--w-tuck)); padding-right: calc(8px + var(--w-tuck)); }
+    .pane-body > .list:is([data-mode="details"], [data-mode="tree"], [data-mode="content"], [data-mode="clean"]) .rows > :is(.strip, .hold) { right: calc(16px - var(--w-bar) - var(--w-tuck)); }
     .pane-body > .list:is([data-mode="details"], [data-mode="tree"]) .row { padding-right: var(--w-tuck); }
     .pane-body > .list:is([data-mode="content"], [data-mode="clean"]) .row { padding-right: calc(8px + var(--w-tuck)); }
     .home .recent { width: calc(100% + 16px + var(--w-tuck)); margin-right: calc(-8px - var(--w-tuck)); padding-right: calc(8px + var(--w-tuck)); }

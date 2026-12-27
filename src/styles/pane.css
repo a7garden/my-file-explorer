@@ -18,7 +18,7 @@
 .pane[data-motion="back"] :is(.rows, .home, .tidy, .clean-over, .empty:not(.slow)) { animation: from-left var(--t-panel) var(--ease-out); }
 .pane[data-motion="fade"] :is(.rows, .home, .tidy, .clean-over, .empty:not(.slow)) { animation: appear var(--t-move) var(--ease-out); }
 .pane-body { position: relative; flex: 1; min-height: 0; }
-.scroller { height: 100%; overflow: hidden auto; padding-top: var(--lid, var(--h-bar)); }
+.scroller { height: 100%; overflow: hidden auto; scrollbar-gutter: stable; padding-top: var(--lid, var(--h-bar)); }
 .scroller::-webkit-scrollbar-track { margin-top: var(--lid, var(--h-bar)); }
 
 /* ── 위쪽 막대 ───────────────────────────────────────────── */

@@ -248,9 +248,14 @@ export function Source({ entry, on, onReady, onTrouble }: ViewerProps) {
   return (
     <>
       <Facts>
-        {read && <EncodingFact value={read.encoding} onChange={(encoding) => setWanted((place.encoding = encoding))} />}
-        <Fact label={wraps ? '줄 바꿈' : '줄 바꿈 없음'} tip="창보다 긴 줄을 다음 줄로 넘길지" run={() => wrap(!wraps)} />
-        {read && read.next !== null && <span className="cut">{`${fileSize(entry.size)} 가운데 ${fileSize(read.next)}까지 읽었습니다`}</span>}
+        {/* 글자를 읽고 나면 한꺼번에 나온다. 하나씩 나오면 먼저 나온 것이 옆으로 밀린다. */}
+        {read && (
+          <>
+            <EncodingFact value={read.encoding} onChange={(encoding) => setWanted((place.encoding = encoding))} />
+            <Fact label={wraps ? '줄 바꿈' : '줄 바꿈 없음'} tip="창보다 긴 줄을 다음 줄로 넘길지" run={() => wrap(!wraps)} />
+            {read.next !== null && <span className="cut">{`${fileSize(entry.size)} 가운데 ${fileSize(read.next)}까지 읽었습니다`}</span>}
+          </>
+        )}
       </Facts>
       <div ref={box} className="source" style={{ '--code': `${size / 10}rem` } as React.CSSProperties} />
       {read && entry.size === 0 && <div className="empty"><p>빈 파일입니다</p></div>}

@@ -56,6 +56,7 @@
   --h-title: calc(20px + 2rem);    /* 40px */
   --h-bar: calc(28px + 2rem);      /* 48px */
   /* 끌어서 바꿀 수 있고, 글자를 키우면 함께 넓어진다. state/widths.ts가 창에 맞춰 다시 쓴다. */
+  --w-bar: 10px;                   /* 스크롤 막대. 오른쪽 여백 안에 늘 비워 두어, 막대가 생기고 없어져도 옆의 것이 밀리지 않는다 */
   --w-side: 240px;
   --w-panel: 320px;
   --w-tuck: calc(var(--w-panel) - 8px);  /* 패널이 나오면 목록이 줄어드는 만큼 */

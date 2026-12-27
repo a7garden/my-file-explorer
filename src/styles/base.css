@@ -36,12 +36,14 @@ button {
 
 svg { flex: none; display: block; }
 
-::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar { width: var(--w-bar); height: var(--w-bar); }
 ::-webkit-scrollbar-thumb {
-  border: 3px solid transparent;
+  border: solid transparent;
+  border-width: 3px 2px;
   border-radius: var(--radius-full);
   background: var(--bg-active) content-box;
 }
+::-webkit-scrollbar-thumb:horizontal { border-width: 2px 3px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--text-tertiary) content-box; }
 ::-webkit-scrollbar-corner { background: none; }
 

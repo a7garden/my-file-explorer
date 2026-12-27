@@ -20,8 +20,8 @@ export function useSize(ref: RefObject<HTMLElement | null>) {
   return size;
 }
 
-/** 안에 든 것이 놓이는 너비. 패널이 나오는 동안 덮일 자리는 안쪽 여백으로 비워 둔다. */
-export const roomOf = (element: HTMLElement) => element.clientWidth - Number.parseFloat(getComputedStyle(element).paddingRight);
+/** 안에 든 것이 놓이는 너비. 오른쪽 여백에 놓이는 스크롤 막대까지다. 패널이 나오는 동안 덮일 자리는 안쪽 여백으로 비워 둔다. */
+export const roomOf = (element: HTMLElement) => element.offsetWidth - Number.parseFloat(getComputedStyle(element).paddingRight);
 
 /**
  * 목록의 안쪽 크기. 오른쪽 패널이 나오거나 들어가면, 다시 재기 전에 바뀔 너비를 먼저 안다.

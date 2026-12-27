@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { roll } from '../lib/motion';
 
 /** 펼치고 접는 자리. 접는 동안에는 보던 것을 그대로 보여 주고, 다 접히면 치운다. 처음부터 펼쳐져 있으면 움직이지 않는다. */
@@ -22,7 +23,8 @@ export function Fold({ open, children }: { open: boolean; children: ReactNode })
       moving.current = null;
       if (!open) setShown(false);
     };
-    if (moving.current) moving.current.onfinish = settle;
+    // 움직임이 끝나면 높이가 도로 돌아온다. 그 장면을 그리기 전에 치워야, 접은 것이 한 번 번쩍이지 않는다.
+    if (moving.current) moving.current.onfinish = () => flushSync(settle);
     else settle();
   }, [open]);
 

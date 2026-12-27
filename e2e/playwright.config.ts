@@ -16,6 +16,8 @@ export default defineConfig({
     viewport: { width: 1280, height: 800 },
     locale: 'ko-KR',
     timezoneId: 'Asia/Seoul',
+    // 앱에서처럼 스크롤 막대가 보이고 자리를 차지한다. 감추면 막대 때문에 밀리는 것을 시험이 모른다.
+    launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] },
   },
   // 처음 빌드할 때는 앱에 담을 사용 조건을 모으느라 Windows용 부품까지 내려받는다.
   webServer: { command: 'npx vite build && npx vite preview --port 1420 --strictPort', cwd: '..', url: 'http://localhost:1420', reuseExistingServer: true, timeout: 240_000 },
