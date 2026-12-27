@@ -345,6 +345,14 @@ function moveCursor(event: KeyboardEvent): boolean {
   return true;
 }
 
+/** 찾기 칸에서 목록으로 넘어간다. 찾은 것 가운데 고른 것이 없으면 첫 번째를 고른다. */
+function goToFound(event: KeyboardEvent): boolean {
+  focusList();
+  const { id, cursor } = pane();
+  if (!shownList(id)?.entries.some(({ path }) => path === cursor)) moveCursor(event);
+  return true;
+}
+
 /** 스페이스바. 고른 파일이면 크게 미리 보고, Ctrl+화살표로 옮겨 온 것이면 고른다. Ctrl과 함께 누르면 고르거나 뺀다. */
 function pressSpace(event: KeyboardEvent): boolean {
   const now = pane();
@@ -434,6 +442,7 @@ function handle(event: KeyboardEvent): boolean {
     if (target.matches('.rename')) target.blur();
     run(event);
   } else if (byNumber(event)) { /* 번호로 여는 것 */ }
+  else if (key === 'ArrowDown' && !previewing && target.matches('.toolbar .search input')) return goToFound(event);
   else if (typing || inSheet) return false;
   else if (previewing) {
     if (!useViewer.getState().viewer?.key?.(key, event)) {

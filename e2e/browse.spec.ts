@@ -41,6 +41,11 @@ test('찾기는 치는 즉시 거르고, Enter를 누르면 하위 폴더까지 
   await expect.poll(() => app.names()).toEqual(['한글 문서.txt']);
   await input.fill('보고');
   await expect.poll(() => app.names()).toEqual(['보고서.txt']);
+  // 아래로 가면 첫 결과가 골라지고, 다시 와서 이어 찾을 수 있다.
+  await input.press('ArrowDown');
+  expect(await app.selected()).toEqual(['보고서.txt']);
+  await expect(input).not.toBeFocused();
+  await page.keyboard.press('Control+f');
   await input.press('Enter');
   await expect.poll(async () => (await app.names()).sort()).toEqual(['보고서 원본.txt', '보고서.txt', '작년 보고서.txt'].sort());
   await expect(page.locator('.status')).toContainText('3개 찾음');

@@ -115,10 +115,6 @@ function SearchField({ pane }: { pane: Pane }) {
             if (event.nativeEvent.isComposing) return;
             if (event.key === 'Enter') searchDeep(pane.id);
             else if (event.key === 'Escape') close();
-            else if (event.key === 'ArrowDown') {
-              event.preventDefault();
-              focusList();
-            }
           }}
         />
         {pane.query !== '' && <IconButton icon={X} label="검색 지우기" small onClick={close} />}
