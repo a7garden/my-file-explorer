@@ -19,6 +19,10 @@ export interface ShownList {
   /** 펼친 폴더를 접기 직전에 부른다. 그 줄이 위에 붙어 있으면 그 폴더가 시작하는 곳으로 먼저 돌아간다. */
   comeBack?(paths: string[]): void;
   focus(): void;
+  /** 이름을 치던 중이고 `key`가 그 이름에 쓰이는지 */
+  typesWith?(key: string): boolean;
+  /** 치던 이름을 잊는다. 다음 글자는 새 이름의 첫 글자다. */
+  stopTyping?(): void;
   /** 메뉴를 키보드로 열 때 쓰는 자리 */
   pointOf(index: number): { x: number; y: number };
 }

@@ -347,10 +347,8 @@ function moveCursor(event: KeyboardEvent): boolean {
 
 /** 스페이스바. 고른 파일이면 크게 미리 보고, Ctrl+화살표로 옮겨 온 것이면 고른다. Ctrl과 함께 누르면 고르거나 뺀다. */
 function pressSpace(event: KeyboardEvent): boolean {
-  const input = event.target as HTMLInputElement;
   const now = pane();
-  // 이름을 치는 중의 빈칸은 이름의 일부다.
-  if (event.code !== 'Space' || (input.value ?? '') !== '' || now.cursor === null) return false;
+  if (event.code !== 'Space' || now.cursor === null) return false;
   if (!event.ctrlKey && now.selected.has(now.cursor) && openPreview()) return true;
   if (isHome()) return true;
   const next = new Set(now.selected);
@@ -386,45 +384,71 @@ function byNumber(event: KeyboardEvent): boolean {
 const chord = (event: KeyboardEvent) =>
   `${event.ctrlKey ? 'Ctrl+' : ''}${event.altKey ? 'Alt+' : ''}${event.shiftKey ? 'Shift+' : ''}${event.code === 'NumpadEnter' ? 'Enter' : event.code}`;
 
-/** 한글을 쓰던 중에 누른 키는 두 번 올 수 있어 뒤의 것을 버린다. */
-let composed = { code: '', time: 0 };
+/** 한글을 쓰던 중에 눌러 아직 떼지 않은 키. `act`는 그 키가 시키는 일을 한 번만 하고, 한 일이 있으면 참 */
+let composed: { code: string; time: number; act: () => boolean } | null = null;
+/** 누르고 있으면 되풀이되는 키보다 짧다. */
+const TWICE = 200;
 
 function onKey(event: KeyboardEvent) {
+  // 쓰던 글자를 지우는 것은 입력기가 한다.
+  if (event.isComposing) return event.code === 'Backspace' ? undefined : afterComposing(event);
+  // 한글을 쓰던 중에 누른 키는 떼기 전에 한 번 더 올 수 있다.
+  const again = composed?.code === event.code && event.timeStamp - composed.time < TWICE ? composed : null;
+  composed = null;
+  if (again ? again.act() : press(event)) event.preventDefault();
+}
+
+/** 쓰던 글자가 굳고 같은 키가 다시 오면 그때 한다. 먼저 하면 그 글자가 새로 열린 입력칸이나 다른 폴더의 목록에 들어간다. */
+function afterComposing(event: KeyboardEvent) {
+  let used: boolean | null = null;
+  const act = () => (used ??= press(event));
+  // 다시 오지 않는 키도 있다.
+  setTimeout(act, 30);
+  composed = { code: event.code, time: event.timeStamp, act };
+}
+
+/** 누른 키가 시키는 일을 한다. 한 일이 있으면 참 */
+function press(event: KeyboardEvent): boolean {
+  if (!handle(event)) return false;
+  // 다른 일을 시켰으면 치던 이름은 거기서 끝난다.
+  shownList(pane().id)?.stopTyping?.();
+  return true;
+}
+
+function handle(event: KeyboardEvent): boolean {
   const { target } = event;
-  if (!(target instanceof HTMLElement)) return;
+  if (!(target instanceof HTMLElement)) return false;
   // 메뉴와 입력 창은 스스로 키를 다룬다. 보기 설정은 열어 둔 채로 다른 단축키를 쓸 수 있다.
   const inSheet = target.closest('.view-sheet') !== null;
-  if (!inSheet && target.closest('[role="menu"], [role="dialog"], .dialog')) return;
-  if (event.isComposing) composed = { code: event.code, time: event.timeStamp };
-  else if (composed.code === event.code && event.timeStamp - composed.time < 40) return;
+  if (!inSheet && target.closest('[role="menu"], [role="dialog"], .dialog')) return false;
 
   const key = chord(event);
   const previewing = isPreviewing();
   // 재생 막대는 글자를 치는 곳이 아니다. 화살표로 장면을 찾는 것만 막대에 맡긴다.
   const typing = target.matches('[type="range"]') ? /^(Arrow|Home|End|Page)/.test(event.code) : target.matches('input:not(.typed)');
   const onButton = !typing && target.matches('button, .side-item') && target.matches(':focus-visible') && (event.code === 'Enter' || event.code === 'Space');
-  if (onButton) return;
+  if (onButton || (target.matches('.typed') && shownList(pane().id)?.typesWith?.(key))) return false;
   const run = ANYWHERE[key];
   if (run) {
     // 이름을 고치던 중이면 고친 데까지 쓴다. 다른 곳을 눌렀을 때와 같다.
     if (target.matches('.rename')) target.blur();
     run(event);
   } else if (byNumber(event)) { /* 번호로 여는 것 */ }
-  else if (typing || inSheet) return;
+  else if (typing || inSheet) return false;
   else if (previewing) {
     if (!useViewer.getState().viewer?.key?.(key, event)) {
-      if (!IN_PREVIEW[key]) return;
+      if (!IN_PREVIEW[key]) return false;
       IN_PREVIEW[key](event);
     }
   } else if (tabs.tidyOf(pane()) !== undefined) {
     if (IN_TIDY[key]) IN_TIDY[key](event);
-    else if (!(moveCursor(event) || pressSpace(event))) return;
+    else return moveCursor(event) || pressSpace(event);
   } else if (tabs.cleanOf(pane()) !== undefined) {
     if (IN_CLEAN[key]) IN_CLEAN[key](event);
-    else if (!moveCursor(event)) return;
+    else return moveCursor(event);
   } else if (IN_LIST[key]) IN_LIST[key](event);
-  else if (!(turnFold(event) || turnColumn(event) || moveCursor(event) || pressSpace(event))) return;
-  event.preventDefault();
+  else return turnFold(event) || turnColumn(event) || moveCursor(event) || pressSpace(event);
+  return true;
 }
 
 /** Ctrl+마우스 휠로 아이콘 크기와 보기 방식을 바꾼다. 미리 보는 중이면 확대하고 축소한다. */
@@ -461,6 +485,7 @@ function onMouseButton(event: MouseEvent) {
 
 export function listenToKeys() {
   window.addEventListener('keydown', onKey);
+  window.addEventListener('keyup', ({ code }) => void (code === composed?.code && (composed = null)));
   window.addEventListener('click', onClick);
   window.addEventListener('wheel', onWheel, { passive: false });
   window.addEventListener('mouseup', onMouseButton);

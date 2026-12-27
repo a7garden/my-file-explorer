@@ -8,7 +8,6 @@ import type { Entry, FolderView, SortKey, ViewMode } from '../bindings/core';
 import { wasDrag, watchDrag } from '../drag';
 import type { Sight } from '../lib/anchor';
 import { drift, glide } from '../lib/glide';
-import { jamo, startsWith } from '../lib/hangul';
 import { kindOf } from '../lib/kinds';
 import { boxOf, EDGE, frameOf, inArea, layOut, stepFrom, stripOf, stripSize, type Box, type Layout, type Strip } from '../lib/layout';
 import { fontOf } from '../lib/measure';
@@ -33,6 +32,7 @@ import { takeLeft, useAnchor, type Pointed } from './useAnchor';
 import { useCurtain } from './useCurtain';
 import { scrollToSee, useInView, type Long, type Look } from './useInView';
 import { useRoom } from './useSize';
+import { useTyped } from './useTyped';
 
 export interface FileListProps {
   pane: Pane;
@@ -150,7 +150,6 @@ export function FileList(props: FileListProps) {
   const current = step?.current ?? true;
   const cursorHere = current ? pane.cursor : step!.through;
   const scroller = useRef<HTMLDivElement>(null);
-  const typed = useRef<HTMLInputElement>(null);
   const { width, height } = useRoom(scroller, step === undefined);
   const scale = useScale((state) => state.value);
   const compact = useCore((state) => state.settings.compact);
@@ -274,6 +273,11 @@ export function FileList(props: FileListProps) {
     }
   };
 
+  const typed = useTyped(entries, pane.cursor, (index) => {
+    pick(index, { ctrlKey: false, shiftKey: false });
+    latest.current.reveal(index);
+  });
+
   // ── 키보드와 메뉴가 쓰는 창구 ────────────────────────────────
 
   const list: ShownList = {
@@ -309,7 +313,9 @@ export function FileList(props: FileListProps) {
       // 스크롤했다는 알림은 접은 다음에 온다. 기다리면 접히는 동안 아래에서 올라올 줄이 그려지지 않는다.
       look.current(home, true);
     },
-    focus: () => typed.current?.focus({ preventScroll: true }),
+    focus: () => typed.input.current?.focus({ preventScroll: true }),
+    typesWith: typed.takes,
+    stopTyping: typed.stop,
     nodes: tree?.nodes,
     pointOf: (index) => {
       const element = scroller.current!;
@@ -341,6 +347,8 @@ export function FileList(props: FileListProps) {
       reveal: (index) => latest.current.reveal(index),
       comeBack: (paths) => latest.current.comeBack!(paths),
       focus: () => latest.current.focus(),
+      typesWith: (key) => latest.current.typesWith!(key),
+      stopTyping: () => latest.current.stopTyping!(),
       pointOf: (index) => latest.current.pointOf(index),
     });
   }, [pane.id, current]);
@@ -350,38 +358,6 @@ export function FileList(props: FileListProps) {
     // 폴더를 옮기거나 탭을 바꾸면 바로 키보드를 쓸 수 있다. 글자를 치던 중이면 그대로 둔다.
     if (active && !document.activeElement?.matches('input:not(.typed), [role="menu"], [role="dialog"] *')) latest.current.focus();
   }, [active]);
-
-  // ── 글자로 찾아가기 ──────────────────────────────────────────
-
-  const clearing = useRef(0);
-  const goTyped = (text: string) => {
-    clearTimeout(clearing.current);
-    clearing.current = window.setTimeout(() => {
-      const input = typed.current;
-      if (!input) return;
-      // 쓰던 한글을 먼저 끝내야 다음 글자에 섞이지 않는다.
-      const focused = document.activeElement === input;
-      if (focused) input.blur();
-      input.value = '';
-      if (focused) input.focus({ preventScroll: true });
-    }, 1000);
-    if (!text || !entries.length) return;
-    const letters = [...jamo(text)];
-    const { cursor } = now();
-    const at = cursor === null ? -1 : (indexOf.get(cursor) ?? -1);
-    // 같은 글자를 거듭 치면 그 글자로 시작하는 다음 항목으로 간다.
-    const again = letters.length > 1 && letters.every((letter) => letter === letters[0]);
-    const wanted = again && !entries.some((entry) => startsWith(entry.name, text)) ? letters[0]! : text;
-    const from = letters.length === 1 || wanted !== text ? at + 1 : Math.max(at, 0);
-    for (let i = 0; i < entries.length; i++) {
-      const index = (from + i) % entries.length;
-      if (startsWith(entries[index]!.name, wanted)) {
-        setSelection(pane.id, [entries[index]!.path], entries[index]!.path);
-        latest.current.reveal(index);
-        return;
-      }
-    }
-  };
 
   // ── 묶음 ─────────────────────────────────────────────────────
 
@@ -617,12 +593,12 @@ export function FileList(props: FileListProps) {
       onKeyDown={() => byKeys || setByKeys(true)}
     >
       <input
-        ref={typed}
+        ref={typed.input}
         className="typed"
         aria-label="파일 목록"
         autoComplete="off"
         spellCheck={false}
-        onInput={(event) => goTyped(event.currentTarget.value)}
+        onInput={typed.onInput}
       />
       <div
         ref={scroller}
