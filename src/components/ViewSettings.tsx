@@ -6,11 +6,10 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import * as act from '../actions';
 import type { FolderView } from '../bindings/core';
 import { brief } from '../lib/format';
-import { host } from '../lib/host';
 import { useSoftChange } from '../lib/motion';
 import { samePath } from '../lib/paths';
 import { directionOf, FAMILIES, familyOf, SHAPES, SORT_KEYS } from '../lib/views';
-import { changeSettings, habitOf, placeName, useCore, viewFrom } from '../state/core';
+import { changeSettings, habitOf, placeName, useCore, viewEverywhere, viewFrom } from '../state/core';
 import { changeFamily, changeMode, changeOrder, folderOf, isFlat, paneView, resetView, showFlat, sortBy, unfolded, viewShown, type Pane } from '../state/tabs';
 import { report, useUi } from '../state/ui';
 import { Button, CheckRow, Segmented } from './parts';
@@ -134,7 +133,7 @@ function Source({ pane }: { pane: Pane }) {
       </p>
       <div>
         {own && <Button onClick={() => resetView(pane.id)}>되돌리기</Button>}
-        {from !== null && <Button onClick={() => void host.setEveryView(view).catch(report)}>모든 폴더에 쓰기</Button>}
+        {from !== null && <Button onClick={() => void viewEverywhere(view).catch(report)}>모든 폴더에 쓰기</Button>}
       </div>
     </footer>
   );

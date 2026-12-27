@@ -52,6 +52,51 @@ test('복사와 붙여넣기를 연달아 눌러도 방금 복사한 것을 붙�
   expect(app.read('A/바 - 복사본.txt')).toBe('바');
 });
 
+test('앞의 것을 알리는 소식이 늦게 와도, 방금 복사하거나 바꾼 것이 그대로 있다', async ({ app }) => {
+  app.files({ 'A/먼저.txt': '먼저', 'A/폴더/안.txt': '' });
+  await app.start();
+  const { page } = app;
+  await app.go(app.path('A'));
+  await page.keyboard.press('Control+Shift+0');
+  await app.row('먼저.txt').click();
+  await page.keyboard.press('Control+c');
+  // 바쁜 컴퓨터처럼, 시킨 일이 `__next`를 부를 때마다 하나씩만 나가게 한다.
+  await page.evaluate(() => {
+    const held = window as unknown as { __core: (cmd: string, args: unknown) => Promise<unknown>; __next: () => void; __waiting: (() => void)[] };
+    const core = held.__core;
+    held.__waiting = [];
+    held.__next = () => held.__waiting.shift()!();
+    held.__core = async (cmd, args) => {
+      if (cmd === 'copy' || cmd === 'set_view') await new Promise<void>((done) => held.__waiting.push(done));
+      return core(cmd, args);
+    };
+  });
+  const waiting = () => page.evaluate(() => (window as unknown as { __waiting: unknown[] }).__waiting.length);
+  const next = () => page.evaluate(() => (window as unknown as { __next: () => void }).__next());
+
+  // 단에서 고른 폴더를 복사해 그대로 붙여넣으면, 그 안이 아니라 옆에 놓인다.
+  await app.row('폴더').click();
+  await page.keyboard.press('Control+c');
+  await page.evaluate((path) => (window as unknown as { __emit: (event: string, payload: unknown) => void }).__emit('core', {
+    type: 'clipboard', data: { paths: [path], cut: false, text: false, picture: false },
+  }), app.path('A/먼저.txt'));
+  await page.keyboard.press('Control+v');
+  await next();
+  await expect.poll(() => app.has('A/폴더 - 복사본/안.txt')).toBe(true);
+
+  // 보기를 잇달아 바꾸면 앞의 보기로 되돌아가 보이지 않는다.
+  const list = page.locator('.list');
+  await page.keyboard.press('Control+Shift+2');
+  await page.keyboard.press('Control+Shift+6');
+  await expect.poll(waiting).toBe(1);
+  await next();
+  await expect.poll(waiting).toBe(1);
+  await expect(list).toHaveAttribute('data-mode', 'details');
+  await next();
+  await app.go(app.path('A/폴더'));
+  await expect(list).toHaveAttribute('data-mode', 'details');
+});
+
 test('복사한 글자와 그림을 붙여넣으면 파일이 된다', async ({ app }) => {
   const picture = png(40, 30, (x, y) => [x * 6, y * 8, 120]);
   app.files({ 'A/가.txt': '', '복사한 것/글자.txt': '첫 줄\n둘째 줄' });

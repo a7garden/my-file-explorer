@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Settings, SidebarSectionId } from '../../bindings/core';
 import { host } from '../../lib/host';
 import { useMark, useSoftChange } from '../../lib/motion';
-import { changeSettings, core, placeName, useCore } from '../../state/core';
+import { changeSettings, core, placeName, useCore, viewEverywhere } from '../../state/core';
 import { activePane, paneView } from '../../state/tabs';
 import { closeDialog, confirm, notify, openDialog, report, type SettingsTab } from '../../state/ui';
 import { Fold } from '../Fold';
@@ -75,14 +75,14 @@ export function SettingsDialog({ start = 'view' }: { start?: SettingsTab }) {
     const view = paneView(core(), activePane());
     return ask(
       { title: '모든 폴더에 지금 폴더의 보기를 적용합니다', body: '폴더마다 정해 둔 보기는 지워집니다', action: '적용' },
-      () => host.setEveryView(view), '모든 폴더에 적용했습니다',
+      () => viewEverywhere(view), '모든 폴더에 적용했습니다',
     );
   };
   const reset = () => ask(
     { title: '설정과 폴더 보기를 처음 상태로 되돌립니다', body: '즐겨찾기와 최근 기록은 그대로 둡니다', action: '되돌리기' },
     async () => {
       await changeSettings(core().defaults);
-      await host.setEveryView(core().defaults.defaultView);
+      await viewEverywhere(core().defaults.defaultView);
       if (isDefault) await host.setDefaultExplorer(false);
     },
     '처음 상태로 되돌렸습니다',

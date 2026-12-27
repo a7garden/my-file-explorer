@@ -27,7 +27,7 @@ import { hasPreview } from './lib/preview';
 import { GOALS, KINDS } from './lib/projects';
 import { directionOf, SORT_KEYS, startsDescending } from './lib/views';
 import { canClean, searchAgain } from './state/clean';
-import { changeSettings, changeView, connectionOf, core, isFavorite, isRemote, placeName } from './state/core';
+import { changeSettings, changeView, connectionOf, core, isFavorite, isRemote, placeName, viewEverywhere } from './state/core';
 import { readDir } from './state/dirs';
 import { askProgramsAgain, isOwnZip, programsOf, refreshHome, refreshTrash } from './state/places';
 import { canStep, closePreview, previewFile, stepPreview, useViewer } from './state/preview';
@@ -378,7 +378,7 @@ const viewItems = (pane: Pane, path: string, view: FolderView): MenuItem => ({
     shownItems(),
     '-',
     // 용량을 살펴보거나 한꺼번에 볼 때의 모양은 그때만 쓰는 것이다.
-    { label: '모든 폴더에 이 보기 쓰기', run: () => void host.setEveryView(tabs.paneView(core(), pane)).catch(report) },
+    { label: '모든 폴더에 이 보기 쓰기', run: () => void viewEverywhere(tabs.paneView(core(), pane)).catch(report) },
   ),
 });
 

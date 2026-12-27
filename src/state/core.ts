@@ -19,11 +19,22 @@ export function applyBoot({ tabs: _, ...state }: Boot) {
 }
 
 let saving: Promise<void> = Promise.resolve();
+/** 아직 다 저장하지 못한 것의 수 */
+let unsaved = 0;
+
 /** 잇달아 바꾼 것이 뒤바뀌어 저장되지 않게 차례로 보낸다. */
 function save(send: () => Promise<void>): Promise<void> {
-  const sent = saving.then(send);
+  unsaved += 1;
+  const sent = saving.then(send).finally(() => {
+    unsaved -= 1;
+  });
   saving = sent.catch(() => {});
   return sent;
+}
+
+/** 설정이나 보기를 저장했다는 소식. 저장하는 동안 이 창에서 또 바꿨으면 이미 지난 것이라 듣지 않는다. */
+export function onSaved(saved: Partial<Pick<CoreState, 'settings' | 'folderViews'>>) {
+  if (!unsaved) useCore.setState(saved);
 }
 
 export function changeSettings(change: Partial<Settings>): Promise<void> {
@@ -119,6 +130,12 @@ export function clearView(path: string) {
   const { [pathKey(path)]: _, ...folderViews } = core().folderViews;
   useCore.setState({ folderViews });
   void save(() => host.setView(path, {}));
+}
+
+/** 모든 폴더에 이 보기를 쓴다. 폴더마다 정해 둔 것은 지운다. */
+export function viewEverywhere(defaultView: FolderView): Promise<void> {
+  useCore.setState({ settings: { ...core().settings, defaultView }, folderViews: {} });
+  return save(() => host.setEveryView(defaultView));
 }
 
 type Named = Pick<CoreState, 'connections' | 'disks' | 'known' | 'locations'>;

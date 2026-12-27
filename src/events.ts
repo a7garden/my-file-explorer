@@ -1,6 +1,6 @@
 /** 핵심이 보내는 알림을 화면의 상태에 옮긴다. */
 
-import { selectWhenListed, showFolder, undo } from './actions';
+import { onClipboard, selectWhenListed, showFolder, undo } from './actions';
 import type { CoreEvent, Job, MaxButton } from './bindings/core';
 import { onBuilt, showResults, sinceNow, type Since } from './build';
 import { stripIndex, useDrag } from './drag';
@@ -9,7 +9,7 @@ import { finished } from './lib/messages';
 import { nameOf, parentOf } from './lib/paths';
 import { wakeCleaning } from './state/clean';
 import { onConnections } from './state/connections';
-import { core, useCore } from './state/core';
+import { core, onSaved, useCore } from './state/core';
 import { onDirsChanged, onListingPart, onMoved } from './state/dirs';
 import { onMeasured, refreshHome, refreshTrash } from './state/places';
 import { isPreviewing } from './state/preview';
@@ -137,12 +137,12 @@ function handle(event: CoreEvent) {
     case 'locations':
       return useCore.setState({ locations: event.data });
     case 'settings':
-      return useCore.setState({ settings: event.data });
+      return onSaved({ settings: event.data });
     case 'folderViews':
       if (!Object.keys(event.data).length) forgetOrders();
-      return useCore.setState({ folderViews: event.data });
+      return onSaved({ folderViews: event.data });
     case 'clipboard':
-      return useCore.setState({ clipboard: event.data });
+      return onClipboard(event.data);
     case 'recent':
       return refreshHome();
     case 'trash':

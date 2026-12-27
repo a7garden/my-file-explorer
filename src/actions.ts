@@ -1,6 +1,6 @@
 /** 사용자가 시키는 일. 메뉴, 단축키, 버튼, 끌어 놓기가 모두 여기를 거친다. */
 
-import type { Connection, Entry, TransferMode } from './bindings/core';
+import type { Clipboard, Connection, Entry, TransferMode } from './bindings/core';
 import { brief, object, quoted } from './lib/format';
 import { host, toAppError } from './lib/host';
 import { isShortcut, isZip } from './lib/kinds';
@@ -320,19 +320,30 @@ export const isAddress = (path: string) => {
 // ── 복사, 이동 ────────────────────────────────────────────────
 
 let copied: Promise<void> = Promise.resolve();
+/** 복사를 맡기는 동안, 핵심이 마지막으로 알려 준 클립보드. 맡긴 것이 없으면 null */
+let before: Clipboard | null = null;
+
+/** 클립보드가 바뀌었다는 소식. 복사를 맡기는 동안 온 것은 그 앞의 것을 말할 수 있어, 복사하지 못했을 때만 쓴다. */
+export function onClipboard(clipboard: Clipboard) {
+  if (before) before = clipboard;
+  else useCore.setState({ clipboard });
+}
 
 /** 폴더와 그 안의 것을 함께 골랐으면 폴더만 다룬다. 아래의 일들도 모두 그렇다. */
 export const copyFiles = (paths: string[], cut: boolean) => {
   if (!paths.length) return;
-  const { clipboard: before } = core();
+  before ??= core().clipboard;
   const clipboard = { paths: outermost(paths), cut, text: false, picture: false };
   // 대답을 기다리지 않고 적어 둔다. 잘라낸 것이 바로 흐려지고, 연달아 붙여넣을 때 어디에 넣을지도 이것을 보고 정한다.
   useCore.setState({ clipboard });
   // 앞의 것이 끝난 다음에 해야, 연달아 복사했을 때 늘 나중 것이 남는다.
-  copied = copied.then(() => host.copy(clipboard.paths, cut)).catch((error) => {
-    if (core().clipboard === clipboard) useCore.setState({ clipboard: before });
+  const sent = copied.then(() => host.copy(clipboard.paths, cut)).catch((error) => {
+    if (before && core().clipboard === clipboard) useCore.setState({ clipboard: before });
     report(error);
+  }).finally(() => {
+    if (copied === sent) before = null;
   });
+  copied = sent;
 };
 
 /**
