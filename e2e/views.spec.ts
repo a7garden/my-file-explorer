@@ -400,6 +400,7 @@ test('단에서 만들고, 붙여넣고, 끌어 옮긴다', async ({ app }) => {
   await app.drag(app.row('일.txt'), { x: left.x + 40, y: left.y + left.height - 80 });
   await expect.poll(() => app.has('Work/일.txt')).toBe(true);
   expect(app.has('Work/가/일.txt')).toBe(false);
+  await expect.poll(() => steps(page).then((all) => all.at(-1))).toEqual(['속', '이.txt']);
   // 폴더 위에 놓기
   await app.drag(app.row('일.txt'), app.row('다'));
   await expect.poll(() => app.has('Work/다/일.txt')).toBe(true);
