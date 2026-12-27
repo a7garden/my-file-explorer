@@ -336,7 +336,7 @@ if (previous) {
     expect(seen.drawn).toBeGreaterThan(20);
     if (seen.build >= 22000) {
       expect(seen).toMatchObject({ under: 'MyFileExplorer.MaximizeButton', answer: 9 });
-      await expect(maximize).toHaveAttribute('data-over');
+      await expect(maximize).toHaveAttribute('data-hover');
     }
     // 메뉴를 열어 둔 채 눌러도 메뉴는 닫히고, 창은 커졌다가 돌아온다.
     await app.side('문서').click({ button: 'right' });

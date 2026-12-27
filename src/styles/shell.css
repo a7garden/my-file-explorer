@@ -95,7 +95,7 @@
   color: var(--text-secondary);
   transition: background var(--t-hover);
 }
-.window-buttons button:is(:hover, [data-over]) { background: var(--bg-hover); }
+.window-buttons button:is(:hover, [data-hover]) { background: var(--bg-hover); }
 .window-buttons button[data-close]:hover { background: #C42B1C; color: #FFFFFF; }
 
 /* ── 작업 영역 ───────────────────────────────────────────── */

@@ -1,6 +1,6 @@
 /** Windows에서만 되는 것. 여기서는 본보기 자료로 화면이 올바른 일을 시키는지까지 본다. */
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { BuildGoal } from '../src/bindings/core';
 import { APP, bundleOf, HOME, LONG, LONGS, planOf, sample, SITE } from './sample';
 import { buildJob, conflict, job } from './scenes';
@@ -281,14 +281,20 @@ test('최대화 버튼의 자리를 Windows에 알리고, 그 위의 마우스�
   await row(page, '일정.xlsx').click({ button: 'right' });
   await expect(page.locator('.menu')).toBeVisible();
   core.emit({ type: 'maxButton', data: 'over' });
-  await expect(maximize).toHaveAttribute('data-over');
+  await expect(maximize).toHaveAttribute('data-hover');
   await expect(page.locator('.menu')).toBeVisible();
   core.emit({ type: 'maxButton', data: 'down' });
   await expect(page.locator('.menu')).toHaveCount(0);
   core.emit({ type: 'maxButton', data: 'click' });
   await expect.poll(() => window_(page, 'toggle_maximize')).toHaveLength(1);
+  // 옆의 버튼에 마우스를 올렸을 때와 같은 색이다.
+  const lowering = page.locator('.window-buttons button').first();
+  const color = (button: Locator) => button.evaluate((element) => getComputedStyle(element).backgroundColor);
+  await lowering.hover();
+  await settled(page);
+  expect(await color(maximize)).toBe(await color(lowering));
   core.emit({ type: 'maxButton', data: 'away' });
-  await expect(maximize).not.toHaveAttribute('data-over');
+  await expect(maximize).not.toHaveAttribute('data-hover');
 });
 
 test('닫을지 묻는 동안 작업이 끝나면 그대로 닫는다', async ({ page }) => {

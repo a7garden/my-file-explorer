@@ -117,7 +117,7 @@ function WindowButtons() {
     <div className="window-buttons" onMouseDown={(event) => event.preventDefault()}>
       <button type="button" tabIndex={-1} aria-label="최소화" onClick={() => void appWindow.minimize()}><Minus size={16} strokeWidth={1.25} /></button>
       <button
-        ref={maximize} type="button" tabIndex={-1} aria-label={maximized ? '이전 크기로' : '최대화'} data-maximize="" data-over={over || undefined}
+        ref={maximize} type="button" tabIndex={-1} aria-label={maximized ? '이전 크기로' : '최대화'} data-maximize="" data-hover={over || undefined}
         onClick={() => void appWindow.toggleMaximize()}
       >
         {maximized ? <Copy size={14} strokeWidth={1.25} style={{ transform: 'scaleX(-1)' }} /> : <Square size={13} strokeWidth={1.25} />}
