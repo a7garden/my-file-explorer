@@ -111,6 +111,26 @@ test('다른 곳을 눌러 닫으면 누른 것도 그대로 되고, 연 버튼�
   await expect(page.locator('.view-sheet')).toHaveCount(0);
 });
 
+test('패널이 나오는 동안 연 메뉴는 옮겨 가는 버튼을 따라가고, 그 버튼을 다시 누르면 닫힌다', async ({ app }) => {
+  app.files({ '자료/가.txt': '' });
+  await app.start();
+  const { page } = app;
+  await app.go(app.path('자료'));
+  await app.row('가.txt').click();
+  await page.waitForFunction(() => document.querySelector('.shell[data-moving]'));
+  const more = page.getByRole('button', { name: '더보기' });
+  await more.dispatchEvent('click');
+  const menu = page.locator('.menu');
+  await expect(menu).toBeVisible();
+  await app.settled();
+  const right = (selector: string) => page.locator(selector).evaluate((one) => Math.round(one.getBoundingClientRect().right));
+  expect(await right('.menu')).toBe(await right('.pane .toolbar [aria-label="더보기"]'));
+  await more.click();
+  // 닫았다가 버튼이 다시 열지는 않는지, 잠깐 두고 본다.
+  await page.waitForTimeout(300);
+  await expect(menu).toHaveCount(0);
+});
+
 test('다른 프로그램을 누르거나 창의 크기를 바꾸면 메뉴가 닫힌다', async ({ app }) => {
   app.files({ '자료/가.txt': '' });
   await app.start();

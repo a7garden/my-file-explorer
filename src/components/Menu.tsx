@@ -2,9 +2,9 @@ import { Check } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import type { MenuEntry, MenuItem } from '../lib/menu';
-import { useLeave } from '../lib/motion';
+import { PANEL, useLeave } from '../lib/motion';
 import { returnFocus } from '../state/shown';
-import { closeMenu, pressOutside, useUi, type OpenMenu } from '../state/ui';
+import { closeMenu, pressOutside, useUi, type At, type OpenMenu } from '../state/ui';
 import { useOutside, useWindowLeft } from './useOutside';
 
 const Arrow = () => (
@@ -227,7 +227,7 @@ function Popup({ at, items }: OpenMenu) {
   const { width, height, start } = at;
   const box = useLeave<HTMLDivElement>('roll');
   useOutside(box, ({ button, target }) => {
-    if (button === 0) pressOutside(at, (target as Element).closest('button'));
+    if (button === 0) pressOutside(at, target as Element);
     closeMenu();
   }, '[role="menu"]');
   useWindowLeft(closeMenu);
@@ -252,15 +252,29 @@ function Popup({ at, items }: OpenMenu) {
   );
 }
 
+/** 패널을 여닫는 중에 열었으면 버튼도 움직이고 있다. 멈출 때까지 메뉴가 따라간다. */
+function stayUnder(button: Element, anchor: HTMLElement, { x, y }: At): () => void {
+  const until = performance.now() + PANEL;
+  let frame = requestAnimationFrame(function step(now) {
+    const at = button.getBoundingClientRect();
+    // 눌렀던 버튼은 도로 커지면서 자리가 조금 달라진다.
+    if (Math.hypot(at.x - x, at.y - y) > 4) Object.assign(anchor.style, { left: `${at.x}px`, top: `${at.y}px` });
+    if (now < until) frame = requestAnimationFrame(step);
+  });
+  return () => cancelAnimationFrame(frame);
+}
+
 /** 우클릭과 더보기로 여는 메뉴. 누른 자리나 버튼에 붙어서 나온다. */
 export function Menu() {
   const menu = useUi((state) => state.menu);
+  const anchor = useRef<HTMLSpanElement>(null);
+  useEffect(() => (menu?.at.by ? stayUnder(menu.at.by, anchor.current!, menu.at) : undefined), [menu]);
   if (!menu) return null;
   const { x, y, width, height } = menu.at;
   return (
     <DropdownMenu.Root key={menu.id} open modal={false} onOpenChange={(open) => !open && closeMenu()}>
       <DropdownMenu.Trigger asChild>
-        <span className="menu-anchor" style={{ left: x, top: y, width, height }} />
+        <span ref={anchor} className="menu-anchor" style={{ left: x, top: y, width, height }} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal><Popup {...menu} /></DropdownMenu.Portal>
     </DropdownMenu.Root>

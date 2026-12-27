@@ -2,7 +2,7 @@ import { createContext, useContext, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Encoding } from '../../bindings/core';
 import { menu, type MenuEntry } from '../../lib/menu';
-import { openMenu } from '../../state/ui';
+import { openMenu, under } from '../../state/ui';
 import { Segmented } from '../parts';
 import type { ViewerProps } from './viewer';
 
@@ -58,11 +58,7 @@ export function Fact({ label, tip, items, run }: { label: string; tip: string; i
   return (
     <button
       type="button" className="fact" data-tip={tip} aria-label={`${tip}: ${label}`} aria-haspopup={items && 'menu'}
-      onClick={(event) => {
-        if (!items) return run?.();
-        const { x, y, height } = event.currentTarget.getBoundingClientRect();
-        openMenu({ x, y, height }, items);
-      }}
+      onClick={(event) => (items ? openMenu(under(event.currentTarget, true), items) : run?.())}
     >
       <span className="cut">{label}</span>
     </button>

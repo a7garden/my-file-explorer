@@ -14,6 +14,7 @@ import type { Row, Section } from '../../lib/tidy/rows';
 import { grow, useScale } from '../../state/scale';
 import { focusPane, setSelection, useTabs, type Pane } from '../../state/tabs';
 import { lookTidy, type Tidying } from '../../state/tidy';
+import { under } from '../../state/ui';
 import { clashAt, editRow, isShut, leaveRows, namePlace, nameRow, openPlaceMenu, openRowMenu, turnSection, type Sheet } from '../../tidy';
 import { useDockRoom } from '../Dock';
 import { FileIcon, IconButton, Name } from '../parts';
@@ -245,10 +246,7 @@ interface TitleProps {
 function Title({ pane, section, places, height, root, shut, onTurn, editing }: TitleProps) {
   const { key, place, title, was, note, rows } = section;
   const Icon = key === '#bin' ? Trash2 : key === '#left' ? null : FolderIcon;
-  const more = (event: MouseEvent<HTMLElement>) => {
-    const { x, y, width, height: tall } = event.currentTarget.getBoundingClientRect();
-    openPlaceMenu(pane, key, { x, y, width, height: tall });
-  };
+  const more = (event: MouseEvent<HTMLElement>) => openPlaceMenu(pane, key, under(event.currentTarget));
   const name = <>{Icon && <Icon size={16} strokeWidth={1.5} />}<h4 className="cut" data-tip={title}>{title}</h4></>;
   return (
     <header

@@ -9,6 +9,7 @@ import { readDir, useDirs } from '../../state/dirs';
 import { closePreview } from '../../state/preview';
 import { coverList, focusList } from '../../state/shown';
 import { activePane, folderOf, previewed, step, useTabs } from '../../state/tabs';
+import { under } from '../../state/ui';
 import { IconButton, Name } from '../parts';
 import { useEntry } from '../useEntry';
 import { FindField } from './FindField';
@@ -106,11 +107,7 @@ function Bar({ path, parent }: { path: string; parent: string | null }) {
       </div>
       <FindField path={path} />
       <IconButton
-        icon={Ellipsis} label="더보기"
-        onClick={(event) => {
-          const { x, y, width, height } = event.currentTarget.getBoundingClientRect();
-          openPreviewMenu({ x, y, width, height });
-        }}
+        icon={Ellipsis} label="더보기" onClick={(event) => openPreviewMenu(under(event.currentTarget))}
       />
       <OpenWith path={path} />
     </div>

@@ -22,7 +22,15 @@ export interface At {
   height?: number;
   /** 버튼의 오른쪽 끝이 아니라 왼쪽 끝에 맞춘다. 고른 것이 적힌 버튼은 적힌 말과 메뉴의 말이 나란해야 읽기 쉽다. */
   start?: boolean;
+  /** 메뉴를 여는 버튼 */
+  by?: Element;
 }
+
+/** 버튼의 바로 아래 */
+export const under = (by: Element, start = false): At => {
+  const { x, y, width, height } = by.getBoundingClientRect();
+  return { x, y, width, height, start, by };
+};
 
 export interface OpenMenu {
   id: number;
@@ -100,24 +108,24 @@ export function notify(text: string, action?: Toast['action']): () => void {
   return () => set((state) => (state.toast === toast ? { toast: null } : state));
 }
 
-/** 메뉴를 연 버튼을 다시 눌러서 닫았으면 그 버튼의 자리 */
-let shut: At | null = null;
-/** 누르는 동안에는 버튼이 조금 작아져 자리가 꼭 같지 않다. */
-const near = (a: At, b: At) => Math.abs(a.x - b.x) < 4 && Math.abs(a.y - b.y) < 4;
+/** 지금까지 누른 횟수 */
+let pressed = 0;
+/** 방금 누른 것이 제가 연 메뉴를 닫았는지 */
+let shut = false;
+const HOLDS = ['Control', 'Shift', 'Alt', 'Meta'];
+const press = () => {
+  pressed++;
+  shut = false;
+};
+addEventListener('pointerdown', press, true);
+addEventListener('keydown', ({ key }) => HOLDS.includes(key) || press(), true);
 
 export function openMenu(at: At, items: MenuEntry[]) {
-  const again = shut !== null && near(shut, at);
-  shut = null;
-  if (!again) set({ menu: { id: ++last, at, items } });
+  if (!shut) set({ menu: { id: ++last, at, items } });
+  shut = false;
 }
 
 export const closeMenu = () => set({ menu: null });
-
-/** 지금까지 누른 횟수 */
-let pressed = 0;
-const HOLDS = ['Control', 'Shift', 'Alt', 'Meta'];
-addEventListener('pointerdown', () => void pressed++, true);
-addEventListener('keydown', ({ key }) => void (HOLDS.includes(key) || pressed++), true);
 
 /** 넣을 것을 물어본 다음에 여는 메뉴. 그사이에 다른 것을 누르거나 Esc를 눌렀으면, 이제 와서 그 자리에 열지 않는다. */
 export async function openMenuWith(at: At, items: Promise<MenuEntry[] | null>) {
@@ -126,12 +134,9 @@ export async function openMenuWith(at: At, items: Promise<MenuEntry[] | null>) {
   if (ready && before === pressed) openMenu(at, ready);
 }
 
-/** 떠 있는 메뉴의 바깥에 있는 버튼을 눌렀다. 그 메뉴를 연 버튼이면, 누를 때 닫힌 메뉴가 손을 떼면서 다시 열리지 않게 한다. */
-export function pressOutside(at: At, button: Element | null) {
-  if (!at.height || !button || !near(at, button.getBoundingClientRect())) return;
-  shut = at;
-  const forget = () => void (shut = null);
-  for (const type of ['pointerdown', 'keydown']) addEventListener(type, forget, { capture: true, once: true });
+/** 떠 있는 메뉴의 바깥을 눌렀다. 그 메뉴를 연 버튼이면, 누를 때 닫힌 메뉴가 손을 떼면서 다시 열리지 않게 한다. */
+export function pressOutside({ by }: At, target: Element) {
+  shut = by?.contains(target) ?? false;
 }
 
 export const openDialog = (dialog: Dialog) => set({ dialog, menu: null });

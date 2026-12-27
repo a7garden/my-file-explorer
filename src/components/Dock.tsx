@@ -14,7 +14,7 @@ import { openMoveMenu } from '../menus';
 import { connectionOf, isRemote, useCore } from '../state/core';
 import { grow, useScale } from '../state/scale';
 import { activePane, isListed, isWorking, placeOf, previewed, setSelection, useTabs, type Pane } from '../state/tabs';
-import { openDialog, report, useUi } from '../state/ui';
+import { openDialog, report, under, useUi } from '../state/ui';
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { Fold } from './Fold';
@@ -240,10 +240,7 @@ function Tools({ pane }: { pane: Pane }) {
           {connection && tool('내려받기', Download, () => act.download(paths))}
           {!locked && tool('잘라내기', Scissors, () => act.copyFiles(paths, true), { plain: true })}
           {tool('복사', Copy, () => act.copyFiles(paths, false), { plain: true })}
-          {!locked && tool('다른 폴더로', FolderOutput, (event) => {
-            const { x, y, width, height } = event.currentTarget.getBoundingClientRect();
-            void openMoveMenu(paths, { x, y, width, height });
-          })}
+          {!locked && tool('다른 폴더로', FolderOutput, (event) => void openMoveMenu(paths, under(event.currentTarget)))}
           {tool('모아 두기', Inbox, () => void act.toggleShelf(paths), { keys: 'Ctrl+B', on: shelved })}
           {!locked && tool('새 폴더로', FolderInput, () => void act.newFolderWith(paths), { keys: 'Ctrl+G' })}
           {!locked && tool('이름 변경', Pencil, () => void act.renameSelected(pane))}

@@ -7,7 +7,7 @@ import { menu } from '../../lib/menu';
 import { extOf } from '../../lib/paths';
 import { nextZoom } from '../../lib/preview';
 import { placeIn, useAsViewer } from '../../state/preview';
-import { openMenu } from '../../state/ui';
+import { openMenu, under } from '../../state/ui';
 import { IconButton } from '../parts';
 import { useSize } from '../useSize';
 import { Facts } from './Facts';
@@ -151,14 +151,11 @@ export function Picture({ entry, on, onReady, onTrouble }: ViewerProps) {
           <IconButton icon={Minus} label="축소" keys="−" onClick={() => step(-1)} />
           <button
             type="button" className="pill-label" aria-haspopup="menu" data-wide={view ? undefined : ''}
-            onClick={(event) => {
-              const { x, y, width, height } = event.currentTarget.getBoundingClientRect();
-              openMenu({ x, y, width, height }, menu(
-                { label: '화면에 맞춤', checked: view === null, keys: 'Ctrl+0', run: reset },
-                '-',
-                ...[0.5, 1, 2, 4].map((scale) => ({ label: `${scale * 100}%`, checked: view?.scale === scale, run: () => zoomTo(scale) })),
-              ));
-            }}
+            onClick={(event) => openMenu(under(event.currentTarget), menu(
+              { label: '화면에 맞춤', checked: view === null, keys: 'Ctrl+0', run: reset },
+              '-',
+              ...[0.5, 1, 2, 4].map((scale) => ({ label: `${scale * 100}%`, checked: view?.scale === scale, run: () => zoomTo(scale) })),
+            ))}
           >
             {label}
           </button>

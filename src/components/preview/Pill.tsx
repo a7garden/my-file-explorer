@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { menu } from '../../lib/menu';
 import { useRelay } from '../../lib/motion';
 import { nextZoom } from '../../lib/preview';
-import { openMenu } from '../../state/ui';
+import { openMenu, under } from '../../state/ui';
 import { useDockSlot } from '../Dock';
 import { IconButton } from '../parts';
 
@@ -43,16 +43,13 @@ export function Zooms({ scale, least, most, fit, onZoom }: ZoomsProps) {
       <IconButton icon={Minus} label="축소" keys="−" disabled={scale <= least} onClick={() => onZoom(nextZoom(scale, -1, most, least))} />
       <button
         type="button" className="pill-label" aria-haspopup="menu"
-        onClick={(event) => {
-          const { x, y, width, height } = event.currentTarget.getBoundingClientRect();
-          openMenu({ x, y, width, height }, menu(
-            fit && { label: fit.label, checked: fit.on, keys: 'Ctrl+0', run: () => onZoom(null) },
-            '-',
-            ...['50%', '75%', '100%', '125%', '150%', '200%'].map((label) => ({
-              label, checked: !fit?.on && label === now, keys: !fit && label === '100%' ? 'Ctrl+0' : undefined, run: () => onZoom(parseInt(label) / 100),
-            })),
-          ));
-        }}
+        onClick={(event) => openMenu(under(event.currentTarget), menu(
+          fit && { label: fit.label, checked: fit.on, keys: 'Ctrl+0', run: () => onZoom(null) },
+          '-',
+          ...['50%', '75%', '100%', '125%', '150%', '200%'].map((label) => ({
+            label, checked: !fit?.on && label === now, keys: !fit && label === '100%' ? 'Ctrl+0' : undefined, run: () => onZoom(parseInt(label) / 100),
+          })),
+        ))}
       >
         {fit?.on ? fit.label : now}
       </button>

@@ -8,7 +8,7 @@ import { usePlaces } from '../state/places';
 import { useProject } from '../state/projects';
 import { focusList } from '../state/shown';
 import { cleanOf, folderOf, focusPane, goUp, isWorking, parentPlace, placeOf, searchDeep, setQuery, step, tidyOf, type Pane } from '../state/tabs';
-import { useUi, type At } from '../state/ui';
+import { under, useUi, type At } from '../state/ui';
 import { IconButton } from './parts';
 import { PathBar } from './PathBar';
 import { ViewButton } from './ViewSettings';
@@ -22,8 +22,7 @@ export function useMenuButton(pane: Pane, open: (at: At) => void, start = false)
     'aria-expanded': shown,
     onClick: (event: MouseEvent<HTMLElement>) => {
       focusPane(pane.id);
-      const { x, y, width, height } = event.currentTarget.getBoundingClientRect();
-      const now = { x, y, width, height, start };
+      const now = under(event.currentTarget, start);
       setAt(now);
       open(now);
     },

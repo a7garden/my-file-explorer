@@ -10,7 +10,7 @@ import { core, isFavorite, trail, useCore } from '../state/core';
 import { useScale } from '../state/scale';
 import { focusList, returnFocus } from '../state/shown';
 import { focusPane, folder, go, openTab, pathOf, placeOf, type Pane } from '../state/tabs';
-import { openMenu, report, useUi } from '../state/ui';
+import { openMenu, report, under, useUi } from '../state/ui';
 import { Button, IconButton, useLate } from './parts';
 import { titleOf } from './TitleBar';
 import { useOutside } from './useOutside';
@@ -88,12 +88,9 @@ function Crumbs({ pane, path }: { pane: Pane; path: string }) {
           <>
             <IconButton
               icon={Ellipsis} label="전체 경로" small
-              onClick={(event) => {
-                const { x, y, height } = event.currentTarget.getBoundingClientRect();
-                openMenu({ x, y, height }, all.map((crumb) => ({
-                  label: crumb.name, run: () => go(pane.id, folder(crumb.path)),
-                })));
-              }}
+              onClick={(event) => openMenu(under(event.currentTarget, true), all.map((crumb) => ({
+                label: crumb.name, run: () => go(pane.id, folder(crumb.path)),
+              })))}
             />
             <ChevronRight size={16} strokeWidth={1.5} />
           </>
