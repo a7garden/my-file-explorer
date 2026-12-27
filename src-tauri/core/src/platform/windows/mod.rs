@@ -1,5 +1,6 @@
 //! Windows 기능. 원래 탐색기가 쓰는 것과 같은 Windows 기능을 부른다.
 
+mod caption;
 mod clipboard;
 mod disks;
 mod files;
@@ -15,6 +16,7 @@ mod templates;
 #[cfg(test)]
 mod tests;
 
+pub use caption::{cover_maximize, follow_maximize};
 pub use clipboard::{
     clear_clipboard, clipboard, clipboard_picture, clipboard_signature, clipboard_text, drag_out, modifiers,
     set_clipboard,

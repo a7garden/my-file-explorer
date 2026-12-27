@@ -15,8 +15,8 @@ import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { App, look, shown } from './app';
 import {
-  captureWindow, closeChrome, closeExplorers, desktopFolder, effects, explorers, folderSettings, front, openChrome, openFromProgram, openInDialog, openInExplorer,
-  openOnDesktop, powershell, shootDesktop, SHOTS, unzipByExplorer, wheel, winE, zipByExplorer,
+  captureWindow, closeChrome, closeExplorers, desktopFolder, effects, explorers, folderSettings, front, memoryOfPages, openChrome, openFromProgram, openInDialog,
+  openInExplorer, openOnDesktop, overMaximize, powershell, raiseWindow, shootDesktop, SHOTS, unzipByExplorer, wheel, winE, zipByExplorer,
 } from './desktop';
 import { docx, hangul, pptx, xlsx } from './documents';
 import { pdf, png, scenery, video } from './made';
@@ -213,8 +213,7 @@ if (previous) {
     // 앱은 한 번 물어보면 여섯 시간 뒤에야 다시 묻는다. 그래도 앞 버전이라고 들었으면 사람이 하듯 설정에서 다시 물어본다.
     const comes = () => expect(card).toContainText(`새 버전 ${version}`, { timeout: 30_000 });
     await comes().catch(async () => {
-      await app.page.getByRole('button', { name: '더보기' }).first().click();
-      await app.menu('설정').click();
+      await app.settings('업데이트');
       await app.page.getByRole('dialog').getByRole('button', { name: '업데이트 확인' }).click();
       await comes();
       await app.page.keyboard.press('Escape');
@@ -321,6 +320,51 @@ if (previous) {
     wheel();
     console.log(`진짜 휠로 지나간 자리: ${(await rolled).join(' ')}`);
     effects(true);
+  });
+
+  if (WINDOWS) test('Windows가 최대화 버튼을 알아보고, 한동안 내려 둔 창은 메모리를 돌려준다', async ({ app, shoot }) => {
+    app.files(Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`사진/${i}.png`, png(1600, 1000, scenery(i / 24))])));
+    await app.start();
+    const { page } = app;
+    const maximize = page.locator('[data-maximize]');
+    const name = () => maximize.getAttribute('aria-label');
+    const before = await name();
+    const seen = overMaximize();
+    console.log(`최대화 버튼: ${JSON.stringify(seen)}`);
+    await shoot('최대화 버튼');
+    // 버튼을 덮은 것이 버튼의 그림을 가리지 않는다.
+    expect(seen.drawn).toBeGreaterThan(20);
+    if (seen.build >= 22000) {
+      expect(seen).toMatchObject({ under: 'MyFileExplorer.MaximizeButton', answer: 9 });
+      await expect(maximize).toHaveAttribute('data-over');
+    }
+    // 메뉴를 열어 둔 채 눌러도 메뉴는 닫히고, 창은 커졌다가 돌아온다.
+    await app.side('문서').click({ button: 'right' });
+    await expect(page.locator('.menu')).toBeVisible();
+    overMaximize(true);
+    await expect(page.locator('.menu')).toHaveCount(0);
+    await expect.poll(name).not.toBe(before);
+    overMaximize(true);
+    await expect.poll(name).toBe(before);
+
+    await app.go(app.path('사진'));
+    await app.row('0.png').click();
+    await page.keyboard.press('Space');
+    await expect(page.locator('.preview img').first()).toBeVisible();
+    for (let i = 0; i < 23; i++) {
+      await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(150);
+    }
+    await page.keyboard.press('Escape');
+    const used = memoryOfPages();
+    await page.getByRole('button', { name: '최소화' }).click();
+    await page.waitForTimeout(75_000);
+    const rested = memoryOfPages();
+    raiseWindow();
+    await app.row('3.png').click();
+    await expect(app.row('3.png')).toHaveAttribute('aria-selected', 'true');
+    console.log(`화면이 쓰는 메모리: ${used}MB → 내려 둔 지 1분 뒤 ${rested}MB → 다시 올린 다음 ${memoryOfPages()}MB`);
+    expect(rested, '내려 두면 줄어든다').toBeLessThan(used * 0.9);
   });
 
   test('파일을 열지 않고 내용을 본다', async ({ app, shoot }) => {
@@ -1064,8 +1108,7 @@ if (previous) {
   // 물어볼 주소는 배포할 때 넣는다.
   if (WINDOWS) test('새 버전이 있는지 GitHub에 물어본다', async ({ app }) => {
     await app.start();
-    await app.page.getByRole('button', { name: '더보기' }).first().click();
-    await app.menu('설정').click();
+    await app.settings('업데이트');
     const dialog = app.page.getByRole('dialog');
     await expect(dialog).toContainText(`버전 ${version}`);
     await dialog.getByRole('button', { name: '업데이트 확인' }).click();
@@ -1087,8 +1130,7 @@ if (previous) {
     const tabs = () => app.page.locator('.tab');
     const isInFront = () => expect.poll(front).toBe('my-file-explorer');
     const makeDefault = async (on: boolean) => {
-      await app.page.getByRole('button', { name: '더보기' }).first().click();
-      await app.menu('설정').click();
+      await app.settings('열기');
       const toggle = app.page.getByRole('checkbox', { name: '기본 탐색기로 지정' });
       await toggle.click();
       await expect(toggle).toBeChecked({ checked: on });

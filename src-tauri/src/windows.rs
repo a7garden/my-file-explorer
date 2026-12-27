@@ -6,7 +6,7 @@ use crate::{
 };
 use explorer_core::{
     error::{AppError, Result},
-    model::{CoreEvent, JobPhase, TabDrop},
+    model::{ButtonArea, CoreEvent, JobPhase, TabDrop},
     platform,
 };
 use parking_lot::Mutex;
@@ -50,6 +50,9 @@ const BROWSER_DATA: &str = "web";
 #[cfg(windows)]
 const OLD_BROWSER_DATA: &str = "EBWebView";
 
+/// 창을 내려 둔 지 이만큼 지나면 쉬게 한다. 잠깐 내렸다 올릴 때는 그대로 둔다.
+const REST_AFTER: Duration = Duration::from_secs(60);
+
 /// 끌고 있는 것을 따라다니는 작은 창
 pub const GHOST: &str = "ghost";
 const GHOST_SIZE: (f64, f64) = (240.0, 160.0);
@@ -72,6 +75,8 @@ pub struct Windows {
     /// 옮기기가 끝나면 앱을 끝내기로 했는지
     leaving: AtomicBool,
     next: AtomicU32,
+    /// 내려 둔 창과 내린 때. 쉬게 한 다음에는 때가 비어 있다
+    down: Mutex<HashMap<String, Option<Instant>>>,
 }
 
 /// 다음에 켤 때 되살릴 창의 모습. 자리와 크기는 모니터의 실제 픽셀이다.
@@ -280,6 +285,77 @@ pub fn set_icon<R: Runtime>(window: &WebviewWindow<R>) {
     let _ = window;
 }
 
+/// 화면에 그린 최대화 버튼의 자리를 Windows에 알린다. Windows 11은 그 버튼에 마우스를 올리면 창을 나누어 놓을 자리를 보여 준다.
+pub fn cover_maximize<R: Runtime>(window: &WebviewWindow<R>, area: ButtonArea) -> Result<()> {
+    #[cfg(windows)]
+    {
+        let there = window.clone();
+        let cover = move || {
+            let (handle, label) = (there.app_handle().clone(), there.label().to_string());
+            let tell = move |now| emit_to(&handle, &label, CoreEvent::MaxButton(now));
+            platform::cover_maximize(owner(&there), area, tell);
+        };
+        window.run_on_main_thread(cover).map_err(error)?;
+    }
+    let _ = (window, area);
+    Ok(())
+}
+
+/// 창의 크기가 바뀌면, 최대화 버튼을 덮은 것도 버튼을 따라간다.
+pub fn follow_maximize<R: Runtime>(window: &WebviewWindow<R>) {
+    #[cfg(windows)]
+    platform::follow_maximize(owner(window));
+    #[cfg(not(windows))]
+    let _ = window;
+}
+
+/// 창을 내렸는지 다시 올렸는지 적는다. 쉬던 창은 올리자마자 깨운다.
+pub fn lowered<R: Runtime>(handle: &AppHandle<R>, label: &str, down: bool) {
+    let app = app(handle);
+    if down {
+        app.windows.down.lock().entry(label.to_string()).or_insert(Some(Instant::now()));
+        return;
+    }
+    let slept = app.windows.down.lock().remove(label) == Some(None);
+    if slept {
+        handle.get_webview_window(label).iter().for_each(|window| spare(window, false));
+    }
+}
+
+/// 한동안 내려 둔 창이 쓰던 메모리를 돌려준다. 풀어 둔 그림처럼, 다시 볼 때 만들면 되는 것을 비운다.
+pub fn rest<R: Runtime>(handle: &AppHandle<R>) {
+    let mut tired = Vec::new();
+    for (label, since) in app(handle).windows.down.lock().iter_mut() {
+        if since.is_some_and(|at| at.elapsed() > REST_AFTER) {
+            *since = None;
+            tired.push(label.clone());
+        }
+    }
+    for window in tired.iter().filter_map(|label| handle.get_webview_window(label)) {
+        spare(&window, true);
+    }
+}
+
+/// 화면을 그리는 WebView2가 메모리를 아끼게 한다. 화면이 하던 일은 그대로 이어진다. 오래된 WebView2에는 이 기능이 없다.
+fn spare<R: Runtime>(window: &WebviewWindow<R>, on: bool) {
+    #[cfg(windows)]
+    {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+        };
+        use windows_core::Interface;
+        let low =
+            if on { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+        let _ = window.with_webview(move |webview| {
+            let page = unsafe { webview.controller().CoreWebView2() }.and_then(|page| page.cast::<ICoreWebView2_19>());
+            if let Ok(page) = page {
+                let _ = unsafe { page.SetMemoryUsageTargetLevel(low) };
+            }
+        });
+    }
+    let _ = (window, on);
+}
+
 /// 자리를 기억해 둔 적이 없는 창을 가운데에 놓는다. 화면이 작으면 맨 위의 탭 줄이 화면 밖으로 나가지 않게 줄인다.
 fn settle<R: Runtime>(window: &WebviewWindow<R>) {
     const MARGIN: u32 = 32;
@@ -445,6 +521,7 @@ pub fn closed<R: Runtime>(handle: &AppHandle<R>, label: &str) {
     app.forget(label);
     app.windows.open.lock().remove(label);
     app.windows.asked.lock().remove(label);
+    app.windows.down.lock().remove(label);
     app.windows.order.lock().retain(|other| other != label);
 }
 

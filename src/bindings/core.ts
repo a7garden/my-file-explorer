@@ -193,6 +193,11 @@ git: Amount,
 secrets: Array<string>, secret: Amount, };
 
 /**
+ * 화면에 그린 최대화 버튼의 자리. 배율이 100%일 때의 픽셀이고, `right`는 창의 오른쪽 끝에서 떨어진 만큼이다
+ */
+export type ButtonArea = { right: number, top: number, width: number, height: number, };
+
+/**
  * 지울 수 있는 것 하나. 지울 때는 번호만 보낸다
  */
 export type CleanItem = { id: number, kind: CleanKind, name: string, 
@@ -325,7 +330,7 @@ name: string, login: LoginDraft, readOnly: boolean, };
 /**
  * 핵심에서 모든 창으로 보내는 알림
  */
-export type CoreEvent = { "type": "jobs", "data": Array<Job> } | { "type": "history", "data": HistoryState } | { "type": "dirs", "data": Array<string> } | { "type": "moved", "data": Array<[string, string]> } | { "type": "favorites", "data": Array<Favorite> } | { "type": "connections", "data": Array<Connection> } | { "type": "disks", "data": Array<Disk> } | { "type": "locations", "data": Array<Location> } | { "type": "settings", "data": Settings } | { "type": "folderViews", "data": { [key in string]: ViewChange } } | { "type": "clipboard", "data": Clipboard } | { "type": "shelf", "data": Array<Entry> } | { "type": "recent" } | { "type": "trash" } | { "type": "textScale", "data": number } | { "type": "update", "data": UpdateState } | { "type": "listing", "data": ListingPart } | { "type": "folderSize", "data": FolderSize } | { "type": "closing" } | { "type": "asked" } | { "type": "tabOver", "data": number | null } | { "type": "tabDrop", "data": TabDrop } | { "type": "ghost", "data": string };
+export type CoreEvent = { "type": "jobs", "data": Array<Job> } | { "type": "history", "data": HistoryState } | { "type": "dirs", "data": Array<string> } | { "type": "moved", "data": Array<[string, string]> } | { "type": "favorites", "data": Array<Favorite> } | { "type": "connections", "data": Array<Connection> } | { "type": "disks", "data": Array<Disk> } | { "type": "locations", "data": Array<Location> } | { "type": "settings", "data": Settings } | { "type": "folderViews", "data": { [key in string]: ViewChange } } | { "type": "clipboard", "data": Clipboard } | { "type": "shelf", "data": Array<Entry> } | { "type": "recent" } | { "type": "trash" } | { "type": "textScale", "data": number } | { "type": "update", "data": UpdateState } | { "type": "listing", "data": ListingPart } | { "type": "folderSize", "data": FolderSize } | { "type": "closing" } | { "type": "asked" } | { "type": "tabOver", "data": number | null } | { "type": "tabDrop", "data": TabDrop } | { "type": "ghost", "data": string } | { "type": "maxButton", "data": MaxButton };
 
 export type Decision = { id: number, choice: ConflictChoice, };
 
@@ -478,6 +483,11 @@ password: string | null,
  * 비밀번호를 저장할지
  */
 save: boolean, };
+
+/**
+ * 최대화 버튼과 마우스. Windows가 알아보게 덮어 둔 동안에는 화면에 마우스가 오지 않는다
+ */
+export type MaxButton = "away" | "over" | "down" | "click";
 
 /**
  * 끌어 놓는 동안 눌려 있는 키와 마우스 오른쪽 버튼

@@ -1172,6 +1172,28 @@ pub struct ListingPart {
     pub entries: Vec<Entry>,
 }
 
+/// 화면에 그린 최대화 버튼의 자리. 배율이 100%일 때의 픽셀이고, `right`는 창의 오른쪽 끝에서 떨어진 만큼이다
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "core.ts")]
+pub struct ButtonArea {
+    pub right: f64,
+    pub top: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// 최대화 버튼과 마우스. Windows가 알아보게 덮어 둔 동안에는 화면에 마우스가 오지 않는다
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "core.ts")]
+pub enum MaxButton {
+    Away,
+    Over,
+    Down,
+    Click,
+}
+
 /// 끌고 있는 탭이 다른 창의 탭 줄 위에 있을 때 그 창에 알리는 자리
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -1294,6 +1316,7 @@ pub enum CoreEvent {
     TabDrop(TabDrop),
     /// 끌고 있는 것의 이름. 포인터를 따라다니는 작은 창이 받는다
     Ghost(String),
+    MaxButton(MaxButton),
 }
 
 // ── 폴더 정리 ─────────────────────────────────────────────────

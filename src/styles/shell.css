@@ -20,6 +20,8 @@
 }
 /* 탭이 많아도 창을 잡고 옮길 자리는 남긴다. */
 .title-space { flex: 1 1 48px; min-width: 48px; }
+/* 입력 창이 떠 있어도 창을 옮기고, 내리고, 닫을 수 있게 막 위로 올린다. */
+:is(.title-space, .window-buttons) { position: relative; z-index: 56; pointer-events: auto; }
 
 .tabs {
   position: relative;
@@ -93,7 +95,7 @@
   color: var(--text-secondary);
   transition: background var(--t-hover);
 }
-.window-buttons button:hover { background: var(--bg-hover); }
+.window-buttons button:is(:hover, [data-over]) { background: var(--bg-hover); }
 .window-buttons button[data-close]:hover { background: #C42B1C; color: #FFFFFF; }
 
 /* ── 작업 영역 ───────────────────────────────────────────── */

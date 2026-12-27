@@ -11,7 +11,7 @@ use explorer_core::{
     error::{guarded, AppError, At, ErrorCode, Result},
     listing::{self, to_path, to_place},
     model::{
-        Address, AddressKind, Boot, Connection, ConnectionDraft, CoreEvent, Decision, Entry, FolderView,
+        Address, AddressKind, Boot, ButtonArea, Connection, ConnectionDraft, CoreEvent, Decision, Entry, FolderView,
         FrequentFolder, ListingPart, LoginDraft, NewTemplate, Programs, RecentItem, Resolved, SearchProgress, Settings,
         ShortcutTarget, SurveyView, TrashEntry, ViewChange, VisitedFolder,
     },
@@ -146,6 +146,11 @@ fn set_default_explorer(on: bool) -> Result<()> {
 #[tauri::command]
 fn leave<R: Runtime>(handle: AppHandle<R>, finish: bool) {
     windows::leave(&handle, finish);
+}
+
+#[tauri::command]
+fn cover_maximize<R: Runtime>(window: WebviewWindow<R>, area: ButtonArea) -> Result<()> {
+    windows::cover_maximize(&window, area)
 }
 
 #[tauri::command]
@@ -966,6 +971,7 @@ fn all<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
         default_explorer,
         set_default_explorer,
         leave,
+        cover_maximize,
         drag_tab,
         drag_tab_end,
         drop_tab,

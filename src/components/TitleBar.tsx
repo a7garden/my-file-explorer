@@ -1,27 +1,24 @@
 import { Columns2, Copy, House, Minus, Network, Pin, Plus, Square, SquarePlus, AppWindow, Trash2, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useDrag, watchDrag } from '../drag';
-import { appWindow } from '../lib/host';
-import { diskIcon, folderKind, locationIcon } from '../lib/kinds';
+import { appWindow, host } from '../lib/host';
 import { fadeAway, squeezeAway, useMark, useSlide } from '../lib/motion';
 import { samePath } from '../lib/paths';
 import { openTabMenu } from '../menus';
-import { connectionOf, placeName, useCore, type CoreState } from '../state/core';
+import { connectionOf, placeIcon, placeName, useCore, type CoreState } from '../state/core';
 import { activateTab, closeTab, closeWindow, HOME, openTab, placeOf, tabPane, useTabs, type Place, type Tab } from '../state/tabs';
+import { useUi } from '../state/ui';
 import { IconButton } from './parts';
 
 /** 탭에 적을 이름과 아이콘 */
 export function titleOf(state: CoreState, place: Place): { name: string; icon: LucideIcon } {
   if (place.kind === 'home') return { name: '홈', icon: House };
   if (place.kind === 'trash') return { name: '휴지통', icon: Trash2 };
-  const disk = state.disks.find((other) => samePath(other.path, place.path));
-  const location = state.locations.find((other) => samePath(other.path, place.path));
   const favorite = state.favorites.find((other) => samePath(other.path, place.path));
   // 다른 컴퓨터의 폴더는 이름만으로 어디인지 알기 어려워 연결의 이름을 적는다.
   const connection = favorite ? undefined : connectionOf(state, place.path);
   if (connection) return { name: connection.name, icon: Network };
-  const icon = disk ? diskIcon(disk) : location ? locationIcon(location) : folderKind(place.path).line;
-  return { name: favorite?.name ?? placeName(state, place.path), icon };
+  return { name: favorite?.name ?? placeName(state, place.path), icon: placeIcon(state, place.path) };
 }
 
 function TabView({ tab, active }: { tab: Tab; active: boolean }) {
@@ -97,16 +94,32 @@ export function TitleBar() {
 
 function WindowButtons() {
   const [maximized, setMaximized] = useState(false);
+  const over = useUi((ui) => ui.maxButton !== 'away');
+  const maximize = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const check = () => void appWindow.isMaximized().then(setMaximized, () => {});
     check();
     window.addEventListener('resize', check);
     return () => window.removeEventListener('resize', check);
   }, []);
+  useEffect(() => {
+    const button = maximize.current!;
+    // 창의 크기가 바뀌어도 오른쪽 끝에서 떨어진 만큼은 같아서, 글자 크기를 따라 버튼이 커질 때만 다시 알린다.
+    const watcher = new ResizeObserver(() => {
+      const { right, top, width, height } = button.getBoundingClientRect();
+      void host.coverMaximize({ right: document.documentElement.getBoundingClientRect().right - right, top, width, height }).catch(() => {});
+    });
+    watcher.observe(button);
+    return () => watcher.disconnect();
+  }, []);
   return (
-    <div className="window-buttons">
+    // 창을 내리거나 키워도 적고 있던 칸은 그대로 두게 포커스를 옮기지 않는다.
+    <div className="window-buttons" onMouseDown={(event) => event.preventDefault()}>
       <button type="button" tabIndex={-1} aria-label="최소화" onClick={() => void appWindow.minimize()}><Minus size={16} strokeWidth={1.25} /></button>
-      <button type="button" tabIndex={-1} aria-label={maximized ? '이전 크기로' : '최대화'} onClick={() => void appWindow.toggleMaximize()}>
+      <button
+        ref={maximize} type="button" tabIndex={-1} aria-label={maximized ? '이전 크기로' : '최대화'} data-maximize="" data-over={over || undefined}
+        onClick={() => void appWindow.toggleMaximize()}
+      >
         {maximized ? <Copy size={14} strokeWidth={1.25} style={{ transform: 'scaleX(-1)' }} /> : <Square size={13} strokeWidth={1.25} />}
       </button>
       <button type="button" tabIndex={-1} aria-label="닫기" data-close="" onClick={() => void closeWindow()}><X size={18} strokeWidth={1.25} /></button>

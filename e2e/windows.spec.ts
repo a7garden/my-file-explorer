@@ -3,7 +3,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { BuildGoal } from '../src/bindings/core';
 import { APP, bundleOf, HOME, LONG, LONGS, planOf, sample, SITE } from './sample';
-import { buildJob, job } from './scenes';
+import { buildJob, conflict, job } from './scenes';
 import { expectMenu, OPENS, SENDS, SHIFTS } from './menus';
 import { connect, settled } from './shim';
 import { at, calls, open, problem, row, side } from './windows';
@@ -59,6 +59,7 @@ test('설정에서 기본 탐색기로 지정하고, 바꾸지 못하면 스위�
   });
   await page.getByRole('button', { name: '더보기' }).click();
   await page.locator('.menu-item', { hasText: '설정' }).click();
+  await page.getByRole('tab', { name: '열기' }).click();
   const toggle = page.getByRole('checkbox', { name: '기본 탐색기로 지정' });
   await expect(toggle).not.toBeChecked();
   await toggle.click();
@@ -231,6 +232,65 @@ test('다른 창에서 끌고 온 탭을 끼워 넣는다', async ({ page }) => 
   expect(first.x).toBeLessThan(second.x);
 });
 
+/** 창에 시킨 일 */
+const window_ = (page: Page, what: string) => calls(page, `plugin:window|${what}`);
+
+test('입력 창이 떠 있어도 창을 옮기고 내릴 수 있고, 적던 것은 그대로 남는다', async ({ page }) => {
+  await open(page, at(SITE));
+  await row(page, '일정.xlsx').click();
+  await page.keyboard.press('F2');
+  const name = page.locator('.row input');
+  await expect(name).toBeFocused();
+  // 이름을 고치다가 창을 내려도 고치던 칸은 닫히지 않는다.
+  await page.getByRole('button', { name: '최소화' }).click();
+  expect(await window_(page, 'minimize')).toHaveLength(1);
+  await expect(name).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  const spot = async (selector: string) => {
+    const box = (await page.locator(selector).boundingBox())!;
+    return [box.x + box.width / 2, box.y + box.height / 2] as const;
+  };
+  const dialog = page.locator('.dialog');
+  await page.getByRole('button', { name: '더보기' }).click();
+  await page.getByRole('menuitem', { name: '설정' }).click();
+  await expect(dialog).toBeVisible();
+  await settled(page);
+  await page.mouse.click(...(await spot('.title-space')));
+  await page.locator('.window-buttons button').first().click();
+  expect(await window_(page, 'minimize')).toHaveLength(2);
+  await page.waitForTimeout(300);
+  await expect(dialog).toBeVisible();
+  // 탭 줄은 여전히 막 뒤에 있어서, 누르면 창이 닫힌다.
+  await page.mouse.click(...(await spot('.tab')));
+  await expect(dialog).toHaveCount(0);
+});
+
+test('최대화 버튼의 자리를 Windows에 알리고, 그 위의 마우스가 한 일을 대신 한다', async ({ page }) => {
+  const { core } = await open(page, at(SITE));
+  const maximize = page.locator('[data-maximize]');
+  const places = async () => (await calls(page, 'cover_maximize')) as { area: { right: number; top: number; width: number; height: number } }[];
+  expect(await places()).toEqual([{ area: { right: 48, top: 0, width: 48, height: 40 } }]);
+  // 창의 크기만 바뀌면 다시 알리지 않는다.
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await expect.poll(async () => (await maximize.boundingBox())!.x).toBe(904);
+  expect(await places()).toHaveLength(1);
+  core.emit({ type: 'textScale', data: 2 });
+  await expect.poll(async () => (await places()).at(-1)!.area.height).toBe(60);
+
+  await row(page, '일정.xlsx').click({ button: 'right' });
+  await expect(page.locator('.menu')).toBeVisible();
+  core.emit({ type: 'maxButton', data: 'over' });
+  await expect(maximize).toHaveAttribute('data-over');
+  await expect(page.locator('.menu')).toBeVisible();
+  core.emit({ type: 'maxButton', data: 'down' });
+  await expect(page.locator('.menu')).toHaveCount(0);
+  core.emit({ type: 'maxButton', data: 'click' });
+  await expect.poll(() => window_(page, 'toggle_maximize')).toHaveLength(1);
+  core.emit({ type: 'maxButton', data: 'away' });
+  await expect(maximize).not.toHaveAttribute('data-over');
+});
+
 test('닫을지 묻는 동안 작업이 끝나면 그대로 닫는다', async ({ page }) => {
   const { core } = await open(page, { ...at(SITE), jobs: [job({})] });
   const dialog = page.getByRole('dialog');
@@ -251,6 +311,22 @@ test('닫을지 묻는 동안 작업이 끝나면 그대로 닫는다', async ({
   await expect(dialog).toBeVisible();
   core.emit({ type: 'jobs', data: [] });
   await expect.poll(() => calls(page, 'leave')).toEqual([{ finish: true }]);
+});
+
+test('같은 이름을 묻는 동안 다른 일의 소식이 와도, 묻던 이름과 고르던 답은 그대로다', async ({ page }) => {
+  const asking = job({ phase: 'needsDecision', conflicts: [conflict(1, '일정.xlsx'), conflict(2, '메모.txt')] });
+  const { core } = await open(page, { ...at(SITE), jobs: [asking] });
+  const dialog = page.getByRole('dialog');
+  const replace = dialog.getByRole('group', { name: '모두에 적용' }).getByRole('button', { name: '바꾸기' });
+  await replace.click();
+  // 자주 오는 소식에는 겹친 이름의 목록이 빠져 있다.
+  for (const progress of [0.2, 0.4, 0.6]) core.emit({ type: 'jobs', data: [job({ phase: 'needsDecision' }), job({ id: 2, firstName: '영상.mp4', progress })] });
+  await expect(page.locator('.pill')).toContainText('외 1건');
+  await expect(dialog).toContainText('같은 이름이 2개 있습니다');
+  await expect(dialog).toContainText('메모.txt');
+  await expect(replace).toHaveAttribute('aria-pressed', 'true');
+  await dialog.getByRole('button', { name: '계속' }).click();
+  await expect.poll(() => calls(page, 'decide')).toMatchObject([{ decisions: [{ id: 1, choice: 'replace' }, { id: 2, choice: 'replace' }] }]);
 });
 
 const inProject = async (page: Page, item: string) => {
@@ -332,6 +408,7 @@ test('묻지 않기로 한 빌드는 설정에서 모두 되돌린다', async ({
   await open(page, at(APP), { allowed_builds: () => allowed, forget_builds: () => { allowed = []; return null; } });
   await page.getByRole('button', { name: '더보기' }).first().click();
   await page.locator('.menu-item', { hasText: '설정' }).last().click();
+  await page.getByRole('tab', { name: '기록' }).click();
   const line = page.locator('.setting', { hasText: '모두 다시 묻기' });
   await expect(line).toContainText('프로젝트 2개는 묻지 않고 빌드합니다');
   await line.getByRole('button', { name: '모두 다시 묻기' }).click();

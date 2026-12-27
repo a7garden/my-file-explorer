@@ -1,7 +1,7 @@
 /** 핵심이 보내는 알림을 화면의 상태에 옮긴다. */
 
 import { selectWhenListed, showFolder, undo } from './actions';
-import type { CoreEvent, Job } from './bindings/core';
+import type { CoreEvent, Job, MaxButton } from './bindings/core';
 import { onBuilt, showResults, sinceNow, type Since } from './build';
 import { stripIndex, useDrag } from './drag';
 import { host, onCore, toAppError } from './lib/host';
@@ -169,9 +169,20 @@ function handle(event: CoreEvent) {
     case 'tabDrop':
       useDrag.setState({ stripAt: null });
       return receiveTab(event.data.tab as SavedTab, stripIndex(event.data.x / devicePixelRatio));
+    case 'maxButton':
+      return onMaxButton(event.data);
     case 'ghost':
       return;
   }
+}
+
+/** 덮어 둔 최대화 버튼에서 일어난 일. 화면에는 마우스가 오지 않으므로 여기서 대신 누른다. */
+function onMaxButton(now: MaxButton) {
+  const button = document.querySelector<HTMLElement>('[data-maximize]');
+  if (now === 'click') return button?.click();
+  useUi.setState({ maxButton: now });
+  // 열려 있던 메뉴와 팝업이 다른 곳을 눌렀을 때처럼 닫힌다.
+  if (now === 'down') button?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
 }
 
 /** 바탕화면이나 다른 프로그램에서 연 폴더를 새 탭으로 연다. 이미 열려 있으면 그 탭을 보여 준다. */

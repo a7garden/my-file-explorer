@@ -1,7 +1,7 @@
 /** 이 창 위에 잠깐 뜨는 것들. 메뉴, 알림, 입력 창 */
 
 import { create } from 'zustand';
-import type { Address, AppError, BuildGoal, BuildPlan, BundleExtras, BundlePlan, Connection, PackPlan, Project } from '../bindings/core';
+import type { Address, AppError, BuildGoal, BuildPlan, BundleExtras, BundlePlan, Connection, MaxButton, PackPlan, Project } from '../bindings/core';
 import type { MenuEntry } from '../lib/menu';
 import { explain } from '../lib/messages';
 import type { Obstacle } from '../lib/projects';
@@ -81,11 +81,13 @@ interface Ui {
   viewing: string | null;
   /** 이름으로 가기를 열어 둔 것 */
   jumping: boolean;
+  /** 최대화 버튼 위의 마우스. Windows가 알아보게 덮어 두면 여기로만 알 수 있다. */
+  maxButton: MaxButton;
 }
 
 export const useUi = create<Ui>()(() => ({
   toast: null, menu: null, dialog: null, question: null, panelOver: false, jobsOpen: false, renaming: null, typingPath: null, searching: null, viewing: null,
-  jumping: false,
+  jumping: false, maxButton: 'away',
 }));
 
 const set = useUi.setState;

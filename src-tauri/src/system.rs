@@ -112,6 +112,7 @@ pub fn watch<R: Runtime>(handle: AppHandle<R>) {
                 emit(&handle, CoreEvent::TextScale(scale));
             }
             windows::save(&handle);
+            windows::rest(&handle);
         };
         loop {
             // 장치 하나가 이상하게 답했다고 그만두면, 그 뒤로는 디스크를 꽂아도 창을 옮겨도 모른다.

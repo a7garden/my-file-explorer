@@ -1,19 +1,23 @@
 //! 진짜 Windows 기능을 부르는 테스트.
 
-use super::{takeover::Takeover, *};
+use super::{caption, takeover::Takeover, *};
 use crate::{
     listing,
-    model::{Clipboard, Location, LocationKind, Resolved},
+    model::{ButtonArea, Clipboard, Location, LocationKind, MaxButton, Resolved},
     secret::Secret,
 };
 use std::{
+    cell::RefCell,
     fs,
+    rc::Rc,
     sync::{
         atomic::{AtomicU32, Ordering},
         Mutex,
     },
 };
 use windows::Win32::{
+    Foundation::{LRESULT, RECT},
+    Graphics::Gdi::ClientToScreen,
     Storage::FileSystem::{SetFileAttributesW, FILE_ATTRIBUTE_OFFLINE},
     System::{
         DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW},
@@ -22,6 +26,11 @@ use windows::Win32::{
             RegCloseKey, RegCreateKeyW, RegDeleteTreeW, RegEnumValueW, RegSetKeyValueW, HKEY, REG_DWORD, REG_EXPAND_SZ,
             REG_VALUE_TYPE,
         },
+    },
+    UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, GetClientRect, GetWindow, GetWindowRect, IsZoomed, SendMessageW, GW_CHILD,
+        HTMAXBUTTON, HTTRANSPARENT, SW_MAXIMIZE, WINDOW_EX_STYLE, WINDOW_STYLE, WM_NCHITTEST, WM_NCLBUTTONDOWN,
+        WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WS_CHILD, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     },
 };
 
@@ -716,4 +725,101 @@ fn a_new_program_would_get_these_settings() {
     assert!(vars["PATH"].to_lowercase().contains("system32"), "{:?}", vars.get("PATH"));
     assert!(Path::new(&vars["SYSTEMROOT"]).is_dir());
     assert!(!vars.contains_key(""));
+}
+
+/// 글자도 그림도 없는 창
+fn plain_window(parent: Option<HWND>, style: WINDOW_STYLE, width: i32, height: i32) -> HWND {
+    let none = WINDOW_EX_STYLE::default();
+    unsafe { CreateWindowExW(none, w!("STATIC"), None, style, 40, 60, width, height, parent, None, None, None) }
+        .unwrap()
+}
+
+#[test]
+fn windows_is_told_where_the_maximize_button_is() {
+    let owner = plain_window(None, WS_OVERLAPPEDWINDOW | WS_VISIBLE, 600, 400);
+    let page = plain_window(Some(owner), WS_CHILD | WS_VISIBLE, 600, 400);
+    let told = Rc::new(RefCell::new(Vec::new()));
+    let heard = || std::mem::take(&mut *told.borrow_mut());
+    let area = ButtonArea { right: 48.0, top: 0.0, width: 48.0, height: 40.0 };
+    let cover = |area| {
+        let told = told.clone();
+        caption::cover(owner, area, move |now| told.borrow_mut().push(now));
+    };
+    cover(area);
+    let button = caption::cover_of(owner).unwrap();
+
+    let place = |window| {
+        let mut place = RECT::default();
+        unsafe { GetWindowRect(window, &mut place) }.unwrap();
+        place
+    };
+    let scale = f64::from(unsafe { GetDpiForWindow(owner) }) / 96.0;
+    let real = |size: f64| (size * scale).round() as i32;
+    let follows = |area: ButtonArea| {
+        let mut inside = RECT::default();
+        unsafe { GetClientRect(owner, &mut inside) }.unwrap();
+        let mut corner = POINT { x: inside.right, y: 0 };
+        assert!(unsafe { ClientToScreen(owner, &mut corner) }.as_bool());
+        let seen = place(button);
+        assert_eq!((corner.x - seen.right, seen.top - corner.y), (real(area.right), real(area.top)));
+        assert_eq!((seen.right - seen.left, seen.bottom - seen.top), (real(area.width), real(area.height)));
+        // 웹뷰보다 위에 있어야 마우스를 받는다.
+        assert_eq!(unsafe { GetWindow(owner, GW_CHILD) }.unwrap(), button);
+    };
+    follows(area);
+    assert_ne!(page, button);
+
+    let ask = |message: u32, x: i32, y: i32| -> LRESULT {
+        let at = LPARAM((((y & 0xFFFF) << 16) | (x & 0xFFFF)) as isize);
+        unsafe { SendMessageW(button, message, Some(WPARAM(HTMAXBUTTON as usize)), Some(at)) }
+    };
+    let middle = |window| {
+        let RECT { left, top, right, bottom } = place(window);
+        ((left + right) / 2, (top + bottom) / 2)
+    };
+    let (x, y) = middle(button);
+    assert_eq!(ask(WM_NCHITTEST, x, y).0, HTMAXBUTTON as isize);
+    // 맨 위의 가장자리는 창의 크기를 바꾸는 데 남긴다.
+    assert_eq!(ask(WM_NCHITTEST, x, place(owner).top + 1).0, HTTRANSPARENT as isize);
+
+    // 다른 데서 누른 채 와서 떼면 누른 것이 아니다.
+    ask(WM_NCMOUSEMOVE, x, y);
+    ask(WM_NCMOUSEMOVE, x + 1, y);
+    ask(WM_NCLBUTTONUP, x, y);
+    assert_eq!(heard(), [MaxButton::Over]);
+    ask(WM_NCLBUTTONDOWN, x, y);
+    ask(WM_NCLBUTTONUP, x, y);
+    ask(WM_NCLBUTTONUP, x, y);
+    ask(WM_NCMOUSELEAVE, x, y);
+    assert_eq!(heard(), [MaxButton::Down, MaxButton::Click, MaxButton::Away]);
+    // 누른 채 밖으로 나갔다 오면 없던 일이 된다.
+    ask(WM_NCLBUTTONDOWN, x, y);
+    ask(WM_NCMOUSELEAVE, x, y);
+    ask(WM_NCMOUSEMOVE, x, y);
+    ask(WM_NCLBUTTONUP, x, y);
+    assert_eq!(heard(), [MaxButton::Down, MaxButton::Away, MaxButton::Over]);
+    // 옛 모양의 버튼을 그리거나 창을 스스로 키우지 않는다.
+    assert!(!unsafe { IsZoomed(owner) }.as_bool());
+
+    // 창이 커지면 따라가고, 글자가 커져 버튼이 커지면 그만큼 덮는다. 덮는 창은 하나뿐이다.
+    unsafe { SetWindowPos(owner, None, 40, 60, 900, 500, SWP_NOZORDER | SWP_NOACTIVATE) }.unwrap();
+    follow_maximize(owner.0 as isize);
+    follows(area);
+    let taller = ButtonArea { height: 65.0, ..area };
+    cover(taller);
+    assert_eq!(caption::cover_of(owner), Some(button));
+    follows(taller);
+
+    // 화면을 꽉 채운 창은 맨 위 끝까지 버튼이다.
+    let _ = unsafe { ShowWindow(owner, SW_MAXIMIZE) };
+    follow_maximize(owner.0 as isize);
+    if unsafe { IsZoomed(owner) }.as_bool() {
+        let (x, _) = middle(button);
+        assert_eq!(ask(WM_NCHITTEST, x, place(button).top).0, HTMAXBUTTON as isize);
+    }
+
+    // 창이 사라지면 들고 있던 것도 놓는다.
+    assert_eq!(Rc::strong_count(&told), 2);
+    unsafe { DestroyWindow(owner) }.unwrap();
+    assert_eq!(Rc::strong_count(&told), 1);
 }

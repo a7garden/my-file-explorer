@@ -40,6 +40,9 @@ tauri = { version = "2.13", features = ["test"] }
 tauri-plugin-single-instance = "2.5"
 # Windows의 인증서와 프록시 설정을 그대로 쓴다.
 tauri-plugin-updater = { version = "2.14", default-features = false, features = ["native-tls", "system-proxy"] }
+# 내려 둔 창의 메모리를 줄일 때 쓴다. tauri가 쓰는 버전과 맞춘다.
+webview2-com = "0.39"
+windows-core = "0.62"
 
 # 리눅스에서는 시험만 한다.
 [target.'cfg(not(windows))'.dependencies]

@@ -122,9 +122,8 @@ Add-Type -Namespace Win -Name Hand -UsingNamespace System.Threading -MemberDefin
     for (int i = keys.Length; i-- > 0;) keybd_event(keys[i], 0, 2, IntPtr.Zero);
   }
   public static void Point(double x, double y) { SetCursorPos((int)x, (int)y); Thread.Sleep(200); }
-  public static void DoubleClick() {
-    for (int i = 0; i < 2; i++) { mouse_event(2, 0, 0, 0, IntPtr.Zero); mouse_event(4, 0, 0, 0, IntPtr.Zero); Thread.Sleep(80); }
-  }
+  public static void Click() { mouse_event(2, 0, 0, 0, IntPtr.Zero); mouse_event(4, 0, 0, 0, IntPtr.Zero); Thread.Sleep(80); }
+  public static void DoubleClick() { Click(); Click(); }
   public static void Wheel(int by) { mouse_event(0x0800, 0, 0, by, IntPtr.Zero); }
   public static int Front() { int process; GetWindowThreadProcessId(GetForegroundWindow(), out process); return process; }
   // Alt를 누르고 있으면 Windows가 다른 프로그램의 창도 앞으로 가져오게 해 준다.
@@ -159,6 +158,67 @@ function Open-FirstRow($window) {
   Double-Click $window ($box.X + 30) ($box.Y + 34)
 }
 `;
+
+const FRAME = `${HAND}
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -Namespace Win -Name Frame -MemberDefinition '
+  public struct Point { public int X, Y; }
+  public struct Rect { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window, out Rect rect);
+  [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr window, ref Point point);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int size);
+  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);
+  public static Point Corner(IntPtr window) {
+    Rect inside; GetClientRect(window, out inside);
+    Point point; point.X = inside.Right; point.Y = 0; ClientToScreen(window, ref point); return point;
+  }
+  public static string Under(Point point) {
+    System.Text.StringBuilder name = new System.Text.StringBuilder(100);
+    GetClassName(WindowFromPoint(point), name, 100); return name.ToString();
+  }
+  public static int Answer(Point point) {
+    return (int)SendMessage(WindowFromPoint(point), 0x84, IntPtr.Zero, (IntPtr)(((point.Y & 0xFFFF) << 16) | (point.X & 0xFFFF)));
+  }
+'
+$frame = [Win.Frame]
+$window = (Get-Process my-file-explorer | ? { $_.MainWindowHandle -ne 0 } | select -First 1).MainWindowHandle
+`;
+
+/** 최대화 버튼에 진짜 마우스를 올린 다음 Windows에 물어본 것 */
+export interface MaximizeButton {
+  /** Windows의 빌드 번호. 11은 22000부터다. */
+  build: number;
+  /** 마우스 아래에 있는 창 */
+  under: string;
+  /** 그 창이 무엇이라고 답하는지. 최대화 버튼은 9다. */
+  answer: number;
+  /** 화면에서 버튼의 그림으로 보이는 점의 수 */
+  drawn: number;
+}
+
+/** 창의 오른쪽 위에서 가운데에 있는 버튼에 마우스를 올린다. `press`면 누르기까지 한다. */
+export const overMaximize = (press = false): MaximizeButton => JSON.parse(powershell(`${FRAME}
+  $hand::Raise($window)
+  $at = $frame::Corner($window)
+  $at.X -= 72; $at.Y += 20
+  $hand::Point($at.X, $at.Y)
+  Start-Sleep -Milliseconds 300
+  $image = New-Object Drawing.Bitmap 40, 32
+  [Drawing.Graphics]::FromImage($image).CopyFromScreen($at.X - 20, $at.Y - 16, 0, 0, $image.Size)
+  $plain = $image.GetPixel(1, 1).GetBrightness()
+  $drawn = 0
+  foreach ($x in 0..39) { foreach ($y in 0..31) { if ([Math]::Abs($image.GetPixel($x, $y).GetBrightness() - $plain) -gt 0.15) { $drawn++ } } }
+  $seen = @{ build = [Environment]::OSVersion.Version.Build; under = $frame::Under($at); answer = $frame::Answer($at); drawn = $drawn }
+  if (${press ? '$true' : '$false'}) { $hand::Click() }
+  $seen | ConvertTo-Json -Compress`)) as MaximizeButton;
+
+/** 내려 둔 창을 다시 올린다. */
+export const raiseWindow = () => powershell(`${FRAME} [void]$frame::ShowWindow($window, 9); $hand::Raise($window)`);
+
+/** 화면을 그리는 WebView2가 모두 합해 차지한 메모리(MB) */
+export const memoryOfPages = () => Math.round(Number(powershell(`((Get-Process msedgewebview2 | Measure-Object WorkingSet64 -Sum).Sum / 1MB).ToString([Globalization.CultureInfo]::InvariantCulture)`)));
 
 /** 화면 한가운데에서 마우스 휠을 세 칸 내린다. */
 export const wheel = () => powershell(`${HAND}

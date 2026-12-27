@@ -247,7 +247,7 @@ body:has(.ghost) { background: none; }
   flex-direction: column;
   width: min(480px, calc(100vw - 32px));
   height: fit-content;
-  max-height: calc(100vh - 64px);
+  max-height: calc(100vh - 2 * var(--h-title));
   margin: auto;
   border-radius: var(--radius-xl);
   background: var(--bg-surface);

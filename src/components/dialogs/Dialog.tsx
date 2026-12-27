@@ -48,9 +48,11 @@ export function Dialog({ title, body, icon: Icon, children, footer, onClose = cl
             start.current.focus();
           }}
           onPointerDownOutside={(event) => {
-            if (!keep) return;
+            const frame = (event.detail.originalEvent.target as Element).closest('.title-space, .window-buttons');
+            if (!keep && !frame) return;
             event.preventDefault();
-            play(box.current, NUDGE);
+            // 창을 옮기거나 내리려고 누른 것이다.
+            if (!frame) play(box.current, NUDGE);
           }}
           onCloseAutoFocus={(event) => {
             // 아래에 창이 있으면 거기서 쓰던 칸으로 돌아간다.

@@ -12,6 +12,7 @@ import type {
   BuildPlan,
   BundleExtras,
   BundlePlan,
+  ButtonArea,
   CleanView,
   Connection,
   ConnectionDraft,
@@ -87,6 +88,8 @@ export const host = {
   askedFolders: () => invoke<string[]>('asked_folders'),
   closeWindow: (all = false) => invoke<void>('close_window', { all }),
   leave: (finish: boolean) => invoke<void>('leave', { finish }),
+  /** 최대화 버튼의 자리. 알려 두면 Windows 11이 그 버튼에서 화면 나누기를 보여 준다. */
+  coverMaximize: (area: ButtonArea) => invoke<void>('cover_maximize', { area }),
   dragTab: (title: string, outside: boolean) => invoke<void>('drag_tab', { title, outside }),
   dragTabEnd: () => invoke<void>('drag_tab_end'),
   dropTab: (tab: unknown, only: boolean, still: boolean) => invoke<Dropped>('drop_tab', { tab, only, still }),
