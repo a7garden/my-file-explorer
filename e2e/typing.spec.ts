@@ -3,12 +3,13 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './app';
 
-/** 한글 입력기가 보내는 차례대로 친다. 쓰던 중에 다른 키를 누르면 그 키, 굳은 글자, 같은 키가 차례로 온다. */
+/** 한글 입력기가 보내는 차례대로 친다. 쓰던 중에 다른 키를 누르면 이름을 가린 그 키, 굳은 글자, 제 이름을 되찾은 같은 키가 차례로 온다. */
 async function korean(page: Page) {
   const cdp = await page.context().newCDPSession(page);
   const write = (text: string) => cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
   const settle = (text: string) => cdp.send('Input.insertText', { text });
-  const down = (code: string, windowsVirtualKeyCode: number, modifiers: number) => cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', code, key: code, windowsVirtualKeyCode, modifiers });
+  const down = (code: string, modifiers = 0, key = 'Process', windowsVirtualKeyCode = 229) =>
+    cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', code, key, windowsVirtualKeyCode, modifiers });
   return {
     write, settle,
     async type(text: string) {
@@ -19,14 +20,14 @@ async function korean(page: Page) {
     },
     /** 쓰던 글자를 백스페이스로 `left`까지 지운다. */
     async erase(left: string) {
-      await down('Backspace', 8, 0);
+      await down('Backspace');
       await write(left);
     },
-    async press(text: string, code: string, number: number, modifiers = 0) {
+    async press(text: string, code: string, number: number, modifiers = 0, key = code) {
       await write(text);
-      await down(code, number, modifiers);
+      await down(code, modifiers);
       await settle(text);
-      await down(code, number, modifiers);
+      await down(code, modifiers, key, number);
     },
   };
 }
@@ -87,6 +88,9 @@ test('쓰던 한글이 굳으면서 한 번 더 들어와도 건너뛰거나 다
   await settle('ㄱ');
   await home();
   await press('ㄱ', 'ArrowDown', 40);
+  await chosen('감자.txt');
+  await home();
+  await press('ㄱ', 'Numpad2', 40, 0, 'ArrowDown');
   await chosen('감자.txt');
   await home();
   await press('감', 'Space', 32);

@@ -261,6 +261,9 @@ function nextArea(by: number) {
   }
 }
 
+/** 누른 키. NumLock을 끈 숫자판은 화살표와 Home, Delete 같은 키고, 숫자판의 Enter는 늘 Enter다. */
+const codeOf = ({ code, key }: KeyboardEvent) => (code.startsWith('Numpad') && /^[A-Z][a-z]/.test(key) ? key : code);
+
 const OPENS = ['ArrowRight', 'NumpadAdd', 'NumpadMultiply'];
 const CLOSES = ['ArrowLeft', 'NumpadSubtract'];
 
@@ -272,13 +275,14 @@ function turnFold(event: KeyboardEvent): boolean {
   const now = pane();
   const list = shownList(now.id);
   if (!list?.nodes || now.cursor === null || event.altKey || event.shiftKey) return false;
-  const opens = OPENS.includes(event.code);
-  if (!opens && !CLOSES.includes(event.code)) return false;
+  const code = codeOf(event);
+  const opens = OPENS.includes(code);
+  if (!opens && !CLOSES.includes(code)) return false;
   const { nodes, entries } = list;
   const at = entries.findIndex((entry) => entry.path === now.cursor);
   if (at < 0) return false;
-  const byArrow = event.code.startsWith('Arrow');
-  const deep = event.ctrlKey || event.code === 'NumpadMultiply';
+  const byArrow = code.startsWith('Arrow');
+  const deep = event.ctrlKey || code === 'NumpadMultiply';
   const folders = act.selectedEntries(now).filter((entry) => entry.isDir).map((entry) => entry.path);
   const move = (to: number) => {
     const { path } = entries[to]!;
@@ -302,8 +306,9 @@ function turnFold(event: KeyboardEvent): boolean {
 /** 단으로 볼 때 →는 고른 폴더의 단으로 들어가고, ←는 왼쪽 단으로 나온다. 처리했으면 참 */
 function turnColumn(event: KeyboardEvent): boolean {
   const now = pane();
-  if (event.altKey || !/^Arrow(Left|Right)$/.test(event.code) || !tabs.lineOf(now).length) return false;
-  if (event.code === 'ArrowLeft') act.stepOut(now.id);
+  const code = codeOf(event);
+  if (event.altKey || !/^Arrow(Left|Right)$/.test(code) || !tabs.lineOf(now).length) return false;
+  if (code === 'ArrowLeft') act.stepOut(now.id);
   else {
     const [only, more] = act.selectedEntries(now);
     // 고른 것이 없으면 첫 항목부터 고른다.
@@ -319,18 +324,18 @@ const STEPS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight
 function moveCursor(event: KeyboardEvent): boolean {
   const list = shownList(pane().id);
   if (!list?.entries.length || event.altKey) return false;
-  const now = pane();
+  const [now, code] = [pane(), codeOf(event)];
   const at = list.entries.findIndex((entry) => entry.path === now.cursor);
   const last = list.entries.length - 1;
   // 가리키던 것을 지웠으면 맨 위로 가지 않고, 그 자리에 와 있는 것이나 그 앞의 것을 고른다.
   const gap = list.gap ?? -1;
   let to: number;
-  if (event.code in STEPS && at < 0) to = Math.min(Math.max(gap - Number(/Left|Up/.test(event.code)), 0), last);
-  else if (event.code in STEPS) to = list.step(at, ...STEPS[event.code]!);
-  else if (event.code === 'Home') to = 0;
-  else if (event.code === 'End') to = last;
-  else if (event.code === 'PageDown' || event.code === 'PageUp') {
-    to = at < 0 && gap < 0 ? 0 : list.page(Math.min(Math.max(at, gap), last), event.code === 'PageDown' ? 1 : -1);
+  if (code in STEPS && at < 0) to = Math.min(Math.max(gap - Number(/Left|Up/.test(code)), 0), last);
+  else if (code in STEPS) to = list.step(at, ...STEPS[code]!);
+  else if (code === 'Home') to = 0;
+  else if (code === 'End') to = last;
+  else if (code === 'PageDown' || code === 'PageUp') {
+    to = at < 0 && gap < 0 ? 0 : list.page(Math.min(Math.max(at, gap), last), code === 'PageDown' ? 1 : -1);
   }
   else return false;
   const path = list.entries[to]!.path;
@@ -366,7 +371,7 @@ function pressSpace(event: KeyboardEvent): boolean {
 }
 
 function byNumber(event: KeyboardEvent): boolean {
-  const digit = /^(?:Digit|Numpad)([0-9])$/.exec(event.code)?.[1];
+  const digit = /^(?:Digit|Numpad)([0-9])$/.exec(codeOf(event))?.[1];
   if (!digit) return false;
   // 0은 9 다음이다.
   const n = (Number(digit) + 9) % 10;
@@ -390,10 +395,10 @@ function byNumber(event: KeyboardEvent): boolean {
 }
 
 const chord = (event: KeyboardEvent) =>
-  `${event.ctrlKey ? 'Ctrl+' : ''}${event.altKey ? 'Alt+' : ''}${event.shiftKey ? 'Shift+' : ''}${event.code === 'NumpadEnter' ? 'Enter' : event.code}`;
+  `${event.ctrlKey ? 'Ctrl+' : ''}${event.altKey ? 'Alt+' : ''}${event.shiftKey ? 'Shift+' : ''}${codeOf(event)}`;
 
 /** 한글을 쓰던 중에 눌러 아직 떼지 않은 키. `act`는 그 키가 시키는 일을 한 번만 하고, 한 일이 있으면 참 */
-let composed: { code: string; time: number; act: () => boolean } | null = null;
+let composed: { code: string; time: number; act: (again: KeyboardEvent) => boolean } | null = null;
 /** 누르고 있으면 되풀이되는 키보다 짧다. */
 const TWICE = 200;
 
@@ -403,15 +408,15 @@ function onKey(event: KeyboardEvent) {
   // 한글을 쓰던 중에 누른 키는 떼기 전에 한 번 더 올 수 있다.
   const again = composed?.code === event.code && event.timeStamp - composed.time < TWICE ? composed : null;
   composed = null;
-  if (again ? again.act() : press(event)) event.preventDefault();
+  if (again ? again.act(event) : press(event)) event.preventDefault();
 }
 
 /** 쓰던 글자가 굳고 같은 키가 다시 오면 그때 한다. 먼저 하면 그 글자가 새로 열린 입력칸이나 다른 폴더의 목록에 들어간다. */
 function afterComposing(event: KeyboardEvent) {
   let used: boolean | null = null;
-  const act = () => (used ??= press(event));
+  const act = (last: KeyboardEvent) => (used ??= press(last));
   // 다시 오지 않는 키도 있다.
-  setTimeout(act, 30);
+  setTimeout(act, 30, event);
   composed = { code: event.code, time: event.timeStamp, act };
 }
 
@@ -433,7 +438,7 @@ function handle(event: KeyboardEvent): boolean {
   const key = chord(event);
   const previewing = isPreviewing();
   // 재생 막대는 글자를 치는 곳이 아니다. 화살표로 장면을 찾는 것만 막대에 맡긴다.
-  const typing = target.matches('[type="range"]') ? /^(Arrow|Home|End|Page)/.test(event.code) : target.matches('input:not(.typed)');
+  const typing = target.matches('[type="range"]') ? /^(Arrow|Home|End|Page)/.test(codeOf(event)) : target.matches('input:not(.typed)');
   const onButton = !typing && target.matches('button, .side-item') && target.matches(':focus-visible') && (event.code === 'Enter' || event.code === 'Space');
   if (onButton || (target.matches('.typed') && shownList(pane().id)?.typesWith?.(key))) return false;
   const run = ANYWHERE[key];

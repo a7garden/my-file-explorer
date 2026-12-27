@@ -56,6 +56,20 @@ test('찾기는 치는 즉시 거르고, Enter를 누르면 하위 폴더까지 
   await expect.poll(async () => (await app.names()).length).toBe(4);
 });
 
+test('NumLock을 끈 숫자판의 화살표와 Home, End로도 목록을 오간다', async ({ app }) => {
+  app.files({ 'A/가/속.txt': '', 'A/나.txt': '', 'A/다.txt': '', 'A/라.txt': '' });
+  await app.start();
+  const { page } = app;
+  await app.go(app.path('A'));
+  await app.row('가').click();
+  for (const [key, name] of [['Numpad2', '나.txt'], ['Numpad1', '라.txt'], ['Numpad8', '다.txt'], ['Numpad7', '가']] as const) {
+    await page.keyboard.press(key);
+    await expect.poll(() => app.selected()).toEqual([name]);
+  }
+  await page.keyboard.press('NumpadEnter');
+  await expect(app.row('속.txt')).toBeVisible();
+});
+
 test('보기, 정렬, 묶기, 열은 폴더마다 기억한다', async ({ app }) => {
   app.files({ 'A/큰.txt': 5000, 'A/작은.txt': 10, 'A/중간.png': 900, 'A/폴더/': '', 'B/나.txt': '' });
   await app.start();
