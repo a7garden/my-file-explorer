@@ -298,6 +298,14 @@ export const closeExplorers = () => powershell(`${HAND} @($shell.Windows()) | % 
 
 export const desktopFolder = () => powershell(`[Environment]::GetFolderPath('Desktop')`);
 
+const inStartMenu = (name: string) => `$folder = (New-Object -ComObject Shell.Application).NameSpace([Environment]::GetFolderPath('Programs'))
+  $link = $folder.ParseName('${name}.lnk').GetLink`;
+/** 시작 메뉴의 바로 가기에 적힌 아이콘의 자리. `파일,번호` */
+export const iconInStartMenu = (name: string) => powershell(`${inStartMenu(name)}
+  $file = ''; $at = $link.GetIconLocation([ref]$file); "$file,$at"`);
+export const chooseIconInStartMenu = (name: string, file: string, at: number) => powershell(`${inStartMenu(name)}
+  $link.SetIconLocation('${file}', ${at}); $link.Save()`);
+
 /** 바탕화면을 보면서 거기에 있는 것을 연다. */
 export const openOnDesktop = (name: string) => powershell(`${HAND}
   $shell.ToggleDesktop(); Start-Sleep 1

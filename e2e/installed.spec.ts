@@ -16,9 +16,9 @@ import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { App, look, shown } from './app';
 import {
-  captureWindow, closeChrome, closeExplorers, closeMenuOnMaximize, desktopFolder, effects, explorers, folderSettings, front, KEY, memoryOfPages,
-  openChrome, openFromProgram, openInDialog, openInExplorer, openOnDesktop, overMaximize, powershell, raiseWindow, shootDesktop, SHOTS, typeKeys,
-  unzipByExplorer, useKorean, wheel, winE, zipByExplorer,
+  captureWindow, chooseIconInStartMenu, closeChrome, closeExplorers, closeMenuOnMaximize, desktopFolder, effects, explorers, folderSettings, front,
+  iconInStartMenu, KEY, memoryOfPages, openChrome, openFromProgram, openInDialog, openInExplorer, openOnDesktop, overMaximize, powershell,
+  raiseWindow, shootDesktop, SHOTS, typeKeys, unzipByExplorer, useKorean, wheel, winE, zipByExplorer,
 } from './desktop';
 import { docx, hangul, pptx, xlsx } from './documents';
 import { pdf, png, scenery, video } from './made';
@@ -28,6 +28,8 @@ const WINDOWS = process.platform === 'win32';
 const ROOT = join(import.meta.dirname, '..');
 const NAME = '나만의 파일 탐색기';
 const PROGRAM = 'my-file-explorer.exe';
+/** 설치 프로그램이 바로 가기에 적는 아이콘의 자리. 비어 있으면 작업 표시줄에 흰 종이가 나올 수 있다. 까닭은 nsis.nsh에 적었다. */
+const ICON = `\\${NAME}\\${PROGRAM},-32512`;
 const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string };
 /** 배포한 다음에는 바로 앞 버전을 설치해, 업데이트 버튼으로 이 버전이 되는지 본다. */
 const { EXPLORER_PREVIOUS: previous, LOCALAPPDATA = '', APPDATA = '' } = process.env;
@@ -242,6 +244,7 @@ if (previous) {
     await (app as Installed).attach();
     await expect(app.toast()).toHaveText(`${version} 버전으로 업데이트했습니다`);
     await expect(app.row('가.txt')).toBeVisible();
+    expect(iconInStartMenu(NAME)).toContain(ICON);
     await shoot('업데이트 후');
   });
 } else {
@@ -1193,6 +1196,18 @@ if (previous) {
     await dialog.getByRole('button', { name: '업데이트 확인' }).click();
     // 처음 배포할 때는 아직 배포한 버전이 없다.
     await expect(dialog).toContainText(/최신 버전입니다|배포한 버전을 찾지 못했습니다/, { timeout: 30_000 });
+  });
+
+  if (WINDOWS) test('바로 가기에 아이콘의 자리를 적고, 사용자가 고른 아이콘은 그대로 둔다', () => {
+    const install = (icon: string, ...how: string[]) => {
+      chooseIconInStartMenu(NAME, icon, 0);
+      run(setup(), '/S', ...how);
+      return iconInStartMenu(NAME);
+    };
+    expect(install('C:\\Windows\\explorer.exe', '/UPDATE')).toBe('C:\\Windows\\explorer.exe,0');
+    // 0.9.1까지는 비워 두었다.
+    expect(install('')).toContain(ICON);
+    expect(install('', '/UPDATE')).toContain(ICON);
   });
 
   // 진짜 키와 바탕화면, 원래 탐색기가 있어야 한다. 앱을 지우면서 끝나므로 맨 뒤에 둔다.
