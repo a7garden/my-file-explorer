@@ -2,7 +2,7 @@
 
 import { Compass } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { askVisited, placesToGo, recentFirst, searchFor, thingsToDo, typedPaths, type Goal } from '../goals';
+import { askVisited, placesToGo, recentFirst, savedSearches, searchesFor, thingsToDo, typedPaths, type Goal } from '../goals';
 import { findNamed, isPath } from '../lib/jump';
 import { useLeave } from '../lib/motion';
 import { returnFocus } from '../state/shown';
@@ -45,10 +45,10 @@ function Box() {
   }, [typed, path]);
 
   const found = useMemo(
-    () => (!typed ? recentFirst(places) : path ? paths.goals : findNamed([...places, ...commands], typed)).slice(0, MOST),
+    () => (!typed ? recentFirst(places) : path ? paths.goals : findNamed([...places, ...savedSearches(), ...commands], typed)).slice(0, MOST),
     [typed, path, places, commands, paths],
   );
-  const rows = useMemo(() => (typed && !path ? [...found, searchFor(typed)] : found), [found, typed, path]);
+  const rows = useMemo(() => (typed && !path ? [...found, ...searchesFor(typed)] : found), [found, typed, path]);
   const at = Math.max(rows.findIndex((goal) => goal.key === chosen), 0);
   const nothing = typed !== '' && !path && found.length === 0;
 

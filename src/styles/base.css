@@ -79,7 +79,7 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 }
 .icon-button:hover:not(:disabled) { background: var(--bg-hover); }
 .icon-button:active:not(:disabled) { background: var(--bg-active); scale: 0.94; }
-.icon-button:disabled { opacity: 0.4; }
+.icon-button:is(:disabled, [aria-disabled="true"]) { opacity: 0.4; }
 .icon-button[data-small] { width: 24px; height: 24px; }
 
 .button {
@@ -102,8 +102,8 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .button:disabled { opacity: 0.4; }
 .button[data-kind="primary"] { background: var(--accent); color: var(--on-accent); }
 .button[data-kind="primary"]:hover:not(:disabled) { background: color-mix(in srgb, var(--accent), black 6%); }
-.button[data-kind="danger"] { background: var(--danger); color: var(--on-accent); }
-.button[data-kind="danger"]:hover:not(:disabled) { background: color-mix(in srgb, var(--danger), black 6%); }
+.button[data-kind="danger"] { background: var(--danger-fill); color: var(--on-accent); }
+.button[data-kind="danger"]:hover:not(:disabled) { background: color-mix(in srgb, var(--danger-fill), black 6%); }
 .button[data-kind="plain"] { background: none; color: var(--text-secondary); }
 .button[data-kind="plain"]:hover:not(:disabled) { background: var(--bg-hover); }
 .button:focus-visible { outline-offset: 2px; }
@@ -157,8 +157,8 @@ input::-ms-reveal, input::-ms-clear { display: none; }
   position: absolute;
   inset: 2px auto 2px 0;
   border-radius: var(--radius-xs);
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-sm);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-raised);
 }
 :is(.segmented-mark, .tab-mark)[data-move] { transition: transform var(--t-move) var(--ease), width var(--t-move) var(--ease); }
 .segmented button {

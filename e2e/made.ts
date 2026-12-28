@@ -143,3 +143,11 @@ export function wav(seconds: number): Buffer {
   head.writeUInt32LE(seconds * rate, 40);
   return Buffer.concat([head, Buffer.alloc(seconds * rate, 128)]);
 }
+
+/** `사진/바다.txt`(바다 이야기)와 `글.txt`(안녕)를 담은, zip이 아닌 압축 파일. 핵심의 시험에서 만드는 것(`archive/samples.rs`)과 같다. */
+export const PACKED = Object.entries({
+  '7z': 'N3q8ryccAASxAxOGGgAAAAAAAABmAAAAAAAAABrj5HQBABXrsJTri6Qg7J207JW86riw7JWI64WVAAEEBgABCRoKAVEtgUcABwsBAAEhIQEWDBYACA0CCRAKAee0HCtqeGmCAAAFAhEhAKzAxMkvABS85LIuAHQAeAB0AAAAAK4uAHQAeAB0AAAAFBIBAABYBZ0YndoBAFgFnRid2gEAAA==',
+  rar: 'UmFyIRoHAQDc3l41AwEABL8B2mwRAwYcBBwAwO08jQAABFJBUlNyYXJzLzAuMTMuNgptYXJrZXItc2NoZW1hPTEKlvpgfiMCAhwGECBwcjRm57QcK4ADABHsgqzsp4Qv67CU64ukLnR4dMaFGfEx+zKKq+9PHaAbhw4SJtf5YRBe2VYp79BIlz8PGQICEAYGIHByNGZqeGmCwAMAB+q4gC50eHTDlA0wI/0Xr7cBkqn8sjuAGbI6NQMFAAA=',
+  alz: 'QUxaAQoAAABCTFoBDQAgqnGjWEAAAADntBwrEAAAABAAAAC758H4L7nZtNkudHh067CU64ukIOydtOyVvOq4sEJMWgEGACCqcaNYQAAAAGp4aYIGAAAABgAAALHbLnR4dOyViOuFlUNMWgEAAAAAAAAAAAAAAABDTFoC',
+  egg: 'RUdHQQABAQIDBAAAAAAiguII45CFCgAAAAAQAAAAAAAAAKyRhQoAEQDsgqzsp4Qv67CU64ukLnR4dAuVhiwACQAAWAWdGJ3aAQAiguIIEwy1AgAAEAAAABAAAADntBwrIoLiCOuwlOuLpCDsnbTslbzquLDjkIUKAQAAAAYAAAAAAAAArJGFCgAHAOq4gC50eHQLlYYsAAkAAFgFnRid2gEAIoLiCBMMtQIAAAYAAAAGAAAAanhpgiKC4gjslYjrhZUiguII',
+}).map(([ext, bytes]) => [ext, Buffer.from(bytes, 'base64')] as const);

@@ -997,13 +997,13 @@ if (previous) {
         console.log('이 Windows의 탐색기가 압축하지 못해 7-Zip으로 대신 만들었습니다');
         tool(SEVEN, 'a', '-tzip', '탐색기.zip', 'Jeju', 'memo.txt');
       }
-      // zip을 여는 프로그램을 따로 정하지 않았으면, 두 번 눌러 앱 안에서 안을 본다.
+      // zip을 여는 프로그램을 따로 정하지 않았으면, 두 번 눌러 폴더처럼 들어간다.
       await app.row('탐색기.zip').dblclick(spot);
-      await expect(page.locator('.preview .crumbs h1')).toHaveText('탐색기.zip');
-      await expect(shown(page)).toContainText('Jeju');
+      await expect(app.row('Jeju')).toBeVisible();
       await shoot('압축 파일의 안');
-      await page.locator('.preview').getByRole('button', { name: '압축 풀기' }).click();
+      await page.locator('.status').getByRole('button', { name: '압축 풀기' }).click();
       await expect(app.toast()).toContainText('‘탐색기.zip’의 압축을 풀었습니다');
+      await app.toast().getByRole('button', { name: '폴더에서 보기' }).click();
       await expect.poll(() => app.selected()).toEqual(['탐색기']);
       await same('받은 것/탐색기/Jeju', 'Jeju');
       expect(app.read('받은 것/탐색기/memo.txt')).toBe('우유, 달걀');

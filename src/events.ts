@@ -26,6 +26,22 @@ const failed = new Set<number>();
 /** 일마다, 시작할 때 보고 있던 것과 그때 골라 둔 것 */
 const begun = new Map<number, { since: Since; chosen: string[] }>();
 
+/**
+ * 무엇이 안 되었는지 적은 창을 띄운다. 다른 창을 보고 있으면 아래 막대에서만 알린다.
+ * 이름을 적어 시킨 일은 그 창이 닫히기도 전에 끝나기도 한다. 그때는 닫히기를 기다렸다가 띄운다.
+ */
+function showFailures({ id, kind }: Job) {
+  const show = () => openDialog({ kind: 'failures', job: id });
+  const { dialog } = useUi.getState();
+  if (!dialog) return show();
+  if (dialog.kind !== kind) return;
+  const stop = useUi.subscribe((now) => {
+    if (now.dialog) return;
+    stop();
+    if (core().jobs.some((job) => job.id === id && job.failures.length)) show();
+  });
+}
+
 /** 이 창에서 시작한 일이 끝났다. 새로 생긴 항목을 골라 주고 알린 다음 목록에서 치운다. */
 function finishJobs(jobs: Job[]) {
   for (const seen of [handled, begun]) for (const id of seen.keys()) if (!jobs.some((job) => job.id === id)) seen.delete(id);
@@ -45,7 +61,7 @@ function finishJobs(jobs: Job[]) {
       continue;
     }
     if (job.failures.length) {
-      if (!failed.has(job.id) && !useUi.getState().dialog) openDialog({ kind: 'failures', job: job.id });
+      if (!failed.has(job.id)) showFailures(job);
       failed.add(job.id);
       continue;
     }
@@ -56,7 +72,7 @@ function finishJobs(jobs: Job[]) {
     if (job.phase === 'done' || job.filesDone > 0 || job.kind !== 'copy') {
       const undoes = canUndo && job.phase === 'done' ? { label: '실행 취소', run: undo, undoes: job.id } : undefined;
       // 묶은 파일은 보통 프로젝트 폴더의 바깥에 생기고, 압축은 다른 폴더에 풀기도 한다. 보이지 않으면 거기로 데려다준다.
-      const goes = ['bundle', 'unpack', 'pack'].includes(job.kind) && job.results.length > 0 && !isInView(job);
+      const goes = ['bundle', 'unpack', 'takeOut', 'pack', 'convert', 'merge'].includes(job.kind) && job.results.length > 0 && !isInView(job);
       notify(finished(job), goes ? { label: '폴더에서 보기', run: () => showResults(job) } : undoes);
     }
     selectResults(job);
@@ -130,6 +146,8 @@ function handle(event: CoreEvent) {
     case 'favorites':
       useCore.setState({ favorites: event.data });
       return refreshHome();
+    case 'searches':
+      return useCore.setState({ searches: event.data });
     case 'connections':
       return onConnections(event.data);
     case 'disks':

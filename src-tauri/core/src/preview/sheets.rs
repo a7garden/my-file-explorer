@@ -156,6 +156,40 @@ pub fn first_text(path: &Path) -> Result<Option<String>> {
     })
 }
 
+/// 보이는 시트의 칸을 하나씩 `found`에 보인다. `found`가 참을 돌려주면 거기서 그만두고 참을 돌려준다.
+pub fn any_cell(path: &Path, cancelled: Cancelled, found: &mut dyn FnMut(&str) -> bool) -> Result<bool> {
+    let mut book = open(path)?;
+    let mut fits = |value: &Data| !matches!(value, Data::Empty) && found(&written(value));
+    for (at, (name, hidden)) in book.sheets().into_iter().enumerate() {
+        if cancelled() {
+            return Err(AppError::cancelled());
+        }
+        if hidden {
+            continue;
+        }
+        let done = match &mut book {
+            Book::Xlsx(book) => {
+                let Ok(mut cells) = book.worksheet_cells_reader(&name) else { continue };
+                std::iter::from_fn(|| cells.next_cell().ok()?).any(|cell| fits(&cell.get_value().clone().into()))
+            }
+            Book::Xlsb(book) => {
+                let Ok(mut cells) = book.worksheet_cells_reader(&name) else { continue };
+                std::iter::from_fn(|| cells.next_cell().ok()?).any(|cell| fits(&cell.get_value().clone().into()))
+            }
+            Book::Xls(book) => {
+                let Ok(range) = book.worksheet_range(&name) else { continue };
+                let done = range.used_cells().any(|(_, _, value)| fits(value));
+                done
+            }
+            Book::Markup(sheets) => sheets[at].rows.iter().flatten().any(|(_, text)| fits(&Data::String(text.clone()))),
+        };
+        if done {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// `sheet`번째 시트의 값을 CSV로
 pub fn values(path: &Path, sheet: u32, cancelled: Cancelled) -> Result<Vec<u8>> {
     let mut book = open(path)?;

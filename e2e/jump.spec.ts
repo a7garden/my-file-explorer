@@ -69,13 +69,13 @@ test('이미 열린 탭이면 그 탭으로 가고, Ctrl+Enter나 가운데 버�
   await app.go(app.path('구름'));
   await app.go(app.path('노을'));
   await find(page, '은하수');
-  await expect.poll(() => rows(page)).toEqual(['은하수 · 열린 탭', '이 폴더에서 ‘은하수’ 찾기 · ']);
+  await expect.poll(() => rows(page)).toEqual(['은하수 · 열린 탭', '이 폴더에서 ‘은하수’ 찾기 · ', '컴퓨터 전체에서 ‘은하수’ 찾기 · ']);
   await page.keyboard.press('Enter');
   await expect(tabs).toHaveCount(2);
   await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
 
   await find(page, '구름');
-  await expect.poll(() => rows(page)).toEqual(['구름 · 최근 폴더', '이 폴더에서 ‘구름’ 찾기 · ']);
+  await expect.poll(() => rows(page)).toEqual(['구름 · 최근 폴더', '이 폴더에서 ‘구름’ 찾기 · ', '컴퓨터 전체에서 ‘구름’ 찾기 · ']);
   await page.keyboard.press('Control+Enter');
   await expect(tabs).toHaveCount(3);
   await expect(here(app)).toHaveText('구름');
@@ -173,7 +173,7 @@ test('이름으로 명령을 부르고, 고른 파일에 하는 일은 그 파�
   // 옮길 폴더는 옮긴다는 말까지 쳐야 나온다.
   await page.keyboard.press('Control+k');
   await input(page).fill('다운');
-  await expect.poll(() => names(page)).toEqual(['다운로드', '이 폴더에서 ‘다운’ 찾기']);
+  await expect.poll(() => names(page)).toEqual(['다운로드', '이 폴더에서 ‘다운’ 찾기', '컴퓨터 전체에서 ‘다운’ 찾기']);
   await input(page).fill('이동 다운');
   const move = box(page).getByRole('option').first();
   await expect(move).toContainText('이동: 다운로드');

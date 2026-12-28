@@ -6,30 +6,33 @@
  */
 
 import {
-  AppWindow, Archive, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, ArrowUpDown, BrushCleaning, Calculator, ChartBarDecreasing, Check, ChevronDown,
-  ChevronsDownUp, ChevronsUpDown, ChevronUp, ClipboardPaste, Columns2, Compass, Copy, CopyPlus, Download, ExternalLink,
-  FileSymlink, FilePlus, FolderArchive, FolderInput, FolderOpen, FolderOutput, FolderPlus, Group, History, Image, Inbox, LayoutGrid, Link, ListChecks, Network,
-  PanelRightClose, Pencil, Pin, PinOff, Plus, RefreshCw, RotateCcw, Rows3, Scissors, Settings2, ShieldCheck, SlidersHorizontal,
+  AppWindow, Archive, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, ArrowUpDown, BrushCleaning, Calculator, CalendarDays, ChartBarDecreasing, Check, ChevronDown,
+  ChevronsDownUp, ChevronsUpDown, ChevronUp, ClipboardPaste, Columns2, Combine, Compass, Copy, CopyPlus, Download, ExternalLink,
+  FileSymlink, FilePlus, FolderArchive, FolderInput, FolderOpen, FolderOutput, FolderPlus, FolderSearch, Group, History, Image, ImageDown, Inbox, LayoutGrid, Link, ListChecks, Network,
+  PanelRightClose, Pencil, Pin, PinOff, Plus, RefreshCw, RotateCcw, Rows3, Ruler, ScanSearch, Scissors, Search, Settings2, Shapes, ShieldCheck, SlidersHorizontal,
   Package, PackageOpen, ScrollText, Smartphone, SquareArrowOutUpRight, SquareTerminal, Star, StarOff, Store, Trash2, Undo2, Unplug, WandSparkles, X, Ellipsis, Eye, EyeOff, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import * as act from './actions';
 import type {
-  Connection, Disk, Entry, Favorite, FolderView, FrequentFolder, NewTemplate, Programs, Project, RecentItem, SidebarSectionId, TransferMode,
+  Connection, Disk, Entry, Favorite, FolderView, FrequentFolder, NewTemplate, Programs, Project, RecentItem, SavedSearch, SidebarSectionId, TransferMode,
   TrashEntry, ViewMode,
 } from './bindings/core';
 import { build, planBundle } from './build';
+import { askMerge } from './convert';
+import { CHOICES, conditionOf, isAsking, isSame, read, withCondition } from './lib/asked';
 import { host } from './lib/host';
 import { toward } from './lib/format';
-import { isProgram, isShortcut, isZip, kindOf } from './lib/kinds';
+import { isProgram, isShortcut, isArchive, isPhoto, kindOf } from './lib/kinds';
 import { drawer, handy, menu, type Maybe, type MenuEntry, type MenuItem } from './lib/menu';
-import { isLinux, parentOf, samePath, serverOf, volumeOf } from './lib/paths';
+import { extOf, isLinux, nameOf, parentOf, samePath, serverOf, volumeOf } from './lib/paths';
 import { hasPreview } from './lib/preview';
 import { GOALS, KINDS } from './lib/projects';
 import { directionOf, SORT_KEYS, startsDescending } from './lib/views';
+import { archiveAt, archiveOf, isPackedIn } from './state/archives';
 import { canClean, searchAgain } from './state/clean';
 import { changeSettings, changeView, connectionOf, core, isFavorite, isRemote, placeName, viewEverywhere } from './state/core';
 import { readDir } from './state/dirs';
-import { askProgramsAgain, isOwnZip, programsOf, refreshHome, refreshTrash } from './state/places';
+import { askProgramsAgain, isOwnArchive, programsOf, refreshHome, refreshTrash } from './state/places';
 import { canStep, closePreview, previewFile, stepPreview, useViewer } from './state/preview';
 import { buildingIn, findProject, knownProject } from './state/projects';
 import { shownList } from './state/shown';
@@ -43,17 +46,17 @@ import { askPack, chooseWhereToUnpack, unpack } from './zip';
 const ELLIPSIS: MenuItem = { label: 'Windows 메뉴', icon: Ellipsis, keys: 'Shift+우클릭' };
 
 /**
- * 다른 프로그램이 넣은 항목은 무엇이든 바꿀 수 있어, 보기 전용으로 연결한 곳에서는 내지 않는다.
+ * 다른 프로그램이 넣은 항목은 무엇이든 바꿀 수 있어, 보기 전용으로 연결한 곳과 압축 파일 안에서는 내지 않는다.
  * 이름으로 부른 것이면 Windows의 메뉴를 띄울 자리(`at`)가 없다.
  */
 const windowsMenu = (pane: Pane, at: At | null): MenuItem | false =>
-  at !== null && core().onWindows && !act.isLocked(tabs.pathOf(pane) ?? '') && { ...ELLIPSIS, run: () => act.windowsMenu(pane, at.x, at.y) };
+  at !== null && core().onWindows && !act.isSealed(tabs.pathOf(pane) ?? '') && { ...ELLIPSIS, run: () => act.windowsMenu(pane, at.x, at.y) };
 
 export const properties = (paths: string[]): MenuItem | false =>
-  core().onWindows && { label: '속성', icon: SlidersHorizontal, keys: 'Alt+Enter', run: () => act.showProperties(paths) };
+  core().onWindows && !isPackedIn(paths) && { label: '속성', icon: SlidersHorizontal, keys: 'Alt+Enter', run: () => act.showProperties(paths) };
 
 const terminal = (dir: string): MenuItem | false =>
-  core().onWindows && !connectionOf(core(), dir) && { label: '터미널에서 열기', icon: SquareTerminal, run: () => act.openTerminal(dir) };
+  core().onWindows && !connectionOf(core(), dir) && archiveAt(dir) === null && { label: '터미널에서 열기', icon: SquareTerminal, run: () => act.openTerminal(dir) };
 
 const openOtherwise = (...entries: Maybe<MenuEntry>[]) => drawer('다른 방법으로 열기', SquareArrowOutUpRight, ...entries);
 
@@ -67,10 +70,10 @@ const openElsewhere = (place: Place, ...more: Maybe<MenuEntry>[]): Maybe<MenuIte
   ),
 ];
 
-const favoriteItem = (path: string): MenuItem =>
+const favoriteItem = (path: string): MenuItem | false =>
   isFavorite(core(), path)
     ? { label: '즐겨찾기 해제', icon: StarOff, run: () => act.toggleFavorite(path) }
-    : { label: '즐겨찾기 등록', icon: Star, run: () => act.toggleFavorite(path) };
+    : archiveAt(path) === null && { label: '즐겨찾기 등록', icon: Star, run: () => act.toggleFavorite(path) };
 
 /** 안에 든 것을 모두 세어, 자리를 많이 차지하는 것부터 보여 준다. */
 const surveyItem = (path: string): MenuItem | false =>
@@ -92,7 +95,7 @@ const cleanItem = (path: string): MenuItem | false =>
     run: () => tabs.openClean(tabs.activePane().id, path),
   };
 
-/** 보기 전용으로 연결한 곳의 것인지. 그러면 바꾸는 일은 메뉴에 내지 않는다. */
+/** 보기 전용으로 연결한 곳이나 압축 파일 안의 것인지. 그러면 바꾸는 일은 메뉴에 내지 않는다. */
 const locked = (paths: string[]) => paths.some((path) => act.isLocked(path));
 
 const cutAndCopy = (paths: string[]): (MenuItem | false)[] => [
@@ -101,7 +104,7 @@ const cutAndCopy = (paths: string[]): (MenuItem | false)[] => [
 ];
 
 const download = (paths: string[]): MenuItem | false =>
-  paths.every((path) => connectionOf(core(), path)) && { label: '내려받기', icon: Download, run: () => act.download(paths) };
+  !isPackedIn(paths) && paths.every((path) => connectionOf(core(), path)) && { label: '내려받기', icon: Download, run: () => act.download(paths) };
 
 export const copyPath = (paths: string[]): MenuItem => ({
   label: paths.every(act.isAddress) ? '주소 복사' : '경로 복사', icon: Link, keys: 'Ctrl+Shift+C', run: () => void act.copyPath(paths),
@@ -116,7 +119,7 @@ const register = (path: string): MenuItem | false => {
 
 /** 네트워크에서 되지 않는 일은 원래 탐색기에서 한다. */
 const inExplorer = (path: string): MenuItem | false =>
-  core().onWindows && { label: '기본 탐색기로 열기', icon: ExternalLink, run: () => void host.openInExplorer(path).catch(report) };
+  core().onWindows && archiveAt(path) === null && { label: '기본 탐색기로 열기', icon: ExternalLink, run: () => void host.openInExplorer(path).catch(report) };
 
 /** 프로젝트에서 할 수 있는 일. 만들고 있는 동안에는 새로 시키는 대신 그것을 보거나 그만둔다. */
 function projectChoices(project: Project): MenuEntry[] {
@@ -147,17 +150,30 @@ const projectItem = (project: Project | null): MenuItem | false =>
 /** 위쪽 막대의 ‘프로젝트’ */
 export const openProjectMenu = (project: Project, at: At) => openMenu(at, projectChoices(project));
 
-const unpackItem = (paths: string[]): MenuItem | false => paths.every(isZip) && {
+const unpackItem = (paths: string[]): MenuItem | false => paths.every(isArchive) && {
   label: '압축 풀기', icon: PackageOpen, also: ['압축 해제', 'unzip'], run: () => void unpack(paths),
 };
 
-const packItem = (paths: string[]): MenuItem => ({
-  label: '압축하기', icon: FolderArchive, also: ['압축 파일 만들기', 'zip'], run: () => void askPack(paths),
-});
+/** 압축 파일 안을 보고 있을 때, 그 압축 파일을 통째로 푼다. */
+const unpackAll = (dir: string): MenuItem | false => archiveAt(dir) !== null && unpackItem([archiveAt(dir)!]);
 
-/** 즐겨찾기와 최근에 옮긴 폴더가 먼저 나온다. */
+const packItem = (paths: string[]): MenuItem | false => !isPackedIn(paths) && {
+  label: '압축하기', icon: FolderArchive, also: ['압축 파일 만들기', 'zip'], run: () => void askPack(paths),
+};
+
+/** 고른 것이 모두 사진이거나 모두 PDF일 때만 나온다. */
+const remakeItem = (paths: string[]): MenuItem | false => !isPackedIn(paths) && (
+  paths.every((path) => isPhoto(nameOf(path))) ? {
+    label: '사진 변환', icon: ImageDown, also: ['jpg', 'png', '크기 줄이기', 'heic', '사진 줄이기'], run: () => openDialog({ kind: 'convert', paths }),
+  } : paths.length > 1 && paths.every((path) => extOf(nameOf(path)) === 'pdf') && {
+    label: 'PDF 합치기', icon: Combine, also: ['pdf 병합', '하나로'], run: () => void askMerge(paths),
+  }
+);
+
+/** 즐겨찾기와 최근에 옮긴 폴더가 먼저 나온다. 압축 파일 안의 것은 꺼내기만 하고, 그때는 압축 파일이 있는 폴더가 맨 먼저다. */
 export async function elsewhere(paths: string[]): Promise<MenuItem | false> {
-  if (locked(paths)) return false;
+  const packed = isPackedIn(paths);
+  if (!packed && locked(paths)) return false;
   const recent = await host.moveTargets().catch(() => []);
   const favorites = core().favorites.filter((favorite) => favorite.isDir);
   const others = recent.filter((path) => !favorites.some((favorite) => samePath(favorite.path, path))).slice(0, 5);
@@ -173,12 +189,23 @@ export async function elsewhere(paths: string[]): Promise<MenuItem | false> {
   };
   const send = (mode: TransferMode) =>
     into((dir) => act.transfer(mode, paths, dir), () => act.chooseFolder(mode, paths), (dir) => act.canDrop(paths, dir, mode));
+  if (packed) {
+    const beside = parentOf(archiveOf(paths.find((path) => archiveOf(path) !== null)!)!);
+    return {
+      label: '꺼내기', icon: PackageOpen, folders: true, also: ['압축 풀기', '추출'],
+      items: menu(
+        beside !== null && !act.isSealed(beside) && { label: placeName(core(), beside), keys: '압축 파일 옆', run: () => act.transfer('copy', paths, beside) },
+        '-',
+        ...send('copy').filter((item) => item === '-' || !('label' in item) || beside === null || item.label !== placeName(core(), beside)),
+      ),
+    };
+  }
   return {
     label: '다른 폴더로', icon: FolderOutput,
     items: menu(
       { label: '이동', icon: ArrowRight, folders: true, items: send('move') },
       { label: '복사', icon: Copy, folders: true, items: send('copy') },
-      paths.every(isZip) && {
+      paths.every(isArchive) && {
         label: '압축 풀기', icon: PackageOpen, folders: true,
         items: into((dir) => void unpack(paths, dir), () => chooseWhereToUnpack(paths, tabs.folderOf(tabs.activePane()))),
       },
@@ -189,6 +216,7 @@ export async function elsewhere(paths: string[]): Promise<MenuItem | false> {
 /** 고른 것을 다른 데로 보내거나 모으는 일 */
 async function sendItems(paths: string[], ...more: (MenuItem | false)[]): Promise<MenuItem | false> {
   const move = await elsewhere(paths);
+  if (isPackedIn(paths)) return move;
   return drawer('다른 폴더로', FolderOutput, ...((move && move.items) || []), '-', shelfItem(paths), ...more);
 }
 
@@ -231,17 +259,21 @@ export function programChoices(path: string, found: Programs): MenuEntry[] {
   );
 }
 
-/** `here`이면 여는 것이 곧 이 앱의 미리보기다. */
+/** `here`이면 여는 것이 곧 이 앱에서 폴더처럼 여는 것이다. */
 async function programItems(path: string): Promise<{ open: string; here: boolean; others: MenuItem }> {
   // 처음 여는 종류라 오래 걸리면 이름 없이 먼저 보여 준다.
   const late = new Promise<Programs>((resolve) => setTimeout(resolve, 150, { default: null, others: [] }));
   const found = await Promise.race([programsOf(path), late]);
-  const here = isOwnZip(path, found.default);
+  const here = isOwnArchive(path, found.default);
   return {
     open: found.default && !here ? `${toward(found.default.name)} 열기` : '열기', here,
     others: { label: '다른 프로그램', icon: AppWindow, items: programChoices(path, here ? found : { ...found, default: null }) },
   };
 }
+
+/** 다른 압축 프로그램을 정해 두었어도 이 앱에서 폴더처럼 열어 볼 수 있다. */
+const lookInItem = (paneId: string, { name, path }: Pick<Entry, 'name' | 'path'>): MenuItem | false =>
+  isArchive(name) && { label: '폴더처럼 열기', icon: FolderOpen, run: () => tabs.go(paneId, tabs.folder(path), [], true) };
 
 const previewItem = (file: Pick<Entry, 'name' | 'path' | 'isDir'>): MenuItem | false =>
   hasPreview(file) && { label: '미리보기', icon: Eye, keys: 'Space', run: () => previewFile(file.path) };
@@ -254,18 +286,17 @@ async function fileMenu(pane: Pane, entry: Entry, at: At | null) {
   return menu(
     ...top,
     { label: program?.open ?? '열기', icon: ExternalLink, keys: 'Enter', run: () => void act.openEntry(pane.id, entry) },
-    unpackItem(paths),
-    !program?.here && previewItem(entry),
-    isProgram(entry.name) && core().onWindows && {
+    !program?.here && lookInItem(pane.id, entry), unpackItem(paths), previewItem(entry),
+    isProgram(entry.name) && core().onWindows && !isPackedIn(paths) && {
       label: '관리자 권한으로 실행', icon: ShieldCheck, run: () => void host.runAsAdmin(entry.path).catch(report),
     },
-    isShortcut(entry.name) && {
+    isShortcut(entry.name) && !isPackedIn(paths) && {
       label: '대상이 있는 폴더 열기', icon: FolderOpen, run: () => void act.openShortcutFolder(pane.id, entry.path),
     },
     core().onWindows && program?.others,
     tabs.isScattered(pane) && { label: '들어 있는 폴더 열기', icon: FolderOpen, run: () => act.revealIn(pane.id, entry.path) },
     '-',
-    download(paths), ...rest, send, !isZip(entry.name) && packItem(paths),
+    download(paths), ...rest, send, remakeItem(paths), !isArchive(entry.name) && packItem(paths),
     '-',
     copyPath(paths), properties(paths), windowsMenu(pane, at),
   );
@@ -320,7 +351,7 @@ async function manyMenu(pane: Pane, entries: Entry[], at: At | null) {
     '-',
     // 여러 개를 골랐을 때 가장 쓸모 있는 일이라 서랍에 넣지 않는다.
     wrapItem(paths),
-    download(paths), ...rest, await sendItems(paths), packItem(paths),
+    download(paths), ...rest, await sendItems(paths), entries.every((entry) => !entry.isDir) && remakeItem(paths), packItem(paths),
     '-',
     copyPath(paths), properties(paths), windowsMenu(pane, at),
   );
@@ -413,10 +444,10 @@ export const askAhead = () => void newTemplates();
 export const askAbout = (entry: Entry) => entry.isDir || isShortcut(entry.name) || isProgram(entry.name) || void programsOf(entry.path);
 
 const newFolderItem = (dir: string): MenuItem | false =>
-  !locked([dir]) && { label: '새 폴더', icon: FolderPlus, keys: 'Ctrl+Shift+N', run: () => void act.newFolder(dir) };
+  !act.isSealed(dir) && { label: '새 폴더', icon: FolderPlus, keys: 'Ctrl+Shift+N', run: () => void act.newFolder(dir) };
 
 async function newItems(dir: string): Promise<MenuItem | false> {
-  if (locked([dir])) return false;
+  if (act.isSealed(dir)) return false;
   const kinds = await newTemplates();
   return {
     label: '새로 만들기', icon: FilePlus,
@@ -432,11 +463,11 @@ async function newItems(dir: string): Promise<MenuItem | false> {
 }
 
 const pasteItem = (dir: string): MenuItem | false =>
-  !locked([dir]) && { label: '붙여넣기', icon: ClipboardPaste, keys: 'Ctrl+V', disabled: !act.canPaste(), run: () => void act.pasteInto(dir) };
+  !act.isSealed(dir) && { label: '붙여넣기', icon: ClipboardPaste, keys: 'Ctrl+V', disabled: !act.canPaste(), run: () => void act.pasteInto(dir) };
 
 /** 복사한 것을 그대로 말고 다르게 붙이는 길. 그럴 수 있는 것을 복사했을 때만 있다. */
 function pasteAs(dir: string): MenuItem | false {
-  if (locked([dir])) return false;
+  if (act.isSealed(dir)) return false;
   const { paths, text, picture } = core().clipboard;
   if (paths.length) return { label: '바로 가기로 붙여넣기', icon: FileSymlink, run: () => void act.pasteLinks(dir) };
   // 표를 복사하면 글자와 그림이 함께 온다. 그냥 붙여넣으면 글자가 들어간다.
@@ -458,7 +489,7 @@ async function blankMenu(pane: Pane, dir: string, at: At | null) {
   const { top, rest } = hereBasics(dir);
   return menu(
     ...top,
-    await newItems(dir), pasteAs(dir), ...rest,
+    unpackAll(dir), await newItems(dir), pasteAs(dir), ...rest,
     '-',
     viewItems(pane, dir, view), sortItems(pane, view), groupItems(pane, view),
     view.mode === 'tree' && (tabs.unfolded(pane).length > 0
@@ -526,7 +557,7 @@ async function moreItems(pane: Pane, jump?: MenuItem): Promise<MenuEntry[]> {
   const { top, rest } = dir === null ? handy() : hereBasics(dir);
   return menu(
     ...top,
-    dir !== null && (await newItems(dir)), ...rest,
+    dir !== null && unpackAll(dir), dir !== null && (await newItems(dir)), ...rest,
     dir !== null && drawer(
       '고르기', ListChecks,
       { label: '모두 선택', icon: ListChecks, keys: 'Ctrl+A', run: () => selectAll(pane.id) },
@@ -537,7 +568,7 @@ async function moreItems(pane: Pane, jump?: MenuItem): Promise<MenuEntry[]> {
     place.kind === 'home' && {
       label: '최근 기록 지우기', icon: History, run: async () => {
         const yes = await confirm({
-          title: '최근 파일 기록을 모두 지웁니다', body: '파일 자체는 지워지지 않습니다', action: '기록 지우기',
+          title: '최근 파일과 찾은 말을 모두 잊습니다', body: '파일 자체는 지워지지 않습니다', action: '기록 지우기',
         });
         if (yes) await host.hideRecent(null).catch(report);
       },
@@ -571,7 +602,7 @@ export async function commands(): Promise<{ on: string; entries: MenuEntry[] }[]
     moreItems(pane),
   ]);
   const send = (mode: TransferMode, word: string): (MenuItem | false)[] => [
-    dir !== null && { label: `여기로 ${word}`, disabled: act.isLocked(dir), run: () => act.sendShelf(mode, dir) },
+    dir !== null && { label: `여기로 ${word}`, disabled: act.isSealed(dir), run: () => act.sendShelf(mode, dir) },
     { label: `폴더 골라 ${word}`, run: () => act.chooseForShelf(mode) },
   ];
   return [
@@ -670,6 +701,26 @@ const placeMenu = (place: Place): MenuEntry[] =>
 
 export const openPlaceMenu = (place: Place, at: At) => openMenu(at, placeMenu(place));
 
+/** 뒤로와 앞으로의 목록에 한 번에 나오는 수. 더 먼 곳은 목록에서 하나를 고른 다음 다시 연다. */
+const MOST_VISITS = 10;
+
+/** 뒤로(-1)나 앞으로(1) 가면 나올 곳들. 가까운 곳부터 나온다. */
+export function openVisitsMenu(paneId: string, by: -1 | 1, at: At) {
+  const pane = tabs.useTabs.getState().panes[paneId];
+  if (!pane) return;
+  const near = pane.visits
+    .map(({ place, tidy, clean }, to) => ({ place, to, title: tabs.titleOf(core(), place), work: tidy !== undefined ? '폴더 정리' : clean !== undefined ? '디스크 정리' : '' }))
+    .filter(({ to }) => (to - pane.at) * by > 0);
+  if (by < 0) near.reverse();
+  const some = near.slice(0, MOST_VISITS);
+  const names = some.map(({ title }) => title.name);
+  openMenu(at, some.map(({ place, to, title: { name, icon }, work }) => {
+    // 이름이 같은 폴더가 또 있으면 어느 폴더에 든 것인지 함께 적는다.
+    const parent = 'path' in place && names.filter((other) => other === name).length > 1 ? parentOf(place.path) : null;
+    return { label: name, icon, keys: work || (parent === null ? undefined : placeName(core(), parent)), run: () => tabs.stepTo(paneId, to) };
+  }));
+}
+
 export function openFavoriteMenu(favorite: Favorite, at: At) {
   const index = core().favorites.findIndex((other) => other.id === favorite.id);
   const move = (to: number) => () => void host.moveFavorite(favorite.id, to).catch(report);
@@ -686,6 +737,68 @@ export function openFavoriteMenu(favorite: Favorite, at: At) {
     shiftItem(index, core().favorites.length, move),
     '-',
     { label: '즐겨찾기 해제', icon: StarOff, run: () => void act.removeFavorite(favorite.id) },
+  ));
+}
+
+export function openSavedSearchMenu(saved: SavedSearch, at: At) {
+  const start = saved.root === null ? tabs.HOME : tabs.folder(saved.root);
+  openMenu(at, menu(
+    { label: '열기', icon: Search, run: () => tabs.openSearch(tabs.activePane().id, saved) },
+    {
+      label: '새 탭에서 열기', icon: Plus,
+      run: () => {
+        tabs.openTab(start);
+        tabs.openSearch(tabs.activePane().id, saved);
+      },
+    },
+    '-',
+    {
+      label: '표시 이름 변경', icon: Pencil,
+      run: () => openDialog({
+        kind: 'label', name: saved.name, body: '찾는 말은 그대로입니다', hint: '비워 두면 찾는 말을 씁니다',
+        done: (label) => host.renameSearch(saved.id, label),
+      }),
+    },
+    { label: '저장한 검색 빼기', icon: StarOff, run: () => void act.removeSearch(saved) },
+  ));
+}
+
+const CONDITIONS = [['kind', '종류', Shapes], ['size', '크기', Ruler], ['date', '날짜', CalendarDays]] as const;
+
+/** 찾기 칸의 조건. 고른 것은 찾기 칸에 글로 적힌다. */
+export function openAskMenu(paneId: string, at: At) {
+  const pane = tabs.useTabs.getState().panes[paneId]!;
+  const { query, found } = pane;
+  const { kind } = tabs.placeOf(pane);
+  const reading = read(query);
+  const asking = isAsking(reading.asked);
+  /** 이미 찾은 것을 보고 있었으면 바꾼 조건으로 다시 찾는다. */
+  const apply = (text: string) => {
+    tabs.setQuery(paneId, text);
+    if (found?.text) tabs.searchDeep(paneId, found.everywhere);
+  };
+  const { recent } = core().searches;
+  openMenu(at, menu(
+    ...CONDITIONS.map(([key, label, icon]): MenuItem => ({
+      label, icon,
+      items: CHOICES[key].map(([name, value]) => ({
+        label: name, checked: isSame(conditionOf(reading, key), value), run: () => apply(withCondition(query, key, value)),
+      })),
+    })),
+    '-',
+    kind === 'folder' && !tabs.isFlat(pane) && { label: '하위 폴더까지 찾기', icon: FolderSearch, keys: 'Enter', disabled: !asking, run: () => tabs.searchDeep(paneId) },
+    { label: '컴퓨터 전체에서 찾기', icon: ScanSearch, keys: kind === 'home' ? 'Enter' : 'Ctrl+Enter', disabled: !asking, run: () => tabs.searchDeep(paneId, true) },
+    kind !== 'trash' && { label: '문서 안의 글자로 찾기', checked: reading.asked.inside !== '', run: () => act.searchInside(paneId) },
+    '-',
+    recent.length > 0 && {
+      label: '최근에 찾은 말', icon: History,
+      items: menu(
+        ...recent.map((text): MenuItem => ({ label: text, icon: Search, run: () => apply(text) })),
+        '-',
+        { label: '모두 지우기', icon: X, run: () => void host.forgetSearched().catch(report) },
+      ),
+    },
+    kind !== 'trash' && { label: '이 검색 저장', icon: Star, disabled: !asking, run: () => void act.saveSearch(paneId) },
   ));
 }
 
@@ -738,7 +851,7 @@ export function openTreeMenu(path: string, at: At) {
     (isShare || !isFolder) && register(path),
     isFolder && favoriteItem(path), serverOf(path) !== '' && copyPath([path]),
     isFolder ? properties([path]) : inExplorer(path),
-    isFolder && core().onWindows && !act.isLocked(path) && { ...ELLIPSIS, run: () => void host.windowsMenu([path], false, at.x, at.y).catch(report) },
+    isFolder && core().onWindows && !act.isSealed(path) && { ...ELLIPSIS, run: () => void host.windowsMenu([path], false, at.x, at.y).catch(report) },
   ));
 }
 
@@ -770,8 +883,7 @@ async function recentItems(paneId: string, item: RecentItem): Promise<MenuEntry[
   const [program, send] = await Promise.all([programItems(item.path), sendItems([item.path])]);
   return menu(
     { label: program.open, icon: ExternalLink, keys: 'Enter', run: () => void act.openEntry(paneId, entry) },
-    unpackItem([item.path]),
-    !program.here && previewItem(entry),
+    !program.here && lookInItem(paneId, entry), unpackItem([item.path]), previewItem(entry),
     core().onWindows && program.others,
     { label: '들어 있는 폴더 열기', icon: FolderOpen, run: () => act.revealIn(paneId, item.path) },
     '-',
@@ -845,6 +957,9 @@ async function detach(tab: Tab) {
 /** 오른쪽 버튼으로 끌어다 놓았을 때 */
 export function openDropMenu(paths: string[], dir: string, at: At) {
   const mode = act.defaultMode(paths, dir);
+  if (isPackedIn(paths)) {
+    return openMenu(at, menu({ label: '여기로 꺼내기', icon: Check, run: () => act.transfer('copy', paths, dir) }, '-', { label: '취소' }));
+  }
   openMenu(at, menu(
     { label: '여기로 이동', icon: mode === 'move' ? Check : undefined, disabled: !act.canDrop(paths, dir, 'move'), run: () => act.transfer('move', paths, dir) },
     { label: '여기에 복사', icon: mode === 'copy' ? Check : undefined, run: () => act.transfer('copy', paths, dir) },

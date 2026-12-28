@@ -231,7 +231,7 @@ function Opening() {
   );
 }
 
-const originalProgram = (path: string) => void act.openEntry(activePane().id, { path, name: nameOf(path), isDir: false });
+const originalProgram = (path: string) => void act.openOutside(activePane().id, { path, name: nameOf(path), isDir: false });
 
 function Failed({ path, entry, trouble, onRetry }: { path: string; entry: Entry | null; trouble: Trouble; onRetry: () => void }) {
   return (

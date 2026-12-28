@@ -3,8 +3,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import * as act from '../actions';
 import type { Entry, FrequentFolder, RecentItem } from '../bindings/core';
 import { watchDrag } from '../drag';
+import { filterOf, fits } from '../lib/asked';
 import { daysAgo, fullDate, when, whenInGroup } from '../lib/format';
-import { matches } from '../lib/hangul';
 import { FOLDER, kindOf, type KindGroup } from '../lib/kinds';
 import { usePassing, useSoftChange } from '../lib/motion';
 import { nameOf } from '../lib/paths';
@@ -52,10 +52,11 @@ export function Home({ pane }: { pane: Pane }) {
   useEffect(() => refreshHome(true), []);
 
   const query = pane.query.trim();
-  const folders = (frequent ?? []).filter((item) => !query || matches(item.name, query));
+  const wanted = useMemo(() => filterOf(query), [query]);
+  const folders = (frequent ?? []).filter((item) => !wanted || fits(wanted, { name: item.name, isDir: true, size: 0, modified: item.lastChanged ?? 0 }));
   const files = useMemo(
-    () => (recent ?? []).filter((item) => (kind === 'all' || kindOf({ name: item.name, isDir: false }).group === kind) && (!query || matches(item.name, query))),
-    [recent, kind, query],
+    () => (recent ?? []).filter((item) => (kind === 'all' || kindOf({ name: item.name, isDir: false }).group === kind) && (!wanted || fits(wanted, asEntry(item)))),
+    [recent, kind, wanted],
   );
   const shown = useMemo(() => files.slice(0, all || query ? MOST : FIRST), [files, all, query]);
   const entries = useMemo(() => shown.map(asEntry), [shown]);
@@ -130,7 +131,7 @@ export function Home({ pane }: { pane: Pane }) {
               {files.length === 0 && (
                 <div className="home-none">
                   <p>{query ? '일치하는 항목이 없습니다' : kind === 'all' ? '최근에 연 파일이 여기에 나타납니다' : '이 종류의 최근 파일이 없습니다'}</p>
-                  {query && <Button onClick={() => searchDeep(pane.id)}>내 폴더 전체에서 찾기</Button>}
+                  {query && <Button onClick={() => searchDeep(pane.id)}>컴퓨터 전체에서 찾기</Button>}
                 </div>
               )}
             </div>

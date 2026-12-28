@@ -1,10 +1,12 @@
-//! zip에 무엇이 들었는지 본다. 풀지 않고 맨 뒤에 적힌 목록만 읽는다.
+//! 압축 파일에 무엇이 들었는지 본다. 풀지 않고, zip은 맨 뒤에 적힌 목록만 읽는다.
 
 use super::text::bytes;
 use crate::{
-    archive::names::Charset,
+    archive::{is_other, names::Charset, Package},
     error::{AppError, At, ErrorCode, Result},
     model::{Archive, ArchiveEntry},
+    platform,
+    secret::Secret,
 };
 use std::path::Path;
 
@@ -23,7 +25,36 @@ fn int(data: &[u8], at: usize, bytes: usize) -> Option<u64> {
     Some(data.get(at..at.checked_add(bytes)?)?.iter().rev().fold(0, |sum, b| sum << 8 | u64::from(*b)))
 }
 
-pub fn list(path: &Path) -> Result<Archive> {
+/// 안에 든 것. 이름까지 잠근 것은 `secrets`에 맞는 비밀번호가 있어야 보인다.
+pub fn list(path: &Path, secrets: &[Secret]) -> Result<Archive> {
+    if is_other(path)? {
+        list_other(path, secrets)
+    } else {
+        list_zip(path)
+    }
+}
+
+fn list_other(path: &Path, secrets: &[Secret]) -> Result<Archive> {
+    let (_, contents) = Package::open(path, secrets)?;
+    let time = |[year, month, day, hour, minute, second]: [u16; 6]| {
+        format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}")
+    };
+    let of = |entry: &crate::archive::Entry| ArchiveEntry {
+        path: entry.parts.join("/"),
+        is_dir: entry.is_dir,
+        size: entry.size,
+        modified: entry.modified.and_then(platform::local_time).map(time),
+        locked: entry.is_locked,
+    };
+    Ok(Archive {
+        entries: contents.entries.iter().take(MOST).map(of).collect(),
+        files: contents.files() as u32,
+        size: contents.size(),
+        locked: contents.entries.iter().any(|entry| entry.is_locked),
+    })
+}
+
+fn list_zip(path: &Path) -> Result<Archive> {
     let damaged = || AppError::new(ErrorCode::Other, "압축 파일의 목록을 읽을 수 없습니다").at(path);
     let size = path.metadata().at(path)?.len();
     // 맨 뒤에는 설명이 65,535글자까지 붙을 수 있다.
@@ -204,7 +235,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("묶음.zip");
         fs::write(&path, bytes).unwrap();
-        list(&path)
+        list(&path, &[])
     }
 
     #[test]
@@ -238,6 +269,22 @@ mod tests {
         let moved = [&b"MZ program "[..], &zip(&[item(b"a.txt", 3)], b"")].concat();
         assert_eq!(open(&moved).unwrap().entries[0].path, "a.txt");
         assert_eq!(open(&zip(&[], b"")).unwrap().files, 0);
+    }
+
+    #[test]
+    fn other_formats_look_the_same() {
+        use crate::archive::samples::{every, seven_z, How};
+        let items = [("사진/", &b""[..]), ("사진/바다.jpg", b"12345"), ("글.txt", b"123")];
+        for (name, bytes) in every(&items) {
+            let archive = open(&bytes).unwrap();
+            assert_eq!((archive.files, archive.size, archive.locked), (2, 8, false), "{name}");
+            let mut paths: Vec<_> = archive.entries.iter().map(|entry| (entry.path.as_str(), entry.is_dir)).collect();
+            paths.sort();
+            assert_eq!(paths, [("글.txt", false), ("사진", true), ("사진/바다.jpg", false)], "{name}");
+            assert_eq!(archive.entries[0].modified.as_deref(), Some("2024-05-03T14:13:20"), "{name}");
+        }
+        let hidden = seven_z(&items, How { password: Some("1234"), hides_names: true, ..How::default() });
+        assert_eq!(open(&hidden).unwrap_err().code, ErrorCode::Locked);
     }
 
     #[test]

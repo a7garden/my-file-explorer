@@ -4,6 +4,7 @@ mod app;
 mod archive;
 mod clean;
 mod commands;
+mod convert;
 mod preview;
 mod project;
 mod system;
@@ -83,11 +84,12 @@ pub fn configure<R: Runtime>(builder: Builder<R>, data_dir: Option<PathBuf>, fol
         })
         .setup(move |app| {
             platform::quiet();
-            let dir = match data_dir {
-                Some(dir) => dir,
-                None => app.path().app_data_dir()?,
+            // 압축 파일에서 잠깐 꺼내 두는 것은 다른 컴퓨터로 따라다니지 않는 폴더에 둔다.
+            let (dir, taken) = match data_dir {
+                Some(dir) => (dir.clone(), dir),
+                None => (app.path().app_data_dir()?, app.path().app_local_data_dir()?),
             };
-            App::start(app.handle(), &dir)?;
+            App::start(app.handle(), &dir, &taken.join("taken-out"))?;
             windows::restore(app.handle(), folder.as_deref())?;
             #[cfg(windows)]
             windows::clear_old_browser(app.handle());
@@ -98,8 +100,13 @@ pub fn configure<R: Runtime>(builder: Builder<R>, data_dir: Option<PathBuf>, fol
 pub fn on_event<R: Runtime>(handle: &AppHandle<R>, event: &RunEvent) {
     let (label, event) = match event {
         RunEvent::WindowEvent { label, event, .. } => (label, event),
-        // 비밀번호를 저장하지 않은 곳이 앱을 닫은 뒤에도 열려 있지 않게 한다.
-        RunEvent::Exit => return handle.try_state::<Arc<App>>().iter().for_each(|app| app.connections.close()),
+        RunEvent::Exit => {
+            return handle.try_state::<Arc<App>>().iter().for_each(|app| {
+                // 비밀번호를 저장하지 않은 곳이 앱을 닫은 뒤에도 열려 있지 않게 한다.
+                app.connections.close();
+                app.archives.close();
+            });
+        }
         _ => return,
     };
     match event {
@@ -121,6 +128,9 @@ pub fn on_event<R: Runtime>(handle: &AppHandle<R>, event: &RunEvent) {
         }
         WindowEvent::ScaleFactorChanged { .. } if label != windows::GHOST => {
             handle.get_webview_window(label).iter().for_each(windows::set_icon);
+        }
+        WindowEvent::ThemeChanged(_) if label != windows::GHOST => {
+            handle.get_webview_window(label).iter().for_each(windows::set_background);
         }
         WindowEvent::Destroyed => windows::closed(handle, label),
         _ => {}

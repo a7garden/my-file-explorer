@@ -6,7 +6,7 @@ use crate::{
 };
 use explorer_core::{
     error::{AppError, Result},
-    model::{ButtonArea, CoreEvent, JobPhase, TabDrop},
+    model::{ButtonArea, CoreEvent, JobPhase, TabDrop, Theme},
     platform,
 };
 use parking_lot::Mutex;
@@ -31,7 +31,9 @@ use tauri::{
 pub const TITLE: &str = "나만의 파일 탐색기";
 const SIZE: (f64, f64) = (1280.0, 800.0);
 const MIN_SIZE: (f64, f64) = (720.0, 520.0);
+/// 화면을 그리기 전에 보이는 색. `tokens.css`의 `--bg-app`과 같다. 밝은 화면과 어두운 화면의 것이다
 const BACKGROUND: Color = Color(0xF7, 0xF7, 0xF8, 0xFF);
+const DARK_BACKGROUND: Color = Color(0x17, 0x17, 0x1A, 0xFF);
 /// 창 왼쪽 위에서 첫 탭을 잡았을 때의 자리
 const GRIP: LogicalPosition<f64> = LogicalPosition { x: 300.0, y: 20.0 };
 
@@ -124,7 +126,8 @@ fn error(err: tauri::Error) -> AppError {
 
 /// 이 앱의 창을 만들 준비. WebView2에 넘기는 인자는 모든 창이 같아야 한다.
 fn builder<'a, R: Runtime>(handle: &'a AppHandle<R>, label: &str) -> Result<WebviewWindowBuilder<'a, R, AppHandle<R>>> {
-    let builder = WebviewWindowBuilder::new(handle, label, WebviewUrl::default()).title(TITLE);
+    let theme = app(handle).store.settings()?.theme;
+    let builder = WebviewWindowBuilder::new(handle, label, WebviewUrl::default()).title(TITLE).theme(chosen(theme));
     #[cfg(windows)]
     let builder = builder
         .additional_browser_args(BROWSER_ARGS)
@@ -259,6 +262,7 @@ fn open<R: Runtime>(handle: &AppHandle<R>, saved: Saved) -> Result<()> {
             matches!(url.host_str(), Some("tauri.localhost" | "localhost")) || url.scheme() == "tauri"
         });
     let window = builder.build().map_err(error)?;
+    set_background(&window);
     set_icon(&window);
     skip_menu_keys(&window);
     match saved.frame.filter(|frame| is_visible(&window, *frame)) {
@@ -276,6 +280,28 @@ fn open<R: Runtime>(handle: &AppHandle<R>, saved: Saved) -> Result<()> {
         }
     });
     Ok(())
+}
+
+/// 창의 테두리와, 웹뷰가 스스로 그리는 것까지 고른 밝기에 맞춘다. 화면은 `state/theme.ts`가 맞춘다.
+pub fn set_theme<R: Runtime>(handle: &AppHandle<R>, theme: Theme) {
+    for window in handle.webview_windows().values() {
+        let _ = window.set_theme(chosen(theme));
+    }
+}
+
+/// 따로 고르지 않았으면 Windows를 따른다.
+fn chosen(theme: Theme) -> Option<tauri::Theme> {
+    match theme {
+        Theme::System => None,
+        Theme::Light => Some(tauri::Theme::Light),
+        Theme::Dark => Some(tauri::Theme::Dark),
+    }
+}
+
+/// 밝기가 바뀔 때마다 부른다. 맞추지 않으면 창을 넓힐 때 다른 색이 먼저 보인다.
+pub fn set_background<R: Runtime>(window: &WebviewWindow<R>) {
+    let is_dark = window.theme().is_ok_and(|theme| theme == tauri::Theme::Dark);
+    let _ = window.set_background_color(Some(if is_dark { DARK_BACKGROUND } else { BACKGROUND }));
 }
 
 /// 모니터의 배율에 맞는 아이콘을 넣는다. 배율이 다른 모니터로 옮기면 다시 부른다.

@@ -7,8 +7,9 @@ use super::{
 };
 use crate::{
     archive::{
+        names,
         pack::{Parcel, Progress},
-        Contents, Entry, Key, Top, Zip,
+        Contents, Entry, Key, Package, Top,
     },
     error::{AppError, At, ErrorCode, Result},
     model::BundleExtras,
@@ -24,13 +25,17 @@ use std::{
     time::SystemTime,
 };
 
-/// 풀 zip 하나
+/// 풀 압축 파일 하나
 #[derive(Clone)]
 pub struct Unpack {
     pub zip: PathBuf,
     /// 이 폴더 안에 푼다
     pub dest: PathBuf,
-    /// 잠긴 zip에만 있다
+    /// 안에 든 것 가운데 이것들만 꺼낸다. 압축 파일 안의 자리를 폴더마다 나눠 적는다. 비어 있으면 모두 푼다
+    only: Vec<Vec<String>>,
+    /// 목록을 여는 데 쓴 비밀번호. 이름까지 잠근 것에만 필요하다
+    secrets: Vec<Secret>,
+    /// 잠긴 것에만 있다
     key: Option<Key>,
     files: u64,
     size: u64,
@@ -43,21 +48,92 @@ pub struct Unpack {
 struct Rest {
     base: PathBuf,
     skip: usize,
-    /// 그사이에 zip을 다시 받았어도 맞는 것을 찾도록 이름으로 적어 둔다
+    /// 그때 만든 폴더. 이어서 거기에 넣는다
+    folders: HashMap<String, PathBuf>,
+    /// 그사이에 압축 파일을 다시 받았어도 맞는 것을 찾도록 이름으로 적어 둔다
     left: HashSet<Vec<String>>,
 }
 
+/// 안에 든 것 가운데 `only`에 든 것만 남긴다. Windows에서처럼 대문자와 소문자는 가리지 않는다.
+fn pick(contents: &mut Contents, only: &[Vec<String>]) {
+    let picked = |parts: &[String]| only.iter().any(|one| is_under(parts, one));
+    contents.entries.retain(|entry| picked(&entry.parts));
+    contents.refused.retain(|(name, _)| names::parts(name).is_ok_and(|parts| picked(&parts)));
+    contents.links = 0;
+}
+
+fn is_under(parts: &[String], above: &[String]) -> bool {
+    let is_same = |(a, b): (&String, &String)| a == b || a.to_lowercase() == b.to_lowercase();
+    parts.len() >= above.len() && parts.iter().zip(above).all(is_same)
+}
+
 impl Unpack {
-    /// 풀기 전에 zip을 열어 본다. 잠긴 것은 `secrets`에 맞는 비밀번호가 있어야 하고, 없으면 여기서 멈춘다.
-    /// 다른 문제는 여러 개를 풀 때 나머지까지 막지 않도록 그 zip을 풀 차례에 알린다.
+    /// 풀기 전에 열어 본다. 잠긴 것은 `secrets`에 맞는 비밀번호가 있어야 하고, 없으면 여기서 멈춘다.
+    /// 다른 문제는 여러 개를 풀 때 나머지까지 막지 않도록 그것을 풀 차례에 알린다.
     pub fn new(zip: PathBuf, dest: PathBuf, secrets: &[Secret]) -> Result<Self> {
-        let looked =
-            Zip::open(&zip).and_then(|(mut opened, contents)| Ok((opened.unlock(&contents, secrets)?, contents)));
+        Self::some(zip, Vec::new(), dest, secrets)
+    }
+
+    /// 안에 든 것 가운데 `only`만 꺼낸다. 고른 것이 저마다 `dest`에 바로 놓인다.
+    pub fn some(zip: PathBuf, only: Vec<Vec<String>>, dest: PathBuf, secrets: &[Secret]) -> Result<Self> {
+        let looked = Package::open(&zip, secrets).and_then(|(mut opened, mut contents)| {
+            if !only.is_empty() {
+                pick(&mut contents, &only);
+            }
+            Ok((opened.unlock(&contents, secrets)?, contents))
+        });
         let (key, contents) = match looked {
             Err(error) if error.code == ErrorCode::Locked => return Err(error),
             looked => looked.unwrap_or_default(),
         };
-        Ok(Self { zip, dest, key, files: contents.files(), size: contents.size(), rest: None })
+        let (files, size, secrets) = (contents.files(), contents.size(), secrets.to_vec());
+        Ok(Self { zip, dest, only, secrets, key, files, size, rest: None })
+    }
+
+    /// 이미 열어 본 압축 파일에서 `only`를 꺼낸다. `size`는 파일의 수와 크기다.
+    pub(super) fn known(
+        zip: PathBuf,
+        only: Vec<Vec<String>>,
+        dest: PathBuf,
+        (secrets, key): (Vec<Secret>, Option<Key>),
+        (files, size): (u64, u64),
+    ) -> Self {
+        Self { zip, dest, only, secrets, key, files, size, rest: None }
+    }
+
+    pub fn size(&self) -> u64 {
+        self.size
+    }
+
+    /// 다 풀지 않고 고른 것만 꺼내는지
+    pub(super) fn is_part(&self) -> bool {
+        !self.only.is_empty()
+    }
+
+    /// 고른 것의 수. 다 풀면 압축 파일 하나다
+    pub(super) fn count(&self) -> usize {
+        self.only.len().max(1)
+    }
+
+    /// 고른 것 가운데 첫 번째의 이름. 다 풀면 압축 파일의 이름이다
+    pub(super) fn name(&self) -> String {
+        self.only.first().and_then(|parts| parts.last().cloned()).unwrap_or_else(|| paths::file_name(&self.zip))
+    }
+
+    /// 진행을 알리지 않고 바로 푼다. 하나라도 풀지 못하면 그때까지 푼 것을 치운다. 풀어서 생긴 것을 돌려준다.
+    pub(super) fn now(&self, quit: &dyn Fn() -> bool) -> Result<Vec<PathBuf>> {
+        let (mut zip, mut contents) = Package::open(&self.zip, &self.secrets)?;
+        pick(&mut contents, &self.only);
+        if platform::space(&self.dest).is_some_and(|space| space.free < contents.size()) {
+            return Err(AppError::new(ErrorCode::DiskFull, "풀 자리가 모자랍니다").at(&self.dest));
+        }
+        let mut place = Place::new(self, &contents)?;
+        zip.expect(contents.entries.iter());
+        for entry in &contents.entries {
+            place.put(&mut zip, entry, self.key.as_ref(), &mut |_| !quit()).inspect_err(|_| place.clear())?;
+        }
+        place.set_times();
+        Ok(place.made().collect())
     }
 }
 
@@ -71,10 +147,14 @@ pub struct Pack {
     pub password: Option<Secret>,
 }
 
-/// zip 하나를 푸는 자리
+/// 압축 파일 하나를 푸는 자리
 struct Place {
     /// 푼 것을 놓는 폴더
     base: PathBuf,
+    /// 골라서 꺼내는 것들. `base`에는 다른 것도 있으므로, 고른 것마다 비어 있는 이름으로 놓는다
+    only: Vec<Vec<String>>,
+    /// `base`에 바로 놓은 것. 되돌릴 때 치운다
+    tops: Vec<PathBuf>,
     /// 새로 만든 맨 위의 폴더. 파일 하나만 풀 때와 다시 풀 때는 없다
     root: Option<PathBuf>,
     is_again: bool,
@@ -94,6 +174,8 @@ impl Place {
     fn new(order: &Unpack, contents: &Contents) -> Result<Self> {
         let mut place = Self {
             base: order.dest.clone(),
+            only: order.only.clone(),
+            tops: Vec::new(),
             root: None,
             is_again: order.rest.is_some(),
             skip: 0,
@@ -104,10 +186,14 @@ impl Place {
             origin: platform::origin(&order.zip),
             small: Vec::new(),
         };
-        if let Some(Rest { base, skip, .. }) = &order.rest {
+        if let Some(Rest { base, skip, folders, .. }) = &order.rest {
             fs::create_dir_all(base).at(base)?;
             place.base.clone_from(base);
             place.skip = *skip;
+            place.folders.extend(folders.iter().filter(|(_, path)| path.is_dir()).map(|(k, v)| (k.clone(), v.clone())));
+            return Ok(place);
+        }
+        if !order.only.is_empty() {
             return Ok(place);
         }
         let zip_name = paths::file_name(&order.zip);
@@ -124,14 +210,29 @@ impl Place {
         Ok(place)
     }
 
-    /// zip 안의 폴더가 놓일 자리. 없으면 만든다.
-    fn folder(&mut self, parts: &[String]) -> Result<PathBuf> {
-        let (mut dir, mut key) = (self.base.clone(), String::new());
-        for name in parts {
+    /// 이 항목을 놓을 자리. 몇 번째로 고른 것에 든 것인지와, 거기에서부터의 이름
+    fn spot<'a>(&self, entry: &'a Entry) -> (usize, &'a [String]) {
+        let picked = self.only.iter().position(|one| is_under(&entry.parts, one));
+        let skip = picked.map_or(self.skip, |at| self.only[at].len().saturating_sub(1));
+        (picked.unwrap_or(0), &entry.parts[skip.min(entry.parts.len())..])
+    }
+
+    /// 압축 파일 안의 폴더가 놓일 자리. 없으면 만든다.
+    fn folder(&mut self, picked: usize, parts: &[String]) -> Result<PathBuf> {
+        let (mut dir, mut key) = (self.base.clone(), picked.to_string());
+        for (depth, name) in parts.iter().enumerate() {
             key.push('/');
             key.push_str(&name.to_lowercase());
             if let Some(known) = self.folders.get(&key) {
                 dir.clone_from(known);
+                continue;
+            }
+            if depth == 0 && !self.only.is_empty() {
+                // 여기에는 다른 것도 있다. 같은 이름의 폴더가 있어도 거기에 섞지 않는다.
+                dir = new_folder(&dir, name)?;
+                self.made_folders.push(dir.clone());
+                self.tops.push(dir.clone());
+                self.folders.insert(key.clone(), dir.clone());
                 continue;
             }
             let mut path = dir.join(name);
@@ -155,24 +256,24 @@ impl Place {
     /// 하나를 푼다. 다 풀어서 온전한 것을 확인한 다음에만 제 이름을 갖는다.
     fn put(
         &mut self,
-        zip: &mut Zip,
+        zip: &mut Package,
         entry: &Entry,
         key: Option<&Key>,
         progress: &mut dyn FnMut(u64) -> bool,
     ) -> Result<()> {
         /// 이보다 작으면 메모리에서 다 풀어 본 다음 한 번에 적는다
         const SMALL: u64 = 1 << 20;
-        let parts = &entry.parts[self.skip.min(entry.parts.len())..];
+        let (picked, parts) = self.spot(entry);
         if entry.is_dir {
-            let dir = self.folder(parts)?;
+            let dir = self.folder(picked, parts)?;
             // 맨 위의 폴더는 방금 생긴 것으로 보여야 찾기 쉽다.
-            if !parts.is_empty() {
+            if parts.len() > usize::from(!self.only.is_empty()) {
                 self.times.extend(zip.modified(entry).map(|time| (dir, time)));
             }
             return Ok(());
         }
         let Some((name, above)) = parts.split_last() else { return Ok(()) };
-        let dir = self.folder(above)?;
+        let dir = self.folder(picked, above)?;
         let origin = self.origin;
         let finish = |file: File, path: &Path, time: Option<SystemTime>| {
             // 표시를 적으면 날짜가 바뀌므로 날짜를 나중에 적는다. 표시나 날짜를 적을 수 없는 디스크도 있고, 못 적어도 파일은 온전하다.
@@ -203,13 +304,17 @@ impl Place {
             })?;
             made.unwrap_or_else(|| dir.join(name))
         };
+        // 다시 풀 때 전에 만든 폴더에 채운 것은 그 폴더에 딸려 있다.
+        if above.is_empty() && self.root.is_none() && !(self.is_again && self.only.is_empty()) {
+            self.tops.push(path.clone());
+        }
         self.made_files.push(path);
         Ok(())
     }
 
     /// 풀지 못한 것을 알릴 때 쓰는, 원래 놓였어야 할 자리
     fn target(&self, entry: &Entry) -> PathBuf {
-        self.base.join(entry.parts[self.skip.min(entry.parts.len())..].iter().collect::<PathBuf>())
+        self.base.join(self.spot(entry).1.iter().collect::<PathBuf>())
     }
 
     /// 폴더에 파일을 넣으면 날짜가 바뀌므로 다 넣은 다음에 적는다.
@@ -229,14 +334,14 @@ impl Place {
         }
     }
 
-    /// 되돌릴 때 치울 것. 다시 풀 때 전에 만든 폴더에 채운 것은 그 폴더에 딸려 있다.
-    fn made(&self) -> Option<PathBuf> {
-        self.root.clone().or_else(|| self.made_files.first().filter(|_| !self.is_again).cloned())
+    /// 되돌릴 때 치울 것
+    fn made(&self) -> impl Iterator<Item = PathBuf> + '_ {
+        self.root.iter().chain(&self.tops).cloned()
     }
 }
 
 /// 비어 있는 이름으로 새 폴더를 만든다.
-fn new_folder(dir: &Path, name: &str) -> Result<PathBuf> {
+pub(super) fn new_folder(dir: &Path, name: &str) -> Result<PathBuf> {
     loop {
         let path = paths::free_name(dir, name, true, &|_| false);
         match fs::create_dir(&path) {
@@ -286,14 +391,17 @@ impl Engine {
                 }
             }
         }
-        actions.extend(places.iter().filter_map(Place::made).map(Action::Created));
+        actions.extend(places.iter().flat_map(Place::made).map(Action::Created));
         *job.again.lock() = (!again.is_empty()).then_some(Spec::Unpack(again));
         Ok(())
     }
 
-    /// zip 하나를 푼다. 푼 자리는 `places`의 끝에 넣고, 풀지 못한 것이 있으면 다시 할 것을 돌려준다.
+    /// 압축 파일 하나를 푼다. 푼 자리는 `places`의 끝에 넣고, 풀지 못한 것이 있으면 다시 할 것을 돌려준다.
     fn unpack_one(&self, job: &Job, order: &Unpack, places: &mut Vec<Place>) -> Result<Option<Unpack>, Flow> {
-        let (mut zip, mut contents) = self.persist(job, || Zip::open(&order.zip))?;
+        let (mut zip, mut contents) = self.persist(job, || Package::open(&order.zip, &order.secrets))?;
+        if !order.only.is_empty() {
+            pick(&mut contents, &order.only);
+        }
         if let Some(Rest { left, .. }) = &order.rest {
             contents.entries.retain(|entry| left.contains(&entry.parts));
         } else {
@@ -312,6 +420,7 @@ impl Engine {
             }
             _ => Place::new(order, &contents),
         })?;
+        zip.expect(contents.entries.iter());
         let mut left = Vec::new();
         let mut is_stale = false;
         for entry in &contents.entries {
@@ -355,6 +464,7 @@ impl Engine {
             rest: Some(Rest {
                 base: place.base.clone(),
                 skip: place.skip,
+                folders: place.folders.clone(),
                 left: left.iter().map(|entry| entry.parts.clone()).collect(),
             }),
             ..order.clone()
@@ -368,7 +478,7 @@ impl Engine {
         job.view.lock().links = parcel.links;
         let sizes = parcel.items.iter().map(|item| item.size);
         let write = |to: &Path, progress: Progress| parcel.write(to, order.password.as_ref(), progress);
-        self.write_zip(job, &order.dest, &order.name, sizes, write, actions)
+        self.write_one(job, &order.dest, &order.name, sizes, write, actions)
     }
 
     pub(super) fn run_bundle(
@@ -388,11 +498,11 @@ impl Engine {
             }
         };
         let write = |to: &Path, progress: Progress| contents.write(to, extras, progress);
-        self.write_zip(job, dest, &contents.file_name(), contents.sizes(extras), write, actions)
+        self.write_one(job, dest, &contents.file_name(), contents.sizes(extras), write, actions)
     }
 
-    /// `dest`에 zip 하나를 만든다. `sizes`는 넣을 것 하나하나의 크기다. 읽지 못한 것이 있으면 만들지 않는다.
-    fn write_zip(
+    /// `dest`에 파일 하나를 만든다. `sizes`는 넣을 것 하나하나의 크기다. 읽지 못한 것이 있으면 만들지 않는다.
+    pub(super) fn write_one(
         &self,
         job: &Arc<Job>,
         dest: &Path,

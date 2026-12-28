@@ -434,7 +434,7 @@ mod tests {
         assert_eq!(zip.by_name("내 앱/gradlew").unwrap().unix_mode(), Some(0o100755));
         assert!(file.metadata().unwrap().len() < long.len() as u64 / 10);
         // 앱의 미리보기로도 같은 것이 보인다.
-        let listed = preview::archive::list(&file).unwrap();
+        let listed = preview::archive::list(&file, &[]).unwrap();
         let mut paths: Vec<&str> = listed.entries.iter().map(|entry| entry.path.as_str()).collect();
         paths.sort();
         let expected = [

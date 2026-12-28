@@ -2,6 +2,7 @@ import { Play } from 'lucide-react';
 import { useEffect, useRef, useState, type ComponentType, type RefObject } from 'react';
 import type { Entry } from '../../bindings/core';
 import type { Leaf } from '../../lib/archive';
+import { count } from '../../lib/format';
 import { host, nextId, previewUrl } from '../../lib/host';
 import { MOVE } from '../../lib/motion';
 import { LockedError } from '../../lib/paged';
@@ -9,8 +10,10 @@ import { parentOf } from '../../lib/paths';
 import { drawFirst, mayHaveWords, type PaperKind } from '../../lib/papers';
 import { isProse, isTooBig, viewerOf, type ViewerKind } from '../../lib/preview';
 import { decodeStart, firstRows } from '../../lib/start';
-import { isRemote } from '../../state/core';
+import { arrange, groupEntries } from '../../lib/sort';
+import { core, isRemote, shownName, useCore, viewOf } from '../../state/core';
 import { previewFile } from '../../state/preview';
+import { activePane, folder, go } from '../../state/tabs';
 import { Button, FileIcon } from '../parts';
 import { useSize } from '../useSize';
 
@@ -23,30 +26,31 @@ interface Take {
   id: string;
   entry: Entry;
   look: 'hidden' | 'icon' | 'ready';
-  /** 커서 스스로 읽지 않는 것 */
-  asks: boolean;
+  /** 스스로 읽지 않고 아이콘만 두는 것 */
+  still: boolean;
 }
 
 /**
- * 오른쪽 패널에 보이는 첫 쪽이나 앞부분. 누르면 크게 본다.
- * 조용히 보여 주는 것이라, 읽지 못하면 까닭을 말하지 않고 아이콘만 둔다.
+ * 오른쪽 패널에 보이는 첫 쪽이나 앞부분. 누르면 크게 본다. 폴더는 안에 든 것이고, 누르면 들어간다.
+ * 조용히 보여 주는 것이라, 읽지 못하면 까닭을 말하지 않고 아이콘만 둔다. `bare`면 안이 이미 다른 자리에 나와 있는 폴더다.
  */
-export function SmallPreview({ entry, shown }: { entry: Entry; shown: boolean }) {
+export function SmallPreview({ entry, shown, bare }: { entry: Entry; shown: boolean; bare: boolean }) {
   const id = `${entry.path} ${entry.modified} ${entry.size}`;
   const [takes, setTakes] = useState<Take[]>([]);
   const [wanted, setWanted] = useState<string | null>(null);
   const kind = entry.isDir ? 'none' : viewerOf(entry.name);
   const asks = LARGE.includes(kind) && wanted !== id && isTooBig(kind, entry.size, isRemote(entry.path));
+  const still = asks || bare || !shotOf(entry);
 
   const top = takes.at(-1);
   useEffect(() => {
-    if (!shown || (top?.id === id && top.asks === asks)) return;
+    if (!shown || (top?.id === id && top.still === still)) return;
     const add = (look: Take['look']) =>
-      setTakes((all) => [...all.filter((take) => take.id !== id && take.look !== 'hidden').slice(-1), { id, entry, look, asks }]);
-    if (!SHOTS[kind] || asks) return add('icon');
+      setTakes((all) => [...all.filter((take) => take.id !== id && take.look !== 'hidden').slice(-1), { id, entry, look, still }]);
+    if (still) return add('icon');
     const begin = setTimeout(() => add('hidden'), RESTS);
     return () => clearTimeout(begin);
-  }, [id, shown, asks]);
+  }, [id, shown, still]);
 
   const look = (which: string, next: Take['look']) => setTakes((all) => all.map((take) => (take.id === which ? { ...take, look: next } : take)));
   useEffect(() => {
@@ -64,17 +68,19 @@ export function SmallPreview({ entry, shown }: { entry: Entry; shown: boolean })
   return (
     <div className="small">
       {takes.map((take) => {
-        const Shot = take.asks ? undefined : SHOTS[viewerOf(take.entry.name)];
+        const Shot = take.still ? undefined : shotOf(take.entry);
         return (
           <div key={take.id} className="small-take" data-look={take.look}>
             {take.look !== 'ready' && <FileIcon entry={take.entry} size={48} />}
-            {Shot && !take.entry.isDir && (
+            {Shot && (
               <div className="shot"><Shot entry={take.entry} done={(ok) => look(take.id, ok ? 'ready' : 'icon')} /></div>
             )}
           </div>
         );
       })}
-      {!entry.isDir && (
+      {entry.isDir ? (
+        <button type="button" className="small-open" data-into="" aria-label="폴더 열기" data-tip="폴더 열기" onClick={() => go(activePane().id, folder(entry.path))} />
+      ) : (
         <button
           type="button" className="small-open" aria-label="크게 보기" data-tip="크게 보기 (Space)"
           onClick={() => previewFile(entry.path)}
@@ -97,6 +103,8 @@ const SHOTS: Partial<Record<ViewerKind, ComponentType<ShotProps>>> = {
   picture: PictureShot, video: VideoShot, pdf: PaperShot, hwp: PaperShot, word: PaperShot, slides: PaperShot, sheets: BookShot,
   text: TextShot, markdown: MarkdownShot, table: TableShot, archive: ArchiveShot,
 };
+
+const shotOf = (entry: Entry) => (entry.isDir ? FolderShot : SHOTS[viewerOf(entry.name)]);
 
 /** 처음 한 번 읽는다. 그사이 다른 파일을 골랐으면 버린다. */
 function useOnce(work: (stop: AbortSignal) => Promise<boolean>, done: (ok: boolean) => void) {
@@ -249,10 +257,41 @@ function Rows({ rows }: { rows: string[][] }) {
   );
 }
 
+/** 작은 종이 한 장에 나오는 줄의 수보다 조금 많다. */
+const LINES = 24;
+
+/** 들어가지 않고 보는 폴더의 안. 그 폴더에서 보이는 차례대로 놓는다. 폴더를 옮겨 다니며 고르는 동안에는 앞의 것을 그만 읽는다. */
+function FolderShot({ entry, done }: ShotProps) {
+  const [inside, setInside] = useState<Entry[]>([]);
+  const { showExtensions } = useCore((state) => state.settings);
+  useOnce(async (stop) => {
+    const id = nextId();
+    const leave = () => void host.cancel(id);
+    stop.addEventListener('abort', leave);
+    const found = await host.listDir(id, entry.path, false, true).finally(() => stop.removeEventListener('abort', leave));
+    const view = viewOf(core(), entry.path);
+    const shown = groupEntries(arrange(found, view, core().settings), view).flatMap((group) => group.entries);
+    setInside(shown);
+    return shown.length > 0;
+  }, done);
+  const folders = inside.filter((item) => item.isDir).length;
+  const sum = [folders && `폴더 ${count(folders)}개`, inside.length > folders && `파일 ${count(inside.length - folders)}개`].filter(Boolean).join(', ');
+  return (
+    <>
+      <ul className="shot-sheet shot-list">
+        {inside.slice(0, LINES).map((item) => (
+          <li key={item.path} data-dim={item.hidden || undefined}><FileIcon entry={item} size={10} /><span className="cut">{shownName(item, showExtensions)}</span></li>
+        ))}
+      </ul>
+      <p className="shot-sum">{sum}</p>
+    </>
+  );
+}
+
 function ArchiveShot({ entry, done }: ShotProps) {
   const [leaves, setLeaves] = useState<Leaf[]>([]);
   useOnce(async () => {
-    const [{ entries }, { flatten }] = await Promise.all([host.listArchive(entry.path), import('../../lib/archive')]);
+    const [{ entries }, { flatten }] = await Promise.all([host.listArchive(entry.path, true), import('../../lib/archive')]);
     setLeaves(flatten(entries).slice(0, 14));
     return entries.length > 0;
   }, done);

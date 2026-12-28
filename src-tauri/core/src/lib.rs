@@ -6,6 +6,7 @@
 pub mod archive;
 pub mod clean;
 pub mod connections;
+pub mod convert;
 pub mod error;
 pub mod listing;
 pub mod model;

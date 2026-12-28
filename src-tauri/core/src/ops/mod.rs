@@ -2,8 +2,10 @@
 
 mod archive;
 mod clean;
+mod convert;
 mod engine;
 mod history;
+pub mod inside;
 mod plan;
 mod rename;
 mod shelf;
@@ -14,8 +16,11 @@ mod transfer;
 mod tests;
 
 pub use archive::{Pack, Unpack};
+pub use convert::{Convert, Merge};
 pub use engine::{Engine, SystemVolumes, Volume, Volumes};
+pub use inside::{Archives, Care};
 pub use plan::Mode;
+pub use rename::new_names;
 pub use transfer::sweep;
 
 use crate::{

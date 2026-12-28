@@ -19,10 +19,10 @@ const VIEWERS: [ViewerKind, string][] = [
   ['video', 'mp4 m4v mov webm'],
   ['audio', 'mp3 wav m4a m4b aac flac ogg oga opus'],
   ['table', 'csv tsv'],
-  ['archive', 'zip'],
+  ['archive', 'zip 7z rar alz egg'],
   // 글자가 아닌 것이 뻔한 파일은 읽어 보지 않는다.
   ['none', 'rtf odt ods odp cell show key'],
-  ['none', 'tif tiff raw psd ai eps indd fig sketch mkv avi wmv mpg mpeg wma 7z rar tar gz tgz bz2 xz egg alz iso img vhd vhdx'],
+  ['none', 'tif tiff raw psd ai eps indd fig sketch mkv avi wmv mpg mpeg wma tar gz tgz bz2 xz iso img vhd vhdx'],
   ['none', 'exe msi msix appx dll sys lnk ttf otf woff woff2 ttc bin dat db sqlite pdb obj o a lib class jar pyc'],
 ];
 

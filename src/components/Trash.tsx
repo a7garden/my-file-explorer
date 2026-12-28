@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Entry, FolderView, TrashEntry } from '../bindings/core';
+import { filterOf, fits } from '../lib/asked';
 import { fileSize, fullDate, when } from '../lib/format';
-import { matches } from '../lib/hangul';
 import { oneGroup, sortEntries } from '../lib/sort';
 import { openTrashMenu } from '../menus';
 import { placeName, useCore, viewOf } from '../state/core';
@@ -26,7 +26,8 @@ export function Trash({ pane }: { pane: Pane }) {
 
   const query = pane.query.trim();
   const groups = useMemo(() => {
-    const entries = (items ?? []).filter((item) => !query || matches(item.name, query)).map(asEntry);
+    const wanted = filterOf(query);
+    const entries = (items ?? []).map(asEntry).filter((entry) => !wanted || fits(wanted, entry));
     return [oneGroup(sortEntries(entries, order.sort, order.descending))];
   }, [items, query, order]);
   const columns = useMemo<ListColumn[]>(() => {

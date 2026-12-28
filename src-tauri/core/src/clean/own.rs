@@ -4,6 +4,7 @@
 
 use super::{found, measure, Measure, Search, What, DAY};
 use crate::{
+    archive::EXTS,
     listing::millis,
     model::{CleanItem, CleanKind, KeptFolder, KnownFolder},
     paths,
@@ -234,7 +235,7 @@ impl<'a> Walk<'a> {
         let idle = self.now - platform::last_used(meta);
         let kind = if is_setup {
             (idle >= INSTALLED).then_some(CleanKind::Installer)
-        } else if ext == "zip" && size >= MB && is_unpacked(&path) {
+        } else if EXTS.contains(&ext) && !is_part(name) && size >= MB && is_unpacked(&path) {
             Some(CleanKind::Archive)
         } else if zone.messenger && idle >= UNUSED {
             Some(CleanKind::Received)
@@ -334,6 +335,12 @@ fn is_copy_name(name: &str) -> bool {
         || stem.ends_with("copy")
 }
 
+/// 여러 개로 나눈 압축 파일 가운데 하나인지. 하나만 지우면 나머지도 쓸 수 없게 된다.
+fn is_part(name: &str) -> bool {
+    let number = name.rsplit_once(".part").and_then(|(_, rest)| rest.split_once('.'));
+    number.is_some_and(|(number, _)| !number.is_empty() && number.chars().all(|digit| digit.is_ascii_digit()))
+}
+
 /// 크기가 같은 파일들 가운데 내용까지 같은 것끼리. 처음과 가운데와 끝만 견준다. 지우기 전에 핵심이 끝까지 견준다.
 fn identical<'a>(alike: &'a [Seen], quit: &dyn Fn() -> bool) -> Vec<Vec<&'a Seen>> {
     let mut groups: Vec<Vec<&Seen>> = vec![alike.iter().collect()];
@@ -375,7 +382,7 @@ fn print(one: &Seen, ends: bool) -> Option<u64> {
 /// 안에 든 것이 모두 바로 옆에 같은 크기로 풀려 있는지
 pub fn is_unpacked(path: &Path) -> bool {
     let (Some(dir), Some(stem)) = (path.parent(), path.file_stem()) else { return false };
-    let Ok(archive) = archive::list(path) else { return false };
+    let Ok(archive) = archive::list(path, &[]) else { return false };
     let files: Vec<_> = archive.entries.iter().filter(|entry| !entry.is_dir).collect();
     // 너무 많으면 앞쪽의 목록만 온다. 그러면 다 풀렸는지 알 수 없다.
     if files.is_empty() || files.len() != archive.files as usize {

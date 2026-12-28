@@ -341,10 +341,23 @@ pub enum SidebarSectionId {
     Places,
 }
 
+/// 화면을 밝게 할지 어둡게 할지
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "core.ts")]
+pub enum Theme {
+    /// Windows의 설정을 따른다
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export, export_to = "core.ts")]
 pub struct Settings {
+    pub theme: Theme,
     pub show_hidden: bool,
     pub show_protected: bool,
     pub show_extensions: bool,
@@ -379,6 +392,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            theme: Theme::default(),
             show_hidden: false,
             show_protected: false,
             show_extensions: true,
@@ -602,12 +616,18 @@ pub enum JobKind {
     Bundle,
     /// 압축 풀기
     Unpack,
+    /// 압축 파일 안에서 고른 것만 꺼내기
+    TakeOut,
     /// 압축하기
     Pack,
     /// 폴더 정리
     Tidy,
     /// 디스크 정리
     Clean,
+    /// 사진의 형식과 크기 바꾸기
+    Convert,
+    /// PDF 합치기
+    Merge,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -907,14 +927,23 @@ pub struct BundlePlan {
     pub secret: Amount,
 }
 
-/// 압축하기 창에 미리 적어 둘 것
+/// 사진을 바꿀 형식
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "core.ts")]
+pub enum PictureFormat {
+    Jpeg,
+    Png,
+}
+
+/// 압축하거나 합치는 창에 미리 적어 둘 것
 #[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
 pub struct PackPlan {
-    /// 만들 zip의 이름. 그 폴더에 아직 없는 이름이다
+    /// 만들 파일의 이름. 그 폴더에 아직 없는 이름이다
     pub name: String,
-    /// zip을 둘 폴더
+    /// 만든 것을 둘 폴더
     pub dest: String,
 }
 
@@ -1025,6 +1054,69 @@ pub enum Resolved {
 }
 
 /// 찾은 것의 일부. 앞서 넘긴 다음에 새로 찾은 것만 담는다
+/// `from`부터 `to`의 바로 앞까지. 비어 있는 쪽은 끝이 없다
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "core.ts")]
+pub struct Span {
+    pub from: Option<i64>,
+    pub to: Option<i64>,
+}
+
+impl Span {
+    pub fn holds(&self, value: i64) -> bool {
+        self.from.is_none_or(|from| from <= value) && self.to.is_none_or(|to| value < to)
+    }
+}
+
+/// 찾는 종류. 어느 하나에 들면 맞는다
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "core.ts")]
+pub struct AskedKinds {
+    pub folders: bool,
+    /// 소문자로, 점 없이
+    pub exts: Vec<String>,
+}
+
+/// 찾을 것. 적은 것이 모두 맞아야 한다
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "core.ts")]
+pub struct Asked {
+    /// 이름에 든 글자
+    pub name: String,
+    /// 문서 안에 든 글자
+    pub inside: String,
+    pub kinds: Option<AskedKinds>,
+    /// 바이트. 크기를 정하면 폴더는 빠진다
+    pub size: Option<Span>,
+    /// 바뀐 때
+    pub modified: Option<Span>,
+}
+
+/// 즐겨찾기에 둔 검색
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "core.ts")]
+pub struct SavedSearch {
+    pub id: i64,
+    /// 사용자가 정한 이름이 없으면 찾는 말
+    pub name: String,
+    pub text: String,
+    /// 찾을 폴더. 비어 있으면 컴퓨터 전체
+    pub root: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "core.ts")]
+pub struct Searches {
+    pub saved: Vec<SavedSearch>,
+    /// 최근에 찾은 말. 나중 것부터
+    pub recent: Vec<String>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
@@ -1256,6 +1348,7 @@ pub struct Boot {
     pub defaults: Settings,
     pub folder_views: FolderViews,
     pub favorites: Vec<Favorite>,
+    pub searches: Searches,
     pub connections: Vec<Connection>,
     pub disks: Vec<Disk>,
     pub locations: Vec<Location>,
@@ -1279,6 +1372,17 @@ pub struct Boot {
 /// 폴더마다 정해 둔 보기. 열쇠는 `paths::key`
 pub type FolderViews = std::collections::BTreeMap<String, ViewChange>;
 
+/// 여러 개의 이름을 한꺼번에 바꾸는 방법. 확장자는 늘 그대로 둔다
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[serde(tag = "how", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[ts(export, export_to = "core.ts")]
+pub enum Renaming {
+    /// 모두 같은 이름으로 바꾸고, 고른 차례대로 번호를 붙인다
+    Number { base: String },
+    /// 이름에 든 `find`를 모두 `to`로 바꾼다. `to`가 비어 있으면 지운다
+    Replace { find: String, to: String },
+}
+
 /// 핵심에서 모든 창으로 보내는 알림
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase", tag = "type", content = "data")]
@@ -1291,6 +1395,7 @@ pub enum CoreEvent {
     /// 자리가 바뀐 항목. (예전 경로, 새 경로)
     Moved(Vec<(String, String)>),
     Favorites(Vec<Favorite>),
+    Searches(Searches),
     Connections(Vec<Connection>),
     Disks(Vec<Disk>),
     Locations(Vec<Location>),

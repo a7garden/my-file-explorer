@@ -12,6 +12,43 @@ test('처음 켜면 기본 폴더가 모두 있고, 뺀 것은 다시 켜도 돌
   await expect(app.side('음악')).toHaveCount(0);
 });
 
+test('저장한 검색은 즐겨찾기 아래에 남고, 누르면 그 폴더로 가서 찾는다', async ({ app }) => {
+  app.files({ '자료/여행/바다.jpg': '', '자료/산.jpg': '', '자료/바다.txt': '' });
+  await app.start();
+  await app.go(app.path('자료'));
+  await app.page.keyboard.press('Control+f');
+  await app.page.locator('.search input').fill('종류:사진');
+  await app.page.getByRole('button', { name: '찾기 조건' }).click();
+  await app.menu('이 검색 저장').click();
+  await expect(app.side('종류:사진')).toBeVisible();
+  await app.side('종류:사진').click({ button: 'right' });
+  await app.menu('표시 이름 변경').click();
+  await app.page.getByLabel('표시 이름', { exact: true }).fill('자료의 사진');
+  await app.page.keyboard.press('Enter');
+
+  await app.restart();
+  const { page } = app;
+  const input = page.locator('.search input');
+  await app.side('다운로드').click();
+  await app.side('자료의 사진').click();
+  await expect(input).toHaveValue('종류:사진');
+  await expect.poll(async () => (await app.names()).sort()).toEqual(['바다.jpg', '산.jpg']);
+  await expect(app.side('자료의 사진')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.side-item[aria-current]')).toHaveCount(1);
+  // 찾은 말은 조건 버튼에서 다시 고른다.
+  await input.fill('');
+  await expect(app.side('자료의 사진')).not.toHaveAttribute('aria-current');
+  await page.getByRole('button', { name: '찾기 조건' }).click();
+  await app.pick('최근에 찾은 말', '종류:사진');
+  await expect(input).toHaveValue('종류:사진');
+  // 뺀 것은 바로 되돌릴 수 있다.
+  await app.side('자료의 사진').click({ button: 'right' });
+  await app.menu('저장한 검색 빼기').click();
+  await expect(app.side('자료의 사진')).toHaveCount(0);
+  await page.getByRole('button', { name: '실행 취소' }).click();
+  await expect(app.side('자료의 사진')).toBeVisible();
+});
+
 test('즐겨찾기의 순서와 표시 이름은 다시 켜도 남는다', async ({ app }) => {
   app.files({ 'Projects/홈페이지/': '', 'Projects/블로그/': '' });
   await app.start();

@@ -13,13 +13,22 @@ calamine = "0.41"
 cfb = "0.17"
 csv = "1.4"
 encoding_rs = "0.8"
+# 한글 문서(hwp)의 본문을 푼다. zip이 쓰는 것과 같은 것이다.
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 kamadak-exif = "0.6"
+# PDF 안의 글을 읽고, 여러 PDF를 합친다.
+lopdf = { version = "0.48", default-features = false }
 notify = "9"
 png = "0.18"
+rars = { version = "0.13", default-features = false, features = ["encryption", "parallel"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["aes256", "bzip2", "deflate", "ppmd"] }
 thiserror = "2"
 trash = "5.4"
 ts-rs = "12"
+# 국내에서 많이 쓴 압축 형식
+unalz = "0.3"
+unegg = "0.3"
 unicode-normalization = "0.1"
 # 만들 때는 deflate만 쓰고, 나머지는 다른 프로그램이 만든 것을 풀 때 쓴다. deflate64는 Windows가 2GB가 넘는 파일에 쓴다.
 zip = { version = "9", default-features = false, features = [
@@ -58,6 +67,7 @@ windows = { version = "0.62", features = [
   "Win32_System_Ole",
   "Win32_System_Registry",
   "Win32_System_RestartManager",
+  "Win32_System_Search",
   "Win32_System_SystemServices",
   "Win32_System_Threading",
   "Win32_System_Time",
@@ -73,9 +83,14 @@ windows = { version = "0.62", features = [
 ] }
 
 [target.'cfg(not(windows))'.dependencies]
+# Windows에서는 Windows의 기능으로 적는다.
+jpeg-encoder = "0.7"
 libc = "0.2"
 sysinfo = { version = "0.40", default-features = false, features = ["disk"] }
 
+# 7z와 rar를 만드는 것은 시험에서만 쓴다.
 [dev-dependencies]
 crc32fast = "1"
+rars = { version = "0.13", default-features = false, features = ["encryption", "parallel", "write"] }
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["aes256", "compress", "util"] }
 tempfile = "3"

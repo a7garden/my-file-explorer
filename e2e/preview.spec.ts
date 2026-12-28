@@ -41,7 +41,7 @@ test('스페이스바로 크게 열고, 닫으면 보던 목록의 그 자리로
 });
 
 test('화살표로 앞뒤 파일을 넘기고, 폴더는 건너뛴다', async ({ app }) => {
-  app.files({ 'A/폴더/': '', 'A/가.txt': '가나다', 'A/나.png': png(40, 30), 'A/다.7z': 'x', 'A/라.txt': '라마바' });
+  app.files({ 'A/폴더/': '', 'A/가.txt': '가나다', 'A/나.png': png(40, 30), 'A/다.psd': 'x', 'A/라.txt': '라마바' });
   await app.start();
   const { page } = app;
   await app.go(app.path('A'));
@@ -60,7 +60,7 @@ test('화살표로 앞뒤 파일을 넘기고, 폴더는 건너뛴다', async ({
   await page.keyboard.press('ArrowUp');
   await expect(page.locator('.preview')).toContainText('미리보기를 지원하지 않는 형식입니다');
   await page.keyboard.press('Space');
-  await expect.poll(() => app.selected()).toEqual(['다.7z']);
+  await expect.poll(() => app.selected()).toEqual(['다.psd']);
 });
 
 test('폴더에서 스페이스바는 고르기만 하고, 빠르게 넘겨도 마지막 것만 연다', async ({ app }) => {
@@ -400,6 +400,36 @@ test('탭마다 보던 미리보기가 그대로 있다', async ({ app }) => {
   await expect.poll(() => app.selected()).toEqual(['가.txt']);
 });
 
+test('폴더를 고르면 안에 든 것이 보이고, 누르면 들어간다', async ({ app }) => {
+  app.files({
+    'A/여행/제주/': '', 'A/여행/나.txt': '', 'A/여행/가.txt': '', 'A/여행/10.txt': '', 'A/여행/9.txt': '', 'A/여행/.숨김': '', 'A/빈 폴더/': '',
+  });
+  await app.start();
+  const { page } = app;
+  await app.go(app.path('A'));
+  const small = page.locator('.panel .small');
+  const lines = small.locator('.small-take[data-look="ready"] .shot-list > li');
+  await app.row('여행').click();
+  await expect(lines).toHaveText(['제주', '9.txt', '10.txt', '가.txt', '나.txt']);
+  await expect(small.locator('.shot-sum')).toHaveText('폴더 1개, 파일 4개');
+  await app.row('빈 폴더').click();
+  await expect(small.locator('.small-take[data-look="icon"]')).toHaveCount(1);
+  await expect(lines).toHaveCount(0);
+
+  // 단으로 볼 때는 안이 옆 단에 나와 있다.
+  await page.keyboard.press('Control+Shift+0');
+  await app.row('여행').click();
+  await expect(page.locator('.step')).not.toHaveCount(1);
+  await expect(small.locator('.small-take[data-look="icon"]')).toHaveCount(1);
+  await expect(lines).toHaveCount(0);
+  await page.keyboard.press('Control+Shift+6');
+
+  await app.row('여행').click();
+  await expect(lines).toHaveCount(5);
+  await small.getByRole('button', { name: '폴더 열기' }).click();
+  await expect(app.row('제주')).toBeVisible();
+});
+
 test('오른쪽 패널에 첫 쪽이 보이고, 누르면 크게 열린다', async ({ app }) => {
   app.files({
     'A/계획.pdf': pdf(['제주 여행']), 'A/메모.txt': '제주에서 들를 곳', 'A/비용.csv': '날짜,금액\n10-18,12000\n', 'A/사진.png': png(80, 60),
@@ -427,7 +457,7 @@ test('오른쪽 패널에 첫 쪽이 보이고, 누르면 크게 열린다', asy
   await expect(ready).toHaveCount(0);
   await app.row('폴더').click();
   await expect(page.locator('.panel h3')).toHaveText('폴더');
-  await expect(small.getByRole('button')).toHaveCount(0);
+  await expect(small.getByRole('button', { name: '크게 보기' })).toHaveCount(0);
   await app.row('계획.pdf').click();
   await expect(ready.locator('canvas')).toBeVisible();
 

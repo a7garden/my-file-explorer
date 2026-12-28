@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { undoAction } from '../../actions';
 import { host, toAppError } from '../../lib/host';
 import { explain } from '../../lib/messages';
-import { splitName } from '../../lib/paths';
-import { core, useCore } from '../../state/core';
+import { useCore } from '../../state/core';
 import { activePane, folder, go } from '../../state/tabs';
 import { closeDialog, notify, report, useUi, type Dialog as Open } from '../../state/ui';
 import { AskBuild, ObstacleDialog } from './BuildDialogs';
@@ -11,16 +9,17 @@ import { BuildRecord } from './BuildRecord';
 import { BundleDialog } from './BundleDialog';
 import { Conflicts } from './Conflicts';
 import { ConnectDialog } from './ConnectDialog';
+import { ConvertDialog, MergeDialog } from './ConvertDialogs';
 import { Cancel, Dialog, Scrim } from './Dialog';
 import { Failures } from './Failures';
 import { checkFolder, FolderPicker } from './FolderPicker';
 import { LoginDialog } from './LoginDialog';
 import { Notices } from './Notices';
+import { RenameMany } from './RenameMany';
 import { SettingsDialog } from './SettingsDialog';
-import { PackDialog, UnlockDialog } from './ZipDialogs';
-import { Fold } from '../Fold';
+import { PackDialog, Unlock } from './ZipDialogs';
 import { Installing } from '../Update';
-import { Button, Name } from '../parts';
+import { Button } from '../parts';
 
 /** 지금 떠 있는 입력 창. 같은 이름을 묻는 창은 작업이 멈춰 있는 동안 늘 나온다. */
 export function Dialogs() {
@@ -36,6 +35,7 @@ export function Dialogs() {
       {(question || installing) && <Scrim top />}
       {question?.kind === 'login' && <LoginDialog key={question.connection.id} {...question} />}
       {question?.kind === 'allow' && <Allow answer={question.answer} />}
+      {question?.kind === 'unlock' && <Unlock key={question.path} {...question} />}
       {installing && <Installing />}
     </>
   );
@@ -70,7 +70,7 @@ function One({ dialog }: { dialog: Open }) {
     case 'pickFolder':
       return <PickFolder {...dialog} />;
     case 'renameMany':
-      return <RenameMany paths={dialog.paths} name={dialog.name} />;
+      return <RenameMany entries={dialog.entries} />;
     case 'failures':
       return <Failures id={dialog.job} />;
     case 'askBuild':
@@ -83,10 +83,12 @@ function One({ dialog }: { dialog: Open }) {
       return <BuildRecord id={dialog.job} />;
     case 'bundle':
       return <BundleDialog {...dialog} />;
-    case 'unlock':
-      return <UnlockDialog key={dialog.zip} {...dialog} />;
     case 'pack':
       return <PackDialog {...dialog} />;
+    case 'convert':
+      return <ConvertDialog paths={dialog.paths} />;
+    case 'merge':
+      return <MergeDialog {...dialog} />;
     case 'settings':
       return <SettingsDialog start={dialog.tab} />;
     case 'closing':
@@ -178,43 +180,6 @@ function Relocate({ path }: { path: string }) {
       kind="pickFolder" title="위치 다시 지정" action="지정" start={null}
       done={(to) => void host.relocateFavorite(path, to).then(() => go(activePane().id, folder(to)), report)}
     />
-  );
-}
-
-function RenameMany({ paths, name }: { paths: string[]; name: string }) {
-  const [base, setBase] = useState(() => splitName(name.normalize('NFC'), false)[0]);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const ext = splitName(name, false)[1];
-  const submit = async () => {
-    setBusy(true);
-    const { last } = core().history;
-    try {
-      await host.renameMany(paths, base.trim());
-      closeDialog();
-      notify(`${paths.length}개의 이름을 바꿨습니다`, undoAction(last));
-    } catch (error) {
-      setProblem(explain(toAppError(error)));
-      setBusy(false);
-    }
-  };
-  return (
-    <Dialog
-      title={`${paths.length}개의 이름을 한꺼번에 변경`} body="뒤에 번호가 붙고, 확장자는 그대로입니다" onSubmit={() => void submit()}
-      footer={<><Cancel /><Button type="submit" kind="primary" disabled={busy || !base.trim()}>변경</Button></>}
-    >
-      <label>
-        <span>새 이름</span>
-        <input
-          className="field" value={base} spellCheck={false} autoFocus aria-invalid={problem !== null}
-          onFocus={(event) => event.target.select()} onChange={(event) => { setBase(event.target.value); setProblem(null); }}
-        />
-      </label>
-      <Fold open={problem !== null}><p className="problem" role="alert">{problem}</p></Fold>
-      <Fold open={problem === null && base.trim() !== ''}>
-        <p className="preview-names"><Name text={`${base.trim()} (1)${ext}`} /></p>
-      </Fold>
-    </Dialog>
   );
 }
 

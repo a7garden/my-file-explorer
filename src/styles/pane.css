@@ -75,7 +75,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-lined);
   animation: come-out var(--t-menu) var(--ease-out);
 }
 .suggest > button {
@@ -95,8 +95,11 @@
 .search { position: relative; flex: none; width: calc(32px + 16rem); margin-right: 4px; }
 .search > svg { position: absolute; top: 50%; left: 8px; color: var(--text-secondary); transform: translateY(-50%); pointer-events: none; }
 .search .field { padding: 0 8px 0 32px; }
-.search[data-filled] .field { padding-right: 28px; }
+.search:is([data-filled], [data-asks]) .field { padding-right: 32px; }
+.search[data-filled][data-asks] .field { padding-right: 56px; }
 .search > .icon-button { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); }
+.search[data-asks] > .search-clear { right: 28px; }
+.search-ask[data-on] { color: var(--accent); }
 .toolbar > .search-open { display: none; }
 
 .star > svg { fill: currentColor; fill-opacity: 0; transition: fill-opacity var(--t-move) var(--ease); }
@@ -201,7 +204,7 @@
   border-radius: var(--radius-md);
   background: var(--bg-subtle);
 }
-.notice .button { flex: none; background: var(--bg-surface); }
+.notice .button { flex: none; background: var(--bg-raised); }
 
 /* ── 목록 대신 보이는 안내 ───────────────────────────────── */
 

@@ -16,6 +16,7 @@ import { FOLDER, kindOf } from './lib/kinds';
 import { still } from './lib/motion';
 import { isInside, nameOf, parentOf } from './lib/paths';
 import { openDropMenu } from './menus';
+import { archiveAt, isPackedIn } from './state/archives';
 import { core, isRemote, placeName } from './state/core';
 import * as tabs from './state/tabs';
 import { report } from './state/ui';
@@ -130,7 +131,9 @@ function targetAt(payload: Payload, x: number, y: number): Target | null {
 
   const favorite = closest('favorite');
   const list = closest('favorites');
-  const canRegister = payload.kind === 'files' ? payload.allFolders : payload.place.kind === 'folder';
+  // 압축 파일 안의 것은 다른 폴더로 꺼내기만 한다.
+  const packed = payload.kind === 'files' ? isPackedIn(payload.paths) : 'path' in payload.place && archiveAt(payload.place.path) !== null;
+  const canRegister = !packed && (payload.kind === 'files' ? payload.allFolders : payload.place.kind === 'folder');
   if (canRegister && (favorite || list)) {
     const count = core().favorites.length;
     if (!favorite) return { kind: 'favorite', at: count };
@@ -147,7 +150,7 @@ function targetAt(payload: Payload, x: number, y: number): Target | null {
   const away = closest('window');
   if (away) return { kind: 'window', element: away };
   const trash = closest('trash');
-  if (trash) return { kind: 'trash', element: trash };
+  if (trash) return packed ? null : { kind: 'trash', element: trash };
   const shelf = closest('shelf');
   if (shelf) return { kind: 'shelf', element: shelf };
   const tab = closest('tab');
@@ -198,7 +201,9 @@ function springBack(into: string | null) {
 }
 
 function actionFor(payload: Payload & { kind: 'files' }, dir: string): Action | null {
+  if (archiveAt(dir) !== null) return null;
   if (payload.byRight) return 'menu';
+  if (isPackedIn(payload.paths)) return 'copy';
   if (keys.alt || (keys.ctrl && keys.shift)) return 'link';
   const mode = keys.ctrl ? 'copy' : keys.shift ? 'move' : act.defaultMode(payload.paths, dir);
   return act.canDrop(payload.paths, dir, mode) ? mode : null;
@@ -232,7 +237,7 @@ function update(x: number, y: number) {
     if (payload.paths.length > 1 && !payload.shelf) text = `${count} 선택`;
     if (next?.kind === 'folder') {
       const action = next.path ? actionFor(payload, next.path) : null;
-      if (action) text = `${count} ${VERB[action]} · ${next.name ?? placeName(core(), next.path)}`;
+      if (action) text = `${count} ${action === 'copy' && isPackedIn(payload.paths) ? '꺼내기' : VERB[action]} · ${next.name ?? placeName(core(), next.path)}`;
       else next = null;
     } else if (next?.kind === 'trash') text = `${count} ${payload.paths.some(isRemote) ? '삭제' : '휴지통으로 이동'}`;
     else if (next?.kind === 'shelf') text = `${count} 모아 두기`;

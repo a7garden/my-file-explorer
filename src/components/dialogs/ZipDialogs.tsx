@@ -1,19 +1,19 @@
-/** 잠긴 zip의 비밀번호를 묻는 창과, 고른 것을 zip으로 만드는 창 */
+/** 잠긴 압축 파일의 비밀번호를 묻는 창과, 고른 것을 zip으로 만드는 창 */
 
 import { useRef, useState } from 'react';
 import { brief, count } from '../../lib/format';
 import { host, toAppError } from '../../lib/host';
+import { explain } from '../../lib/messages';
 import { nameOf, splitName } from '../../lib/paths';
-import { core, placeName } from '../../state/core';
-import { closeDialog, openDialog, report, useUi, type Dialog as Open } from '../../state/ui';
-import { isClosed, unpack } from '../../zip';
+import { closeDialog, report, type Dialog as Open } from '../../state/ui';
 import { Fold } from '../Fold';
 import { Button, CheckRow } from '../parts';
 import { Cancel, Dialog } from './Dialog';
 import { Field } from './Field';
+import { askPlace, MakePlace, toFix } from './MakeFile';
 
-/** 틀려도 닫지 않고 그 자리에서 다시 적게 한다. */
-export function UnlockDialog({ zip, paths, dest, passwords }: Open & { kind: 'unlock' }) {
+/** 틀려도 닫지 않고 그 자리에서 다시 적게 한다. 맞으면 하려던 일이 이어진다. */
+export function Unlock({ path, answer }: { path: string; answer: (yes: boolean) => void }) {
   const [password, setPassword] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -22,18 +22,19 @@ export function UnlockDialog({ zip, paths, dest, passwords }: Open & { kind: 'un
     if (busy) return;
     if (password) {
       setBusy(true);
-      if (await unpack(paths, dest, [...passwords, password], zip)) return;
+      const found = await host.unlock(path, password).then((yes) => (yes ? null : '비밀번호가 맞지 않습니다'), (error) => explain(toAppError(error)));
+      if (found === null) return answer(true);
       setBusy(false);
-      setProblem('비밀번호가 맞지 않습니다');
+      setProblem(found);
     }
     input.current?.focus();
     input.current?.select();
   };
   return (
     <Dialog
-      title="비밀번호가 필요합니다" body={brief(nameOf(zip), 32)}
-      start={input} keep={password !== '' || busy} onSubmit={() => void submit()}
-      footer={<><Cancel /><Button type="submit" kind="primary" disabled={busy}>압축 풀기</Button></>}
+      title="비밀번호가 필요합니다" body={brief(nameOf(path), 32)} top
+      start={input} keep={password !== '' || busy} onClose={() => answer(false)} onSubmit={() => void submit()}
+      footer={<><Cancel onClick={() => answer(false)} /><Button type="submit" kind="primary" disabled={busy}>잠금 풀기</Button></>}
     >
       <Field ref={input} label="비밀번호" secret value={password} problem={problem} onChange={(value) => { setPassword(value); setProblem(null); }} />
     </Dialog>
@@ -75,29 +76,13 @@ export function PackDialog(dialog: Open & { kind: 'pack' }) {
       closeDialog();
     } catch (error) {
       setBusy(false);
-      const failed = toAppError(error);
-      if (failed.code === 'invalidName' || failed.code === 'alreadyExists') refuse({ at: 'name', text: failed.message });
-      else if (isClosed(failed.code)) refuse({ at: 'dest', text: '이 폴더에는 쓸 수 없습니다' });
-      else {
-        closeDialog();
-        report(failed);
-      }
+      const found = toFix(error);
+      if (found) return refuse(found);
+      closeDialog();
+      report(error);
     }
   };
-  const move = () => {
-    const back = (dest: string) => openDialog({ ...dialog, name: typed, password: locks ? password : null, plan: { ...plan, dest } });
-    openDialog({
-      kind: 'pickFolder', title: '어디에 만들까요?', action: '선택', start: plan.dest, back: () => back(plan.dest),
-      done: (dest) => {
-        back(dest);
-        // 고치지 않은 이름은 그 폴더에서 쓸 수 있는 것으로 바꾼다.
-        void host.planPack(paths, dest).then(
-          (found) => useUi.setState(({ dialog: now }) => (now?.kind === 'pack' && now.paths === paths ? { dialog: { ...now, plan: found } } : {})),
-          report,
-        );
-      },
-    });
-  };
+  const move = () => askPlace({ ...dialog, name: typed, password: locks ? password : null }, host.planPack);
 
   const what = paths.length > 1 ? `${count(paths.length)}개` : `‘${brief(nameOf(paths[0]!), 20)}’`;
   return (
@@ -109,15 +94,7 @@ export function PackDialog(dialog: Open & { kind: 'pack' }) {
         ref={first} label="이름" value={name} problem={at('name')} onChange={edit(setTyped)}
         onFocus={(event) => event.target.setSelectionRange(0, splitName(name, false)[0].length)}
       />
-      <h3>만들 곳</h3>
-      <div className="setting">
-        <div>
-          <span className="cut" data-tip={plan.dest}>{placeName(core(), plan.dest)}</span>
-          <small className="cut" data-tip={plan.dest}>{plan.dest}</small>
-        </div>
-        <Button onClick={move}>바꾸기</Button>
-      </div>
-      <Fold open={at('dest') !== null}><p className="problem" role="alert">{at('dest')}</p></Fold>
+      <MakePlace dest={plan.dest} problem={at('dest')} onMove={move} />
       <CheckRow checked={locks} label="비밀번호 걸기" onChange={edit(setLocks)} />
       <Fold open={locks}>
         <div className="under">

@@ -4,7 +4,7 @@
 //! 원본을 바꾸지 않고, 읽은 내용을 따로 저장하지도 않는다.
 
 pub mod archive;
-mod markup;
+pub(crate) mod markup;
 pub mod picture;
 pub mod serve;
 pub mod sheets;

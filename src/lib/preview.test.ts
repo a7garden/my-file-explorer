@@ -13,7 +13,8 @@ describe('미리보기', () => {
     expect(['메모.txt', 'main.rs', 'Dockerfile', '.gitignore', '기록.처음보는것'].map(viewerOf)).toEqual(Array(5).fill('text'));
     expect(['계획.hwp', '계획.HWPX', '기획안.docx', '기획안.doc', '발표.pptx', '발표.ppt', '매출.xlsx', '매출.xls', '매출.xlsb'].map(viewerOf))
       .toEqual(['hwp', 'hwp', 'word', 'word', 'slides', 'slides', 'sheets', 'sheets', 'sheets']);
-    expect(['편지.rtf', '묶음.7z', '설치.exe'].map(viewerOf)).toEqual(Array(3).fill('none'));
+    expect(['편지.rtf', '묶음.tar', '설치.exe'].map(viewerOf)).toEqual(Array(3).fill('none'));
+    expect(['묶음.7z', '묶음.rar', '묶음.alz', '묶음.egg'].map(viewerOf)).toEqual(Array(4).fill('archive'));
     expect(hasPreview({ name: '자료.pdf', isDir: true })).toBe(false);
     expect(hasPreview({ name: '계산기.lnk', isDir: false })).toBe(false);
     expect(hasPreview({ name: '메모.txt', isDir: false })).toBe(true);

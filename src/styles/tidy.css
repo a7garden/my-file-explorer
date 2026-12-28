@@ -40,7 +40,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-lined);
   animation: come-out var(--t-menu) var(--ease-out);
 
   > p { padding: 6px 8px; color: var(--text-secondary); font-size: var(--f-12); word-break: keep-all; }

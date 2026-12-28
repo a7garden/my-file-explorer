@@ -225,7 +225,7 @@
   max-width: calc(100% - 40px);
   padding: 4px 8px;
   border-radius: var(--radius-sm);
-  background: var(--danger);
+  background: var(--danger-fill);
   color: var(--on-accent);
   font-size: var(--f-12);
   white-space: normal;

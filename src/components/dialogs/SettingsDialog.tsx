@@ -1,20 +1,24 @@
 import { CircleArrowUp, Eye, FolderOpen, History, PanelLeft, X, type LucideIcon } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Settings, SidebarSectionId } from '../../bindings/core';
+import type { Settings, SidebarSectionId, Theme } from '../../bindings/core';
 import { host } from '../../lib/host';
 import { useMark, useSoftChange } from '../../lib/motion';
 import { changeSettings, core, placeName, useCore, viewEverywhere } from '../../state/core';
 import { activePane, paneView } from '../../state/tabs';
 import { closeDialog, confirm, notify, openDialog, report, type SettingsTab } from '../../state/ui';
 import { Fold } from '../Fold';
-import { Button, CheckRow, IconButton } from '../parts';
+import { Button, CheckRow, IconButton, Segmented } from '../parts';
 import { UpdateSettings } from '../Update';
 import { Dialog } from './Dialog';
 
 type Toggle = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
 
 const SECTIONS: Record<SidebarSectionId, string> = { favorites: '즐겨찾기', connections: '연결', places: '위치' };
+
+const THEMES: { value: Theme; label: string }[] = [
+  { value: 'system', label: '시스템' }, { value: 'light', label: '밝게' }, { value: 'dark', label: '어둡게' },
+];
 
 /** 한 갈래가 몇 줄을 넘지 않아, 굴리지 않고 다 보인다. */
 const TABS: { id: SettingsTab; name: string; icon: LucideIcon }[] = [
@@ -91,6 +95,10 @@ export function SettingsDialog({ start = 'view' }: { start?: SettingsTab }) {
   const pages: Record<SettingsTab, ReactNode> = {
     view: (
       <>
+        <div className="setting">
+          <div>화면 색{settings.theme === 'system' && <small>Windows의 설정을 따릅니다</small>}</div>
+          <Segmented label="화면 색" value={settings.theme} options={THEMES} onChange={(theme) => changeSettings({ theme })} />
+        </div>
         {toggle('showExtensions', '파일 확장자 보기')}
         {toggle('showHidden', '숨긴 항목 보기')}
         <Fold open={settings.showHidden}>
@@ -139,10 +147,10 @@ export function SettingsDialog({ start = 'view' }: { start?: SettingsTab }) {
     records: (
       <>
         <div className="setting">
-          <div>최근 기록<small>파일 자체는 지워지지 않습니다</small></div>
+          <div>최근 기록<small>최근 파일과 찾은 말. 파일 자체는 지워지지 않습니다</small></div>
           <Button
             onClick={() => void ask(
-              { title: '최근 파일 기록을 모두 지웁니다', body: '파일 자체는 지워지지 않습니다', action: '기록 지우기' },
+              { title: '최근 파일과 찾은 말을 모두 잊습니다', body: '파일 자체는 지워지지 않습니다', action: '기록 지우기' },
               () => host.hideRecent(null), '최근 기록을 지웠습니다',
             )}
           >

@@ -1,22 +1,24 @@
 /** 사용자가 시키는 일. 메뉴, 단축키, 버튼, 끌어 놓기가 모두 여기를 거친다. */
 
-import type { Clipboard, Connection, Entry, TransferMode } from './bindings/core';
+import type { Clipboard, Connection, Entry, SavedSearch, TransferMode } from './bindings/core';
+import { turnInside } from './lib/asked';
 import { brief, object, quoted } from './lib/format';
 import { host, toAppError } from './lib/host';
-import { isShortcut, isZip } from './lib/kinds';
+import { isShortcut, isArchive } from './lib/kinds';
 import { explain, explainConnect } from './lib/messages';
 import { computerOf, isBin, isInside, isLinux, nameOf, outermost, parentOf, pathKey, samePath } from './lib/paths';
 import { arrange, groupEntries, isVisible } from './lib/sort';
+import { archiveAt, archiveOf, isPackedIn } from './state/archives';
 import { askLogin, mayChange, needsLogin } from './state/connections';
 import { changeSettings, connectionOf, core, diskOf, isFavorite, isRemote, useCore, viewOf } from './state/core';
 import { onRenamed, readDir, useDirs } from './state/dirs';
 import { chosenOne, isBeside, usePanel } from './state/panel';
-import { isOwnZip, programsOf, startMeasuring, usePlaces } from './state/places';
-import { closePreview, isPreviewing, previewFile } from './state/preview';
+import { isOwnArchive, programsOf, startMeasuring, usePlaces } from './state/places';
+import { closePreview, isPreviewing } from './state/preview';
 import { shownList } from './state/shown';
 import {
   activateTab, activePane, activeTab, focusPane, fold, folder, folderOf, go, goUp, isBesides, isListed, lineOf, openTab, parentPlace, pathOf,
-  pickCount, placeOf, samePlace, selectFor, setQuery, setSelection, showFlat, showLargest, step, tabFor, unfold, unfolded, useTabs,
+  pickCount, placeOf, samePlace, searchDeep, selectFor, setQuery, setSelection, showFlat, showLargest, step, tabFor, unfold, unfolded, useTabs,
   type Opening, type Pane, type Place,
 } from './state/tabs';
 import { confirm, notify, openDialog, report, useUi } from './state/ui';
@@ -41,16 +43,17 @@ export function undoAction(before: number) {
 
 type Named = Pick<Entry, 'path' | 'name' | 'isDir'>;
 
-/** 폴더는 이 자리에서, 파일은 기본 프로그램으로, 바로 가기는 가리키는 곳을 연다. zip은 안에 든 것을 보여 준다. */
+/** 압축 파일을 여는 프로그램을 따로 정해 두지 않아서, 이 앱이 폴더처럼 열 것인지 */
+const opensHere = async ({ name, path, isDir }: Named) => !isDir && isArchive(name) && isOwnArchive(name, (await programsOf(path)).default);
+
+/** 폴더는 이 자리에서, 파일은 기본 프로그램으로, 바로 가기는 가리키는 곳을 연다. 압축 파일은 폴더처럼 연다. */
 export async function openEntry(paneId: string, entry: Named) {
-  if (isZip(entry.name) && !entry.isDir && !isPreviewing()) {
-    const { default: program } = await programsOf(entry.path);
-    if (isOwnZip(entry.name, program) && activePane().id === paneId && previewFile(entry.path)) return;
-  }
-  await openOutside(paneId, entry);
+  if (await opensHere(entry)) go(paneId, folder(entry.path), [], true);
+  else await openOutside(paneId, entry);
 }
 
-async function openOutside(paneId: string, entry: Named) {
+/** 압축 파일도 기본 프로그램으로 연다. */
+export async function openOutside(paneId: string, entry: Named) {
   if (entry.isDir) return go(paneId, folder(entry.path), [], true);
   if (isShortcut(entry.name)) {
     const target = await targetOf(entry.path);
@@ -80,7 +83,7 @@ export async function openEntries(paneId: string, entries: Entry[]) {
   if (entries.length === 1) return openEntry(paneId, entries[0]!);
   if (entries.length > MANY && !(await confirm({ title: `${entries.length}개를 모두 열까요?`, action: '모두 열기' }))) return;
   for (const entry of entries) {
-    if (entry.isDir) openTab(folder(entry.path), { activate: false });
+    if (entry.isDir || (await opensHere(entry))) openTab(folder(entry.path), { activate: false });
     else await openOutside(paneId, entry);
   }
 }
@@ -308,8 +311,18 @@ export function download(paths: string[]) {
   else chooseFolder('copy', paths);
 }
 
-/** 바꾸는 일을 할 수 없게 연결한 곳인지 */
-export const isLocked = (path: string, state = core()) => connectionOf(state, path)?.readOnly ?? false;
+/** 바꿀 수 없는 것인지. 보기 전용으로 연결한 곳이나 압축 파일 안에 있는 것이 그렇다. */
+export const isLocked = (path: string, state = core()) => (connectionOf(state, path)?.readOnly ?? false) || archiveOf(path) !== null;
+
+/** 아무것도 넣을 수 없는 폴더인지. 압축 파일은 옮길 수 있어도 그 안에 넣을 수는 없다. */
+export const isSealed = (dir: string, state = core()) => isLocked(dir, state) || archiveAt(dir) !== null;
+
+/** 압축 파일 안에 있는 채로는 할 수 없는 일. 그런 것이 섞여 있으면 알리고 참을 돌려준다. */
+function needsUnpacking(paths: string[]): boolean {
+  const packed = isPackedIn(paths);
+  if (packed) notify('압축을 푼 다음에 할 수 있습니다');
+  return packed;
+}
 
 /** 다른 컴퓨터에 있는 것은 경로가 아니라 주소라고 부른다. */
 export const isAddress = (path: string) => {
@@ -385,14 +398,14 @@ export async function makeLinks(paths: string[], dir: string) {
   }
 }
 
-/** 같은 디스크 안에서는 이동, 다른 디스크로는 복사가 기본이다. */
+/** 같은 디스크 안에서는 이동, 다른 디스크로는 복사가 기본이다. 압축 파일 안의 것은 꺼내도 그 안에 남는다. */
 export function defaultMode(paths: string[], dir: string): TransferMode {
-  return paths.every((path) => diskOf(path) === diskOf(dir)) ? 'move' : 'copy';
+  return !isPackedIn(paths) && paths.every((path) => diskOf(path) === diskOf(dir)) ? 'move' : 'copy';
 }
 
 /** 옮겨도 달라질 것이 없는 자리인지. 이미 있는 폴더, 자기 자신, 자기 안 */
 export function canDrop(paths: string[], dir: string, mode: TransferMode): boolean {
-  if (paths.some((path) => isInside(dir, path))) return false;
+  if (archiveAt(dir) !== null || paths.some((path) => isInside(dir, path)) || (mode === 'move' && isPackedIn(paths))) return false;
   return mode === 'copy' || paths.some((path) => !samePath(parentOf(path) ?? '', dir));
 }
 
@@ -400,11 +413,14 @@ export function transfer(mode: TransferMode, paths: string[], dir: string) {
   if (paths.length) void host.transfer(mode, outermost(paths), dir).catch(report);
 }
 
+/** 압축 파일 안이면 그 압축 파일이 있는 폴더 */
+const outside = (dir: string | null) => (dir === null ? null : archiveAt(dir) === null ? dir : parentOf(archiveAt(dir)!));
+
 export const chooseFolder = (mode: TransferMode, paths: string[], done = (dir: string) => transfer(mode, paths, dir)) => openDialog({
   kind: 'pickFolder',
-  title: mode === 'move' ? '어디로 이동할까요?' : '어디에 복사할까요?',
-  action: mode === 'move' ? '이동' : '복사',
-  start: folderOf(activePane()),
+  title: mode === 'move' ? '어디로 이동할까요?' : isPackedIn(paths) ? '어디에 꺼낼까요?' : '어디에 복사할까요?',
+  action: mode === 'move' ? '이동' : isPackedIn(paths) ? '꺼내기' : '복사',
+  start: outside(folderOf(activePane())),
   done,
 });
 
@@ -420,7 +436,7 @@ export const unshelve = (paths: string[]) => void host.unshelve(paths).catch(rep
 
 /** 담는다. 파일은 제자리에 있다. 담았으면 참 */
 export async function shelve(paths: string[]): Promise<boolean> {
-  if (!paths.length) return false;
+  if (!paths.length || needsUnpacking(paths)) return false;
   try {
     if (await host.shelve(outermost(paths))) return true;
     notify('모아 둔 폴더에 이미 들어 있습니다');
@@ -596,7 +612,7 @@ export async function renameSelected(pane: Pane) {
   const entries = selectedEntries(pane);
   const paths = entries.map((entry) => entry.path);
   if (paths.length === 1) return startRename(pane.id, paths[0]!);
-  if (paths.length > 1 && (await mayChange(paths))) openDialog({ kind: 'renameMany', paths, name: entries[0]!.name });
+  if (paths.length > 1 && (await mayChange(paths))) openDialog({ kind: 'renameMany', entries });
 }
 
 /** 이름을 바꾼다. 못 바꾸면 까닭을 던진다. */
@@ -616,6 +632,7 @@ export async function renameEntry(entry: Pick<Entry, 'path' | 'name'>, name: str
 // ── 즐겨찾기 ──────────────────────────────────────────────────
 
 export async function addFavorite(path: string, at: number | null = null) {
+  if (needsUnpacking([path])) return;
   try {
     const added = await host.addFavorite(path, null, at);
     notify(added ? '즐겨찾기에 등록했습니다' : '이미 등록한 폴더입니다');
@@ -640,6 +657,40 @@ export function toggleFavorite(path: string) {
   if (favorite) void removeFavorite(favorite.id);
 }
 
+// ── 저장한 검색 ───────────────────────────────────────────────
+
+/** 지금 적은 검색을 즐겨찾기에 둔다. */
+export async function saveSearch(paneId: string) {
+  const pane = useTabs.getState().panes[paneId];
+  const text = pane?.query.trim();
+  if (!pane || !text) return;
+  try {
+    const added = await host.saveSearch(text, pane.found?.everywhere ? null : folderOf(pane));
+    notify(added ? '검색을 즐겨찾기에 저장했습니다' : '이미 저장한 검색입니다');
+  } catch (error) {
+    report(error);
+  }
+}
+
+export async function removeSearch({ id, text, root, name }: SavedSearch) {
+  try {
+    await host.removeSearch(id);
+    notify('저장한 검색을 뺐습니다', { label: '실행 취소', run: () => void host.saveSearch(text, root, name).catch(report) });
+  } catch (error) {
+    report(error);
+  }
+}
+
+/** 이름으로 찾던 말을 문서 안에서 찾거나, 다시 이름으로 찾는다. 아직 적은 것이 없으면 적을 자리를 마련한다. */
+export function searchInside(paneId: string) {
+  const pane = useTabs.getState().panes[paneId];
+  if (!pane) return;
+  const everywhere = pane.found?.everywhere === true;
+  setQuery(paneId, turnInside(pane.query));
+  if (pane.query.trim()) searchDeep(paneId, everywhere);
+  else useUi.setState({ searching: paneId });
+}
+
 // ── Windows ───────────────────────────────────────────────────
 
 /** 원래 탐색기의 메뉴. 고른 것이 없으면 폴더의 빈 곳을 누른 메뉴다. */
@@ -650,7 +701,7 @@ export function windowsMenu(pane: Pane, x: number, y: number) {
   else if (dir) void host.windowsMenu([dir], true, x, y).catch(report);
 }
 
-export const showProperties = (paths: string[]) => void host.showProperties(paths).catch(report);
+export const showProperties = (paths: string[]) => void (needsUnpacking(paths) || host.showProperties(paths).catch(report));
 export const openTerminal = (dir: string) => void host.openTerminal(dir).catch(report);
 
 // ── 폴더 크기 ─────────────────────────────────────────────────

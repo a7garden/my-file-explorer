@@ -2,7 +2,7 @@
 
 import type { AppError, Entry } from '../../bindings/core';
 import { toAppError } from '../../lib/host';
-import { explainPreview } from '../../lib/messages';
+import { explainPreview, isLockedArchive } from '../../lib/messages';
 import { LockedError } from '../../lib/paged';
 import { notify } from '../../state/ui';
 
@@ -30,7 +30,7 @@ const LOST: AppError['code'][] = ['disconnected', 'notConnected', 'loginNeeded',
 export function troubleOf(error: unknown): Trouble {
   if (typeof error === 'object' && error !== null && 'next' in error) return error as Trouble;
   const problem = error instanceof LockedError ? { ...toAppError(error), code: 'locked' as const } : toAppError(error);
-  const next = problem.code === 'notFound' ? 'leave' : LOST.includes(problem.code) ? 'retry' : 'open';
+  const next = problem.code === 'notFound' ? 'leave' : LOST.includes(problem.code) || isLockedArchive(problem) ? 'retry' : 'open';
   return { text: explainPreview(problem), next };
 }
 

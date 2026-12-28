@@ -118,8 +118,8 @@ pub fn fold(name: &str) -> String {
     name.nfc().flat_map(char::to_lowercase).collect()
 }
 
-/// 입력 중인 경로로 시작하는 폴더들.
-pub fn complete(text: &str) -> Vec<String> {
+/// 입력 중인 경로로 시작하는 폴더들. `look`은 디스크의 폴더가 아닌 곳의 목록을 준다.
+pub fn complete(text: &str, look: &dyn Fn(&Path) -> Option<Vec<Entry>>) -> Vec<String> {
     const MAX: usize = 12;
     let typed = platform::expand(text);
     let ends_with_separator = text.ends_with(['/', '\\']);
@@ -134,7 +134,14 @@ pub fn complete(text: &str) -> Vec<String> {
     if !dir.is_absolute() {
         return Vec::new();
     }
-    let Ok(items) = fs::read_dir(&dir) else { return Vec::new() };
+    let Ok(items) = fs::read_dir(&dir) else {
+        let folders =
+            look(&dir).into_iter().flatten().filter(|entry| entry.is_dir && fold(&entry.name).starts_with(&prefix));
+        let mut found: Vec<_> = folders.map(|entry| entry.path).collect();
+        found.sort();
+        found.truncate(MAX);
+        return found;
+    };
     let mut found: Vec<(String, String)> = items
         .flatten()
         .filter(|item| item.metadata().is_ok_and(|m| m.is_dir() || m.is_symlink()))
@@ -266,6 +273,7 @@ mod tests {
         let typed = |rest: &str| format!("{}{}{rest}", tmp.path().display(), std::path::MAIN_SEPARATOR);
         let ends =
             |found: Vec<String>| -> Vec<String> { found.iter().map(|p| paths::file_name(Path::new(p))).collect() };
+        let complete = |text: &str| complete(text, &|_| None);
         assert_eq!(ends(complete(&typed("p"))), ["Pictures", "Projects"]);
         assert_eq!(ends(complete(&typed("문"))), ["문서"]);
         assert_eq!(ends(complete(&typed(""))).len(), 3);

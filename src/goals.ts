@@ -12,7 +12,7 @@ import { crumbs, nameOf, parentOf, pathKey } from './lib/paths';
 import { commands } from './menus';
 import { core } from './state/core';
 import { closePreview } from './state/preview';
-import { activePane, activeTab, activateTab, focusPane, folder, go, HOME, lately, openTab, placeOf, searchDeep, setQuery, TRASH, useTabs, type Place } from './state/tabs';
+import { activePane, activeTab, activateTab, focusPane, folder, go, HOME, lately, openSearch, openTab, placeOf, searchDeep, setQuery, TRASH, useTabs, type Place } from './state/tabs';
 import { notify, report } from './state/ui';
 
 export interface Goal extends Findable {
@@ -181,15 +181,28 @@ export async function typedPaths(text: string): Promise<Goal[]> {
   return /[\\/]$/.test(text) ? [typed, ...goals] : [...goals, typed];
 }
 
-/** 파일을 찾는 것이면 보고 있는 곳에서 찾는다. */
-export function searchFor(text: string): Goal {
+/** 파일을 찾는 것이면 보고 있는 곳이나 컴퓨터 전체에서 찾는다. */
+export function searchesFor(text: string): Goal[] {
   const pane = activePane();
-  const where = { folder: '이 폴더에서', home: '내 폴더 전체에서', trash: '휴지통에서', network: '이 목록에서' }[placeOf(pane).kind];
-  return {
-    ...PLAIN, key: 'search', name: `${where} ‘${text}’ 찾기`, icon: Search,
+  const { kind } = placeOf(pane);
+  const where = { folder: '이 폴더에서', home: '컴퓨터 전체에서', trash: '휴지통에서', network: '이 목록에서' }[kind];
+  const search = (key: string, where: string, everywhere: boolean): Goal => ({
+    ...PLAIN, key, name: `${where} ‘${text}’ 찾기`, icon: Search,
     run: () => {
       setQuery(pane.id, text);
-      searchDeep(pane.id);
+      searchDeep(pane.id, everywhere);
     },
-  };
+  });
+  return [search('search', where, false), ...(kind === 'home' ? [] : [search('everywhere', '컴퓨터 전체에서', true)])];
 }
+
+/** 저장해 둔 검색 */
+export const savedSearches = (): Goal[] => core().searches.saved.map((saved) => ({
+  ...PLAIN, key: `search ${saved.id}`, name: saved.name, icon: Search, source: '저장한 검색',
+  note: saved.root === null ? '컴퓨터 전체' : lookOf(landmarks(), saved.root).name,
+  also: saved.name === saved.text ? [] : [saved.text],
+  run: (aside) => {
+    if (aside) openTab(saved.root === null ? HOME : folder(saved.root));
+    openSearch(activePane().id, saved);
+  },
+}));

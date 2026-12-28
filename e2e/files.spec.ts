@@ -205,6 +205,40 @@ test('같은 이름이 여러 개면 모아서 묻고 따로 고를 수 있다',
   expect(app.has('A/1.txt')).toBe(false);
 });
 
+test('이름에 든 글자를 한꺼번에 바꾸고, 바꾸기 전에 모두 보여 준다', async ({ app }) => {
+  app.files({ 'A/IMG_1.jpg': '1', 'A/img_2.jpg': '2', 'A/여행.jpg': '3', 'A/사진_2.jpg': '4', 'A/img/': '' });
+  await app.start();
+  const { page } = app;
+  await app.go(app.path('A'));
+  await app.all();
+  await app.row('사진_2.jpg').click({ modifiers: ['Control'] });
+  await page.keyboard.press('F2');
+  const dialog = page.getByRole('dialog');
+  const change = dialog.getByRole('button', { name: '변경' });
+  const lines = () => dialog.locator('.renames > li').evaluateAll((all) => all.map((line) => [...line.querySelectorAll('[data-tip]')].map((name) => name.getAttribute('data-tip')).join(' → ')).sort());
+  await expect.poll(lines).toHaveLength(4);
+  await dialog.getByRole('button', { name: '글자 바꾸기' }).click();
+  await expect(dialog.getByLabel('찾을 글자')).toBeFocused();
+  await expect(change).toBeDisabled();
+  await page.keyboard.type('없는 글자');
+  await expect(dialog).toContainText('이 글자가 든 이름이 없습니다');
+  await dialog.getByLabel('찾을 글자').fill('img');
+  await dialog.getByLabel('바꿀 글자').fill('사진');
+  // 크기가 다른 영문자도 찾고, 고르지 않은 파일과 겹치면 번호가 붙는다.
+  await expect.poll(lines).toEqual(['IMG_1.jpg → 사진_1.jpg', 'img → 사진', 'img_2.jpg → 사진_2 (2).jpg']);
+  await expect(dialog).toContainText('4개 가운데 3개가 바뀝니다');
+  await dialog.getByLabel('바꿀 글자').fill('a/b');
+  await expect(dialog.getByRole('alert')).toContainText('쓸 수 없습니다');
+  await dialog.getByLabel('바꿀 글자').fill('사진');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await change.click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await app.names()).sort()).toEqual(['사진', '사진_1.jpg', '사진_2 (2).jpg', '사진_2.jpg', '여행.jpg']);
+  expect(app.read('A/사진_2 (2).jpg')).toBe('2');
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await app.names()).sort()).toEqual(['IMG_1.jpg', 'img', 'img_2.jpg', '사진_2.jpg', '여행.jpg']);
+});
+
 test('이름을 바꾸고, 한꺼번에 바꾸고, 되돌리고 다시 실행한다', async ({ app }) => {
   app.files({ 'A/가.txt': '', 'A/나.txt': '', 'A/다.png': '' });
   await app.start();

@@ -10,7 +10,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-lined);
   animation: come-out var(--t-menu) var(--ease-out);
 }
 .menu[data-side="top"] { --from: 0 10px; }
@@ -119,7 +119,7 @@
   padding: 4px 8px 4px 16px;
   border-radius: 20px;
   background: var(--bg-surface);
-  box-shadow: var(--shadow-lg), 0 0 0 1px var(--border);
+  box-shadow: var(--shadow-lined), 0 0 0 1px var(--border);
   animation: from-below var(--t-move) var(--ease-out);
   pointer-events: auto;
 }
@@ -185,8 +185,8 @@
 
 .toast, .tip {
   border-radius: var(--radius-sm);
-  background: var(--text-primary);
-  color: var(--bg-surface);
+  background: var(--bg-tip);
+  color: var(--on-tip);
   font-size: var(--f-12);
 }
 .toast {
@@ -233,7 +233,7 @@
 /* ── 창 밖에서 따라다니는 작은 창 ────────────────────────── */
 
 body:has(.ghost) { background: none; }
-.ghost { display: flex; flex-direction: column; height: calc(100vh - 8px); margin: 4px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-app); box-shadow: var(--shadow-md); opacity: 0.94; }
+.ghost { display: flex; flex-direction: column; height: calc(100vh - 8px); margin: 4px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-app); box-shadow: var(--shadow-lined); opacity: 0.94; }
 .ghost { --side: clamp(40px, calc(40px + (100vw - 240px) * 0.2), 240px); }
 .ghost > div { display: flex; align-items: center; gap: var(--s-8); max-width: 19.2rem; margin: 4px 4px 4px var(--side); padding: 4px 8px; border-radius: var(--radius-sm); background: var(--bg-surface); font-weight: 500; font-size: var(--f-12); }
 .ghost > div > svg { color: var(--text-secondary); }
@@ -315,7 +315,9 @@ body:has(.ghost) { background: none; }
 
 .setting { display: flex; align-items: center; gap: var(--s-12); min-height: var(--h-control); padding: 4px 0; }
 .setting > .check { align-self: flex-start; margin-top: calc(1rem - 6px); }
-.setting > div { flex: 1; min-width: 0; }
+.setting > div:not(.segmented) { flex: 1; min-width: 0; }
+.setting[data-wraps] { flex-wrap: wrap; }
+.setting[data-wraps] > div:not(.segmented) { flex-basis: 8rem; }
 .setting small { display: block; color: var(--text-secondary); font-size: var(--f-12); word-break: keep-all; }
 .setting .cut { flex: 1; }
 .dialog-body h3 { margin: 16px 0 4px; color: var(--text-secondary); font-size: var(--f-12); font-weight: 500; }
@@ -396,4 +398,17 @@ body:has(.ghost) { background: none; }
 .failure > svg { margin-top: calc(1rem - 8px); color: var(--text-secondary); }
 .failure > div { min-width: 0; }
 .failure small { display: block; color: var(--danger); font-size: var(--f-12); overflow-wrap: anywhere; }
-.preview-names { margin-top: 8px; color: var(--text-secondary); font-size: var(--f-12); }
+.renames { height: min(15rem, 32vh); margin: var(--s-16) 0 0; overflow: hidden auto; padding: 4px 0; border: 1px solid var(--border); border-radius: var(--radius-md); list-style: none; transition: opacity var(--t-hover); }
+.renames[data-stale] { opacity: 0.5; }
+.renames > li:not(.note) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--s-8); min-height: 28px; padding: 0 var(--s-12); }
+.renames > li > :first-child:not(:only-child) { color: var(--text-secondary); }
+.renames > li > svg { color: var(--text-tertiary); }
+.renames > .note { margin: 0; padding: 4px var(--s-12); }
+.order { max-height: min(15rem, 32vh); margin: 0; overflow: hidden auto; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-md); list-style: none; cursor: grab; touch-action: none; }
+.order[data-held] { cursor: grabbing; }
+.order > li { display: flex; align-items: center; gap: var(--s-4); min-height: var(--h-control); padding: 0 4px 0 var(--s-8); border-radius: var(--radius-sm); }
+.order > li > small { flex: none; min-width: 1.75em; color: var(--text-tertiary); font-size: var(--f-12); font-variant-numeric: tabular-nums; }
+.order > li > .name { flex: 1; }
+.order > li:hover { background: var(--bg-hover); }
+.order > li[data-held] { background: var(--accent-soft); }
+.order[data-held] > li:not([data-held]) { background: none; }

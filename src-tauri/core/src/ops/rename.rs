@@ -3,6 +3,7 @@
 use super::{history::Action, partial_path, transfer::create_file, who_uses, Engine};
 use crate::{
     error::{AppError, At, ErrorCode, Result},
+    model::Renaming,
     paths,
     platform::{self, Elevated},
 };
@@ -12,6 +13,95 @@ use std::{
     path::{Path, PathBuf},
     time::SystemTime,
 };
+use unicode_normalization::UnicodeNormalization;
+
+/// 고른 것의 새 자리를 고른 차례대로 정한다. 아무것도 바꾸지 않으므로, 누르기 전에 미리 보여 줄 때도 쓴다.
+///
+/// 확장자는 그대로 두고, 다른 파일의 이름과 겹치면 번호를 붙인다. 바뀌지 않는 것은 원래 자리가 나온다.
+pub fn new_names(list: &[PathBuf], how: &Renaming) -> Result<Vec<PathBuf>> {
+    match how {
+        Renaming::Number { base } => numbered(list, base),
+        Renaming::Replace { find, to } => replaced(list, find, to),
+    }
+}
+
+/// `이름 (1).jpg`, `이름 (2).jpg`
+fn numbered(list: &[PathBuf], base: &str) -> Result<Vec<PathBuf>> {
+    paths::validate_name(base)?;
+    let sources: HashSet<String> = list.iter().map(|p| paths::key(p)).collect();
+    let mut number = 0;
+    let place = |from: &PathBuf| {
+        let name = paths::file_name(from);
+        let is_dir = from.symlink_metadata().at(from)?.is_dir();
+        let (_, ext) = paths::split_name(&name, is_dir);
+        Ok(loop {
+            number += 1;
+            let to = from.with_file_name(format!("{base} ({number}){ext}"));
+            // 고르지 않은 파일의 이름은 건너뛴다.
+            if !paths::exists(&to) || sources.contains(&paths::key(&to)) {
+                break to;
+            }
+        })
+    };
+    list.iter().map(place).collect()
+}
+
+fn replaced(list: &[PathBuf], find: &str, to: &str) -> Result<Vec<PathBuf>> {
+    // 맥에서 온 이름은 자음과 모음이 풀려 있어, 붙여 적은 다음에 찾는다.
+    let find: Vec<char> = find.nfc().collect();
+    let wanted = |from: &PathBuf| -> Result<Option<(String, bool)>> {
+        let name: String = paths::file_name(from).nfc().collect();
+        let is_dir = from.symlink_metadata().at(from)?.is_dir();
+        let (stem, ext) = paths::split_name(&name, is_dir);
+        let Some(changed) = replace_all(stem, &find, to) else { return Ok(None) };
+        let changed = changed.trim();
+        if changed.is_empty() {
+            return Err(AppError::new(ErrorCode::InvalidName, "이름이 모두 지워지는 것이 있습니다").at(from));
+        }
+        let changed = format!("{changed}{ext}");
+        paths::validate_name(&changed).map_err(|e| e.at(from))?;
+        Ok((changed != name).then_some((changed, is_dir)))
+    };
+    let wanted = list.iter().map(wanted).collect::<Result<Vec<_>>>()?;
+    // 이름을 내놓고 떠나는 것의 자리에는 다른 것이 와도 된다.
+    let leaving: HashSet<String> =
+        list.iter().zip(&wanted).filter(|(_, to)| to.is_some()).map(|(from, _)| paths::key(from)).collect();
+    let mut taken = HashSet::new();
+    let mut place = |(from, wanted): (&PathBuf, Option<(String, bool)>)| {
+        let Some((name, is_dir)) = wanted else { return from.clone() };
+        let (stem, ext) = paths::split_name(&name, is_dir);
+        let numbered = (2..).map(|n| format!("{stem} ({n}){ext}"));
+        let free = |to: &PathBuf| {
+            let key = paths::key(to);
+            !taken.contains(&key) && (leaving.contains(&key) || !paths::exists(to))
+        };
+        let to = [name.clone()].into_iter().chain(numbered).map(|name| from.with_file_name(name)).find(free).unwrap();
+        taken.insert(paths::key(&to));
+        to
+    };
+    Ok(list.iter().zip(wanted).map(&mut place).collect())
+}
+
+/// `find`를 모두 `to`로 바꾼다. 영문자는 크기가 달라도 찾는다. 들어 있지 않으면 `None`
+fn replace_all(text: &str, find: &[char], to: &str) -> Option<String> {
+    let letters: Vec<char> = text.chars().collect();
+    let mut out = String::new();
+    let mut at = 0;
+    let mut found = false;
+    while at < letters.len() {
+        let here = letters.get(at..at + find.len()).filter(|_| !find.is_empty());
+        if here.is_some_and(|here| here.iter().zip(find).all(|(a, b)| a == b || a.to_lowercase().eq(b.to_lowercase())))
+        {
+            out.push_str(to);
+            at += find.len();
+            found = true;
+        } else {
+            out.push(letters[at]);
+            at += 1;
+        }
+    }
+    found.then_some(out)
+}
 
 impl Engine {
     /// `admin`은 권한이 없다고 알린 뒤 사용자가 계속하기로 했을 때의 창이다. Windows의 관리자 확인 창을 거친다.
@@ -39,26 +129,10 @@ impl Engine {
         Ok(to)
     }
 
-    /// 고른 순서대로 `이름 (1).jpg`, `이름 (2).jpg`처럼 바꾼다. 확장자는 그대로 둔다.
-    pub fn rename_many(&self, list: &[PathBuf], base: &str) -> Result<Vec<PathBuf>> {
-        paths::validate_name(base)?;
+    /// 여러 개의 이름을 한꺼번에 바꾼다. 하나라도 안 되면 아무것도 바꾸지 않는다.
+    pub fn rename_many(&self, list: &[PathBuf], how: &Renaming) -> Result<Vec<PathBuf>> {
+        let pairs: Vec<_> = list.iter().cloned().zip(new_names(list, how)?).collect();
         let sources: HashSet<String> = list.iter().map(|p| paths::key(p)).collect();
-        let mut number = 0;
-        let mut pairs = Vec::new();
-        for from in list {
-            let meta = from.symlink_metadata().at(from)?;
-            let name = paths::file_name(from);
-            let (_, ext) = paths::split_name(&name, meta.is_dir());
-            let to = loop {
-                number += 1;
-                let to = from.with_file_name(format!("{base} ({number}){ext}"));
-                // 고르지 않은 파일의 이름은 건너뛴다.
-                if !paths::exists(&to) || sources.contains(&paths::key(&to)) {
-                    break to;
-                }
-            };
-            pairs.push((from.clone(), to));
-        }
 
         let mut done: Vec<Action> = Vec::new();
         let mut move_one = |from: &Path, to: &Path| -> Result<()> {
@@ -90,7 +164,9 @@ impl Engine {
             }
             return result.map(|()| Vec::new());
         }
-        self.record("이름 변경", done);
+        if !done.is_empty() {
+            self.record("이름 변경", done);
+        }
         Ok(pairs.into_iter().map(|(_, to)| to).collect())
     }
 

@@ -1,7 +1,8 @@
 /** 사이드바에서 펼쳐 놓은 폴더 */
 
 import { create } from 'zustand';
-import { pathKey } from '../lib/paths';
+import { parentOf, pathKey } from '../lib/paths';
+import { archiveAt } from './archives';
 import { connectionOf, core, trail } from './core';
 import { readDir } from './dirs';
 import { watchExpanded } from './tabs';
@@ -41,9 +42,10 @@ function keysTo(path: string): { key: string; path: string }[] {
   });
 }
 
-/** 디스크나 연결한 주소부터 이 폴더까지 차례로 펼친다. */
+/** 디스크나 연결한 주소부터 이 폴더까지 차례로 펼친다. 압축 파일은 트리에 없으므로 그 앞까지만 펼친다. */
 export function expandTo(path: string) {
-  const list = keysTo(path);
+  const archive = archiveAt(path);
+  const list = keysTo(archive === null ? path : (parentOf(archive) ?? archive));
   change({ ...useTree.getState().open, ...Object.fromEntries(list.map((item) => [item.key, item.path])) });
   for (const item of list) void readDir(item.path, false, false);
 }

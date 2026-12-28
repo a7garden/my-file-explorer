@@ -126,6 +126,9 @@
   box-shadow: 0 0 0 8px var(--bg-app);
   pointer-events: none;
 }
+/* 어두운 화면에서는 테두리도 둥근 모서리를 따라 긋는다. */
+:root[data-dark] .main:has(> .preview) { box-shadow: none; }
+:root[data-dark] .main:has(> .preview)::after { box-shadow: inset 0 0 0 1px var(--border), 0 0 0 8px var(--bg-app); }
 .split-zone {
   position: absolute;
   z-index: 5;

@@ -1,4 +1,4 @@
-import { Copy, Download, FolderInput, FolderOutput, Inbox, Pause, Pencil, Play, RotateCcw, Scissors, Trash2, X } from 'lucide-react';
+import { Copy, Download, FolderInput, FolderOutput, Inbox, PackageOpen, Pause, Pencil, Play, RotateCcw, Scissors, Trash2, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type CSSProperties } from 'react';
 import * as act from '../actions';
 import type { BuildProgress, Job } from '../bindings/core';
@@ -11,6 +11,7 @@ import { sinkAway, useLeave, useSlide, type Slide } from '../lib/motion';
 import { parentOf } from '../lib/paths';
 import { GOALS, madeName, warningFor } from '../lib/projects';
 import { openMoveMenu } from '../menus';
+import { isPackedIn } from '../state/archives';
 import { connectionOf, isRemote, useCore } from '../state/core';
 import { grow, useScale } from '../state/scale';
 import { activePane, isListed, isWorking, placeOf, previewed, setSelection, useTabs, type Pane } from '../state/tabs';
@@ -71,7 +72,7 @@ export function Dock() {
   const holds = useCore((state) => state.shelf.length > 0);
   const lift = useDockSlot((state) => (previewing ? state.lift : state.foot));
   // 끄는 동안에는 버튼을 누를 수 없으므로 담을 자리가 대신 나온다.
-  const dragging = useDrag(({ payload, outside }) => payload?.kind === 'files' && !payload.shelf && !outside);
+  const dragging = useDrag(({ payload, outside }) => payload?.kind === 'files' && !payload.shelf && !outside && !isPackedIn(payload.paths));
   const through = useDrag(({ payload }) => payload !== null);
   // 아래에 새 막대가 나오면 위에 있던 것들이 자리를 비켜 올라간다.
   const dock = useRef<HTMLDivElement>(null);
@@ -218,7 +219,8 @@ function BuildLine({ job, build: { goal, since, line, caution }, more }: LinePro
 function Tools({ pane }: { pane: Pane }) {
   const paths = [...pane.selected];
   const connection = useCore((state) => connectionOf(state, paths[0]!));
-  const locked = connection?.readOnly === true;
+  const locked = useCore((state) => act.isLocked(paths[0]!, state));
+  const packed = isPackedIn(paths);
   const shelf = useCore((state) => state.shelf);
   const shelved = useMemo(() => act.isShelved([...pane.selected]), [shelf, pane.selected]);
   const tool = (
@@ -241,11 +243,12 @@ function Tools({ pane }: { pane: Pane }) {
         </>
       ) : (
         <>
-          {connection && tool('내려받기', Download, () => act.download(paths))}
+          {connection && !packed && tool('내려받기', Download, () => act.download(paths))}
+          {packed && tool('꺼내기', PackageOpen, (event) => void openMoveMenu(paths, under(event.currentTarget)))}
           {!locked && tool('잘라내기', Scissors, () => act.copyFiles(paths, true), { plain: true })}
           {tool('복사', Copy, () => act.copyFiles(paths, false), { plain: true })}
           {!locked && tool('다른 폴더로', FolderOutput, (event) => void openMoveMenu(paths, under(event.currentTarget)))}
-          {tool('모아 두기', Inbox, () => void act.toggleShelf(paths), { keys: 'Ctrl+B', on: shelved })}
+          {!packed && tool('모아 두기', Inbox, () => void act.toggleShelf(paths), { keys: 'Ctrl+B', on: shelved })}
           {!locked && tool('새 폴더로', FolderInput, () => void act.newFolderWith(paths), { keys: 'Ctrl+G' })}
           {!locked && tool('이름 변경', Pencil, () => void act.renameSelected(pane))}
           {!locked && tool(paths.some(isRemote) ? '삭제' : '휴지통으로 이동', Trash2, () => act.trashFiles(paths))}

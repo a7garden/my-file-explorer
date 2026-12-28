@@ -10,14 +10,14 @@ import { Preview } from './components/preview/Preview';
 import { RightPanel } from './components/RightPanel';
 import { Shell } from './components/Shell';
 import { Sidebar } from './components/Sidebar';
-import { TitleBar, titleOf } from './components/TitleBar';
+import { TitleBar } from './components/TitleBar';
 import { Tooltip } from './components/Tooltip';
 import { useOutside } from './components/useOutside';
 import { useDrag } from './drag';
 import { fadeAway, PANEL, play } from './lib/motion';
 import { useCore } from './state/core';
 import { useBeside } from './state/panel';
-import { activeTab, placeOf, previewed, tabPane, useTabs } from './state/tabs';
+import { activeTab, placeOf, previewed, tabPane, titleOf, useTabs } from './state/tabs';
 import { useUi } from './state/ui';
 
 export function App({ onReady }: { onReady: () => void }) {

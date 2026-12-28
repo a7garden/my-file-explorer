@@ -1,9 +1,13 @@
 /* 명세서의 기본 토큰. 다른 파일은 여기 있는 값만 쓴다. */
-:root {
-  /* 색 */
+
+/* 밝은 화면의 색. 문서의 종이와 엑셀의 칸은 어두운 화면에서도 밝게 두어, 그 문서를 쓰는 프로그램과 같게 보인다. */
+:root, .paper, .thumb-paper, .shot-paper, .shot-book, .cells {
+  color-scheme: light;
   --bg-app: #F7F7F8;
   --bg-surface: #FFFFFF;
   --bg-subtle: #F2F2F4;
+  /* 회색 자리 위에 얹은 것. 고른 버튼의 바탕 */
+  --bg-raised: #FFFFFF;
   --bg-hover: rgba(0,0,0,0.04);
   --bg-active: rgba(0,0,0,0.07);
   --border: rgba(0,0,0,0.08);
@@ -13,7 +17,11 @@
   --accent: #0A84FF;
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
   --success: #4E8A62; --warning: #B27A2E; --danger: #B9524A;
+  /* 흰 글자를 얹는 빨간 바탕 */
+  --danger-fill: #B9524A;
   --on-accent: #FFFFFF;
+  /* 알림과 툴팁 */
+  --bg-tip: #1D1D1F; --on-tip: #FFFFFF;
   --scrim: rgba(0,0,0,0.24);
   --bg-track: rgba(0,0,0,0.07);
 
@@ -24,6 +32,44 @@
   --kind-none: #ECEEF1; --kind-none-line: #A9AFB9; --kind-mark: #FFFFFF;
   --kind-folder: #F6C65B; --kind-folder-back: #E2A93B; --kind-folder-mark: #7A4F0C;
 
+  /* 그림자 */
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.04);
+  --shadow-md: 0 4px 16px rgba(0,0,0,0.06), 0 1px 3px rgba(0,0,0,0.04);
+  --shadow-lg: 0 12px 32px rgba(0,0,0,0.08), 0 2px 6px rgba(0,0,0,0.04);
+  /* 테두리가 따로 있는 것과, 바탕색만으로 떠 보이는 것의 그림자 */
+  --shadow-lined: var(--shadow-lg); --shadow-raised: var(--shadow-sm);
+}
+
+/* 어두운 화면. 그림자가 보이지 않으므로 선으로 나눈다. `data-dark`는 state/theme.ts가 붙인다. */
+:root[data-dark] {
+  color-scheme: dark;
+  --bg-app: #17171A;
+  --bg-surface: #1F1F23;
+  --bg-subtle: #2A2A2F;
+  --bg-raised: #46464E;
+  --bg-hover: rgba(255,255,255,0.06);
+  --bg-active: rgba(255,255,255,0.11);
+  --border: rgba(255,255,255,0.12);
+  --text-primary: #EDEDF0;
+  --text-secondary: #A6A6AE;
+  --text-tertiary: #77777F;
+  --accent-soft: color-mix(in srgb, var(--accent) 26%, transparent);
+  --success: #74B98C; --warning: #D9A354; --danger: #E5847C;
+  --bg-tip: #3A3A41;
+  --scrim: rgba(0,0,0,0.5);
+  --bg-track: rgba(255,255,255,0.13);
+
+  /* 짙은 색은 바탕에 묻히므로 조금 밝힌다. 그래도 흰 표시와는 3:1 넘게 차이 난다. */
+  --kind-word: #4470D6; --kind-sheet: #26925A; --kind-pdf: #D94747; --kind-image: #8566D6; --kind-video: #B257B0; --kind-code: #69758A;
+  --kind-none: #3A3A41; --kind-none-line: #85858E;
+
+  --shadow-sm: 0 0 0 1px var(--border);
+  --shadow-md: 0 0 0 1px rgba(255,255,255,0.22);
+  --shadow-lg: 0 0 0 1px var(--border);
+  --shadow-lined: 0 0 transparent; --shadow-raised: 0 0 transparent;
+}
+
+:root {
   /* 글자. 1rem이 10px이고 Windows의 글자 크기를 따라 함께 커진다. */
   --font: "Pretendard Variable", "Pretendard", -apple-system, "SF Pro Text", "Inter", sans-serif;
   /* 명령과 코드처럼 글자마다 너비가 같아야 읽기 좋은 것 */
@@ -38,11 +84,6 @@
   /* 모서리 */
   --radius-xs: 4px; --radius-sm: 6px; --radius-md: 10px;
   --radius-lg: 12px; --radius-xl: 16px; --radius-full: 999px;
-
-  /* 그림자 */
-  --shadow-sm: 0 1px 2px rgba(0,0,0,0.04);
-  --shadow-md: 0 4px 16px rgba(0,0,0,0.06), 0 1px 3px rgba(0,0,0,0.04);
-  --shadow-lg: 0 12px 32px rgba(0,0,0,0.08), 0 2px 6px rgba(0,0,0,0.04);
 
   /* 움직임. 있던 것이 자리를 옮길 때는 --ease, 새로 나타날 때는 --ease-out */
   --ease: cubic-bezier(0.3, 0.2, 0.2, 1);

@@ -1,11 +1,12 @@
 /** 모든 창이 함께 보는 상태. 핵심이 알려 주는 대로 바뀐다. */
 
-import { Network, type LucideIcon } from 'lucide-react';
+import { FolderArchive, Network, type LucideIcon } from 'lucide-react';
 import { create } from 'zustand';
 import type { Boot, Connection, Entry, FolderView, Order, Settings, ViewChange } from '../bindings/core';
 import { host } from '../lib/host';
-import { diskIcon, folderKind, knownIcon, locationIcon } from '../lib/kinds';
+import { diskIcon, folderKind, isArchive, knownIcon, locationIcon } from '../lib/kinds';
 import { computerOf, crumbs, isBin, isInside, isLinux, nameOf, pathKey, setWindowsPaths, volumeOf, type Crumb } from '../lib/paths';
+import { archiveAt } from './archives';
 
 export type CoreState = Omit<Boot, 'tabs'>;
 
@@ -153,6 +154,7 @@ export function placeIcon(state: Named, path: string, isLink = false): LucideIco
   const at = <T extends { path: string }>(list: T[]) => list.find((item) => pathKey(item.path) === key);
   const [connection, disk, known, location] = [at(state.connections), at(state.disks), at(state.known), at(state.locations)];
   if (connection) return Network;
+  if (archiveAt(path) !== null && isArchive(nameOf(path))) return FolderArchive;
   return disk ? diskIcon(disk) : known ? knownIcon(known.name) : location ? locationIcon(location) : folderKind(path, isLink).line;
 }
 

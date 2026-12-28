@@ -1,16 +1,32 @@
-//! 하위 폴더까지 이름으로 찾거나, 든 파일을 모두 모은다.
+//! 이름과 조건, 문서 안의 글로 찾거나, 하위 폴더에 든 파일을 모두 모은다.
+//!
+//! 컴퓨터 전체에서 찾거나 문서 안의 글을 찾을 때는 Windows가 만들어 둔 검색 색인에 먼저 물어 바로 보여 주고,
+//! 색인에 없는 것을 직접 뒤져서 채운다.
 
+mod inside;
+#[cfg(any(windows, test))]
+mod sql;
+
+use self::inside::Needle;
+#[cfg(windows)]
+pub use self::sql::question;
 use crate::{
     listing::{entry_from, fold},
-    model::{Entry, SearchProgress},
+    model::{Asked, DiskKind, Entry, SearchProgress},
     ops::is_partial_name,
-    platform,
+    paths,
+    platform::{self, index},
 };
 use parking_lot::{Condvar, Mutex};
 use std::{
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     fs,
-    path::Path,
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    thread,
     time::{Duration, Instant},
 };
 
@@ -19,12 +35,52 @@ const MAX_HITS: usize = 10_000;
 const MAX_FILES: usize = 50_000;
 /// 화면에 한 번에 넘기는 수
 const AT_ONCE: usize = 5_000;
+/// 문서 안의 글을 함께 읽는 수. 더 늘리면 다른 일이 느려진다
+const READERS: usize = 4;
+/// 휴지통에 든 것은 휴지통에서 찾는다.
+const BIN: &str = "$recycle.bin";
+
+/// 찾을 곳
+#[derive(Debug, Clone, Default)]
+pub struct Places {
+    /// 앞의 것부터 찾는다
+    first: Vec<PathBuf>,
+    /// 나머지를 다 본 다음에 찾을 곳
+    last: Vec<PathBuf>,
+    everywhere: bool,
+}
+
+impl Places {
+    pub fn inside(root: PathBuf) -> Self {
+        Self { first: vec![root], ..Default::default() }
+    }
+}
+
+/// 이 컴퓨터에 붙은 디스크 전체. 내 폴더부터 보고, Windows와 프로그램의 폴더는 맨 나중에 본다.
+pub fn everywhere() -> Places {
+    let disks = platform::disks().into_iter();
+    let disks = disks.filter(|disk| disk.ready && matches!(disk.kind, DiskKind::Fixed | DiskKind::Removable));
+    let first = std::env::home_dir().into_iter().chain(disks.map(|disk| disk.path.into())).collect();
+    Places { first, last: platform::off_limits().closed, everywhere: true }
+}
 
 pub struct Query<'a> {
-    pub root: &'a Path,
-    /// 이름에 든 글자. 비어 있으면 하위 폴더에 든 파일을 모두 모은다
-    pub text: &'a str,
+    pub places: Places,
+    /// 비어 있으면 하위 폴더에 든 파일을 모두 모은다
+    pub asked: Option<&'a Asked>,
     pub include_hidden: bool,
+}
+
+/// 이미 아는 목록에서 찾는다. 압축 파일 안에서 찾을 때 쓴다.
+pub fn among(entries: Vec<Entry>, asked: Option<&Asked>, finds: &Finds) {
+    let _over = Over(finds);
+    let query = Query { places: Places::default(), asked, include_hidden: true };
+    let hunt = Hunt::new(&query, MAX_FILES, &|| false, finds);
+    for entry in entries {
+        if (hunt.name.is_empty() || fold(&entry.name).contains(&hunt.name)) && hunt.fits(&entry) {
+            hunt.add(entry);
+        }
+    }
 }
 
 /// 찾은 것을 화면이 가져갈 때까지 담아 두는 곳.
@@ -80,48 +136,188 @@ impl Drop for Over<'_> {
 }
 
 /// 가까운 폴더부터 찾아 `finds`에 담는다.
-pub fn run(query: &Query, cancelled: &dyn Fn() -> bool, finds: &Finds) {
-    let wanted = fold(query.text.trim());
-    gather(query, &wanted, if wanted.is_empty() { MAX_FILES } else { MAX_HITS }, cancelled, finds);
+pub fn run(query: &Query, cancelled: &(dyn Fn() -> bool + Sync), finds: &Finds) {
+    hunt(query, if query.asked.is_none() { MAX_FILES } else { MAX_HITS }, cancelled, finds);
 }
 
-fn gather(query: &Query, wanted: &str, most: usize, cancelled: &dyn Fn() -> bool, finds: &Finds) {
+/// 이름과 조건, 찾는 글을 견주기 좋게 바꾸어 둔 것
+struct Hunt<'a> {
+    query: &'a Query<'a>,
+    name: String,
+    inside: Option<Needle>,
+    most: usize,
+    cancelled: &'a (dyn Fn() -> bool + Sync),
+    finds: &'a Finds,
+    /// 색인이 먼저 알려 준 것
+    known: HashSet<String>,
+    full: AtomicBool,
+}
+
+/// 안의 글을 읽어 볼 문서
+type Paper = (PathBuf, inside::Kind, Entry);
+
+fn hunt(query: &Query, most: usize, cancelled: &(dyn Fn() -> bool + Sync), finds: &Finds) {
     let _over = Over(finds);
-    let mut pending = VecDeque::from([query.root.to_path_buf()]);
-    while let Some(dir) = pending.pop_front() {
-        // 열 권한이 없는 폴더는 건너뛴다.
-        let Ok(items) = fs::read_dir(&dir) else { continue };
-        for item in items.flatten() {
-            if cancelled() {
-                return;
+    let mut hunt = Hunt::new(query, most, cancelled, finds);
+    hunt.ask_index();
+    if hunt.inside.is_none() {
+        return hunt.walk(&mut |_| {});
+    }
+    // 문서를 읽는 것이 폴더를 뒤지는 것보다 훨씬 오래 걸려서, 여럿이 나누어 읽는다.
+    let (papers, waiting) = mpsc::sync_channel::<Paper>(64);
+    let waiting = Mutex::new(waiting);
+    let count = thread::available_parallelism().map_or(1, |all| (all.get() / 2).clamp(1, READERS));
+    thread::scope(|scope| {
+        for _ in 0..count {
+            scope.spawn(|| loop {
+                let Ok((path, kind, entry)) = ({ waiting.lock().recv() }) else { break };
+                hunt.read(&path, kind, entry);
+            });
+        }
+        hunt.walk(&mut |paper| {
+            let _ = papers.send(paper);
+        });
+        drop(papers);
+    });
+}
+
+impl<'a> Hunt<'a> {
+    fn new(query: &'a Query<'a>, most: usize, cancelled: &'a (dyn Fn() -> bool + Sync), finds: &'a Finds) -> Self {
+        let text = |of: fn(&Asked) -> &String| query.asked.map_or("", |asked| of(asked).trim());
+        Self {
+            query,
+            name: fold(text(|asked| &asked.name)),
+            inside: Needle::new(text(|asked| &asked.inside)),
+            most,
+            cancelled,
+            finds,
+            known: HashSet::new(),
+            full: AtomicBool::new(false),
+        }
+    }
+
+    fn stopped(&self) -> bool {
+        (self.cancelled)() || self.full.load(Ordering::Relaxed)
+    }
+
+    /// 이름을 뺀 조건이 맞는지
+    fn fits(&self, entry: &Entry) -> bool {
+        let Some(asked) = self.query.asked else { return !entry.is_dir };
+        let ext = || paths::split_name(&entry.name, false).1.trim_start_matches('.').to_lowercase();
+        asked.kinds.as_ref().is_none_or(|kinds| if entry.is_dir { kinds.folders } else { kinds.exts.contains(&ext()) })
+            && asked.size.is_none_or(|size| !entry.is_dir && size.holds(entry.size as i64))
+            && asked.modified.is_none_or(|time| time.holds(entry.modified))
+    }
+
+    /// 너무 많이 찾았으면 더하지 않고 그만둔다.
+    fn add(&self, entry: Entry) {
+        let mut held = self.finds.held.lock();
+        if held.taken + held.entries.len() == self.most {
+            held.full = true;
+            self.full.store(true, Ordering::Relaxed);
+            return;
+        }
+        held.entries.push(entry);
+        if held.entries.len() >= held.portion() {
+            self.finds.came.notify_one();
+        }
+    }
+
+    /// Windows의 검색 색인이 아는 것을 먼저 보여 준다. 그사이에 지웠거나 바꾼 것은 빼려고 하나씩 다시 본다.
+    fn ask_index(&mut self) {
+        let Some(asked) = self.query.asked else { return };
+        // 폴더 하나에서 이름으로 찾을 때는 직접 뒤지는 것도 빠르고 빠짐이 없다.
+        if self.inside.is_none() && !self.query.places.everywhere {
+            return;
+        }
+        let root = self.query.places.first.first().filter(|_| !self.query.places.everywhere);
+        let mut known = HashSet::new();
+        index::ask(asked, root.map(PathBuf::as_path), self.most, &mut |path| {
+            let Some(meta) = fs::symlink_metadata(&path).ok() else { return !self.stopped() };
+            let name = paths::file_name(&path);
+            let hidden = platform::flags(&name, &meta).hidden && !self.query.include_hidden;
+            let entry = entry_from(&path, name, &meta);
+            let named = self.name.is_empty() || fold(&entry.name).contains(&self.name);
+            if !hidden && named && self.fits(&entry) && known.insert(paths::key(&path)) {
+                self.add(entry);
             }
-            let Ok(meta) = item.metadata() else { continue };
-            let name = item.file_name().to_string_lossy().into_owned();
-            finds.held.lock().scanned += 1;
-            if is_partial_name(&name) || (!query.include_hidden && platform::flags(&name, &meta).hidden) {
-                continue;
+            !self.stopped()
+        });
+        self.known = known;
+        self.finds.came.notify_one();
+    }
+
+    /// 안의 글을 읽는 것은 `papers`에 맡기고, 나머지는 맞으면 바로 담는다.
+    fn walk(&self, papers: &mut dyn FnMut(Paper)) {
+        let Places { first, last, everywhere } = &self.query.places;
+        // 프로그램이 저마다 쓰는 글은 찾는 문서가 아니다.
+        let last = if self.inside.is_some() { &[][..] } else { last };
+        let mut put_off: HashSet<String> = if *everywhere {
+            self.query.places.last.iter().chain(first).map(|dir| paths::key(dir)).collect()
+        } else {
+            HashSet::new()
+        };
+        let covered = self.inside.is_some().then(index::Covered::new);
+        let mut pending = VecDeque::new();
+        for root in first.iter().chain(last) {
+            put_off.insert(paths::key(root));
+            pending.push_back(root.clone());
+            while let Some(dir) = pending.pop_front() {
+                // 열 권한이 없는 폴더는 건너뛴다.
+                let Ok(items) = fs::read_dir(&dir) else { continue };
+                let mut is_covered = None;
+                for item in items.flatten() {
+                    if self.stopped() {
+                        return;
+                    }
+                    let Ok(meta) = item.metadata() else { continue };
+                    let name = item.file_name().to_string_lossy().into_owned();
+                    self.finds.held.lock().scanned += 1;
+                    if is_partial_name(&name)
+                        || (!self.query.include_hidden && platform::flags(&name, &meta).hidden)
+                        || name.eq_ignore_ascii_case(BIN)
+                    {
+                        continue;
+                    }
+                    let path = item.path();
+                    // 링크를 따라가면 같은 곳을 끝없이 돌 수 있어 들어가지 않는다.
+                    if meta.is_dir() && (!everywhere || !put_off.contains(&paths::key(&path))) {
+                        pending.push_back(path.clone());
+                    }
+                    if !self.name.is_empty() && !fold(&name).contains(&self.name) {
+                        continue;
+                    }
+                    let entry = entry_from(&path, name, &meta);
+                    if !self.fits(&entry) || (!self.known.is_empty() && self.known.contains(&paths::key(&path))) {
+                        continue;
+                    }
+                    let Some(covered) = &covered else {
+                        self.add(entry);
+                        continue;
+                    };
+                    let ext = paths::split_name(&entry.name, false).1.trim_start_matches('.').to_lowercase();
+                    let Some(kind) = (!entry.is_dir).then(|| inside::kind_of(&ext)).flatten() else { continue };
+                    // 인터넷에만 있는 것을 읽으면 내려받게 된다.
+                    if platform::is_online(&meta) {
+                        continue;
+                    }
+                    // 색인이 안의 글까지 아는 문서면 이미 물어본 것이다.
+                    if covered.reads(&ext, &meta) && *is_covered.get_or_insert_with(|| covered.holds(&dir)) {
+                        continue;
+                    }
+                    papers((path, kind, entry));
+                }
             }
-            // 링크를 따라가면 같은 곳을 끝없이 돌 수 있어 들어가지 않는다.
-            if meta.is_dir() {
-                pending.push_back(item.path());
-            }
-            if !wanted.is_empty() && !fold(&name).contains(wanted) {
-                continue;
-            }
-            let entry = entry_from(&item.path(), name, &meta);
-            // 모두 모을 때는 안에 든 것이 나오므로 폴더 자신은 넣지 않는다.
-            if wanted.is_empty() && entry.is_dir {
-                continue;
-            }
-            let mut held = finds.held.lock();
-            if held.taken + held.entries.len() == most {
-                held.full = true;
-                return;
-            }
-            held.entries.push(entry);
-            if held.entries.len() >= held.portion() {
-                finds.came.notify_one();
-            }
+        }
+    }
+
+    fn read(&self, path: &Path, kind: inside::Kind, entry: Entry) {
+        if self.stopped() {
+            return;
+        }
+        let Some(wanted) = &self.inside else { return };
+        if inside::holds(path, kind, wanted, &|| self.stopped()) {
+            self.add(entry);
         }
     }
 }
@@ -129,17 +325,30 @@ fn gather(query: &Query, wanted: &str, most: usize, cancelled: &dyn Fn() -> bool
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::thread;
+    use crate::model::{AskedKinds, Span};
     use unicode_normalization::UnicodeNormalization;
 
-    fn search(root: &Path, text: &str, include_hidden: bool) -> Vec<String> {
+    fn inside(root: &Path) -> Places {
+        Places::inside(root.to_path_buf())
+    }
+
+    fn names_of(places: Places, asked: Option<&Asked>, include_hidden: bool) -> Vec<String> {
         let finds = Finds::default();
-        run(&Query { root, text, include_hidden }, &|| false, &finds);
+        run(&Query { places, asked, include_hidden }, &|| false, &finds);
         let all = finds.take();
         assert!(all.done);
         let mut names: Vec<_> = all.entries.into_iter().map(|e| e.name).collect();
         names.sort();
         names
+    }
+
+    fn named(name: &str) -> Asked {
+        Asked { name: name.into(), ..Default::default() }
+    }
+
+    /// 찾는 말이 비어 있으면 모두 모은다.
+    fn search(root: &Path, text: &str, include_hidden: bool) -> Vec<String> {
+        names_of(inside(root), Some(&named(text)).filter(|_| !text.is_empty()), include_hidden)
     }
 
     #[test]
@@ -158,6 +367,73 @@ mod tests {
         let decomposed: String = "회의록.md".nfd().collect();
         fs::write(tmp.path().join(&decomposed), b"").unwrap();
         assert_eq!(search(tmp.path(), "회의록", false).len(), 1);
+    }
+
+    #[test]
+    fn conditions_must_all_fit() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::create_dir_all(tmp.path().join("여행 사진")).unwrap();
+        for (name, size) in [("여행 사진/바다.JPG", 10), ("여행 사진/큰 바다.jpg", 5000), ("바다.txt", 5000)]
+        {
+            fs::write(tmp.path().join(name), vec![b'a'; size]).unwrap();
+        }
+        let find = |asked: Asked| names_of(inside(tmp.path()), Some(&asked), false);
+        let pictures = Some(AskedKinds { folders: false, exts: vec!["jpg".into(), "png".into()] });
+        let big = Some(Span { from: Some(1000), to: None });
+        assert_eq!(find(Asked { kinds: pictures.clone(), ..Default::default() }), ["바다.JPG", "큰 바다.jpg"]);
+        assert_eq!(find(Asked { size: big, ..Default::default() }), ["바다.txt", "큰 바다.jpg"]);
+        assert_eq!(
+            find(Asked { size: big, kinds: pictures, name: "바다".into(), ..Default::default() }),
+            ["큰 바다.jpg"]
+        );
+        let folders = Some(AskedKinds { folders: true, exts: Vec::new() });
+        assert_eq!(find(Asked { kinds: folders, ..Default::default() }), ["여행 사진"]);
+        let now = crate::store::now_ms();
+        let (before, after) =
+            (Span { from: None, to: Some(now - 60_000) }, Span { from: Some(now - 60_000), to: None });
+        assert!(find(Asked { modified: Some(before), ..Default::default() }).is_empty());
+        assert_eq!(find(Asked { modified: Some(after), ..Default::default() }).len(), 4);
+    }
+
+    #[test]
+    fn finds_words_inside_documents() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::create_dir_all(tmp.path().join("계약서 모음")).unwrap();
+        for n in 0..200 {
+            let text = if n % 50 == 0 { "여기에 계약서 조항이 있다" } else { "다른 이야기" };
+            fs::write(tmp.path().join(format!("계약서 모음/{n:03}.txt")), text).unwrap();
+        }
+        // 이름에만 들었거나 글이 아닌 파일은 나오지 않는다.
+        fs::write(tmp.path().join("계약서.txt"), "빈 문서").unwrap();
+        fs::write(tmp.path().join("계약서.bin"), "계약서 조항").unwrap();
+        let asked = Asked { inside: "계약서 조항".into(), ..Default::default() };
+        assert_eq!(names_of(inside(tmp.path()), Some(&asked), false), ["000.txt", "050.txt", "100.txt", "150.txt"]);
+        let asked = Asked { name: "05".into(), ..asked };
+        assert_eq!(names_of(inside(tmp.path()), Some(&asked), false), ["050.txt"]);
+    }
+
+    #[test]
+    fn everywhere_starts_near_and_leaves_programs_for_last() {
+        let tmp = tempfile::tempdir().unwrap();
+        for dir in ["Windows/깊은 곳", "Users/me", "$Recycle.Bin", "자료"] {
+            fs::create_dir_all(tmp.path().join(dir)).unwrap();
+            fs::write(tmp.path().join(dir).join(format!("{} 여기에만.txt", dir.replace('/', "-"))), "여기에만 있는 글")
+                .unwrap();
+        }
+        let at = |name: &str| tmp.path().join(name);
+        let places = Places { first: vec![at("Users/me"), at("")], last: vec![at("Windows")], everywhere: true };
+        let finds = Finds::default();
+        // 색인은 컴퓨터 전체에서 답하므로, 다른 데에는 없을 이름으로 찾는다.
+        run(
+            &Query { places: places.clone(), asked: Some(&named("여기에만")), include_hidden: true },
+            &|| false,
+            &finds,
+        );
+        let names: Vec<String> = finds.take().entries.into_iter().map(|entry| entry.name).collect();
+        assert_eq!(names, ["Users-me 여기에만.txt", "자료 여기에만.txt", "Windows-깊은 곳 여기에만.txt"]);
+        // 프로그램 폴더 안의 글은 읽지 않는다.
+        let asked = Asked { inside: "여기에만 있는 글".into(), ..named("여기에만") };
+        assert_eq!(names_of(places, Some(&asked), false), ["Users-me 여기에만.txt", "자료 여기에만.txt"]);
     }
 
     #[test]
@@ -183,10 +459,10 @@ mod tests {
         for n in 0..5 {
             fs::write(tmp.path().join(format!("{n}.txt")), b"").unwrap();
         }
-        let query = Query { root: tmp.path(), text: "", include_hidden: false };
+        let query = Query { places: inside(tmp.path()), asked: None, include_hidden: false };
         for (most, count, more) in [(4, 4, true), (5, 5, false)] {
             let finds = Finds::default();
-            gather(&query, "", most, &|| false, &finds);
+            hunt(&query, most, &|| false, &finds);
             let all = finds.take();
             assert_eq!((all.entries.len(), all.full, all.done), (count, more, true));
         }
@@ -201,7 +477,8 @@ mod tests {
         let finds = Finds::default();
         let (mut portions, mut names) = (Vec::new(), std::collections::HashSet::new());
         thread::scope(|scope| {
-            scope.spawn(|| run(&Query { root: tmp.path(), text: "", include_hidden: false }, &|| false, &finds));
+            let query = Query { places: inside(tmp.path()), asked: None, include_hidden: false };
+            scope.spawn(|| run(&{ query }, &|| false, &finds));
             loop {
                 let part = finds.take();
                 portions.push(part.entries.len());
@@ -245,7 +522,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         fs::write(tmp.path().join("a"), b"").unwrap();
         let finds = Finds::default();
-        run(&Query { root: tmp.path(), text: "a", include_hidden: false }, &|| true, &finds);
+        run(&Query { places: inside(tmp.path()), asked: Some(&named("a")), include_hidden: false }, &|| true, &finds);
         let all = finds.take();
         assert!(all.done && all.entries.is_empty());
     }

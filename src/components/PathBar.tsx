@@ -6,13 +6,13 @@ import { host, toAppError } from '../lib/host';
 import { explain } from '../lib/messages';
 import { rollAway } from '../lib/motion';
 import { serverOf } from '../lib/paths';
+import { archiveAt } from '../state/archives';
 import { core, isFavorite, trail, useCore } from '../state/core';
 import { useScale } from '../state/scale';
 import { focusList, returnFocus } from '../state/shown';
-import { focusPane, folder, go, openTab, pathOf, placeOf, type Pane } from '../state/tabs';
+import { focusPane, folder, go, openTab, pathOf, placeOf, titleOf, type Pane } from '../state/tabs';
 import { openMenu, report, under, useUi } from '../state/ui';
 import { Button, IconButton, useLate } from './parts';
-import { titleOf } from './TitleBar';
 import { useOutside } from './useOutside';
 import { useRoom } from './useSize';
 
@@ -115,7 +115,7 @@ function Crumbs({ pane, path }: { pane: Pane; path: string }) {
           </Fragment>
         ))}
       </nav>
-      {serverOf(path) === null && (
+      {serverOf(path) === null && archiveAt(path) === null && (
         <button
           ref={star} type="button" className="icon-button star" data-wide="" aria-pressed={favorite}
           aria-label={favorite ? '즐겨찾기 해제' : '즐겨찾기 등록'} data-tip={favorite ? '즐겨찾기 해제' : '즐겨찾기 등록'}

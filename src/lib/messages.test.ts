@@ -12,7 +12,7 @@ const failed = (...codes: ErrorCode[]): Partial<Job> => ({
 
 describe('일을 마친 뒤의 말', () => {
   it('모두 건너뛰어 바뀐 것이 없으면 했다고 하지 않는다', () => {
-    for (const kind of ['copy', 'move', 'unpack'] as const) expect(finished(job({ kind, results: [] })), kind).toBe('바뀐 것이 없습니다');
+    for (const kind of ['copy', 'move', 'unpack', 'takeOut'] as const) expect(finished(job({ kind, results: [] })), kind).toBe('바뀐 것이 없습니다');
     // 지우고 나면 남는 것이 없는 일은 결과로 알 수 없다.
     expect(finished(job({ kind: 'trash', count: 3, results: [] }))).toBe('3개 항목을 휴지통으로 옮겼습니다');
     expect(finished(job({ kind: 'undo', results: [] }))).toBe('실행을 취소했습니다');

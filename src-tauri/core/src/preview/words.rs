@@ -134,7 +134,7 @@ fn slide(at: usize, lines: Vec<String>) -> WordsPart {
 }
 
 /// 문단마다 한 줄. 표는 한 줄이 한 줄이 되고, 칸은 탭으로 나눈다.
-fn paragraphs(xml: &str) -> Vec<String> {
+pub(crate) fn paragraphs(xml: &str) -> Vec<String> {
     let mut lines = Lines::default();
     // 표 안의 표까지 몇 겹인지
     let (mut tables, mut old) = (0usize, 0usize);

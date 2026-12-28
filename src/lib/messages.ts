@@ -3,6 +3,7 @@
 import type { AppError, Job } from '../bindings/core';
 import { doneText } from './clean';
 import { brief, count, quoted, toward, withAnd } from './format';
+import { isArchive } from './kinds';
 import { computerOf, isLinux, nameOf, serverOf } from './paths';
 
 /** 파일을 옮기거나 고치다 생긴 문제 */
@@ -27,13 +28,16 @@ export function explain(error: AppError): string {
     case 'wrongPassword':
       return '로그인이 필요합니다';
     case 'readOnly':
-      return '보기 전용으로 연결되어 있습니다';
+      return error.message || '보기 전용으로 연결되어 있습니다';
     case 'noRecycleBin':
       return '휴지통에 넣을 수 없는 위치입니다';
     default:
       return error.message;
   }
 }
+
+/** 암호를 건 문서가 아니라 잠긴 압축 파일인지. 비밀번호를 적으면 열 수 있다. */
+export const isLockedArchive = ({ code, path }: AppError) => code === 'locked' && path !== null && isArchive(nameOf(path));
 
 /** 미리 보여 주지 못한 까닭 */
 export function explainPreview(error: AppError): string {
@@ -45,7 +49,7 @@ export function explainPreview(error: AppError): string {
     case 'unsupported':
       return '미리보기를 지원하지 않는 형식입니다';
     case 'locked':
-      return '암호가 걸린 문서입니다';
+      return isLockedArchive(error) ? '비밀번호가 걸린 압축 파일입니다' : '암호가 걸린 문서입니다';
     case 'inUse':
       return `${error.program ? `${error.program}에서` : '다른 프로그램이'} 사용하고 있어 볼 수 없습니다`;
     case 'disconnected':
@@ -119,9 +123,12 @@ const VERB: Record<Job['kind'], [doing: string, done: string, failed: string]> =
   build: ['만드는 중', '만들었습니다', '만들지 못했습니다'],
   bundle: ['묶는 중', '묶었습니다', '묶지 못했습니다'],
   unpack: ['압축 푸는 중', '압축을 풀었습니다', '풀지 못했습니다'],
+  takeOut: ['꺼내는 중', '꺼냈습니다', '꺼내지 못했습니다'],
   pack: ['압축하는 중', '압축했습니다', '압축하지 못했습니다'],
   tidy: ['정리 중', '정리했습니다', '정리하지 못했습니다'],
   clean: ['비우는 중', '비웠습니다', '비우지 못했습니다'],
+  convert: ['변환 중', '변환했습니다', '변환하지 못했습니다'],
+  merge: ['합치는 중', '합쳤습니다', '합치지 못했습니다'],
 };
 
 /** 되돌리기와 다시 실행은 무엇을 했는지 이름 대신 일로 말한다. 디스크 정리는 여러 곳의 것을 한꺼번에 비워서 부를 이름이 없다. */
@@ -154,10 +161,10 @@ export function doing(job: Job): [what: string, doing: string] {
 /** 디스크 정리에서 찾은 뒤에 바뀐 것뿐인지. 일부러 지우지 않은 것이다. */
 export const isLeftAlone = (job: Job) => job.kind === 'clean' && job.failures.every(({ error }) => error.code === 'verifyFailed');
 
-/** 다 하지 못한 일의 제목. ‘3개를 복사하지 못했습니다’. 하나라도 읽지 못하면 zip을 만들지 않으므로, 묶고 압축하는 일은 개수를 세지 않는다. */
+/** 다 하지 못한 일의 제목. ‘3개를 복사하지 못했습니다’. 하나라도 읽지 못하면 만들지 않으므로, 묶고 압축하고 합치는 일은 개수를 세지 않는다. */
 export function notDone(job: Job): string {
   const failed = isLeftAlone(job) ? '그대로 두었습니다' : VERB[job.kind][2];
-  return job.kind === 'bundle' || job.kind === 'pack' ? failed : `${count(job.failures.length)}개를 ${failed}`;
+  return ['bundle', 'pack', 'merge'].includes(job.kind) ? failed : `${count(job.failures.length)}개를 ${failed}`;
 }
 
 /** 다른 곳을 가리키는 링크는 푼 자리 밖을 건드릴 수 있어 zip에 넣지도, 풀지도 않는다. */
@@ -170,11 +177,13 @@ export function finished(job: Job): string {
   if (isPlain(job) && job.kind !== 'clean') return verb;
   if (job.phase === 'cancelled') return '작업을 그만두었습니다';
   // 모두 건너뛰었거나, 잘라낸 것을 있던 폴더에 도로 붙여넣었다.
-  if (['copy', 'move', 'unpack'].includes(job.kind) && !job.results.length && !job.links) return '바뀐 것이 없습니다';
+  if (['copy', 'move', 'unpack', 'takeOut'].includes(job.kind) && !job.results.length && !job.links) return '바뀐 것이 없습니다';
   if (job.kind === 'tidy') return `‘${brief(job.firstName)}’ 폴더를 ${verb}`;
   const without = job.links ? ` · ${linksText(job.links)}` : '';
-  if (job.kind === 'bundle' || job.kind === 'pack') return `${quoted(brief(nameOf(job.results[0] ?? '')), toward)} ${verb}${without}`;
+  const isOne = ['bundle', 'pack', 'merge'].includes(job.kind) || (job.kind === 'convert' && job.count === 1);
+  if (isOne) return `${quoted(brief(nameOf(job.results[0] ?? '')), toward)} ${verb}${without}`;
   const what = job.count === 1 ? `‘${brief(job.firstName)}’` : `${count(job.count)}개`;
   if (job.kind === 'unpack') return `${what}의 ${verb}${without}`;
+  if (job.kind === 'convert') return `사진 ${count(job.count)}장을 ${verb}`;
   return `${what} 항목을 ${verb}`;
 }

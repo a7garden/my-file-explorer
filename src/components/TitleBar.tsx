@@ -1,25 +1,13 @@
-import { Columns2, Copy, House, Minus, Network, Pin, Plus, Square, SquarePlus, AppWindow, Trash2, X, type LucideIcon } from 'lucide-react';
+import { Columns2, Copy, Minus, Pin, Plus, Square, SquarePlus, AppWindow, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useDrag, watchDrag } from '../drag';
 import { appWindow, host } from '../lib/host';
 import { fadeAway, squeezeAway, useMark, useSlide } from '../lib/motion';
-import { samePath } from '../lib/paths';
 import { openTabMenu } from '../menus';
-import { connectionOf, placeIcon, placeName, useCore, type CoreState } from '../state/core';
-import { activateTab, closeTab, closeWindow, HOME, openTab, placeOf, tabPane, useTabs, type Place, type Tab } from '../state/tabs';
+import { useCore } from '../state/core';
+import { activateTab, closeTab, closeWindow, HOME, openTab, placeOf, tabPane, titleOf, useTabs, type Tab } from '../state/tabs';
 import { useUi } from '../state/ui';
 import { IconButton } from './parts';
-
-/** 탭에 적을 이름과 아이콘 */
-export function titleOf(state: CoreState, place: Place): { name: string; icon: LucideIcon } {
-  if (place.kind === 'home') return { name: '홈', icon: House };
-  if (place.kind === 'trash') return { name: '휴지통', icon: Trash2 };
-  const favorite = state.favorites.find((other) => samePath(other.path, place.path));
-  // 다른 컴퓨터의 폴더는 이름만으로 어디인지 알기 어려워 연결의 이름을 적는다.
-  const connection = favorite ? undefined : connectionOf(state, place.path);
-  if (connection) return { name: connection.name, icon: Network };
-  return { name: favorite?.name ?? placeName(state, place.path), icon: placeIcon(state, place.path) };
-}
 
 function TabView({ tab, active }: { tab: Tab; active: boolean }) {
   const place = useTabs((state) => placeOf(tabPane(tab, state)));

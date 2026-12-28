@@ -3,9 +3,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
-  Address, AppError, Archive, Boot, BuildGoal, BuildPlan, BundlePlan, CleanItem, CleanKind, CleanView, Connection, Disk, Entry, FolderView, Location, Project,
+  Address, AppError, Archive, Asked, Boot, BuildGoal, BuildPlan, BundlePlan, CleanItem, CleanKind, CleanView, Connection, Disk, Entry, FolderView, Location, Project, Renaming,
   SearchProgress, Settings, SheetInfo, SurveyView, TableInfo, TableRow, TextPart, TidyDetail, TidyLook, UpdateState, VisitedFolder, WordsPart,
 } from '../src/bindings/core';
+import { fits } from '../src/lib/asked';
 import { docx, hangul, pptx, xlsx, type SheetMade } from './documents';
 import { paper, pdf, png, scenery, video } from './made';
 import { Raw, type Core } from './shim';
@@ -36,8 +37,11 @@ const dir = (parent: string, name: string, modified: number, more: Partial<Entry
 export const LONG = '2026년 4분기 고객 만족도 설문 조사 결과 정리본과 부서별 의견 모음 (최종 검토 완료, 대표님 확인본)';
 /** 이름이 긴 파일이 종류마다 하나씩 있는 폴더 */
 export const LONGS = `${HOME}\\Documents\\${LONG}`;
+/** 합칠 PDF가 든 폴더 */
+export const PDFS = 'D:\\합칠 것';
 /** 아이콘이 다른 것이 모두 하나씩 있는 폴더 */
 export const KINDS = 'D:\\종류별';
+export const INSIDE_ZIP = `${KINDS}\\자료 모음.zip`;
 /** 앱을 만드는 프로젝트와, 이름이 아주 긴 프로젝트 */
 export const APP = 'C:\\dev\\budget-app';
 export const LONG_APP = `C:\\dev\\${LONG}`;
@@ -68,6 +72,12 @@ const FILES: Record<string, Entry[]> = {
     ...['제안서.hwpx', '기획안.docx', '계약서.pdf', '정산.xlsx', '발표 자료.pptx', '설문 결과.csv', '회의 메모.txt', '소개 문구.md', '첫 화면.png', '로고.psd', '화면 기록.mov', '배경 음악.mp3',
       '자료 모음.zip', '설치 화면.iso', '가계부.apk', '정리.bat', 'main.ts', '나눔고딕.ttf', '이름만 있는 것'].map((name, i) => file(KINDS, name, (i + 1) * 340 * KB, day(i, 11))),
   ],
+  // 폴더처럼 연 압축 파일
+  [INSIDE_ZIP]: [
+    dir(INSIDE_ZIP, '글꼴', day(30)), dir(INSIDE_ZIP, '사진', day(30)), file(INSIDE_ZIP, '읽어보기.txt', 1 * KB, day(30)),
+    file(INSIDE_ZIP, `${LONG}.hwpx`, 3 * MB, day(30)), file(INSIDE_ZIP, '첫 화면.png', 3.4 * MB, day(31)), file(INSIDE_ZIP, '설치.exe', 28 * MB, day(31)),
+  ],
+  [`${INSIDE_ZIP}\\사진`]: ['바다.jpg', '오름.jpg'].map((name, i) => file(`${INSIDE_ZIP}\\사진`, name, (i + 3) * MB, day(31))),
   'D:\\백업': [file('D:\\백업', '설치.exe', 3 * MB, day(4)), file('D:\\백업', '계산기.lnk', 1 * KB, day(5), { isLink: true })],
   'C:\\Users': [dir('C:\\Users', 'minji', day(1)), dir('C:\\Users', 'Public', day(400))],
   [HOME]: ['Desktop', 'Documents', 'Downloads', 'Music', 'Pictures', 'Projects', 'Videos'].map((name) => dir(HOME, name, day(1))),
@@ -118,10 +128,14 @@ const FILES: Record<string, Entry[]> = {
     file(`${HOME}\\Documents`, '제주 일정.hwp', 88 * KB, day(4)), file(`${HOME}\\Documents`, '2026 연말 정산.xlsx', 41 * KB, day(0)),
     ...Array.from({ length: 60 }, (_, i) => file(`${HOME}\\Documents`, `회의록 ${i + 1}.docx`, (i * 7 + 20) * KB, day(i + 9))),
   ],
-  [LONGS]: ['jpg', 'txt', 'js', 'csv', 'md', 'pdf', 'zip', 'mov', 'hwp', 'docx', 'doc', 'pptx', 'xlsx', '7z']
+  [LONGS]: ['jpg', 'txt', 'js', 'csv', 'md', 'pdf', 'zip', 'mov', 'hwp', 'docx', 'doc', 'pptx', 'xlsx', 'psd']
     .map((ext) => file(LONGS, `${LONG}.${ext}`, ext === 'pdf' ? PDF.length : 3.4 * MB, day(2)))
     .concat(file(LONGS, '큰 그림.png', 60 * MB, day(2))),
+  [PDFS]: [`${LONG}.pdf`, `${LONG}.pdf 사본.pdf`].map((name) => file(PDFS, name, PDF.length, day(2))),
 };
+
+/** 이름이 압축 파일이고 폴더로 나오지 않는 것 */
+const zipOver = (path: string) => (/^(.*?\.(?:zip|7z))(\\|$)/i.exec(path)?.[1] ?? null);
 
 export const entriesOf = (path: string): Entry[] => FILES[path]!;
 
@@ -228,7 +242,7 @@ const VIEW: FolderView = {
 };
 
 export const SETTINGS: Settings = {
-  showHidden: false, showProtected: false, showExtensions: true, showCheckboxes: false, singleClick: false, compact: false,
+  theme: 'system', showHidden: false, showProtected: false, showExtensions: true, showCheckboxes: false, singleClick: false, compact: false,
   motion: true, rightPanel: true, panelPreview: true, panelInfo: true, checkUpdates: true, startFolder: null, restoreWindows: true, defaultView: VIEW,
   columnWidth: 240, sideWidth: 240, panelWidth: 320, listMode: 'details', iconMode: 'large',
   sidebar: (['favorites', 'connections', 'places'] as const).map((id) => ({ id, collapsed: false, hidden: false })),
@@ -326,6 +340,9 @@ const BUILT = [
 
 type Answers = Record<string, (args: never) => unknown>;
 
+/** 안의 글까지 찾을 때 나올 문서 */
+const INSIDE = /\.(hwp|hwpx|docx|pdf|md)$/;
+
 export function sample(change: Partial<Boot> = {}, answers: Answers = {}): Core & { boot: Boot; emit: (payload: unknown) => void } {
   const listeners: ((event: string, payload: unknown) => void)[] = [];
   const boot: Boot = {
@@ -335,7 +352,7 @@ export function sample(change: Partial<Boot> = {}, answers: Answers = {}): Core 
       ...KNOWN.map(({ path, name }, i) => favorite(i + 1, path, name)),
       favorite(7, SITE, '홈페이지 리뉴얼'), favorite(8, 'D:\\영상 원본', '영상 원본'), favorite(9, `${HOME}\\Pictures\\제주 2026`, '제주 2026'),
     ],
-    connections: CONNECTIONS, disks: DISKS, locations: LOCATIONS, known: KNOWN,
+    searches: { saved: [], recent: [] }, connections: CONNECTIONS, disks: DISKS, locations: LOCATIONS, known: KNOWN,
     jobs: [], history: { undo: null, redo: null, last: 0 }, clipboard: { paths: [], cut: false, text: false, picture: false }, shelf: [], textScale: 1, tabs: null,
     update: { ...NEWER, found: null }, updated: false, ...change,
   };
@@ -351,16 +368,24 @@ export function sample(change: Partial<Boot> = {}, answers: Answers = {}): Core 
       if (!found) throw problem('notFound', path);
       return found;
     },
+    archive_above: ({ path }: { path: string }) => zipOver(path),
     entry: ({ path }: { path: string }) => {
       const found = known(path);
       if (!found) throw problem('notFound', path);
       return found;
     },
-    search_in: ({ root, text }: { root: string; text: string }): SearchProgress => {
-      const inside = Object.entries(FILES).filter(([dir]) => dir === key(root) || dir.startsWith(`${key(root)}\\`)).flatMap(([, entries]) => entries);
-      const entries = inside.filter((entry) => (text ? entry.name.includes(text) : !entry.isDir));
+    search_in: ({ root, asked }: { root: string | null; asked: Asked | null }): SearchProgress => {
+      const inside = Object.entries(FILES).filter(([dir]) => root === null || dir === key(root) || dir.startsWith(`${key(root)}\\`)).flatMap(([, entries]) => entries);
+      const entries = inside.filter((entry) => (asked ? fits(asked, entry) && (!asked.inside || INSIDE.test(entry.name)) : !entry.isDir));
       return { entries, scanned: inside.length, done: true, full: false };
     },
+    add_searched: () => undefined,
+    plan_names: ({ paths, how }: { paths: string[]; how: Renaming }) => paths.map((path, i) => {
+      const { name, isDir } = known(path)!;
+      const dot = isDir ? -1 : name.lastIndexOf('.');
+      const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+      return (how.how === 'number' ? `${how.base} (${i + 1})` : stem.replaceAll(how.find, how.to)) + ext;
+    }),
     resolve: ({ text }: { text: string }) => (FILES[key(text)] ? { kind: 'folder', path: text } : { kind: 'missing', path: text }),
     read_address: ({ text }: { text: string }): Address | null => {
       const shared = /^\\\\([^\\]+)(?:\\([^\\]+))?/.exec(text);
@@ -432,7 +457,10 @@ export function sample(change: Partial<Boot> = {}, answers: Answers = {}): Core 
     plan_bundle: ({ path }: { path: string }) => bundleOf(path),
     plan_pack: ({ paths, dest }: { paths: string[]; dest: string | null }) => ({ name: `${LONG}.zip`, dest: dest ?? paths[0]!.slice(0, paths[0]!.lastIndexOf('\\')) }),
     pack: () => Promise.reject({ code: 'alreadyExists', message: '같은 이름이 이미 있습니다', path: null, program: null }),
+    plan_merge: ({ paths, dest }: { paths: string[]; dest: string | null }) => ({ name: `${LONG}.pdf`, dest: dest ?? paths[0]!.slice(0, paths[0]!.lastIndexOf('\\')) }),
+    merge_pdfs: () => Promise.reject({ code: 'alreadyExists', message: '같은 이름이 이미 있습니다', path: null, program: null }),
     unpack: ({ paths }: { paths: string[] }) => Promise.reject({ code: 'locked', message: '', path: paths[0], program: null }),
+    unlock: () => false,
     drop_tab: () => 'left',
     modifiers: () => ({ ctrl: false, shift: false, alt: false, rightButton: false }),
     ...answers,

@@ -43,11 +43,11 @@ impl Item {
     }
 }
 
-/// 압축하기 창에 미리 적어 둘 이름과 자리. 자리를 아직 고르지 않았으면 고른 것의 옆이다.
-pub fn plan(items: &[PathBuf], dest: Option<PathBuf>, is_writable: &dyn Fn(&Path) -> bool) -> PackPlan {
+/// 압축하거나 합치는 창에 미리 적어 둘 이름과 자리. 자리를 아직 고르지 않았으면 고른 것의 옆이다.
+pub fn plan(items: &[PathBuf], ext: &str, dest: Option<PathBuf>, is_writable: &dyn Fn(&Path) -> bool) -> PackPlan {
     let Some(first) = items.first() else { return PackPlan::default() };
     let dest = dest.unwrap_or_else(|| usual_dest(first, is_writable));
-    let name: String = format!("{}.zip", title(first, items)).nfc().collect();
+    let name: String = format!("{}.{ext}", title(first, items)).nfc().collect();
     let free = paths::free_name(&dest, &paths::usable_name(&name), false, &|_| false);
     PackPlan { name: paths::file_name(&free), dest: paths::display(&dest) }
 }
@@ -84,14 +84,14 @@ fn own_name(path: &Path) -> String {
     paths::usable_name(paths::file_name(path).trim_end_matches(['\\', '/']))
 }
 
-/// 창에 적은 zip의 이름. `.zip`을 지웠으면 다시 붙인다.
-pub fn file_name(typed: &str) -> Result<String> {
+/// 창에 적은 이름. `ext`를 지웠으면 다시 붙인다.
+pub fn file_name(typed: &str, ext: &str) -> Result<String> {
     let typed = typed.trim();
     let stem = match typed.rsplit_once('.') {
-        Some((stem, ext)) if ext.eq_ignore_ascii_case("zip") => stem.trim_end(),
+        Some((stem, own)) if own.eq_ignore_ascii_case(ext) => stem.trim_end(),
         _ => typed,
     };
-    let name = if stem.is_empty() { String::new() } else { format!("{stem}.zip") };
+    let name = if stem.is_empty() { String::new() } else { format!("{stem}.{ext}") };
     paths::validate_name(&name)?;
     Ok(name)
 }

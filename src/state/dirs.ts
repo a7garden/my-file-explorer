@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import type { AppError, Entry, ListingPart } from '../bindings/core';
 import { host, nextId, toAppError } from '../lib/host';
 import { follower, nameOf, parentOf, pathKey, serverOf } from '../lib/paths';
+import { askArchive, noteEntries } from './archives';
 
 export interface Dir {
   path: string;
@@ -83,8 +84,12 @@ export function readDir(path: string, visit = false, quiet = !visit): Promise<vo
   }
   if (!useDirs.getState()[key]) put(key, empty(path));
   const id = nextId();
-  const done = host.listDir(id, path, visit, quiet).then(
-    (entries) => finish(key, id, (dir) => ({ path, entries: reconcile(dir.entries, entries), ready: true, listed: true, error: null })),
+  const known = askArchive(path);
+  const done = host.listDir(id, path, visit, quiet).finally(() => known).then(
+    (entries) => {
+      noteEntries(entries);
+      finish(key, id, (dir) => ({ path, entries: reconcile(dir.entries, entries), ready: true, listed: true, error: null }));
+    },
     (error) => {
       const problem = toAppError(error);
       // 오래 쓰지 않아 끊어 둔 곳이면 보던 목록을 그대로 둔다. 다음에 누를 때 저절로 이어진다.

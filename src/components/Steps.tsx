@@ -5,7 +5,7 @@ import {
 } from 'react';
 import * as act from '../actions';
 import type { Entry, FolderView } from '../bindings/core';
-import { matches } from '../lib/hangul';
+import { filterOf, fits } from '../lib/asked';
 import { fontOf, widthOf } from '../lib/measure';
 import { explainFolder } from '../lib/messages';
 import { passAway, still } from '../lib/motion';
@@ -115,8 +115,8 @@ function useListing(path: string, view: FolderView, query: string) {
   const dir = useDirs((state) => state[pathKey(path)]);
   const arrange = useArrange(view);
   const sorted = arrange(dir?.entries ?? NONE);
-  const wanted = query.trim();
-  const shown = useMemo(() => (wanted ? sorted.filter((entry) => matches(entry.name, wanted)) : sorted), [sorted, wanted]);
+  const wanted = useMemo(() => filterOf(query), [query]);
+  const shown = useMemo(() => (wanted ? sorted.filter((entry) => fits(wanted, entry)) : sorted), [sorted, wanted]);
   return { dir, shown, total: sorted.length };
 }
 

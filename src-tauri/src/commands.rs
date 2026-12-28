@@ -2,7 +2,7 @@
 
 use crate::{
     app::{emit, no_window},
-    archive, clean, preview, project, tidy, update,
+    archive, clean, convert, preview, project, tidy, update,
     windows::{self, owner, Dropped},
     App,
 };
@@ -11,15 +11,19 @@ use explorer_core::{
     error::{guarded, AppError, At, ErrorCode, Result},
     listing::{self, to_path, to_place},
     model::{
-        Address, AddressKind, Boot, ButtonArea, Connection, ConnectionDraft, CoreEvent, Decision, Entry, FolderView,
-        FrequentFolder, ListingPart, LoginDraft, NewTemplate, Programs, RecentItem, Resolved, SearchProgress, Settings,
-        ShortcutTarget, SurveyView, TrashEntry, ViewChange, VisitedFolder,
+        Address, AddressKind, Asked, Boot, ButtonArea, Connection, ConnectionDraft, CoreEvent, Decision, Entry,
+        FolderSize, FolderView, FrequentFolder, ListingPart, LoginDraft, NewTemplate, Programs, RecentItem, Renaming,
+        Resolved, SearchProgress, Settings, ShortcutTarget, SurveyView, TrashEntry, ViewChange, VisitedFolder,
     },
-    ops::Mode,
+    ops::{
+        self,
+        inside::{self, check_dest, holder},
+        Mode,
+    },
     paths,
     platform::{self, Modifiers},
     recent::{self, Reachable},
-    search::{self, Finds, Query},
+    search::{self, Finds, Places, Query},
     store::now_ms,
     survey::Survey,
     watch::Wanted,
@@ -47,10 +51,19 @@ pub fn reach_all(app: &App, list: &[String]) -> Result<Vec<PathBuf>> {
     list.iter().map(|path| reach(app, path)).collect()
 }
 
-/// 바꾸거나 지우는 것. 보기 전용으로 연결한 곳이면 거절한다.
+/// 바꾸거나 지우는 것. 보기 전용으로 연결한 곳이나 압축 파일 안이면 거절한다.
 pub fn change(app: &App, path: &str) -> Result<PathBuf> {
     app.connections.check_writable(&to_path(path)?)?;
-    reach(app, path)
+    let path = reach(app, path)?;
+    inside::check_writable(&path)?;
+    Ok(path)
+}
+
+/// 무엇을 넣을 폴더
+pub fn change_dir(app: &App, dir: &str) -> Result<PathBuf> {
+    let dir = change(app, dir)?;
+    check_dest(&dir)?;
+    Ok(dir)
 }
 
 fn change_all(app: &App, list: &[String]) -> Result<Vec<PathBuf>> {
@@ -59,7 +72,7 @@ fn change_all(app: &App, list: &[String]) -> Result<Vec<PathBuf>> {
 
 /// 새로 만들 것을 둘 폴더. 쓸 권한이 없는 곳이면 오래 걸리는 일을 시작하기 전에 거절한다.
 pub fn change_in(app: &App, dir: &str) -> Result<PathBuf> {
-    let dir = change(app, dir)?;
+    let dir = change_dir(app, dir)?;
     platform::can_add(&dir).at(&dir)?;
     Ok(dir)
 }
@@ -85,6 +98,7 @@ fn boot<R: Runtime>(window: WebviewWindow<R>, app: Shared) -> Result<Boot> {
         defaults: Settings::default(),
         folder_views: app.store.folder_views()?,
         favorites: app.store.favorites()?,
+        searches: app.store.searches()?,
         connections: app.connections.list(),
         disks: app.system.disks(),
         locations: app.system.locations(),
@@ -207,6 +221,9 @@ fn list_dir<R: Runtime>(
     if quiet && app.connections.peek(&dir) == Peek::Asleep {
         return Err(asleep(&dir));
     }
+    if let Some(entries) = app.connections.with_login(&dir, || app.archives.list(&dir))? {
+        return Ok(entries);
+    }
     let task = app.task(window.label(), id);
     let entries = app.connections.with_login(&dir, || {
         listing::list(&dir, &|| task.cancelled(), &mut |part| {
@@ -234,7 +251,9 @@ fn cancel<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64) {
 /// 그 가운데 `trees`는 안의 폴더를 펼쳐 보고 있는 것이고, `whole`은 하위 폴더의 파일까지 한꺼번에 보고 있는 것이다.
 #[tauri::command]
 fn watch<R: Runtime>(window: WebviewWindow<R>, app: Shared, dirs: Vec<String>, trees: Vec<String>, whole: Vec<String>) {
-    let paths = |list: Vec<String>| list.iter().filter_map(|dir| to_path(dir).ok()).collect();
+    // 압축 파일 안은 저절로 바뀌지 않는다.
+    let seen = |dir: &PathBuf| app.connections.peek(dir) == Peek::Asleep || check_dest(dir).is_ok();
+    let paths = |list: Vec<String>| list.iter().filter_map(|dir| to_path(dir).ok()).filter(seen).collect();
     app.engine.watcher().set(window.label(), Wanted { dirs: paths(dirs), trees: paths(trees), whole: paths(whole) });
 }
 
@@ -245,7 +264,43 @@ fn entry(app: Shared, path: String) -> Result<Entry> {
     if app.connections.peek(&path) == Peek::Asleep {
         return Err(asleep(&path));
     }
-    app.connections.with_login(&path, || listing::entry(&path).map_err(|e| AppError::from(e).at(&path)))
+    app.connections.with_login(&path, || entry_of(&app, &path))
+}
+
+pub fn entry_of(app: &App, path: &Path) -> Result<Entry> {
+    match app.archives.entry(path)? {
+        Some(entry) => Ok(entry),
+        None => listing::entry(path).map_err(|e| AppError::from(e).at(path)),
+    }
+}
+
+/// 경로에 압축 파일이 끼어 있으면 그 압축 파일. 화면이 그 안을 바꿀 수 없는 곳으로 다루게 한다.
+#[tauri::command]
+fn archive_above(app: Shared, path: String) -> Result<Option<String>> {
+    let path = to_path(&path)?;
+    let is_asleep = app.connections.peek(&path) == Peek::Asleep;
+    if is_asleep {
+        return Err(asleep(&path));
+    }
+    Ok(holder(&path.join("안")).map(|zip| paths::display(&zip)))
+}
+
+/// 디스크에 없는 것으로 보인 경로가 압축 파일 안을 가리키는지 본다.
+fn look_inside(app: &App, found: Resolved, base: Option<&Path>) -> Result<Resolved> {
+    let from_inside = base.is_some_and(|base| check_dest(base).is_err());
+    Ok(match found {
+        Resolved::Missing { path } => match app.archives.entry(Path::new(&path)) {
+            Ok(Some(entry)) if entry.is_dir => Resolved::Folder { path },
+            Ok(Some(_)) => {
+                Resolved::File { folder: Path::new(&path).parent().map(paths::display).unwrap_or_default(), path }
+            }
+            Err(error) if error.code == ErrorCode::Locked => return Err(error),
+            _ => Resolved::Missing { path },
+        },
+        // 압축 파일 안에서 `..`으로 올라온 것이다.
+        Resolved::File { path, .. } if from_inside && inside::is_archive(&path) => Resolved::Folder { path },
+        found => found,
+    })
 }
 
 /// 등록하지 않은 다른 컴퓨터의 주소면 접속하지 않고 주소라고만 알린다.
@@ -256,28 +311,37 @@ fn resolve(app: Shared, text: String, base: Option<String>) -> Result<Resolved> 
         if let Some(base) = base {
             app.connections.reach(base)?;
         }
-        return Ok(listing::resolve(&text, base));
+        return look_inside(&app, listing::resolve(&text, base), base);
     };
     let path = Path::new(&address.path);
     if address.kind != AddressKind::Share || !app.connections.knows(path) {
         return Ok(Resolved::Address { address: text.trim().to_string() });
     }
-    app.connections.with_login(path, || Ok(listing::resolve(&address.path, None)))
+    app.connections.with_login(path, || look_inside(&app, listing::resolve(&address.path, None), None))
 }
 
 #[tauri::command]
 fn complete(app: Shared, text: String) -> Result<Vec<String>> {
     // 적는 동안에 접속하지는 않는다.
     let open = app.connections.peek(&platform::expand(&text)) == Peek::Now;
-    Ok(if open { listing::complete(&text) } else { Vec::new() })
+    let look = |dir: &Path| app.archives.list(dir).ok().flatten();
+    Ok(if open { listing::complete(&text, &look) } else { Vec::new() })
 }
 
 #[tauri::command]
 fn folder_size<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64, path: String) -> Result<()> {
     let task = app.task(window.label(), id);
-    listing::folder_size(id, &reach(&app, &path)?, &|| task.cancelled(), &mut |sum| {
+    let mut tell = |sum: &FolderSize| {
         crate::app::emit_to(window.app_handle(), window.label(), CoreEvent::FolderSize(sum.clone()));
-    });
+    };
+    let path = reach(&app, &path)?;
+    if let Some(all) = app.archives.everything(&path)? {
+        let files = all.iter().filter(|entry| !entry.is_dir).count() as u64;
+        let bytes = all.iter().map(|entry| entry.size).sum();
+        tell(&FolderSize { id, bytes, files, folders: all.len() as u64 - files, done: true });
+        return Ok(());
+    }
+    listing::folder_size(id, &path, &|| task.cancelled(), &mut tell);
     Ok(())
 }
 
@@ -326,21 +390,31 @@ fn survey_forget<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64) {
     app.engine.surveys.forget(window.label(), id);
 }
 
-/// 하위 폴더까지 찾기 시작하고 먼저 찾은 것을 돌려준다. 그다음 것은 `search_more`로 가져간다.
+/// 찾기 시작하고 먼저 찾은 것을 돌려준다. 그다음 것은 `search_more`로 가져간다.
+/// `root`가 없으면 컴퓨터 전체에서 찾고, `asked`가 없으면 하위 폴더에 든 파일을 모두 모은다.
 #[tauri::command]
 fn search_in<R: Runtime>(
     window: WebviewWindow<R>,
     app: Shared,
     id: u64,
-    root: String,
-    text: String,
+    root: Option<String>,
+    asked: Option<Asked>,
     include_hidden: bool,
 ) -> Result<SearchProgress> {
-    let root = reach(&app, &root)?;
+    let root = root.map(|root| reach(&app, &root)).transpose()?;
+    let packed = root.as_ref().map_or(Ok(None), |root| app.archives.everything(root))?;
+    if packed.is_some() && asked.as_ref().is_some_and(|asked| !asked.inside.trim().is_empty()) {
+        return Err(AppError::unsupported("압축 파일 안에서는 문서 안의 글을 찾을 수 없습니다"));
+    }
     let (task, finds) = (app.task(window.label(), id), Arc::new(Finds::default()));
     app.finds.lock().insert((window.label().to_string(), id), finds.clone());
+    if let Some(entries) = packed {
+        search::among(entries, asked.as_ref(), &finds);
+        return Ok(app.found(window.label(), id));
+    }
     thread::spawn(move || {
-        search::run(&Query { root: &root, text: &text, include_hidden }, &|| task.cancelled(), &finds);
+        let places = root.map_or_else(search::everywhere, Places::inside);
+        search::run(&Query { places, asked: asked.as_ref(), include_hidden }, &|| task.cancelled(), &finds);
     });
     Ok(app.found(window.label(), id))
 }
@@ -348,6 +422,51 @@ fn search_in<R: Runtime>(
 #[tauri::command]
 fn search_more<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64) -> SearchProgress {
     app.found(window.label(), id)
+}
+
+fn searches_changed<R: Runtime>(handle: &AppHandle<R>, app: &App) -> Result<()> {
+    emit(handle, CoreEvent::Searches(app.store.searches()?));
+    Ok(())
+}
+
+/// 이미 저장한 검색이면 `false`
+#[tauri::command]
+fn save_search<R: Runtime>(
+    handle: AppHandle<R>,
+    app: Shared,
+    text: String,
+    root: Option<String>,
+    name: Option<String>,
+) -> Result<bool> {
+    let root = root.map(|root| to_path(&root)).transpose()?;
+    let added = app.store.save_search(&text, root.as_deref(), name.filter(|name| *name != text).as_deref())?;
+    searches_changed(&handle, &app)?;
+    Ok(added)
+}
+
+#[tauri::command]
+fn rename_search<R: Runtime>(handle: AppHandle<R>, app: Shared, id: i64, label: String) -> Result<()> {
+    app.store.rename_search(id, &label)?;
+    searches_changed(&handle, &app)
+}
+
+#[tauri::command]
+fn remove_search<R: Runtime>(handle: AppHandle<R>, app: Shared, id: i64) -> Result<()> {
+    app.store.remove_search(id)?;
+    searches_changed(&handle, &app)
+}
+
+/// 찾은 말을 기억한다.
+#[tauri::command]
+fn add_searched<R: Runtime>(handle: AppHandle<R>, app: Shared, text: String) -> Result<()> {
+    app.store.add_searched(&text, now_ms())?;
+    searches_changed(&handle, &app)
+}
+
+#[tauri::command]
+fn forget_searched<R: Runtime>(handle: AppHandle<R>, app: Shared) -> Result<()> {
+    app.store.forget_searched()?;
+    searches_changed(&handle, &app)
 }
 
 // ── 최근 파일과 자주 가는 폴더 ────────────────────────────────
@@ -372,7 +491,11 @@ fn visited_folders(app: Shared, shown: Vec<PathBuf>) -> Result<Vec<VisitedFolder
 fn hide_recent<R: Runtime>(handle: AppHandle<R>, app: Shared, path: Option<String>) -> Result<()> {
     match path {
         Some(path) => app.store.hide_recent(&to_path(&path)?, now_ms())?,
-        None => app.store.clear_recent(now_ms())?,
+        None => {
+            app.store.clear_recent(now_ms())?;
+            app.store.forget_searched()?;
+            searches_changed(&handle, &app)?;
+        }
     }
     emit(&handle, CoreEvent::Recent);
     Ok(())
@@ -514,10 +637,17 @@ fn set_read_only(app: Shared, id: i64, read_only: bool) -> Result<()> {
 // ── 파일 작업 ─────────────────────────────────────────────────
 
 /// 옮기면 원본도 사라지므로 원본이 있는 곳도 바꿀 수 있어야 한다.
+/// 압축 파일 안의 것은 고른 것만 풀어서 꺼낸다.
 fn send(app: &App, window: &str, mode: Mode, from: &[String], dir: &str) -> Result<()> {
-    let dir = change(app, dir)?;
+    let dir = change_dir(app, dir)?;
     let from = if mode == Mode::Move { change_all(app, from)? } else { reach_all(app, from)? };
-    app.engine.transfer(window, mode, from, dir);
+    let (packed, from): (Vec<_>, Vec<_>) = from.into_iter().partition(|path| holder(path).is_some());
+    if !packed.is_empty() {
+        app.engine.unpack(window, app.archives.orders(&packed, &dir)?);
+    }
+    if !from.is_empty() {
+        app.engine.transfer(window, mode, from, dir);
+    }
     Ok(())
 }
 
@@ -535,7 +665,9 @@ fn transfer<R: Runtime>(
 /// 바로 가기를 만들고, 만든 것의 경로를 돌려준다.
 #[tauri::command]
 fn link(app: Shared, paths: Vec<String>, dir: String) -> Result<Vec<String>> {
-    Ok(shown(&app.engine.link(&reach_all(&app, &paths)?, &change(&app, &dir)?)?))
+    let paths = reach_all(&app, &paths)?;
+    paths.iter().try_for_each(|path| inside::check_writable(path))?;
+    Ok(shown(&app.engine.link(&paths, &change_dir(&app, &dir)?)?))
 }
 
 #[tauri::command]
@@ -568,30 +700,36 @@ fn rename<R: Runtime>(
 }
 
 #[tauri::command]
-fn rename_many(app: Shared, paths: Vec<String>, base: String) -> Result<Vec<String>> {
-    Ok(shown(&app.engine.rename_many(&change_all(&app, &paths)?, &base)?))
+fn rename_many(app: Shared, paths: Vec<String>, how: Renaming) -> Result<Vec<String>> {
+    Ok(shown(&app.engine.rename_many(&change_all(&app, &paths)?, &how)?))
+}
+
+/// `rename_many`가 바꿀 이름을 고른 차례대로 돌려준다. 아무것도 바꾸지 않는다.
+#[tauri::command]
+fn plan_names(app: Shared, paths: Vec<String>, how: Renaming) -> Result<Vec<String>> {
+    Ok(ops::new_names(&reach_all(&app, &paths)?, &how)?.iter().map(|path| paths::file_name(path)).collect())
 }
 
 #[tauri::command]
 fn new_folder<R: Runtime>(window: WebviewWindow<R>, app: Shared, dir: String, admin: bool) -> Result<String> {
     let owner = admin.then(|| owner(&window));
-    Ok(paths::display(&app.engine.new_folder(&change(&app, &dir)?, owner)?))
+    Ok(paths::display(&app.engine.new_folder(&change_dir(&app, &dir)?, owner)?))
 }
 
 /// 새 폴더를 만들어 고른 것을 모두 넣는다.
 #[tauri::command]
 fn new_folder_with(app: Shared, paths: Vec<String>, dir: String) -> Result<String> {
-    Ok(paths::display(&app.engine.new_folder_with(&change_all(&app, &paths)?, &change(&app, &dir)?)?))
+    Ok(paths::display(&app.engine.new_folder_with(&change_all(&app, &paths)?, &change_dir(&app, &dir)?)?))
 }
 
 #[tauri::command]
 fn new_file(app: Shared, dir: String, ext: String) -> Result<String> {
-    Ok(paths::display(&app.engine.new_file(&change(&app, &dir)?, &ext)?))
+    Ok(paths::display(&app.engine.new_file(&change_dir(&app, &dir)?, &ext)?))
 }
 
 #[tauri::command]
 fn new_shortcut(app: Shared, dir: String) -> Result<()> {
-    platform::new_shortcut(&change(&app, &dir)?)
+    platform::new_shortcut(&change_dir(&app, &dir)?)
 }
 
 #[tauri::command]
@@ -654,7 +792,10 @@ fn dismiss_job(app: Shared, id: u64) {
 /// 담고, 새로 담은 수를 돌려준다. 이미 담긴 폴더 안의 것뿐이면 0이다.
 #[tauri::command]
 fn shelve(app: Shared, paths: Vec<String>) -> Result<usize> {
-    app.engine.shelve(&reach_all(&app, &paths)?)
+    let paths = reach_all(&app, &paths)?;
+    // 모아 둔 것은 옮길 수도 있어야 하고, 앱을 다시 켜도 제자리에 있어야 한다.
+    paths.iter().try_for_each(|path| inside::check_writable(path))?;
+    app.engine.shelve(&paths)
 }
 
 #[tauri::command]
@@ -673,7 +814,7 @@ fn check_shelf(app: Shared) {
 /// 모아 둔 것을 모두 `dir`로 보낸다.
 #[tauri::command]
 fn send_shelf<R: Runtime>(window: WebviewWindow<R>, app: Shared, mode: Mode, dir: String) -> Result<()> {
-    let dir = change(&app, &dir)?;
+    let dir = change_dir(&app, &dir)?;
     for entry in app.engine.shelf() {
         if mode == Mode::Move {
             change(&app, &entry.path)?;
@@ -712,11 +853,16 @@ fn purge<R: Runtime>(handle: AppHandle<R>, app: Shared, ids: Option<Vec<String>>
 
 // ── 클립보드와 끌어 놓기 ──────────────────────────────────────
 
+/// 압축 파일 안의 것은 꺼내서 담아, 다른 프로그램에도 붙여넣을 수 있게 한다. 너무 크면 그대로 담아 두고, 이 앱에 붙여넣을 때 꺼낸다.
 #[tauri::command]
 fn copy<R: Runtime>(handle: AppHandle<R>, app: Shared, paths: Vec<String>, cut: bool) -> Result<()> {
-    let paths: Vec<PathBuf> = paths.iter().map(|path| to_path(path)).collect::<Result<_>>()?;
+    let mut paths: Vec<PathBuf> = paths.iter().map(|path| to_path(path)).collect::<Result<_>>()?;
     if cut {
-        paths.iter().try_for_each(|path| app.connections.check_writable(path))?;
+        paths
+            .iter()
+            .try_for_each(|path| app.connections.check_writable(path).and_then(|()| inside::check_writable(path)))?;
+    } else if let Some(out) = app.archives.hand_out(paths.clone(), &|| false)? {
+        paths = out;
     }
     platform::set_clipboard(&paths, cut)?;
     emit(&handle, CoreEvent::Clipboard(platform::clipboard()));
@@ -737,7 +883,7 @@ fn paste<R: Runtime>(window: WebviewWindow<R>, app: Shared, dir: String, picture
         }
         return Ok(None);
     }
-    let dir = change(&app, &dir)?;
+    let dir = change_dir(&app, &dir)?;
     let text = if picture { None } else { platform::clipboard_text() };
     let made = if let Some(text) = text {
         app.engine.new_file_with(&dir, "글자", ".txt", text.as_bytes())?
@@ -756,7 +902,11 @@ fn paste<R: Runtime>(window: WebviewWindow<R>, app: Shared, dir: String, picture
 fn drag_out<R: Runtime>(window: WebviewWindow<R>, app: Shared, paths: Vec<String>) -> Result<()> {
     let paths = reach_all(&app, &paths)?;
     // 보기 전용인 곳에서는 복사만 할 수 있다. 옮기면 원본이 사라진다.
-    let movable = paths.iter().all(|path| app.connections.check_writable(path).is_ok());
+    let can_move = |path: &PathBuf| app.connections.check_writable(path).is_ok() && holder(path).is_none();
+    let movable = paths.iter().all(can_move);
+    let Some(paths) = app.archives.hand_out(paths, &|| false)? else {
+        return Err(AppError::unsupported("커서 밖으로 바로 끌 수 없습니다. 먼저 폴더에 꺼내 주세요"));
+    };
     let (tx, rx) = mpsc::channel();
     let owner = owner(&window);
     // 마우스를 잡고 있는 창의 스레드에서 시작해야 한다.
@@ -775,9 +925,14 @@ fn modifiers() -> Modifiers {
 #[tauri::command]
 fn open<R: Runtime>(handle: AppHandle<R>, app: Shared, path: String) -> Result<()> {
     let path = reach(&app, &path)?;
-    platform::open(&path).map_err(|e| e.at(&path))?;
-    app.store.add_recent(&path, now_ms())?;
-    emit(&handle, CoreEvent::Recent);
+    platform::open(&app.archives.open_outside(&path)?).map_err(|e| e.at(&path))?;
+    used(&handle, &app, &path)
+}
+
+/// 최근 파일에 적는다. 압축 파일 안의 것은 압축 파일을 연 것이다.
+fn used<R: Runtime>(handle: &AppHandle<R>, app: &App, path: &Path) -> Result<()> {
+    app.store.add_recent(&holder(path).unwrap_or_else(|| path.to_path_buf()), now_ms())?;
+    emit(handle, CoreEvent::Recent);
     Ok(())
 }
 
@@ -791,20 +946,19 @@ fn open_with<R: Runtime>(
 ) -> Result<()> {
     let owner = owner(&window);
     let path = reach(&app, &path)?;
+    let real = app.archives.open_outside(&path)?;
     match program {
-        Some(program) => platform::open_with(&path, &program),
-        None => platform::choose_program(&path, owner),
+        Some(program) => platform::open_with(&real, &program),
+        None => platform::choose_program(&real, owner),
     }
     .map_err(|e| e.at(&path))?;
-    app.store.add_recent(&path, now_ms())?;
-    emit(&handle, CoreEvent::Recent);
-    Ok(())
+    used(&handle, &app, &path)
 }
 
 /// Windows의 연결 프로그램 창. 여기에서 기본 프로그램을 바꾼다.
 #[tauri::command]
 fn change_program(app: Shared, path: String) -> Result<()> {
-    platform::change_program(&reach(&app, &path)?)
+    platform::change_program(&app.archives.open_outside(&reach(&app, &path)?)?)
 }
 
 #[tauri::command]
@@ -877,6 +1031,7 @@ fn shortcut_target(app: Shared, path: String) -> Result<Option<ShortcutTarget>> 
 #[tauri::command]
 fn set_settings<R: Runtime>(handle: AppHandle<R>, app: Shared, settings: Settings) -> Result<()> {
     app.store.set_settings(&settings)?;
+    windows::set_theme(&handle, settings.theme);
     emit(&handle, CoreEvent::Settings(settings));
     Ok(())
 }
@@ -982,6 +1137,7 @@ fn all<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
         cancel,
         watch,
         entry,
+        archive_above,
         resolve,
         complete,
         folder_size,
@@ -992,6 +1148,11 @@ fn all<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
         survey_forget,
         search_in,
         search_more,
+        save_search,
+        rename_search,
+        remove_search,
+        add_searched,
+        forget_searched,
         recent_files,
         frequent_folders,
         visited_folders,
@@ -1020,6 +1181,7 @@ fn all<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
         delete,
         rename,
         rename_many,
+        plan_names,
         new_folder,
         new_folder_with,
         new_file,
@@ -1083,8 +1245,12 @@ fn all<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
         project::plan_bundle,
         project::bundle,
         archive::unpack,
+        archive::unlock,
         archive::plan_pack,
         archive::pack,
+        convert::convert_pictures,
+        convert::plan_merge,
+        convert::merge_pdfs,
         tidy::tidy_look,
         tidy::tidy_details,
         tidy::tidy_same,

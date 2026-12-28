@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import type { AppError, Boot, BuildProgress, Conflict, Job } from '../src/bindings/core';
 import {
-  APP, cleanOf, CONNECTIONS, entriesOf, HOME, KINDS, LONG, LONG_APP, LONGS, NEWER, NOW, PHOTOS, PICTURES, planOf, projectAt, SETTINGS, SITE, surveyOf, untidyOf,
+  APP, cleanOf, CONNECTIONS, entriesOf, HOME, INSIDE_ZIP, KINDS, LONG, LONG_APP, LONGS, NEWER, NOW, PDFS, PHOTOS, PICTURES, planOf, projectAt, SETTINGS, SITE, surveyOf, untidyOf,
 } from './sample';
 import { item, pick } from './menus';
 import { problem, row } from './windows';
@@ -280,6 +280,29 @@ export const SCENES: Record<string, Scene> = {
     await page.keyboard.press('Control+f');
     await page.locator('.search input').fill('없는 이름');
   } },
+  '찾기 조건': {
+    boot: { ...open(`${HOME}\\Documents`), searches: { saved: [], recent: ['종류:사진 날짜:올해', `${LONG} 크기:>10MB`] } },
+    act: async (page) => {
+      await page.keyboard.press('Control+f');
+      await page.locator('.search input').fill('보고 종류:문서 크기:많이');
+      await page.getByRole('button', { name: '찾기 조건' }).click();
+      await expect(page.locator('.menu')).toBeVisible();
+    },
+  },
+  '컴퓨터 전체에서 찾은 것': {
+    boot: { ...open(SITE), searches: { saved: [{ id: 1, name: '올해 만든 문서', text: '종류:문서 날짜:올해', root: null }, { id: 2, name: LONG, text: LONG, root: SITE }], recent: [] } },
+    act: async (page) => {
+      await page.locator('.side-item').filter({ hasText: '올해 만든 문서' }).click();
+      await expect(page.locator('.status')).toContainText('컴퓨터 전체에서');
+      await page.locator('.row').first().click();
+    },
+  },
+  '문서 안에서 찾지 못한 것': { boot: open(`${HOME}\\Documents`), act: async (page) => {
+    await page.keyboard.press('Control+f');
+    await page.locator('.search input').fill('없는 이름');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: '문서 안에서 찾기' })).toBeVisible();
+  } },
   '경로 입력': { boot: open(`${HOME}\\Documents`), act: async (page) => {
     await page.keyboard.press('Control+l');
     await page.getByLabel('경로 입력').fill(`${HOME}\\D`);
@@ -398,7 +421,29 @@ export const SCENES: Record<string, Scene> = {
     await page.keyboard.press('Control+a');
     await page.keyboard.press('F2');
     await page.getByLabel('새 이름').fill(LONG);
+    await expect(page.locator('.renames > li').first()).toBeVisible();
   } },
+  '한꺼번에 글자 바꾸기': { boot: open(`${HOME}\\Documents`), act: async (page) => {
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('F2');
+    await page.getByRole('button', { name: '글자 바꾸기' }).click();
+    await page.getByLabel('찾을 글자').fill('고객');
+    await page.getByLabel('바꿀 글자').fill(`${LONG} 새로 만난 손님`);
+    await expect(page.locator('.renames > li').first()).toBeVisible();
+  } },
+  '패널에 나온 폴더의 안': { boot: open(HOME), act: async (page) => {
+    await row(page, 'Documents').click();
+    const narrow = await page.evaluate(() => innerWidth < 1080 * (parseFloat(getComputedStyle(document.documentElement).fontSize) / 16));
+    if (narrow) await page.getByRole('button', { name: '오른쪽 패널', exact: true }).click();
+    await expect(page.locator('.small-take[data-look="ready"] .shot-sum')).toBeVisible();
+  } },
+  '다녀온 곳': {
+    boot: { tabs: { active: 0, tabs: [{ ...tab({ ...visit(SITE), visits: [HOME, `${HOME}\\Documents`, `${HOME}\\Documents\\${LONG}`, SITE].map((path) => visit(path).visits[0]!), at: 3 }) }] } },
+    act: async (page) => {
+      await page.getByRole('button', { name: '뒤로' }).click({ button: 'right' });
+      await expect(page.locator('.menu-item')).toHaveCount(3);
+    },
+  },
   '이름 변경': { boot: open(`${HOME}\\Documents`), act: async (page) => {
     await page.locator('.row', { hasText: '고객' }).nth(1).click();
     await page.keyboard.press('F2');
@@ -532,6 +577,25 @@ export const SCENES: Record<string, Scene> = {
     await page.getByLabel('비밀번호', { exact: true }).fill('한글 비밀번호');
     await expect(page.getByRole('alert')).toBeVisible();
   } },
+  '사진 변환': { boot: open(LONGS), act: async (page) => {
+    await row(page, `${LONG}.jpg`).click({ button: 'right' });
+    await pick(page, '사진 변환');
+    await page.getByRole('dialog').getByRole('button', { name: 'PNG' }).click();
+  } },
+  'PDF 합치기': { boot: open(PDFS), act: async (page) => {
+    await row(page, `${LONG}.pdf`).click();
+    await row(page, `${LONG}.pdf 사본.pdf`).click({ modifiers: ['ControlOrMeta'] });
+    await row(page, `${LONG}.pdf 사본.pdf`).click({ button: 'right' });
+    await pick(page, 'PDF 합치기');
+    await page.getByRole('dialog').getByLabel('이름', { exact: true }).press('Enter');
+    await expect(page.getByRole('alert').filter({ hasText: '같은 이름이 이미 있습니다' })).toBeVisible();
+  } },
+  '합칠 수 없는 PDF': {
+    boot: { ...open(PDFS), jobs: [job({ kind: 'merge', phase: 'done', count: 2, firstName: `${LONG}.pdf`, dest: PDFS, failures: [
+      { path: `${PDFS}\\${LONG}.pdf`, name: `${LONG}.pdf`, error: { code: 'unsupported', message: '암호가 걸려 있어 합칠 수 없습니다', path: null, program: null } },
+    ] })] },
+    act: press('자세히'),
+  },
   '잠긴 zip': { boot: open(LONGS), act: async (page) => {
     await row(page, `${LONG}.zip`).click({ button: 'right' });
     await pick(page, '압축 풀기');
@@ -539,6 +603,25 @@ export const SCENES: Record<string, Scene> = {
     await page.keyboard.press('Enter');
     await expect(page.getByRole('alert')).toContainText('맞지 않습니다');
   } },
+  '압축 파일 안': { boot: open(INSIDE_ZIP), act: async (page) => {
+    await row(page, '사진').click();
+    await row(page, '읽어보기.txt').click({ modifiers: ['ControlOrMeta'] });
+  } },
+  '압축 파일 안의 메뉴': { boot: open(INSIDE_ZIP), act: async (page) => {
+    await row(page, '첫 화면.png').click({ button: 'right' });
+    await item(page, '꺼내기').hover();
+    await expect(page.locator('.menu')).toHaveCount(2);
+  } },
+  '열지 못한 압축 파일': {
+    boot: open(INSIDE_ZIP), answers: { list_dir: () => Promise.reject(problem('other', INSIDE_ZIP, '압축 파일이 손상되었거나 이 앱이 모르는 형식이라 열 수 없습니다')) },
+  },
+  '비밀번호를 적지 않은 압축 파일': {
+    boot: open(INSIDE_ZIP), answers: { list_dir: fail('locked', INSIDE_ZIP) },
+    act: async (page) => {
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('button', { name: '비밀번호 적기' })).toBeVisible();
+    },
+  },
   '일부를 풀지 못한 zip': {
     boot: { ...open(LONGS), jobs: [job({ kind: 'unpack', phase: 'done', count: 1, firstName: `${LONG}.zip`, dest: LONGS, filesDone: 1280, links: 3, failures: [
       { path: `${LONGS}\\${LONG}\\${LONG}.jpg`, name: `${LONG}.jpg`, error: { code: 'other', message: '압축 파일이 손상되어 읽을 수 없습니다', path: null, program: null } },
@@ -590,7 +673,7 @@ export const SCENES: Record<string, Scene> = {
   '미리보기 · 글만 보이는 문서': look('doc', (page) => seek(page, '고객')),
   '미리보기 · 압축 파일': look('zip'),
   '미리보기 · 영상': look('mov'),
-  '미리보기 · 열 수 없는 파일': look('7z'),
+  '미리보기 · 열 수 없는 파일': look('psd'),
   '미리보기 · 큰 파일': { boot: open(LONGS), act: async (page) => {
     // 글자가 크면 아래쪽에 있어 바로 보이지 않는다.
     await row(page, `${LONG}.jpg`).click();

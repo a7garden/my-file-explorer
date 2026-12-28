@@ -26,7 +26,7 @@ export function Shelf({ small }: { small: boolean }) {
   const shelf = useCore((state) => state.shelf);
   const dir = useTabs((state) => act.insideOf(activePane(state)));
   const name = useCore((state) => (dir === null ? '' : placeName(state, dir)));
-  const locked = useCore((state) => dir !== null && act.isLocked(dir, state));
+  const locked = useCore((state) => dir !== null && act.isSealed(dir, state));
   const wide = !small && dir !== null && !locked;
   const [open, setOpen] = useState(false);
   const count = useRef<HTMLElement>(null);

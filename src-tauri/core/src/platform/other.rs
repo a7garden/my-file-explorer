@@ -3,9 +3,13 @@
 
 use super::{DataPlaces, Elevated, Flags, Login, Modifiers, OffLimits, UsualPlaces};
 use crate::{
+    convert::picture::{same, Pixels},
     error::{AppError, ErrorCode, Result},
     listing::millis,
-    model::{Clipboard, Disk, DiskKind, KnownFolder, Location, NewTemplate, Program, Programs, ShortcutTarget, Space},
+    model::{
+        Clipboard, Disk, DiskKind, KnownFolder, Location, NewTemplate, PictureFormat, Program, Programs,
+        ShortcutTarget, Space,
+    },
     ops::Volume,
     paths,
     preview::picture,
@@ -34,6 +38,34 @@ pub fn flags(name: &str, meta: &Metadata) -> Flags {
 /// 내용이 인터넷에만 있는지
 pub fn is_online(_meta: &Metadata) -> bool {
     false
+}
+
+/// 검색 색인은 Windows에만 있다.
+pub mod index {
+    use crate::model::Asked;
+    use std::{
+        fs::Metadata,
+        path::{Path, PathBuf},
+    };
+
+    pub fn ask(_asked: &Asked, _root: Option<&Path>, _most: usize, _found: &mut dyn FnMut(PathBuf) -> bool) {}
+
+    #[derive(Default)]
+    pub struct Covered;
+
+    impl Covered {
+        pub fn new() -> Self {
+            Self
+        }
+
+        pub fn holds(&self, _dir: &Path) -> bool {
+            false
+        }
+
+        pub fn reads(&self, _ext: &str, _meta: &Metadata) -> bool {
+            false
+        }
+    }
 }
 
 pub fn size_on_disk(_path: impl FnOnce() -> PathBuf, meta: &Metadata) -> u64 {
@@ -447,16 +479,40 @@ pub fn decode_picture(path: &Path) -> Result<Vec<u8>> {
     Err(AppError::unsupported("Windows에서만 볼 수 있는 사진입니다").at(path))
 }
 
-/// Windows가 아닌 곳에서는 PNG만 줄인다. 한 점이 차지할 자리의 가운데 색을 고른다.
 pub fn thumbnail(path: &Path, side: u32) -> Result<Vec<u8>> {
     let broken = || AppError::unsupported("축소판을 만들 수 없는 파일입니다").at(path);
-    let mut decoder = png::Decoder::new(io::BufReader::new(File::open(path)?));
+    let (small, width, height) = shrunk(&std::fs::read(path)?, side).ok_or_else(broken)?;
+    picture::png(small, width, height).ok_or_else(broken)
+}
+
+/// 바꿀 사진을 푼다. 이미 `format`이고 줄일 것도 없으면 풀지 않고 `None`을 돌려준다.
+pub fn pixels(bytes: &[u8], format: PictureFormat, longest: Option<u32>) -> Result<Option<Pixels>> {
+    let size = png::Decoder::new(io::Cursor::new(bytes)).read_info().map(|reader| reader.info().size());
+    let most = longest.unwrap_or(u32::MAX);
+    if same(bytes, format) && size.map_or(longest.is_none(), |(width, height)| width.max(height) <= most) {
+        return Ok(None);
+    }
+    shrunk(bytes, most).map(Some).ok_or_else(|| AppError::unsupported("Windows에서만 풀 수 있는 사진입니다"))
+}
+
+pub fn jpeg((pixels, width, height): &Pixels) -> Result<Vec<u8>> {
+    let mut made = Vec::new();
+    jpeg_encoder::Encoder::new(&mut made, 92)
+        .encode(pixels, *width as u16, *height as u16, jpeg_encoder::ColorType::Bgra)
+        .map_err(|error| AppError::other(error.to_string()))?;
+    Ok(made)
+}
+
+/// Windows가 아닌 곳에서는 PNG만 줄인다. 한 점이 차지할 자리의 가운데 색을 고른다.
+fn shrunk(bytes: &[u8], side: u32) -> Option<Pixels> {
+    let mut decoder = png::Decoder::new(io::Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::ALPHA | png::Transformations::STRIP_16);
-    let mut reader = decoder.read_info().map_err(|_| broken())?;
-    let mut pixels = vec![0; reader.output_buffer_size().ok_or_else(broken)?];
-    let info = reader.next_frame(&mut pixels).map_err(|_| broken())?;
+    let mut reader = decoder.read_info().ok()?;
+    let mut pixels = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut pixels).ok()?;
     let samples = info.color_type.samples();
-    let longest = info.width.max(info.height).max(side);
+    let longest = info.width.max(info.height);
+    let side = side.min(longest);
     let shrink = |length: u32| (length * side / longest).max(1);
     let (width, height) = (shrink(info.width), shrink(info.height));
     let mut small = Vec::with_capacity((width * height * 4) as usize);
@@ -467,11 +523,11 @@ pub fn thumbnail(path: &Path, side: u32) -> Result<Vec<u8>> {
             small.extend_from_slice(&match *from {
                 [red, green, blue, alpha] => [blue, green, red, alpha],
                 [gray, alpha] => [gray, gray, gray, alpha],
-                _ => return Err(broken()),
+                _ => return None,
             });
         }
     }
-    picture::png(small, width, height).ok_or_else(broken)
+    Some((small, width, height))
 }
 
 pub fn small_picture(path: &Path, side: u32) -> Result<Vec<u8>> {

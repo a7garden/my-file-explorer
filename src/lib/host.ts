@@ -5,6 +5,7 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import type {
   Address,
   AppError,
+  Asked,
   Archive,
   Boot,
   BuildGoal,
@@ -26,10 +27,12 @@ import type {
   Modifiers,
   NewTemplate,
   PackPlan,
+  PictureFormat,
   PictureInfo,
   Programs,
   Project,
   RecentItem,
+  Renaming,
   Resolved,
   SearchProgress,
   Settings,
@@ -108,6 +111,8 @@ export const host = {
   /** `dirs` 가운데 `trees`는 안의 폴더를 펼쳐 보고 있는 것이고, `whole`은 하위 폴더의 파일까지 한꺼번에 보고 있는 것이다. */
   watch: (dirs: string[], trees: string[], whole: string[]) => invoke<void>('watch', { dirs, trees, whole }),
   entry: (path: string) => invoke<Entry>('entry', { path }),
+  /** 이 폴더가 압축 파일이거나 그 안에 있으면 그 압축 파일 */
+  archiveAbove: (path: string) => invoke<string | null>('archive_above', { path }),
   resolve: (text: string, base: string | null) => ask<Resolved>('resolve', { text, base }),
   complete: (text: string) => invoke<string[]>('complete', { text }),
   folderSize: (id: number, path: string) => ask<void>('folder_size', { id, path }),
@@ -140,10 +145,19 @@ export const host = {
   openStorageSettings: () => invoke<void>('open_storage_settings'),
   openDriveOptimizer: () => invoke<void>('open_drive_optimizer'),
 
-  /** 하위 폴더까지 찾기 시작하고 먼저 찾은 것을 받는다. 다 찾은 것이 아니면 `searchMore`로 이어서 받는다. `text`가 비어 있으면 파일을 모두 모은다. */
-  search: (id: number, root: string, text: string, includeHidden: boolean) =>
-    ask<SearchProgress>('search_in', { id, root, text, includeHidden }),
+  /**
+   * 찾기 시작하고 먼저 찾은 것을 받는다. 다 찾은 것이 아니면 `searchMore`로 이어서 받는다.
+   * `root`가 없으면 컴퓨터 전체에서 찾고, `asked`가 없으면 하위 폴더에 든 파일을 모두 모은다.
+   */
+  search: (id: number, root: string | null, asked: Asked | null, includeHidden: boolean) =>
+    ask<SearchProgress>('search_in', { id, root, asked, includeHidden }),
   searchMore: (id: number) => ask<SearchProgress>('search_more', { id }),
+  /** 이미 저장한 검색이면 거짓. `root`가 없으면 컴퓨터 전체다. */
+  saveSearch: (text: string, root: string | null, name: string | null = null) => invoke<boolean>('save_search', { text, root, name }),
+  renameSearch: (id: number, label: string) => invoke<void>('rename_search', { id, label }),
+  removeSearch: (id: number) => invoke<void>('remove_search', { id }),
+  addSearched: (text: string) => invoke<void>('add_searched', { text }),
+  forgetSearched: () => invoke<void>('forget_searched'),
 
   // 미리보기. 첫 번째 것만 새로 접속하거나 로그인을 묻는다. `id`와 `task`는 그만둘 때 `cancel`에 넘기는 번호다.
   previewFile: (path: string) => ask<Entry>('preview_file', { path }),
@@ -153,7 +167,9 @@ export const host = {
   pictureInfo: (path: string) => invoke<PictureInfo>('picture_info', { path }),
   /** 가장 긴 변이 `side`인 축소판(PNG). 만들 수 없는 파일이면 비어 있다. */
   thumbnail: (path: string, side: number) => invoke<ArrayBuffer>('thumbnail', { path, side }),
-  listArchive: (path: string) => invoke<Archive>('list_archive', { path }),
+  /** `quiet`이면 지나가다 보인 것이라 비밀번호를 묻지 않는다. */
+  listArchive: (path: string, quiet = false) =>
+    quiet ? invoke<Archive>('list_archive', { path }) : ask<Archive>('list_archive', { path }, true),
   /** 모양을 그릴 수 없는 워드와 PPT 문서에서 글만 */
   readWords: (path: string) => invoke<WordsPart[]>('read_words', { path }),
   /** 엑셀 파일의 시트. `id`는 그만둘 때 `cancel`에 넘기는 번호다. */
@@ -204,7 +220,9 @@ export const host = {
   trash: (paths: string[]) => ask<void>('trash', { paths }),
   delete: (paths: string[]) => ask<void>('delete', { paths }),
   rename: (path: string, name: string, admin: boolean) => ask<string>('rename', { path, name, admin }),
-  renameMany: (paths: string[], base: string) => ask<string[]>('rename_many', { paths, base }),
+  renameMany: (paths: string[], how: Renaming) => ask<string[]>('rename_many', { paths, how }),
+  /** `renameMany`가 바꿀 이름을 고른 차례대로. 아무것도 바꾸지 않는다. */
+  planNames: (paths: string[], how: Renaming) => invoke<string[]>('plan_names', { paths, how }),
   newFolder: (dir: string, admin: boolean) => ask<string>('new_folder', { dir, admin }),
   /** `paths`를 모두 넣은 새 폴더를 `dir`에 만든다. */
   newFolderWith: (paths: string[], dir: string) => ask<string>('new_folder_with', { paths, dir }),
@@ -242,11 +260,20 @@ export const host = {
   bundle: (path: string, dest: string, extras: BundleExtras) => ask<void>('bundle', { path, dest, extras }),
 
   // 압축
-  /** 잠긴 zip에 맞는 비밀번호가 없으면 아무것도 풀지 않고 `locked` 오류로 그 zip을 알린다. */
-  unpack: (paths: string[], dest: string | null, passwords: string[]) => ask<void>('unpack', { paths, dest, passwords }),
+  /** 잠긴 압축 파일의 비밀번호를 모르면 물어본 다음에 시작한다. */
+  unpack: (paths: string[], dest: string | null) => ask<void>('unpack', { paths, dest }),
+  /** 맞는 비밀번호면 앱을 닫을 때까지 기억하고 참을 돌려준다. */
+  unlock: (path: string, password: string) => invoke<boolean>('unlock', { path, password }),
   /** `dest`가 없으면 고른 것의 옆이다. 거기에 쓸 수 없으면 다른 폴더를 권한다. */
   planPack: (paths: string[], dest: string | null) => ask<PackPlan>('plan_pack', { paths, dest }),
   pack: (paths: string[], dest: string, name: string, password: string | null) => ask<void>('pack', { paths, dest, name, password }),
+
+  // 사진 변환과 PDF 합치기
+  /** `dest`가 없으면 원본의 옆이다. */
+  convertPictures: (paths: string[], format: PictureFormat, longest: number | null, dest: string | null) =>
+    ask<void>('convert_pictures', { paths, format, longest, dest }),
+  planMerge: (paths: string[], dest: string | null) => ask<PackPlan>('plan_merge', { paths, dest }),
+  mergePdfs: (paths: string[], dest: string, name: string) => ask<void>('merge_pdfs', { paths, dest, name }),
 
   // 휴지통
   trashEntries: () => invoke<TrashEntry[]>('trash_entries'),

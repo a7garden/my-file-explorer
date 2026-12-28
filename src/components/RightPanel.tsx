@@ -4,16 +4,16 @@ import * as act from '../actions';
 import type { Disk, Entry } from '../bindings/core';
 import { useCurrentFolder } from './Sidebar';
 import { count, diskSize, fileSize, fullDate, toward, when } from '../lib/format';
-import { diskIcon, isProgram, isZip, kindOf } from '../lib/kinds';
+import { diskIcon, isProgram, isArchive, kindOf } from '../lib/kinds';
 import { useSoftChange } from '../lib/motion';
 import { extOf, nameOf, parentOf, samePath } from '../lib/paths';
 import { openConnectionMenu, openDiskMenu, openPanelMenu } from '../menus';
 import { canClean } from '../state/clean';
 import { connectionOf, placeName, shownName, useCore } from '../state/core';
 import { chosenOne, usePanel } from '../state/panel';
-import { isOwnZip, programsOf, startMeasuring, stopMeasuring, useMeasured, useProgramNames } from '../state/places';
+import { isOwnArchive, programsOf, startMeasuring, stopMeasuring, useMeasured, useProgramNames } from '../state/places';
 import { canSurvey, seenBy, useSurvey } from '../state/survey';
-import { activePane, activeTab, folder, go, LEFT, openClean, openSurvey, pathOf, previewed, useTabs } from '../state/tabs';
+import { activePane, activeTab, folder, go, isBesides, LEFT, openClean, openSurvey, pathOf, previewed, useTabs } from '../state/tabs';
 import { useUi, type At } from '../state/ui';
 import { isNarrow } from '../state/widths';
 import { unpack } from '../zip';
@@ -124,6 +124,8 @@ function Info({ entry, here }: { entry: Entry; here: string | null }) {
   const shown = usePanelShown();
   const state = useCore();
   const parent = parentOf(entry.path);
+  // 단으로 볼 때는 고른 폴더의 안이 옆 단에 나와 있다.
+  const beside = useTabs((tabs) => entry.isDir && isBesides(activePane(tabs), entry.path));
   const program = useProgramNames((names) => names[extOf(entry.name)]?.default);
   useEffect(() => {
     if (!entry.isDir && !isProgram(entry.name)) void programsOf(entry.path);
@@ -132,7 +134,7 @@ function Info({ entry, here }: { entry: Entry; here: string | null }) {
     <>
       <h2>정보</h2>
       <div className="card info">
-        {panelPreview ? <SmallPreview entry={entry} shown={shown} /> : <FileIcon key={entry.path} entry={entry} />}
+        {panelPreview ? <SmallPreview entry={entry} shown={shown} bare={beside} /> : <FileIcon key={entry.path} entry={entry} />}
         <h3>{shownName(entry, showExtensions)}</h3>
         <p className="info-kind">{kindOf(entry).label}</p>
         <dl hidden={!panelInfo}>
@@ -160,9 +162,9 @@ function Info({ entry, here }: { entry: Entry; here: string | null }) {
           )}
         </dl>
         <div className="info-does">
-          {!entry.isDir && isZip(entry.name) && <Button kind="primary" onClick={() => void unpack([entry.path])}>압축 풀기</Button>}
+          {!entry.isDir && isArchive(entry.name) && <Button kind="primary" onClick={() => void unpack([entry.path])}>압축 풀기</Button>}
           <Button onClick={() => void act.openEntry(activePane().id, entry)}>
-            {program && !entry.isDir && !isProgram(entry.name) && !isOwnZip(entry.name, program) ? `${toward(program.name)} 열기` : '열기'}
+            {program && !entry.isDir && !isProgram(entry.name) && !isOwnArchive(entry.name, program) ? `${toward(program.name)} 열기` : '열기'}
           </Button>
         </div>
       </div>

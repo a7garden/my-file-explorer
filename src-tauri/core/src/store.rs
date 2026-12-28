@@ -2,7 +2,7 @@
 
 use crate::{
     error::Result,
-    model::{Favorite, FolderViews, Settings, SidebarSectionId, ViewChange},
+    model::{Favorite, FolderViews, SavedSearch, Searches, Settings, SidebarSectionId, ViewChange},
     paths,
 };
 use parking_lot::Mutex;
@@ -16,6 +16,8 @@ pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 const VISIT_DAYS: i64 = 30;
 const RECENT_DAYS: i64 = 90;
 const RECENT_MAX: i64 = 1000;
+/// 기억해 두는 찾은 말의 수
+const SEARCHED_MAX: i64 = 10;
 
 /// 버전마다 한 번씩 차례로 실행한다. 이미 배포한 줄은 고치지 않고 뒤에 더한다.
 const MIGRATIONS: &[&str] = &[
@@ -61,6 +63,16 @@ const MIGRATIONS: &[&str] = &[
         command TEXT NOT NULL,
         PRIMARY KEY (path_key, command)
     );
+",
+    // 즐겨찾기에 둔 검색. `root`가 비어 있으면 컴퓨터 전체에서 찾는다.
+    "
+    CREATE TABLE searches (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        text TEXT NOT NULL,
+        root TEXT,
+        label TEXT
+    );
+    CREATE TABLE searched (text TEXT PRIMARY KEY, at INTEGER NOT NULL);
 ",
 ];
 
@@ -287,8 +299,80 @@ impl Store {
             }
             changed = true;
         }
+        let roots: Vec<(i64, String)> = {
+            let mut query = tx.prepare("SELECT id, root FROM searches WHERE root IS NOT NULL")?;
+            let rows = query.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        for (id, root) in roots {
+            let Some(moved) = paths::rebase(Path::new(&root), from, to) else { continue };
+            tx.execute("UPDATE searches SET root = ?2 WHERE id = ?1", params![id, paths::display(&moved)])?;
+            changed = true;
+        }
         tx.commit()?;
         Ok(changed)
+    }
+
+    // ── 저장한 검색 ───────────────────────────────────────────
+
+    pub fn searches(&self) -> Result<Searches> {
+        let db = self.0.lock();
+        let mut query = db.prepare("SELECT id, text, root, label FROM searches ORDER BY id")?;
+        let saved = query.query_map([], |r| {
+            let text: String = r.get(1)?;
+            let name = r.get::<_, Option<String>>(3)?.unwrap_or_else(|| text.clone());
+            Ok(SavedSearch { id: r.get(0)?, name, text, root: r.get(2)? })
+        })?;
+        let saved = saved.collect::<rusqlite::Result<_>>()?;
+        let mut query = db.prepare("SELECT text FROM searched ORDER BY at DESC, rowid DESC")?;
+        let recent = query.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(Searches { saved, recent })
+    }
+
+    /// 같은 곳에서 같은 말을 찾는 것이 이미 있으면 `false`
+    pub fn save_search(&self, text: &str, root: Option<&Path>, label: Option<&str>) -> Result<bool> {
+        let has = |other: &SavedSearch| {
+            let place = match (&other.root, root) {
+                (Some(other), Some(root)) => paths::same(Path::new(other), root),
+                (other, root) => other.is_none() && root.is_none(),
+            };
+            place && other.text == text
+        };
+        if self.searches()?.saved.iter().any(has) {
+            return Ok(false);
+        }
+        self.0.lock().execute(
+            "INSERT INTO searches (text, root, label) VALUES (?1, ?2, ?3)",
+            params![text, root.map(paths::display), label.and_then(trimmed)],
+        )?;
+        Ok(true)
+    }
+
+    /// 빈 이름을 넣으면 찾는 말로 돌아간다.
+    pub fn rename_search(&self, id: i64, label: &str) -> Result<()> {
+        self.0.lock().execute("UPDATE searches SET label = ?2 WHERE id = ?1", params![id, trimmed(label)])?;
+        Ok(())
+    }
+
+    pub fn remove_search(&self, id: i64) -> Result<()> {
+        self.0.lock().execute("DELETE FROM searches WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// 찾은 말을 기억한다. 오래된 것부터 잊는다.
+    pub fn add_searched(&self, text: &str, now: i64) -> Result<()> {
+        let db = self.0.lock();
+        db.execute("INSERT OR REPLACE INTO searched (text, at) VALUES (?1, ?2)", params![text, now])?;
+        db.execute(
+            "DELETE FROM searched WHERE text NOT IN (SELECT text FROM searched ORDER BY at DESC, rowid DESC LIMIT ?1)",
+            [SEARCHED_MAX],
+        )?;
+        Ok(())
+    }
+
+    pub fn forget_searched(&self) -> Result<()> {
+        self.0.lock().execute("DELETE FROM searched", [])?;
+        Ok(())
     }
 
     // ── 연결한 주소 ───────────────────────────────────────────
@@ -710,6 +794,44 @@ mod tests {
         assert!(store.relocate(&dir("a"), &dir("z")).unwrap());
         let paths: Vec<_> = store.favorites().unwrap().into_iter().map(|f| PathBuf::from(f.path)).collect();
         assert_eq!(paths, [dir("z").join("b"), dir("ab")]);
+    }
+
+    #[test]
+    fn a_saved_search_is_kept_once_and_follows_its_folder() {
+        let store = Store::in_memory().unwrap();
+        let (here, there) = (&dir("사진"), &dir("그림"));
+        assert!(store.save_search("종류:사진", Some(&here.join("여행")), None).unwrap());
+        assert!(!store.save_search("종류:사진", Some(&here.join("여행")), None).unwrap());
+        assert!(store.save_search("종류:사진", None, None).unwrap());
+        assert!(!store.save_search("종류:사진", None, None).unwrap());
+        store.relocate(here, there).unwrap();
+        let shown = |store: &Store| -> Vec<(String, Option<String>)> {
+            store.searches().unwrap().saved.into_iter().map(|saved| (saved.name, saved.root)).collect()
+        };
+        let moved = Some(paths::display(&there.join("여행")));
+        assert_eq!(shown(&store), [("종류:사진".into(), moved.clone()), ("종류:사진".into(), None)]);
+        let id = store.searches().unwrap().saved[0].id;
+        store.rename_search(id, " 여행 사진 ").unwrap();
+        assert_eq!(shown(&store)[0].0, "여행 사진");
+        store.rename_search(id, " ").unwrap();
+        assert_eq!(shown(&store)[0].0, "종류:사진");
+        store.remove_search(id).unwrap();
+        assert_eq!(shown(&store), [("종류:사진".into(), None)]);
+    }
+
+    #[test]
+    fn the_latest_searches_are_remembered() {
+        let store = Store::in_memory().unwrap();
+        for n in 0..=SEARCHED_MAX {
+            store.add_searched(&format!("{n}번"), n).unwrap();
+        }
+        store.add_searched("3번", 100).unwrap();
+        let recent = store.searches().unwrap().recent;
+        assert_eq!(recent.len(), SEARCHED_MAX as usize);
+        assert_eq!(recent[..2], ["3번", "10번"]);
+        assert!(!recent.contains(&"0번".to_string()));
+        store.forget_searched().unwrap();
+        assert!(store.searches().unwrap().recent.is_empty());
     }
 
     #[test]

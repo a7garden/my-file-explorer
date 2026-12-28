@@ -66,6 +66,36 @@ path: string, isDir: boolean, size: number,
 modified: string | null, locked: boolean, };
 
 /**
+ * 찾을 것. 적은 것이 모두 맞아야 한다
+ */
+export type Asked = { 
+/**
+ * 이름에 든 글자
+ */
+name: string, 
+/**
+ * 문서 안에 든 글자
+ */
+inside: string, kinds: AskedKinds | null, 
+/**
+ * 바이트. 크기를 정하면 폴더는 빠진다
+ */
+size: Span | null, 
+/**
+ * 바뀐 때
+ */
+modified: Span | null, };
+
+/**
+ * 찾는 종류. 어느 하나에 들면 맞는다
+ */
+export type AskedKinds = { folders: boolean, 
+/**
+ * 소문자로, 점 없이
+ */
+exts: Array<string>, };
+
+/**
  * 창이 처음 뜰 때 받는 것
  */
 export type Boot = { 
@@ -76,7 +106,7 @@ window: string, onWindows: boolean, settings: Settings,
 /**
  * ‘기본값으로 되돌리기’에 쓴다
  */
-defaults: Settings, folderViews: { [key in string]: ViewChange }, favorites: Array<Favorite>, connections: Array<Connection>, disks: Array<Disk>, locations: Array<Location>, known: Array<KnownFolder>, 
+defaults: Settings, folderViews: { [key in string]: ViewChange }, favorites: Array<Favorite>, searches: Searches, connections: Array<Connection>, disks: Array<Disk>, locations: Array<Location>, known: Array<KnownFolder>, 
 /**
  * 사용자 폴더. 홈에서 찾을 때 여기서부터 찾는다
  */
@@ -330,7 +360,7 @@ name: string, login: LoginDraft, readOnly: boolean, };
 /**
  * 핵심에서 모든 창으로 보내는 알림
  */
-export type CoreEvent = { "type": "jobs", "data": Array<Job> } | { "type": "history", "data": HistoryState } | { "type": "dirs", "data": Array<string> } | { "type": "moved", "data": Array<[string, string]> } | { "type": "favorites", "data": Array<Favorite> } | { "type": "connections", "data": Array<Connection> } | { "type": "disks", "data": Array<Disk> } | { "type": "locations", "data": Array<Location> } | { "type": "settings", "data": Settings } | { "type": "folderViews", "data": { [key in string]: ViewChange } } | { "type": "clipboard", "data": Clipboard } | { "type": "shelf", "data": Array<Entry> } | { "type": "recent" } | { "type": "trash" } | { "type": "textScale", "data": number } | { "type": "update", "data": UpdateState } | { "type": "listing", "data": ListingPart } | { "type": "folderSize", "data": FolderSize } | { "type": "closing" } | { "type": "asked" } | { "type": "tabOver", "data": number | null } | { "type": "tabDrop", "data": TabDrop } | { "type": "ghost", "data": string } | { "type": "maxButton", "data": MaxButton };
+export type CoreEvent = { "type": "jobs", "data": Array<Job> } | { "type": "history", "data": HistoryState } | { "type": "dirs", "data": Array<string> } | { "type": "moved", "data": Array<[string, string]> } | { "type": "favorites", "data": Array<Favorite> } | { "type": "searches", "data": Searches } | { "type": "connections", "data": Array<Connection> } | { "type": "disks", "data": Array<Disk> } | { "type": "locations", "data": Array<Location> } | { "type": "settings", "data": Settings } | { "type": "folderViews", "data": { [key in string]: ViewChange } } | { "type": "clipboard", "data": Clipboard } | { "type": "shelf", "data": Array<Entry> } | { "type": "recent" } | { "type": "trash" } | { "type": "textScale", "data": number } | { "type": "update", "data": UpdateState } | { "type": "listing", "data": ListingPart } | { "type": "folderSize", "data": FolderSize } | { "type": "closing" } | { "type": "asked" } | { "type": "tabOver", "data": number | null } | { "type": "tabDrop", "data": TabDrop } | { "type": "ghost", "data": string } | { "type": "maxButton", "data": MaxButton };
 
 export type Decision = { id: number, choice: ConflictChoice, };
 
@@ -439,7 +469,7 @@ build: BuildProgress | null,
  */
 cleaned: Cleaned | null, };
 
-export type JobKind = "copy" | "move" | "trash" | "delete" | "restore" | "undo" | "redo" | "build" | "bundle" | "unpack" | "pack" | "tidy" | "clean";
+export type JobKind = "copy" | "move" | "trash" | "delete" | "restore" | "undo" | "redo" | "build" | "bundle" | "unpack" | "takeOut" | "pack" | "tidy" | "clean" | "convert" | "merge";
 
 export type JobPhase = "preparing" | "needsDecision" | "waiting" | "running" | "paused" | "disconnected" | "diskFull" | "done" | "cancelled";
 
@@ -515,17 +545,22 @@ notes: string, };
 export type Order = { sort: SortKey, descending: boolean, group: SortKey | null, };
 
 /**
- * 압축하기 창에 미리 적어 둘 것
+ * 압축하거나 합치는 창에 미리 적어 둘 것
  */
 export type PackPlan = { 
 /**
- * 만들 zip의 이름. 그 폴더에 아직 없는 이름이다
+ * 만들 파일의 이름. 그 폴더에 아직 없는 이름이다
  */
 name: string, 
 /**
- * zip을 둘 폴더
+ * 만든 것을 둘 폴더
  */
 dest: string, };
+
+/**
+ * 사진을 바꿀 형식
+ */
+export type PictureFormat = "jpeg" | "png";
 
 /**
  * 사진을 찍을 때 남은 기록
@@ -569,13 +604,28 @@ export type ProjectKind = "flutter" | "reactNative" | "android" | "unity" | "rus
 export type RecentItem = { path: string, name: string, folder: string, time: number, size: number, };
 
 /**
+ * 여러 개의 이름을 한꺼번에 바꾸는 방법. 확장자는 늘 그대로 둔다
+ */
+export type Renaming = { "how": "number", base: string, } | { "how": "replace", find: string, to: string, };
+
+/**
  * 경로 입력칸에 넣은 글자가 가리키는 것
  */
 export type Resolved = { "kind": "folder", path: string, } | { "kind": "file", path: string, folder: string, } | { "kind": "website", url: string, } | { "kind": "address", address: string, } | { "kind": "missing", path: string, };
 
 /**
- * 찾은 것의 일부. 앞서 넘긴 다음에 새로 찾은 것만 담는다
+ * 즐겨찾기에 둔 검색
  */
+export type SavedSearch = { id: number, 
+/**
+ * 사용자가 정한 이름이 없으면 찾는 말
+ */
+name: string, text: string, 
+/**
+ * 찾을 폴더. 비어 있으면 컴퓨터 전체
+ */
+root: string | null, };
+
 export type SearchProgress = { entries: Array<Entry>, scanned: number, 
 /**
  * 이것이 마지막인지
@@ -586,7 +636,13 @@ done: boolean,
  */
 full: boolean, };
 
-export type Settings = { showHidden: boolean, showProtected: boolean, showExtensions: boolean, showCheckboxes: boolean, singleClick: boolean, compact: boolean, 
+export type Searches = { saved: Array<SavedSearch>, 
+/**
+ * 최근에 찾은 말. 나중 것부터
+ */
+recent: Array<string>, };
+
+export type Settings = { theme: Theme, showHidden: boolean, showProtected: boolean, showExtensions: boolean, showCheckboxes: boolean, singleClick: boolean, compact: boolean, 
 /**
  * 열고 닫고 넘길 때 부드럽게 움직일지. Windows의 애니메이션 설정과는 상관없다
  */
@@ -648,6 +704,12 @@ done: boolean, };
 export type SortKey = "name" | "modified" | "created" | "kind" | "size";
 
 export type Space = { total: number, free: number, };
+
+/**
+ * 찾은 것의 일부. 앞서 넘긴 다음에 새로 찾은 것만 담는다
+ * `from`부터 `to`의 바로 앞까지. 비어 있는 쪽은 끝이 없다
+ */
+export type Span = { from: number | null, to: number | null, };
 
 /**
  * 용량 살펴보기에서 보고 있는 폴더의 크기
@@ -748,6 +810,11 @@ export type TextPart = { text: string, encoding: Encoding,
  * 이어서 읽을 자리. 끝까지 읽었으면 없다
  */
 next: number | null, };
+
+/**
+ * 화면을 밝게 할지 어둡게 할지
+ */
+export type Theme = "system" | "light" | "dark";
 
 export type TidyCopy = { 
 /**

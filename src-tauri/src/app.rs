@@ -5,7 +5,7 @@ use explorer_core::{
     connections::Connections,
     error::{AppError, Result},
     model::{CoreEvent, KnownFolder, SearchProgress},
-    ops::Engine,
+    ops::{Archives, Engine},
     paths, platform,
     search::Finds,
     store::{now_ms, Store},
@@ -27,6 +27,7 @@ pub struct App {
     pub engine: Arc<Engine>,
     pub store: Arc<Store>,
     pub connections: Arc<Connections>,
+    pub archives: Archives,
     pub windows: Windows,
     pub system: System,
     pub updates: Updates,
@@ -58,7 +59,8 @@ impl Drop for Task {
 }
 
 impl App {
-    pub fn start<R: Runtime>(handle: &AppHandle<R>, data_dir: &Path) -> Result<()> {
+    /// `taken`은 압축 파일에서 꺼낸 것을 잠깐 두는 폴더다.
+    pub fn start<R: Runtime>(handle: &AppHandle<R>, data_dir: &Path, taken: &Path) -> Result<()> {
         fs::create_dir_all(data_dir)?;
         let store = Arc::new(Store::open(&data_dir.join("explorer.db"))?);
         store.prune(now_ms())?;
@@ -93,7 +95,19 @@ impl App {
         );
         let (windows, system) = (Windows::default(), System::default());
         let (tasks, finds, tables) = (Mutex::default(), Mutex::default(), Mutex::default());
-        handle.manage(Arc::new(App { engine, store, connections, windows, system, updates, tasks, finds, tables }));
+        let archives = Archives::new(taken.to_path_buf());
+        handle.manage(Arc::new(App {
+            engine,
+            store,
+            connections,
+            archives,
+            windows,
+            system,
+            updates,
+            tasks,
+            finds,
+            tables,
+        }));
         crate::system::watch(handle.clone());
         crate::system::tidy(handle.clone());
         crate::update::watch(handle.clone());

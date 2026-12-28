@@ -3,7 +3,7 @@
 import { create } from 'zustand';
 import type { AppError, FolderSize, FrequentFolder, Program, Programs, RecentItem, TrashEntry } from '../bindings/core';
 import { host, nextId, toAppError } from '../lib/host';
-import { isZip } from '../lib/kinds';
+import { isArchive } from '../lib/kinds';
 import { extOf, nameOf } from '../lib/paths';
 import { placeOf, useTabs, type Place } from './tabs';
 
@@ -81,8 +81,8 @@ export function programsOf(path: string): Promise<Programs> {
  * zip을 여는 프로그램이 따로 없거나 원래 탐색기인지. 탐색기가 하는 일은 안에 든 것을 보여 주는 것이라 이 앱의 미리보기로 대신한다.
  * 반디집처럼 정해 둔 프로그램이 있으면 그것으로 연다.
  */
-export const isOwnZip = (name: string, program: Program | null | undefined) =>
-  isZip(name) && (!program || nameOf(program.id).toLowerCase() === 'explorer.exe');
+export const isOwnArchive = (name: string, program: Program | null | undefined) =>
+  isArchive(name) && (!program || nameOf(program.id).toLowerCase() === 'explorer.exe');
 
 /** 기본 프로그램을 바꾸고 나면 다시 묻는다. */
 export function askProgramsAgain(path: string) {

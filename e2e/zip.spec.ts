@@ -69,10 +69,10 @@ test('zip과 그 밖의 것은 메뉴가 다르다', async ({ app }) => {
     for (const name of names.slice(1)) await app.row(name).click({ ...spot, modifiers: ['ControlOrMeta'] });
     await app.row(names[0]!).click({ ...spot, button: 'right' });
   };
-  // Linux에는 정해 둔 압축 프로그램이 없어, 여는 것이 곧 미리보기다.
+  // Linux에는 정해 둔 압축 프로그램이 없어, 이 앱이 폴더처럼 연다.
   await open('묶음.zip');
   const top = ['잘라내기', '복사', '이름 변경', '휴지통으로 이동'];
-  await expectMenu(page, ['열기', '압축 풀기', ['다른 폴더로', ['이동', '복사', '압축 풀기', '모아 두기', '고른 것으로 새 폴더']], '경로 복사'], top);
+  await expectMenu(page, ['열기', '압축 풀기', '미리보기', ['다른 폴더로', ['이동', '복사', '압축 풀기', '모아 두기', '고른 것으로 새 폴더']], '경로 복사'], top);
   await open('메모.txt');
   await expectMenu(page, ['열기', '미리보기', SENDS, '압축하기', '경로 복사'], top);
   await open('묶음.zip', '사진.zip');
@@ -145,13 +145,18 @@ test('비밀번호를 걸어 만들고, 풀 때는 맞을 때까지 그 자리�
   await expect.poll(() => app.selected()).toEqual(['견적 (2)']);
   expect([app.read('A/견적 (2)/견적서.txt'), app.has('A/견적 (2)/빈 폴더')]).toEqual(['3,000원', true]);
 
-  // 아무것도 적지 않았으면 밖을 눌러 닫을 수 있고, 아무것도 풀지 않는다.
+  // 한 번 맞게 적은 비밀번호는 앱을 닫을 때까지 다시 묻지 않는다.
   await choose(app, ['견적.zip'], '압축 풀기');
+  await expect.poll(() => app.selected()).toEqual(['견적 (3)']);
+
+  // 아무것도 적지 않았으면 밖을 눌러 닫을 수 있고, 아무것도 풀지 않는다.
+  await lock(app, ['견적 (3)'], '다른 것.zip', 'other');
+  await choose(app, ['다른 것.zip'], '압축 풀기');
   await expect(dialog(app)).toBeVisible();
   await app.settled();
   await page.mouse.click(8, 400);
   await expect(dialog(app)).toHaveCount(0);
-  expect(await app.names()).toEqual(['견적', '견적 (2)', '견적.zip']);
+  expect(await app.names()).toEqual(['견적', '견적 (2)', '견적 (3)', '견적.zip', '다른 것.zip']);
 });
 
 test('잠긴 zip을 여러 개 풀면 맞은 비밀번호를 다음 것에도 쓴다', async ({ app }) => {
@@ -230,13 +235,12 @@ test('만들 곳을 고르다 그만두면 적던 창으로 돌아온다', async
   expect(app.has('B/메모 (2).zip')).toBe(false);
 });
 
-test('zip을 두 번 누르면 안에 든 것을 보고, 거기서 바로 푼다', async ({ app }) => {
+test('미리보기에서 안에 든 것을 보고, 거기서 바로 푼다', async ({ app }) => {
   app.files({ 'A/견적서.zip': zip({ '견적/견적서.txt': '3,000원' }), 'A/다른 것.zip': zip({ '글.txt': '글' }), 'A/메모.txt': '메모' });
   await app.start();
   const { page } = app;
   await app.go(app.path('A'));
-  await app.row('견적서.zip').dblclick({ position: { x: 60, y: 12 } });
-  await expect(page.locator('.preview .crumbs h1')).toHaveText('견적서.zip');
+  await look(app, '견적서.zip');
   await expect(page.locator('.zip-row')).toHaveCount(2);
   await page.locator('.facts').getByRole('button', { name: '압축 풀기' }).click();
   // 풀 때까지 그대로 있었으면 목록으로 돌아가 푼 것을 보여 준다.
@@ -274,7 +278,7 @@ test('손상된 zip은 읽을 수 있는 것을 모두 풀고, 나머지를 까�
   await choose(app, ['가짜.zip', '빈 것.zip'], '압축 풀기');
   await expect(dialog(app)).toContainText('2개를 풀지 못했습니다');
   await expect(dialog(app).locator('.failure')).toHaveText([
-    '가짜.zip압축 파일이 손상되었거나 zip이 아니어서 열 수 없습니다', '빈 것.zip비어 있는 압축 파일입니다',
+    '가짜.zip압축 파일이 손상되었거나 이 앱이 모르는 형식이라 열 수 없습니다', '빈 것.zip비어 있는 압축 파일입니다',
   ]);
   await page.keyboard.press('Escape');
   expect((await app.names()).sort()).toEqual(['가짜.zip', '빈 것.zip', '자료', '자료.zip']);
@@ -366,21 +370,28 @@ const opensWith = (id: string, name: string) => ({
 });
 const ZIP = `${KINDS}\\자료 모음.zip`;
 
-test('Windows에서 zip을 원래 탐색기가 여는 컴퓨터면, 두 번 눌러 이 앱에서 안을 본다', async ({ page }) => {
+test('Windows에서 zip을 원래 탐색기가 여는 컴퓨터면, 두 번 눌러 이 앱에서 폴더처럼 연다', async ({ page }) => {
   const often = ['잘라내기', '복사', '이름 변경', '휴지통으로 이동'];
   const sends: [string, string[]] = ['다른 폴더로', ['이동', '복사', '압축 풀기', '모아 두기', '고른 것으로 새 폴더']];
   const target = row(page, '자료 모음.zip');
   await open(page, at(KINDS), opensWith('C:\\WINDOWS\\Explorer.EXE', 'Windows 탐색기'));
   await target.click({ button: 'right' });
-  await expectMenu(page, ['열기', '압축 풀기', ['다른 프로그램', ['Windows 탐색기로 열기', '7-Zip으로 열기', '다른 프로그램 고르기', '기본 프로그램 바꾸기']], sends, '경로 복사', '속성', 'Windows 메뉴'], often);
+  await expectMenu(page, ['열기', '압축 풀기', '미리보기', ['다른 프로그램', ['Windows 탐색기로 열기', '7-Zip으로 열기', '다른 프로그램 고르기', '기본 프로그램 바꾸기']], sends, '경로 복사', '속성', 'Windows 메뉴'], often);
   await target.click();
   await expect(page.locator('.info').getByRole('button', { name: '열기', exact: true })).toBeVisible();
   await target.dblclick();
-  await expect(page.locator('.preview .crumbs h1')).toHaveText('자료 모음.zip');
+  await expect(page.locator('.crumbs [aria-current="page"]')).toHaveText('자료 모음.zip');
+  await expect(row(page, '읽어보기.txt')).toBeVisible();
   expect(await calls(page, 'open')).toEqual([]);
-  // 안을 보는 중에 누르는 ‘열기’는 정말로 그 프로그램으로 여는 것이다.
-  await page.getByRole('button', { name: 'Windows 탐색기로 열기' }).click();
-  await expect.poll(() => calls(page, 'open')).toEqual([{ path: ZIP }]);
+  // 미리보기에서 누르는 ‘열기’도 같다. 원래 탐색기로는 옆의 화살표에서 연다.
+  await page.keyboard.press('Alt+ArrowUp');
+  await target.click();
+  await page.keyboard.press('Space');
+  await expect(page.locator('.preview .crumbs h1')).toHaveText('자료 모음.zip');
+  await page.locator('.preview .open-with').getByRole('button', { name: '열기', exact: true }).click();
+  await expect(page.locator('.preview')).toHaveCount(0);
+  await expect(row(page, '읽어보기.txt')).toBeVisible();
+  expect(await calls(page, 'open')).toEqual([]);
 });
 
 test('Windows에서 정해 둔 압축 프로그램이 있으면 두 번 눌러 그것으로 연다', async ({ page }) => {
@@ -388,6 +399,7 @@ test('Windows에서 정해 둔 압축 프로그램이 있으면 두 번 눌러 �
   await open(page, at(KINDS), opensWith('C:\\Program Files\\Bandizip\\Bandizip.exe', '반디집'));
   await target.click({ button: 'right' });
   await expect(page.locator('.menu')).toContainText('반디집으로 열기');
+  await expect(page.locator('.menu')).toContainText('폴더처럼 열기');
   await expect(page.locator('.menu')).toContainText('미리보기');
   await page.keyboard.press('Escape');
   await target.dblclick();

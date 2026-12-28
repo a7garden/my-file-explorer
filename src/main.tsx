@@ -26,13 +26,17 @@ import { applyBoot, core, useCore } from './state/core';
 import { watchPanel } from './state/panel';
 import { applyTextScale } from './state/scale';
 import { restoreTabs } from './state/tabs';
+import { followTheme, followWindow } from './state/theme';
 import { notify } from './state/ui';
 import { watchWidths } from './state/widths';
 
 const root = createRoot(document.getElementById('root')!);
 
 async function start() {
-  if (appWindow.label === 'ghost') return root.render(<Ghost />);
+  if (appWindow.label === 'ghost') {
+    followWindow();
+    return root.render(<Ghost />);
+  }
   window.addEventListener('pointerdown', forgetDrag, true);
   // 글자나 그림을 끄는 웹뷰의 기능이 끼어들면 우리 끌기가 끊긴다.
   window.addEventListener('dragstart', (event) => event.preventDefault(), true);
@@ -54,6 +58,7 @@ async function start() {
   const followMotion = () => document.documentElement.toggleAttribute('data-still', !core().settings.motion);
   followMotion();
   useCore.subscribe(followMotion);
+  followTheme();
   await applyTextScale(boot.textScale);
   watchWidths();
   restoreTabs(boot.tabs);

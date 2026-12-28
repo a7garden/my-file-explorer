@@ -53,6 +53,38 @@ const TABLE: [string, Kind][] = [
 
 const BY_EXT = new Map(TABLE.flatMap(([exts, value]) => exts.split(' ').map((ext) => [ext, value] as const)));
 
+const extsOf = (...labels: string[]) => TABLE.filter(([, { label, group }]) => labels.includes(label) || labels.includes(group)).flatMap(([exts]) => exts.split(' '));
+
+/** 찾을 때 종류를 부르는 말. 원래 탐색기가 쓰는 영어도 함께 둔다. */
+const CALLED: [string[], string[]][] = [
+  [['문서', 'document', 'documents', 'doc', 'docs'], extsOf('document')],
+  [['사진', '이미지', '그림', 'picture', 'pictures', 'pic', 'pics', 'photo', 'photos', 'image', 'images'], extsOf('이미지')],
+  [['동영상', '영상', '비디오', 'video', 'videos', 'movie'], extsOf('동영상')],
+  [['음악', '소리', 'music', 'audio', 'song'], extsOf('음악')],
+  [['압축 파일', '압축', 'archive', 'compressed'], extsOf('압축 파일')],
+  [['프로그램', '실행 파일', 'program', 'programs'], extsOf('실행 파일', '명령 파일')],
+  [['한글 문서', '한글', 'hwp'], extsOf('한글 문서')],
+  [['워드 문서', '워드', 'word'], extsOf('워드 문서')],
+  [['엑셀 문서', '엑셀', 'excel'], extsOf('엑셀 문서')],
+  [['프레젠테이션', '파워포인트', 'powerpoint', 'ppt'], extsOf('프레젠테이션')],
+  [['pdf'], ['pdf']],
+  [['코드', 'code'], extsOf('코드')],
+  [['글꼴', 'font', 'fonts'], extsOf('글꼴')],
+  [['바로 가기', 'link'], extsOf('바로 가기')],
+  [['폴더', 'folder', 'folders'], []],
+];
+
+/** `text`의 맨 앞에 적힌 종류와, 거기 드는 확장자 */
+export function extsCalled(text: string): { word: string; folders: boolean; exts: string[] } | null {
+  for (const [words, exts] of CALLED) {
+    for (const word of words) {
+      const found = new RegExp(`^${word.replace(' ', ' ?')}(?=\\s|$)`, 'iu').exec(text);
+      if (found) return { word: found[0], folders: !exts.length, exts };
+    }
+  }
+  return null;
+}
+
 export const FOLDER = place('폴더', Folder, icons.FolderIcon);
 const LINKED_FOLDER = place('폴더', FolderSymlink, icons.LinkedFolderIcon);
 
@@ -84,7 +116,10 @@ export const hasOwnIcon = (name: string) => ['exe', 'lnk', 'msi', 'url'].include
 export const isShortcut = (name: string) => extOf(name) === 'lnk';
 export const isProgram = (name: string) => ['exe', 'msi', 'bat', 'cmd'].includes(extOf(name));
 /** 이 앱이 풀 수 있는 압축 파일 */
-export const isZip = (name: string) => extOf(name) === 'zip';
+export const isArchive = (name: string) => ['zip', '7z', 'rar', 'alz', 'egg'].includes(extOf(name));
+
+/** 다른 형식으로 바꿀 수 있는 사진. 움직이는 그림과 선으로 그린 그림은 바꾸면 잃는 것이 있다. */
+export const isPhoto = (name: string) => ['jpg', 'jpeg', 'jfif', 'png', 'webp', 'avif', 'bmp', 'heic', 'heif', 'tif', 'tiff'].includes(extOf(name));
 
 /** 누구나 쓰는 폴더. 사이드바에 나란히 있어도 이름을 읽기 전에 알아보게 저마다 다르게 그린다. */
 const KNOWN: Record<string, LucideIcon> = { 바탕화면: Monitor, 다운로드: Download, 문서: FileText, 사진: Image, 음악: Music, 동영상: SquarePlay };

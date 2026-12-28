@@ -2,17 +2,18 @@
 
 use crate::{
     app::Task,
-    commands::{asleep, reach, Shared},
+    commands::{asleep, entry_of, reach, Shared},
     App,
 };
 use explorer_core::{
     connections::{percent_decode, Peek},
     error::{AppError, ErrorCode, Result},
-    listing::{self, to_path},
+    listing::to_path,
     model::{
         Archive, Encoding, Entry, PictureInfo, SheetInfo, TableBlock, TableCell, TableHits, TableInfo, TableOptions,
         TableRow, TableSum, TextPart, WordsPart,
     },
+    ops::Care,
     platform,
     preview::{archive, picture, serve, sheets, table::Table, text, thumb, words},
 };
@@ -32,18 +33,23 @@ pub struct OpenTable {
 }
 
 /// 이미 보고 있는 파일을 이어서 읽는다. 저절로 이어지는 일이라 이것 때문에 접속하지는 않는다.
-fn seen<T>(app: &App, path: &Path, work: impl FnMut() -> Result<T>) -> Result<T> {
+/// `work`는 읽을 수 있는 자리를 받는다. 압축 파일 안의 것이면 꺼내 둔 파일이다.
+fn seen<T>(app: &App, path: &Path, mut work: impl FnMut(&Path) -> Result<T>) -> Result<T> {
     if app.connections.peek(path) == Peek::Asleep {
         return Err(asleep(path));
     }
-    app.connections.with_login(path, work)
+    app.connections.with_login(path, || work(&app.archives.real(path, Care::Glance, &|| false)?))
 }
 
-/// 사용자가 미리 보려는 파일의 지금 모습. 연결한 곳이면 먼저 접속한다.
+/// 사용자가 미리 보려는 파일의 지금 모습. 연결한 곳이면 먼저 접속하고, 압축 파일 안의 것이면 꺼낸다.
 #[tauri::command]
 pub fn preview_file(app: Shared, path: String) -> Result<Entry> {
     let path = reach(&app, &path)?;
-    app.connections.with_login(&path, || listing::entry(&path).map_err(|e| AppError::from(e).at(&path)))
+    app.connections.with_login(&path, || {
+        let entry = entry_of(&app, &path)?;
+        app.archives.real(&path, Care::Asked, &|| false)?;
+        Ok(entry)
+    })
 }
 
 /// 글자 파일의 한 부분. 처음에는 글자를 적은 방식도 알아낸다.
@@ -57,7 +63,7 @@ pub fn preview_text<R: Runtime>(
     from: u64,
 ) -> Result<TextPart> {
     let (path, task) = (to_path(&path)?, app.task(window.label(), id));
-    seen(&app, &path, || text::read(&path, encoding, from, &|| task.cancelled()))
+    seen(&app, &path, |real| text::read(real, encoding, from, &|| task.cancelled()))
 }
 
 /// 파일의 한 부분을 그대로 준다. 문서를 푸는 엔진이 필요한 자리만 골라 읽는다.
@@ -66,28 +72,30 @@ pub fn preview_bytes(app: Shared, path: String, from: u64, to: u64) -> Result<ip
     /// 한 번에 주는 양
     const MOST: u64 = 16 << 20;
     let path = to_path(&path)?;
-    let read = || text::bytes(&path, from, to.min(from.saturating_add(MOST))).map_err(|e| AppError::from(e).at(&path));
+    let read = |real: &Path| {
+        text::bytes(real, from, to.min(from.saturating_add(MOST))).map_err(|e| AppError::from(e).at(&path))
+    };
     seen(&app, &path, read).map(ipc::Response::new)
 }
 
 #[tauri::command]
 pub fn picture_info(app: Shared, path: String) -> Result<PictureInfo> {
     let path = to_path(&path)?;
-    seen(&app, &path, || Ok(picture::read(&path)))
+    seen(&app, &path, |real| Ok(picture::read(real)))
 }
 
 /// 목록에 놓을 축소판(PNG). 만들 수 없는 파일이면 비어 있다.
 #[tauri::command]
 pub fn thumbnail(app: Shared, path: String, side: u32) -> Result<ipc::Response> {
     let path = to_path(&path)?;
-    let made = seen(&app, &path, || thumb::make(&path, side.clamp(16, 1024)))?;
+    let made = seen(&app, &path, |real| thumb::make(real, side.clamp(16, 1024)))?;
     Ok(ipc::Response::new(made.unwrap_or_default()))
 }
 
 #[tauri::command]
 pub fn list_archive(app: Shared, path: String) -> Result<Archive> {
     let path = to_path(&path)?;
-    seen(&app, &path, || archive::list(&path))
+    seen(&app, &path, |real| archive::list(real, &app.archives.secrets()).map_err(|error| error.at(&path)))
 }
 
 // ── 표 ────────────────────────────────────────────────────────
@@ -96,14 +104,14 @@ pub fn list_archive(app: Shared, path: String) -> Result<Archive> {
 #[tauri::command]
 pub fn read_words(app: Shared, path: String) -> Result<Vec<WordsPart>> {
     let path = to_path(&path)?;
-    seen(&app, &path, || words::read(&path))
+    seen(&app, &path, |real| words::read(real))
 }
 
 /// 엑셀 파일에 든 시트. 서식까지 그리기에는 너무 큰 시트가 있는지도 알려 준다.
 #[tauri::command]
 pub fn list_sheets<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64, path: String) -> Result<Vec<SheetInfo>> {
     let (path, task) = (to_path(&path)?, app.task(window.label(), id));
-    seen(&app, &path, || sheets::list(&path, &|| task.cancelled()))
+    seen(&app, &path, |real| sheets::list(real, &|| task.cancelled()))
 }
 
 /// 표를 펼친다. `id`는 화면이 정한 번호이고, 다 보면 `close_table`로 덮는다.
@@ -116,7 +124,7 @@ pub fn open_table<R: Runtime>(
     options: TableOptions,
 ) -> Result<TableInfo> {
     let (path, task) = (to_path(&path)?, app.task(window.label(), id));
-    let table = seen(&app, &path, || Table::open(&path, &options, &|| task.cancelled()))?;
+    let table = seen(&app, &path, |real| Table::open(real, &options, &|| task.cancelled()))?;
     // 읽는 동안 화면이 다른 파일로 넘어갔으면 들고 있지 않는다.
     if task.cancelled() {
         return Err(AppError::cancelled());
@@ -138,7 +146,7 @@ fn with_table<R: Runtime, T>(
     let open = open.ok_or_else(|| AppError::new(ErrorCode::Changed, "덮은 표입니다"))?;
     let task = task.map(|task| app.task(window.label(), task));
     let cancelled = || task.as_ref().is_some_and(Task::cancelled);
-    seen(app, &open.path, || work(&open.table, &cancelled))
+    seen(app, &open.path, |_| work(&open.table, &cancelled))
 }
 
 #[tauri::command]
@@ -214,7 +222,7 @@ pub fn close_table<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64) {
 /// 그림과 영상을 화면에 바로 내보내는 길. `path`는 화면이 주소에 적은 경로다.
 pub fn reply(app: &App, path: &str, range: Option<&str>) -> Response<Vec<u8>> {
     let path = platform::expand(&percent_decode(path.trim_start_matches('/')));
-    let reply = seen(app, &path, || serve::serve(&path, range));
+    let reply = seen(app, &path, |real| serve::serve(real, range));
     let response = Response::builder().header(header::CACHE_CONTROL, "no-store");
     match reply {
         Ok(reply) => {

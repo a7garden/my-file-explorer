@@ -54,22 +54,22 @@ pub fn zip_of(items: &[Raw]) -> Vec<u8> {
     out
 }
 
-struct Lab(tempfile::TempDir);
+pub struct Lab(tempfile::TempDir);
 
 impl Lab {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self(tempfile::tempdir().unwrap())
     }
 
-    fn put(&self, name: &str, bytes: impl AsRef<[u8]>) -> PathBuf {
+    pub fn put(&self, name: &str, bytes: impl AsRef<[u8]>) -> PathBuf {
         let path = self.0.path().join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, bytes).unwrap();
         path
     }
 
-    fn open(&self, items: &[Raw]) -> (Zip, Contents) {
-        Zip::open(&self.put("묶음.zip", zip_of(items))).unwrap()
+    fn open(&self, items: &[Raw]) -> (Package, Contents) {
+        Package::open(&self.put("묶음.zip", zip_of(items)), &[]).unwrap()
     }
 
     /// 고른 것을 압축한다.
@@ -83,12 +83,12 @@ impl Lab {
     }
 }
 
-fn names(contents: &Contents) -> Vec<String> {
+pub fn names(contents: &Contents) -> Vec<String> {
     let name = |entry: &Entry| entry.parts.join("/") + if entry.is_dir { "/" } else { "" };
     contents.entries.iter().map(name).collect()
 }
 
-fn read(zip: &mut Zip, entry: &Entry, key: Option<&Key>) -> Result<Vec<u8>> {
+pub fn read(zip: &mut Package, entry: &Entry, key: Option<&Key>) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     zip.unpack(entry, key, &mut out, &mut |_| true).map(|_| out)
 }
@@ -171,7 +171,7 @@ fn damaged_files_do_not_spoil_the_others() {
     let mut bytes = zip_of(&[raw("하나.txt", "처음 것"), raw("둘.txt", "다음 것"), raw("셋.txt", "끝의 것")]);
     let at = bytes.windows(4).position(|part| part == "다음".as_bytes().split_at(4).0).unwrap();
     bytes[at] ^= 0x55;
-    let (mut zip, contents) = Zip::open(&lab.put("묶음.zip", &bytes)).unwrap();
+    let (mut zip, contents) = Package::open(&lab.put("묶음.zip", &bytes), &[]).unwrap();
     let each: Vec<_> = contents.entries.iter().map(|entry| read(&mut zip, entry, None).ok()).collect();
     assert_eq!(each, [Some("처음 것".into()), None, Some("끝의 것".into())]);
     // 한 바이트씩 망가뜨려도 멈추거나 꺼지지 않고, 밖을 가리키는 이름이 나오지 않는다.
@@ -180,7 +180,7 @@ fn damaged_files_do_not_spoil_the_others() {
         for value in [0, 0x7F, 0xFF, b'/'] {
             let mut broken = whole.clone();
             broken[at] = value;
-            let Ok((mut zip, contents)) = Zip::open(&lab.put("망가진 것.zip", &broken)) else { continue };
+            let Ok((mut zip, contents)) = Package::open(&lab.put("망가진 것.zip", &broken), &[]) else { continue };
             for entry in &contents.entries {
                 assert!(!entry.parts.iter().any(|part| part == ".." || part.contains(['/', '\\', ':'])));
                 let _ = (zip.modified(entry), read(&mut zip, entry, None));
@@ -192,17 +192,19 @@ fn damaged_files_do_not_spoil_the_others() {
 #[test]
 fn unreadable_files_say_why() {
     let lab = Lab::new();
-    let open =
-        |name: &str, bytes: &[u8]| Zip::open(&lab.put(name, bytes)).err().map(|error| (error.code, error.message));
-    let not_zip = Some((ErrorCode::Other, "압축 파일이 손상되었거나 zip이 아니어서 열 수 없습니다".to_string()));
+    let open = |name: &str, bytes: &[u8]| {
+        Package::open(&lab.put(name, bytes), &[]).err().map(|error| (error.code, error.message))
+    };
+    let not_zip =
+        Some((ErrorCode::Other, "압축 파일이 손상되었거나 이 앱이 모르는 형식이라 열 수 없습니다".to_string()));
     let whole = zip_of(&[raw("a.txt", "내용")]);
     for bytes in [&b""[..], b"PK", b"not a zip at all", &whole[..whole.len() - 10]] {
         assert_eq!(open("망가진 것.zip", bytes), not_zip);
     }
     lab.put("나눈 것.z01", "앞부분");
     let split = open("나눈 것.zip", &whole[10..]).unwrap();
-    assert_eq!(split, (ErrorCode::Unsupported, "여러 개로 나눈 압축 파일은 아직 풀 수 없습니다".into()));
-    let missing = Zip::open(&lab.0.path().join("없는 것.zip")).err().unwrap();
+    assert_eq!(split, (ErrorCode::Unsupported, "여러 개로 나눈 zip은 아직 풀 수 없습니다".into()));
+    let missing = Package::open(&lab.0.path().join("없는 것.zip"), &[]).err().unwrap();
     assert_eq!(missing.code, ErrorCode::NotFound);
     let (mut zip, contents) = lab.open(&[Raw { method: 97, ..raw("소리.wav", "x") }]);
     let error = read(&mut zip, &contents.entries[0], None).unwrap_err();
@@ -266,7 +268,7 @@ fn packs_and_unpacks_the_same_things() {
     let other = lab.put("둘/사진", "이름만 같은 파일");
     for password in [None, Some("비밀 번호 1!")] {
         let to = lab.pack(&[photos.clone(), script.clone(), other.clone()], password);
-        let (mut zip, contents) = Zip::open(&to).unwrap();
+        let (mut zip, contents) = Package::open(&to, &[]).unwrap();
         let wanted = ["사진/", "사진/깊은 곳/", "사진/깊은 곳/긴 글.txt", "사진/바다.jpg", "사진/빈 폴더/"];
         assert_eq!(names(&contents), [&wanted[..], &["실행.sh", "사진 (2)"]].concat());
         assert_eq!(contents.top(), Some(Top::Several));
@@ -317,7 +319,7 @@ fn passwords_of_old_programs_fit_too() {
         let old = EUC_KR.encode(password).0;
         for written in [password.as_bytes(), &old] {
             let path = lab.put("잠긴 것.zip", old_lock("견적서.txt", "3,000원".as_bytes(), written));
-            let (mut zip, contents) = Zip::open(&path).unwrap();
+            let (mut zip, contents) = Package::open(&path, &[]).unwrap();
             // 틀린 비밀번호는 256번에 한 번 앞부분만으로는 맞는 것처럼 보인다.
             let wrong: Vec<_> = (0..600).map(|n| Secret::new(format!("틀림{n}"))).collect();
             assert_eq!(zip.unlock(&contents, &wrong).unwrap_err().code, ErrorCode::Locked);
@@ -344,7 +346,7 @@ fn a_new_zip_is_named_after_what_goes_in() {
         fs::write(folder.join(name), "내용").unwrap();
         folder.join(name)
     });
-    let named = |items: &[PathBuf]| plan(items, None, &|_| true);
+    let named = |items: &[PathBuf]| plan(items, "zip", None, &|_| true);
     assert_eq!(named(std::slice::from_ref(&a)).name, "기획안.zip");
     assert_eq!(named(&[folder.join("v1.2")]).name, "v1.2.zip");
     assert_eq!(named(&[a.clone(), b.clone()]).name, "견적서 모음.zip");
@@ -355,7 +357,7 @@ fn a_new_zip_is_named_after_what_goes_in() {
     // 이미 있는 이름은 권하지 않는다. 다른 폴더를 고르면 그 폴더에서 다시 본다.
     fs::write(folder.join("기획안.zip"), "").unwrap();
     assert_eq!(named(std::slice::from_ref(&a)).name, "기획안 (2).zip");
-    assert_eq!(plan(&[a], Some(lab.0.path().to_path_buf()), &|_| true).name, "기획안.zip");
+    assert_eq!(plan(&[a], "zip", Some(lab.0.path().to_path_buf()), &|_| true).name, "기획안.zip");
     // 맥에서 자음과 모음이 풀어진 이름과, Windows에서 쓰지 못하는 글자
     let odd = lab.put(&"회의: 1차.txt".nfd().collect::<String>(), "내용");
     assert_eq!(named(&[odd]).name, "회의_ 1차.zip");
@@ -381,9 +383,9 @@ fn a_typed_name_always_ends_with_zip() {
         ("v1.2", "v1.2.zip"),
         ("보관.zip.zip", "보관.zip.zip"),
     ] {
-        assert_eq!(file_name(typed).unwrap(), name);
+        assert_eq!(file_name(typed, "zip").unwrap(), name);
     }
     for typed in ["", "   ", ".zip", " .zip", "a/b", "CON", "a:b.zip"] {
-        assert_eq!(file_name(typed).unwrap_err().code, ErrorCode::InvalidName, "{typed:?}");
+        assert_eq!(file_name(typed, "zip").unwrap_err().code, ErrorCode::InvalidName, "{typed:?}");
     }
 }

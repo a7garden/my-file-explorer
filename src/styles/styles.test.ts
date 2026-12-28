@@ -13,7 +13,8 @@ const sheets = readdirSync(import.meta.dirname).filter((name) => name.endsWith('
 
 it('서로 다른 화면이 같은 이름을 쓰지 않는다', () => {
   const owners = new Map<string, string[]>();
-  for (const [file, css] of sheets) {
+  // tokens.css는 모양이 아니라, 어디에서 밝은 색을 쓰는지만 정한다.
+  for (const [file, css] of sheets.filter(([name]) => name !== 'tokens.css')) {
     for (const name of ownNames(css)) owners.set(name, [...(owners.get(name) ?? []), file]);
   }
   expect(owners.size).toBeGreaterThan(100);

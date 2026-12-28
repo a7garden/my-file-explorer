@@ -2,18 +2,19 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import * as act from '../actions';
 import type { AppError, Connection, Entry, FolderView, SortKey } from '../bindings/core';
+import { filterOf, fits, read } from '../lib/asked';
 import { brief, count, fileSize, fullDate, when, withAnd } from '../lib/format';
-import { matches } from '../lib/hangul';
 import { host } from '../lib/host';
 import { kindOf } from '../lib/kinds';
 import { menu } from '../lib/menu';
-import { explainConnect, explainFolder } from '../lib/messages';
-import { computerOf, isInside, parentOf, pathKey, samePath } from '../lib/paths';
+import { explain, explainConnect, explainFolder } from '../lib/messages';
+import { computerOf, isInside, nameOf, parentOf, pathKey, samePath } from '../lib/paths';
 import { countedIn, shareText } from '../lib/sizes';
 import { arrange, groupEntries } from '../lib/sort';
 import { unfoldGroups, type Inside } from '../lib/unfold';
 import { SORT_KEYS } from '../lib/views';
 import { openListMenu } from '../menus';
+import { archiveAt } from '../state/archives';
 import { askLogin, isBroken, mayChange, needsLogin } from '../state/connections';
 import { changeView, connectionOf, placeName, useCore } from '../state/core';
 import { retryDir, useDirs, type Dir } from '../state/dirs';
@@ -24,6 +25,7 @@ import {
   type Pane,
 } from '../state/tabs';
 import { openDialog, openMenu, report, useUi } from '../state/ui';
+import { unpack } from '../zip';
 import { Clean } from './Clean';
 import { FileList } from './FileList';
 import type { ListColumn } from './FileRow';
@@ -97,6 +99,8 @@ function Folder({ pane, split }: { pane: Pane; split: boolean }) {
   const { found, query } = pane;
   const path = folderOf(pane);
   const root = path ?? useCore.getState().home;
+  /** 위치를 줄여 적을 때 기준이 되는 곳 */
+  const base = found?.everywhere ? useCore.getState().home : root;
   const dir = useDirs((state) => (path === null ? undefined : state[pathKey(path)]));
   const view = useCore((state) => viewShown(state, pane));
   const flat = isFlat(pane);
@@ -119,8 +123,8 @@ function Folder({ pane, split }: { pane: Pane; split: boolean }) {
   const arrange = useArrange(view, survey !== undefined);
   const inTurn = arrange((counted ? counted.entries : largest ? seen?.largest : scattered ? (found?.before ?? found?.entries) : listed) ?? NONE);
   const { entries: sorted, moved } = useSteady(inTurn, survey !== undefined, counting, `${path} ${view.sort} ${view.descending}`, pathOfEntry);
-  const wanted = found?.text ? '' : query.trim();
-  const matched = useMemo(() => (wanted ? sorted.filter((entry) => matches(entry.name, wanted)) : sorted), [sorted, wanted]);
+  const wanted = useMemo(() => (found?.text ? null : filterOf(query)), [found?.text, query]);
+  const matched = useMemo(() => (wanted ? sorted.filter((entry) => fits(wanted, entry)) : sorted), [sorted, wanted]);
 
   const isTree = view.mode === 'tree';
   const open = unfolded(pane);
@@ -129,7 +133,7 @@ function Folder({ pane, split }: { pane: Pane; split: boolean }) {
     if (!isTree) return undefined;
     const dirs = new Map(open.map((at, i) => [pathKey(at), insideOf(inside[i])]));
     return unfoldGroups(groupEntries(sorted, view), {
-      arrange, inside: (at) => dirs.get(pathKey(at)), fits: wanted ? (entry) => matches(entry.name, wanted) : undefined,
+      arrange, inside: (at) => dirs.get(pathKey(at)), fits: wanted ? (entry) => fits(wanted, entry) : undefined,
     });
   }, [isTree, open, inside, sorted, view, arrange, wanted]);
   const groups = useMemo(() => tree?.groups ?? groupEntries(matched, view), [tree, matched, view]);
@@ -146,8 +150,8 @@ function Folder({ pane, split }: { pane: Pane; split: boolean }) {
       key: 'where', label: '위치', width: 200,
       text: (entry) => {
         const parent = parentOf(entry.path) ?? '';
-        const inside = isInside(parent, root) ? parent.slice(root.length).replace(/^[\\/]/, '') : parent;
-        return inside || placeName(useCore.getState(), root);
+        const inside = isInside(parent, base) ? parent.slice(base.length).replace(/^[\\/]/, '') : parent;
+        return inside || placeName(useCore.getState(), base);
       },
       tip: (entry) => parentOf(entry.path) ?? '',
     };
@@ -162,7 +166,7 @@ function Folder({ pane, split }: { pane: Pane; split: boolean }) {
       },
     };
     return [...(largest ? [where] : []), { key: 'modified', label: label('modified'), width: 118, ...TEXT.modified }, size];
-  }, [view.columns, scattered, root, split, survey, largest, counted, whole]);
+  }, [view.columns, scattered, base, split, survey, largest, counted, whole]);
 
   const resize = (key: SortKey, width: number) =>
     changeView(root, { columns: view.columns.map((column) => (column.key === key ? { ...column, width } : column)) });
@@ -275,8 +279,25 @@ function Unreachable({ pane, connection, path, error }: { pane: Pane; connection
 
 export function Problem({ pane, path, error }: { pane: Pane; path: string; error: AppError }) {
   const connection = useCore((state) => connectionOf(state, path));
+  const archive = archiveAt(path);
+  if (archive !== null && !isBroken(error) && error.code !== 'notFound') return <Shut pane={pane} path={path} archive={archive} error={error} />;
   if (connection) return <Unreachable pane={pane} connection={connection} path={path} error={error} />;
   return <Closed pane={pane} path={path} error={error} />;
+}
+
+/** 압축 파일을 열지 못했을 때. 잠긴 것이면 비밀번호를 다시 묻는다. */
+function Shut({ pane, path, archive, error }: { pane: Pane; path: string; archive: string; error: AppError }) {
+  const locked = error.code === 'locked';
+  return (
+    <div className="empty" role="alert">
+      <p>{locked ? '비밀번호가 필요합니다' : explain(error)}</p>
+      <div>
+        {locked && <Button onClick={() => retryDir(path)}>비밀번호 적기</Button>}
+        {!locked && <Button onClick={() => void act.openOutside(pane.id, { path: archive, name: nameOf(archive), isDir: false })}>원래 프로그램으로 열기</Button>}
+        <Button onClick={() => goUp(pane.id)}>상위 폴더</Button>
+      </div>
+    </div>
+  );
 }
 
 function Closed({ pane, path, error }: { pane: Pane; path: string; error: AppError }) {
@@ -320,18 +341,23 @@ function Closed({ pane, path, error }: { pane: Pane; path: string; error: AppErr
 
 /** `counted`는 용량을 살펴볼 때 다 세었는지. 그전에는 큰 파일이 더 나올 수 있다. */
 export function Nothing({ pane, path, counted = false }: { pane: Pane; path: string | null; counted?: boolean }) {
-  const searching = Boolean(pane.found?.text) || pane.query.trim() !== '';
+  const { found } = pane;
+  const searching = Boolean(found?.text) || pane.query.trim() !== '';
+  const { name, inside } = useMemo(() => read(pane.query).asked, [pane.query]);
   const flat = isFlat(pane);
   const largest = surveyOf(pane)?.largest === true;
-  const locked = useCore((state) => path !== null && connectionOf(state, path)?.readOnly === true);
+  const locked = useCore((state) => path !== null && act.isSealed(path, state));
+  const isArchiveItself = path !== null && archiveAt(path) === path;
   return (
     <div className="empty" style={{ pointerEvents: 'none' }}>
       <p>
         {searching ? '일치하는 항목이 없습니다' : flat ? '하위 폴더에도 파일이 없습니다'
-          : !largest ? '비어 있는 폴더입니다' : counted ? '1MB가 넘는 파일이 없습니다' : '1MB가 넘는 파일을 아직 찾지 못했습니다'}
+          : isArchiveItself ? '비어 있는 압축 파일입니다' : !largest ? '비어 있는 폴더입니다' : counted ? '1MB가 넘는 파일이 없습니다' : '1MB가 넘는 파일을 아직 찾지 못했습니다'}
       </p>
       <div style={{ pointerEvents: 'auto' }}>
-        {searching && !pane.found && !flat && <Button onClick={() => searchDeep(pane.id)}>하위 폴더 찾기</Button>}
+        {searching && !found && !flat && <Button onClick={() => searchDeep(pane.id)}>하위 폴더 찾기</Button>}
+        {found?.text && name && !inside && <Button onClick={() => act.searchInside(pane.id)}>문서 안에서 찾기</Button>}
+        {found?.text && !found.everywhere && <Button onClick={() => searchDeep(pane.id, true)}>컴퓨터 전체에서 찾기</Button>}
         {searching && <Button onClick={() => setQuery(pane.id, '')}>검색 지우기</Button>}
         {!searching && flat && <Button onClick={() => showFlat(pane.id, false)}>이 폴더만 보기</Button>}
         {!searching && largest && counted && <Button onClick={() => showLargest(pane.id, false)}>폴더별로 보기</Button>}
@@ -365,17 +391,21 @@ export function Status({ pane, shown, total, searching, unknown, locked = 0 }: S
   const flat = isFlat(pane);
   const survey = surveyOf(pane);
   const path = folderOf(pane);
-  const readOnly = useCore((state) => path !== null && connectionOf(state, path)?.readOnly === true);
+  const archive = path === null ? null : archiveAt(path);
+  const readOnly = useCore((state) => path !== null && archive === null && connectionOf(state, path)?.readOnly === true);
   const many = shown.length === total ? `${count(total)}개` : `${count(total)}개 중 ${count(shown.length)}개`;
   const working = found !== null && !found.done && !found.before;
+  const reading = useMemo(() => (isWorking(pane) ? null : read(pane.query)), [pane]);
   return (
     <footer className="status" role="status">
       <span className="cut" hidden={unknown && !working}>
-        {found?.text ? `${count(shown.length)}개 찾음` : flat ? `하위 폴더까지 파일 ${many}`
+        {found?.text ? `${found.everywhere ? '컴퓨터 전체에서 ' : ''}${count(shown.length)}개 찾음` : flat ? `하위 폴더까지 파일 ${many}`
           : survey?.largest ? (total >= MOST ? `가장 큰 파일 ${many}` : `1MB가 넘는 파일 ${many}`) : `항목 ${many}`}
         {working && ` · ${count(found.scanned)}개 확인 중`}
         {found?.full && ' · 너무 많아 여기까지만 모았습니다'}
         {searching && ' · 찾는 중'}
+        {reading?.unknown && ` · 모르는 조건 ‘${reading.unknown}’`}
+        {!found && reading?.asked.inside && ' · Enter를 누르면 문서 안에서 찾습니다'}
       </span>
       {chosen.length > 0 && (
         <span className="cut">
@@ -387,6 +417,7 @@ export function Status({ pane, shown, total, searching, unknown, locked = 0 }: S
         <button type="button" className="status-lock" data-tip="눌러서 수정 허용" onClick={() => void mayChange([path!]).catch(report)}>보기 전용</button>
       )}
       {flat ? <button type="button" className="status-button" onClick={() => showFlat(pane.id, false)}>이 폴더만 보기</button>
+        : archive !== null && !working && !unknown ? <button type="button" className="status-button" data-tip={nameOf(archive)} onClick={() => void unpack([archive])}>압축 풀기</button>
         : working && <button type="button" className="status-button" onClick={() => cancelSearch(pane.id)}>그만 찾기</button>}
     </footer>
   );

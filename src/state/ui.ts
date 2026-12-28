@@ -1,7 +1,7 @@
 /** 이 창 위에 잠깐 뜨는 것들. 메뉴, 알림, 입력 창 */
 
 import { create } from 'zustand';
-import type { Address, AppError, BuildGoal, BuildPlan, BundleExtras, BundlePlan, Connection, MaxButton, PackPlan, Project } from '../bindings/core';
+import type { Address, AppError, BuildGoal, BuildPlan, BundleExtras, BundlePlan, Connection, Entry, MaxButton, PackPlan, Project } from '../bindings/core';
 import type { MenuEntry } from '../lib/menu';
 import { explain } from '../lib/messages';
 import type { Obstacle } from '../lib/projects';
@@ -50,7 +50,7 @@ export type Dialog =
   | { kind: 'relocate'; path: string }
   /** `back`이 있으면 고르지 않고 닫았을 때 보던 창으로 돌아간다. */
   | { kind: 'pickFolder'; title: string; body?: string; action: string; start: string | null; done: (path: string) => void; back?: () => void }
-  | { kind: 'renameMany'; paths: string[]; name: string }
+  | { kind: 'renameMany'; entries: Pick<Entry, 'path' | 'name' | 'isDir'>[] }
   | { kind: 'failures'; job: number }
   | { kind: 'askBuild'; plan: BuildPlan }
   /** `tries`는 다시 확인했는데도 그대로인 횟수 */
@@ -58,16 +58,21 @@ export type Dialog =
   | { kind: 'record'; job: number }
   /** 아직 살펴보는 중이면 `plan`이 없다. `task`는 그 일을 그만둘 때 쓰는 번호다. */
   | { kind: 'bundle'; task: number; name: string; plan: BundlePlan | null; extras: BundleExtras }
-  /** `zip`의 비밀번호를 묻는다. `passwords`는 앞의 zip에서 맞은 것이다. */
-  | { kind: 'unlock'; zip: string; paths: string[]; dest: string | null; passwords: string[] }
   /** 만들 곳을 고르고 돌아왔을 때 적던 것이 그대로 있게, 고친 이름과 건 비밀번호를 함께 둔다. */
   | { kind: 'pack'; paths: string[]; plan: PackPlan; name: string | null; password: string | null }
+  | { kind: 'convert'; paths: string[] }
+  /** `order`는 합칠 차례다. */
+  | { kind: 'merge'; paths: string[]; order: string[]; plan: PackPlan; name: string | null }
   | { kind: 'settings'; tab?: SettingsTab }
   | { kind: 'notices' }
   | { kind: 'closing' };
 
 /** 하던 일을 이어 가려면 사용자가 답해야 하는 것 */
-export type Asking = { kind: 'login'; connection: Connection; error: AppError } | { kind: 'allow'; connection: Connection };
+export type Asking =
+  | { kind: 'login'; connection: Connection; error: AppError }
+  | { kind: 'allow'; connection: Connection }
+  /** 잠긴 압축 파일의 비밀번호 */
+  | { kind: 'unlock'; path: string };
 
 interface Ui {
   toast: Toast | null;

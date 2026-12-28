@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { expect, showAs, test } from './app';
+import { pick } from './menus';
 
 test('경로를 적어 열고, 이어질 폴더를 알려 주고, 없는 곳은 알린다', async ({ app }) => {
   app.files({ 'Work/자료실/깊은/': '', 'Work/자료/': '' });
@@ -24,6 +25,34 @@ test('경로를 적어 열고, 이어질 폴더를 알려 주고, 없는 곳은 
 
   await page.locator('.crumbs button', { hasText: 'Work' }).click();
   await expect(app.row('자료실')).toBeVisible();
+});
+
+test('뒤로 버튼을 길게 누르거나 우클릭하면 다녀온 곳이 나오고, 고르면 바로 간다', async ({ app }) => {
+  app.files({ 'A/안/': '', 'B/안/': '', 'B/안/더 안/': '' });
+  await app.start();
+  const { page } = app;
+  for (const path of ['A', 'A/안', 'B', 'B/안', 'B/안/더 안']) await app.go(app.path(path));
+  const back = page.getByRole('button', { name: '뒤로' });
+  const lines = async () => (await page.locator('.menu-item').allInnerTexts()).map((line) => line.replace(/\s+/g, ' ').trim());
+  await back.click({ button: 'right' });
+  // 가까운 곳부터 나오고, 이름이 같으면 어느 폴더에 든 것인지 함께 적힌다.
+  await expect.poll(lines).toEqual(['안 B', 'B', '안 A', 'A', '홈']);
+  await page.locator('.menu-item').nth(3).click();
+  await expect(app.row('안')).toBeVisible();
+  await expect(page.locator('.menu')).toHaveCount(0);
+
+  const forward = page.getByRole('button', { name: '앞으로' });
+  const box = (await forward.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(page.locator('.menu')).toBeVisible();
+  await page.mouse.up();
+  // 손을 떼도 한 칸 가지 않고 목록이 남아 있다.
+  await expect.poll(lines).toEqual(['안 A', 'B', '안 B', '더 안']);
+  await pick(page, '더 안');
+  await expect(forward).toBeDisabled();
+  await back.click();
+  await expect(app.row('더 안')).toBeVisible();
 });
 
 test('찾기는 치는 즉시 거르고, Enter를 누르면 하위 폴더까지 찾는다', async ({ app }) => {
@@ -54,6 +83,83 @@ test('찾기는 치는 즉시 거르고, Enter를 누르면 하위 폴더까지 
   await expect(page.locator('.empty')).toContainText('일치하는 항목이 없습니다');
   await page.locator('.empty').getByRole('button', { name: '검색 지우기' }).click();
   await expect.poll(async () => (await app.names()).length).toBe(4);
+});
+
+test('종류와 크기, 날짜로 거르고, 고른 조건은 찾기 칸에 글로 적힌다', async ({ app }) => {
+  app.files({ '가/바다.jpg': 'x'.repeat(3000), '가/바다 메모.txt': '짧은 글', '가/산.png': '', '가/속/바다 원본.jpg': 'x'.repeat(2 << 20), '가/속/바다.txt': '' });
+  await app.start();
+  const { page } = app;
+  await app.go(app.path('가'));
+  await page.keyboard.press('Control+f');
+  const input = page.locator('.search input');
+  await input.fill('바다');
+  await expect.poll(async () => (await app.names()).sort()).toEqual(['바다 메모.txt', '바다.jpg']);
+  await page.getByRole('button', { name: '찾기 조건' }).click();
+  await app.pick('종류', '사진');
+  await expect(input).toHaveValue('바다 종류:사진');
+  await expect.poll(() => app.names()).toEqual(['바다.jpg']);
+  // 하위 폴더까지 찾은 뒤에 조건을 더하면 바로 다시 찾는다.
+  await page.keyboard.press('Control+f');
+  await input.press('Enter');
+  await expect.poll(async () => (await app.names()).sort()).toEqual(['바다 원본.jpg', '바다.jpg']);
+  await page.getByRole('button', { name: '찾기 조건' }).click();
+  await app.pick('크기', '1MB보다 큰 것');
+  await expect(input).toHaveValue('바다 종류:사진 크기:>1MB');
+  await expect.poll(() => app.names()).toEqual(['바다 원본.jpg']);
+  await page.getByRole('button', { name: '찾기 조건' }).click();
+  await app.pick('종류', '모든 종류');
+  await expect(input).toHaveValue('바다 크기:>1MB');
+  // 원래 탐색기에서 쓰던 말도 통하고, 모르는 조건은 거르지 않고 알린다.
+  await input.fill('kind:document datemodified:today');
+  await expect.poll(() => app.names()).toEqual(['바다 메모.txt']);
+  await input.fill('크기:많이');
+  await expect(page.locator('.status')).toContainText('모르는 조건 ‘크기:많이’');
+  await expect.poll(async () => (await app.names()).length).toBe(4);
+});
+
+test('문서 안의 글자로 찾는다', async ({ app }) => {
+  app.files({ '가/메모.txt': '내일 회의에서 계약 조건을 정한다', '가/계약 조건.txt': '빈 글', '가/속/기록.md': '# 계약\n조건은 그대로' });
+  await app.start();
+  const { page } = app;
+  await app.go(app.path('가'));
+  await page.keyboard.press('Control+f');
+  const input = page.locator('.search input');
+  await input.fill('계약 조건');
+  await input.press('Enter');
+  await expect.poll(() => app.names()).toEqual(['계약 조건.txt']);
+  await page.getByRole('button', { name: '찾기 조건' }).click();
+  await app.menu('문서 안의 글자로 찾기').click();
+  await expect(input).toHaveValue('내용:"계약 조건"');
+  await expect.poll(async () => (await app.names()).sort()).toEqual(['기록.md', '메모.txt']);
+  // 적기 전이면 이어 적을 자리를 마련한다.
+  await page.getByRole('button', { name: '검색 지우기' }).click();
+  await page.getByRole('button', { name: '찾기 조건' }).click();
+  await app.menu('문서 안의 글자로 찾기').click();
+  await expect(input).toBeFocused();
+  await page.keyboard.type('그대로');
+  await expect(input).toHaveValue('내용:그대로');
+  await expect(page.locator('.status')).toContainText('Enter를 누르면 문서 안에서 찾습니다');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => app.names()).toEqual(['기록.md']);
+});
+
+test('컴퓨터 전체에서 찾고, 찾는 동안에도 먼저 나온 것을 연다', async ({ app }) => {
+  app.files({ '가/속/아주 드문 이름 7319.txt': '', '나/아주 드문 이름 7319 둘.txt': '', '다/다른 것.txt': '' });
+  await app.start();
+  const { page } = app;
+  await app.go(app.path('다'));
+  await page.keyboard.press('Control+f');
+  const input = page.locator('.search input');
+  await input.fill('아주 드문 이름 7319');
+  await input.press('Enter');
+  await expect(page.locator('.empty')).toContainText('일치하는 항목이 없습니다');
+  await page.locator('.empty').getByRole('button', { name: '컴퓨터 전체에서 찾기' }).click();
+  await expect(app.row('아주 드문 이름 7319.txt')).toBeVisible();
+  await expect(app.row('아주 드문 이름 7319 둘.txt')).toBeVisible();
+  await expect(page.locator('.status')).toContainText('컴퓨터 전체에서');
+  const stop = page.getByRole('button', { name: '그만 찾기' });
+  if (await stop.isVisible()) await stop.click().catch(() => {});
+  await expect(app.row('아주 드문 이름 7319.txt')).toBeVisible();
 });
 
 test('NumLock을 끈 숫자판의 화살표와 Home, End로도 목록을 오간다', async ({ app }) => {

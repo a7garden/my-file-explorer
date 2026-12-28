@@ -5,12 +5,19 @@
 
 use super::*;
 use crate::{
-    archive::tests::{raw, zip_of, Raw},
+    archive::{
+        samples,
+        tests::{raw, zip_of, Raw},
+    },
     clean::{tests::age, Scan},
+    convert::{
+        pdf::tests::{read_book, write_book},
+        picture::{self, tests::sample},
+    },
     error::ErrorCode,
     model::{
         BuildTrouble, BundleExtras, CleanKind, Cleaned, ConflictChoice, CoreEvent, Decision, Job, JobKind, JobPhase,
-        KnownFolder, TidyCopy, TidyMove, TidyPlan,
+        KnownFolder, PictureFormat, Renaming, TidyCopy, TidyMove, TidyPlan,
     },
     paths,
     platform::{self, DataPlaces, OffLimits},
@@ -32,6 +39,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use unicode_normalization::UnicodeNormalization;
 
 struct FakeDisks(PathBuf);
 
@@ -868,7 +876,7 @@ fn many_files_are_numbered_in_order() {
     let list: Vec<PathBuf> =
         ["사진 (2).jpg", "c.png", "사진 (1).jpg"].iter().map(|n| lab.write(&format!("C/{n}"), n)).collect();
     lab.write("C/사진 (3).png", "다른 파일");
-    let renamed = lab.engine.rename_many(&list, "사진").unwrap();
+    let renamed = lab.engine.rename_many(&list, &Renaming::Number { base: "사진".into() }).unwrap();
     let names: Vec<_> = renamed.iter().map(|p| paths::file_name(p)).collect();
     assert_eq!(names, ["사진 (1).jpg", "사진 (2).png", "사진 (3).jpg"]);
     assert_eq!(lab.read("C/사진 (1).jpg").unwrap(), "사진 (2).jpg");
@@ -877,6 +885,61 @@ fn many_files_are_numbered_in_order() {
     assert_eq!(lab.read("C/사진 (2).jpg").unwrap(), "사진 (2).jpg");
     assert_eq!(lab.read("C/c.png").unwrap(), "c.png");
     assert_eq!(lab.tree("C").len(), 4);
+}
+
+#[test]
+fn letters_in_many_names_are_replaced() {
+    let lab = Lab::new();
+    let write = |names: &[&str]| -> Vec<PathBuf> { names.iter().map(|n| lab.write(&format!("C/{n}"), n)).collect() };
+    let swap = |find: &str, to: &str| Renaming::Replace { find: find.into(), to: to.into() };
+    let names = |list: Vec<PathBuf>| list.iter().map(|p| paths::file_name(p)).collect::<Vec<_>>();
+    // 고르지 않은 것과 겹치거나 저희끼리 겹치면 번호가 붙고, 확장자와 들어 있지 않은 것은 그대로다.
+    let list = write(&["img_1.img", "IMG_1 (복사).img", "여행.jpg"]);
+    lab.write("C/사진_1.img", "다른 파일");
+    let how = swap("img", "사진");
+    assert_eq!(names(new_names(&list, &how).unwrap()), ["사진_1 (2).img", "사진_1 (복사).img", "여행.jpg"]);
+    assert_eq!(names(new_names(&list, &swap("IMG_1 (복사)", "여행")).unwrap()), ["img_1.img", "여행.img", "여행.jpg"]);
+    assert_eq!(
+        names(new_names(&list, &swap("IMG_1 (복사)", "img_1")).unwrap()),
+        ["img_1.img", "img_1 (2).img", "여행.jpg"]
+    );
+    assert_eq!(
+        names(lab.engine.rename_many(&list, &how).unwrap()),
+        ["사진_1 (2).img", "사진_1 (복사).img", "여행.jpg"]
+    );
+    assert_eq!(lab.read("C/사진_1 (2).img").unwrap(), "img_1.img");
+    assert_eq!(lab.read("C/사진_1.img").unwrap(), "다른 파일");
+    lab.undo();
+    assert_eq!(lab.tree("C").len(), 4);
+    assert_eq!(lab.read("C/img_1.img").unwrap(), "img_1.img");
+
+    // 앞의 것이 떠난 자리로 뒤의 것이 들어온다.
+    let list = write(&["가.txt", "가가.txt"]);
+    let how = swap("가", "가가");
+    assert_eq!(names(lab.engine.rename_many(&list, &how).unwrap()), ["가가.txt", "가가가가.txt"]);
+    assert_eq!(lab.read("C/가가.txt").unwrap(), "가.txt");
+}
+
+#[test]
+fn names_that_cannot_be_used_are_told_before_changing() {
+    let lab = Lab::new();
+    let list = [lab.write("C/회의.txt", ""), lab.write("C/회의 기록.txt", "")];
+    let why = |find: &str, to: &str| {
+        let how = Renaming::Replace { find: find.into(), to: to.into() };
+        let error = new_names(&list, &how).unwrap_err();
+        (error.code, lab.engine.rename_many(&list, &how).is_err())
+    };
+    assert_eq!(why("회의", ""), (ErrorCode::InvalidName, true));
+    assert_eq!(why("회의", "a/b"), (ErrorCode::InvalidName, true));
+    assert_eq!(lab.tree("C"), ["회의 기록.txt", "회의.txt"]);
+    // 찾을 말이 비어 있으면 바뀌는 것이 없다.
+    let none = Renaming::Replace { find: String::new(), to: "가".into() };
+    assert_eq!(new_names(&list, &none).unwrap(), list);
+    // 맥에서 자음과 모음이 풀린 이름에서도 찾는다.
+    let apart: String = "분기 보고서.txt".nfd().collect();
+    let mac = [lab.write(&format!("C/{apart}"), "")];
+    let how = Renaming::Replace { find: "보고서".into(), to: "정리".into() };
+    assert_eq!(paths::file_name(&new_names(&mac, &how).unwrap()[0]), "분기 정리.txt");
 }
 
 #[test]
@@ -1297,7 +1360,7 @@ fn a_project_becomes_a_zip_that_can_be_undone() {
     let job = lab.done(id);
     assert_eq!(job.results, [paths::display(&lab.path("D/shop (2).zip"))]);
     assert_eq!(job.files_total, 2);
-    let listed = crate::preview::archive::list(&lab.path("D/shop (2).zip")).unwrap();
+    let listed = crate::preview::archive::list(&lab.path("D/shop (2).zip"), &[]).unwrap();
     assert_eq!(
         listed.entries.iter().map(|entry| entry.path.as_str()).collect::<Vec<_>>(),
         ["shop", "shop/package.json"]
@@ -1501,6 +1564,93 @@ fn unpacking_waits_for_a_disk_that_was_pulled_out() {
     lab.done(id);
     assert_eq!(lab.tree("E"), ["일/", "일/강의.mp4"]);
     assert!(fs::read(lab.path("E/일/강의.mp4")).unwrap() == fs::read(lab.path("C/일/강의.mp4")).unwrap());
+}
+
+/// 압축 파일에서 고른 것만 꺼낸다. 고른 것은 압축 파일 안의 자리로 적는다.
+fn take_out(lab: &Lab, zip: &str, only: &[&str], to: &str) -> u64 {
+    let only = only.iter().map(|one| one.split('/').map(String::from).collect()).collect();
+    lab.engine.unpack("main", vec![Unpack::some(lab.path(zip), only, lab.path(to), &[]).unwrap()])
+}
+
+#[test]
+fn only_what_was_chosen_comes_out() {
+    let lab = Lab::new();
+    let tree: [samples::Item; 6] = [
+        ("일/사진/바다.jpg", b"1"),
+        ("일/사진/안/산.jpg", b"2"),
+        ("일/사진/빈 것/", b""),
+        ("일/메모.txt", b"3"),
+        ("일/사진첩.txt", b"4"),
+        ("밖.txt", b"5"),
+    ];
+    lab.write("D/메모.txt", "먼저 있던 것");
+    lab.write("D/사진/먼저 있던 것.txt", "그대로");
+    let before = lab.tree("D");
+    let zips =
+        [("묶음.zip", zip_of(&tree.map(|(name, data)| raw(name, data))))].into_iter().chain(samples::every(&tree));
+    for (name, bytes) in zips {
+        let zip = format!("C/{name}");
+        lab.write(&zip, "");
+        fs::write(lab.path(&zip), bytes).unwrap();
+        let job = lab.done(take_out(&lab, &zip, &["일/사진", "일/메모.txt"], "D"));
+        // 이미 있던 것과 섞거나 덮지 않는다.
+        let made = ["D/메모 (2).txt", "D/사진 (2)"].map(|path| paths::display(&lab.path(path)));
+        let mut results = job.results.clone();
+        results.sort();
+        assert_eq!((results.as_slice(), job.files_done, job.files_total), (&made[..], 3, 3), "{name}");
+        assert_eq!(lab.tree("D/사진 (2)"), ["바다.jpg", "빈 것/", "안/", "안/산.jpg"], "{name}");
+        assert_eq!(lab.read("D/메모 (2).txt").unwrap(), "3", "{name}");
+        assert_eq!(lab.read("D/메모.txt").unwrap(), "먼저 있던 것");
+        lab.undo();
+        assert_eq!(lab.tree("D"), before, "{name}");
+    }
+}
+
+#[test]
+fn a_chosen_thing_that_failed_goes_where_it_belongs_later() {
+    let lab = Lab::new();
+    let whole = zip_of(&[raw("일/안/하나.txt", "처음 것"), raw("일/안/둘.txt", "다음 것"), raw("일/셋.txt", "끝")]);
+    let mut broken = whole.clone();
+    let at = broken.windows(9).position(|part| part == "다음 것".as_bytes().split_at(9).0).unwrap();
+    broken[at] ^= 0x55;
+    lab.write("C/일.zip", "");
+    fs::write(lab.path("C/일.zip"), broken).unwrap();
+    lab.write("D/안/먼저 있던 것.txt", "그대로");
+    // 이름의 대문자와 소문자는 가리지 않고, 고르지 않은 것이 망가진 것은 알리지 않는다.
+    lab.done(take_out(&lab, "C/일.zip", &["일/셋.TXT"], "E"));
+    assert_eq!(lab.tree("E"), ["셋.txt"]);
+    let id = take_out(&lab, "C/일.zip", &["일/안"], "D");
+    let job = lab.engine.wait(id);
+    assert_eq!(job.failures.iter().map(|failure| failure.name.as_str()).collect::<Vec<_>>(), ["둘.txt"]);
+    assert_eq!(lab.tree("D"), ["안 (2)/", "안 (2)/하나.txt", "안/", "안/먼저 있던 것.txt"]);
+    fs::write(lab.path("C/일.zip"), &whole).unwrap();
+    lab.done(lab.engine.retry(id).unwrap());
+    assert_eq!(lab.tree("D"), ["안 (2)/", "안 (2)/둘.txt", "안 (2)/하나.txt", "안/", "안/먼저 있던 것.txt"]);
+}
+
+#[test]
+fn a_stopped_7z_leaves_nothing_and_can_be_continued() {
+    let lab = Lab::new();
+    big(&lab, "C/강의.mp4");
+    let film = fs::read(lab.path("C/강의.mp4")).unwrap();
+    // 이어 붙이면 앞의 것부터 풀어야 해서, 멈췄다가 이어 가는 것이 zip과 다르다.
+    lab.write("C/일.egg", "");
+    fs::write(lab.path("C/일.egg"), samples::egg(&[("일/a.txt", b"1"), ("일/강의.mp4", &film)], true)).unwrap();
+    let id = unpack(&lab, &["C/일.egg"], "D");
+    lab.until(id, "풀기", |j| j.phase == JobPhase::Running && j.progress > 0.01);
+    lab.engine.pause(id, true);
+    lab.until(id, "멈춤", |j| j.phase == JobPhase::Paused);
+    assert!(!lab.path("D/일/강의.mp4").exists());
+    lab.engine.cancel(id);
+    assert_eq!(lab.engine.wait(id).phase, JobPhase::Cancelled);
+    assert!(lab.tree("D").is_empty());
+    let id = unpack(&lab, &["C/일.egg"], "D");
+    lab.until(id, "풀기", |j| j.phase == JobPhase::Running && j.progress > 0.01);
+    lab.engine.pause(id, true);
+    lab.until(id, "멈춤", |j| j.phase == JobPhase::Paused);
+    lab.engine.pause(id, false);
+    lab.done(id);
+    assert!(fs::read(lab.path("D/일/강의.mp4")).unwrap() == film);
 }
 
 #[test]
@@ -1957,4 +2107,117 @@ fn what_was_thrown_away_long_ago_is_emptied_and_the_rest_stays() {
     let is_there = |name: &str| trash.join("files").join(name).exists();
     assert_eq!((is_there("오래된 폴더"), is_there("요즘 폴더")), (false, true));
     assert!(scan.finished().items.iter().all(|item| item.name != "버린 지 30일이 지난 것"));
+}
+
+// ── 사진 변환과 PDF 합치기 ────────────────────────────────────
+
+const TO_JPG: picture::Order = picture::Order { format: PictureFormat::Jpeg, longest: None };
+
+fn to_jpg(lab: &Lab, items: &[&str]) -> u64 {
+    lab.engine.convert("main", Convert::new(items.iter().map(|item| lab.path(item)).collect(), lab.path("C"), TO_JPG))
+}
+
+fn put_picture(lab: &Lab, path: &str) {
+    lab.write(path, "");
+    fs::write(lab.path(path), sample(80, 40)).unwrap();
+}
+
+#[test]
+fn one_picture_lands_beside_and_many_in_a_new_folder() {
+    let lab = Lab::new();
+    for name in ["C/가.png", "C/나.png", "C/안/나.png", "C/다.png", "C/라.png", "C/마.png"] {
+        put_picture(&lab, name);
+    }
+    let old = fs::metadata(lab.path("C/가.png")).unwrap().modified().unwrap() - Duration::from_secs(90_000);
+    platform::set_modified(&lab.path("C/가.png"), old).unwrap();
+    lab.write("C/가.jpg", "전에 있던 것");
+    let before = lab.tree("C");
+
+    let job = lab.done(to_jpg(&lab, &["C/가.png"]));
+    assert_eq!(job.results, [paths::display(&lab.path("C/가 (2).jpg"))]);
+    assert_eq!((job.kind, job.files_done, job.files_total), (JobKind::Convert, 1, 1));
+    assert_eq!(lab.read("C/가.jpg").unwrap(), "전에 있던 것");
+    // 날짜로 늘어놓아도 찍은 차례가 그대로다.
+    assert_eq!(fs::metadata(lab.path("C/가 (2).jpg")).unwrap().modified().unwrap(), old);
+    lab.undo();
+    assert_eq!(lab.tree("C"), before);
+
+    let job = lab.done(to_jpg(&lab, &["C/가.png", "C/나.png", "C/안/나.png", "C/다.png", "C/라.png", "C/마.png"]));
+    assert_eq!(job.results, [paths::display(&lab.path("C/변환한 사진"))]);
+    let made = ["가.jpg", "나 (2).jpg", "나.jpg", "다.jpg", "라.jpg", "마.jpg"];
+    assert_eq!(lab.tree("C/변환한 사진"), made);
+    assert_eq!(fs::read(lab.path("C/가.png")).unwrap(), sample(80, 40));
+    assert_eq!(lab.engine.history().undo.as_deref(), Some("사진 변환"));
+    lab.undo();
+    assert_eq!(lab.tree("C"), before);
+    lab.redo();
+    assert_eq!(lab.tree("C/변환한 사진"), made);
+}
+
+#[test]
+fn a_broken_picture_is_named_and_can_be_tried_again() {
+    let lab = Lab::new();
+    put_picture(&lab, "C/가.png");
+    lab.write("C/나.png", "깨진 것");
+    put_picture(&lab, "C/다.png");
+    let id = to_jpg(&lab, &["C/가.png", "C/나.png", "C/다.png"]);
+    let job = lab.engine.wait(id);
+    assert_eq!(job.failures.iter().map(|failure| failure.name.as_str()).collect::<Vec<_>>(), ["나.png"]);
+    assert_eq!(lab.tree("C/변환한 사진"), ["가.jpg", "다.jpg"]);
+    put_picture(&lab, "C/나.png");
+    lab.done(lab.engine.retry(id).unwrap());
+    assert_eq!(lab.tree("C/변환한 사진"), ["가.jpg", "나.jpg", "다.jpg"]);
+
+    // 하나도 바꾸지 못하면 빈 폴더도 남지 않는다.
+    lab.write("D/가.png", "깨진 것");
+    lab.write("D/나.png", "깨진 것");
+    let items = vec![lab.path("D/가.png"), lab.path("D/나.png")];
+    let id = lab.engine.convert("main", Convert::new(items, lab.path("D"), TO_JPG));
+    assert_eq!(lab.engine.wait(id).failures.len(), 2);
+    assert_eq!(lab.tree("D"), ["가.png", "나.png"]);
+}
+
+#[test]
+fn a_stopped_conversion_leaves_nothing() {
+    let lab = Lab::new();
+    let names: Vec<String> = (0..60).map(|n| format!("C/{n:02}.png")).collect();
+    let big = sample(1600, 1200);
+    for name in &names {
+        lab.write(name, "");
+        fs::write(lab.path(name), &big).unwrap();
+    }
+    let before = lab.tree("C");
+    let id = to_jpg(&lab, &names.iter().map(String::as_str).collect::<Vec<_>>());
+    lab.until(id, "바꾸기 시작", |job| job.files_done > 0);
+    lab.engine.cancel(id);
+    assert_eq!(lab.engine.wait(id).phase, JobPhase::Cancelled);
+    assert_eq!(lab.tree("C"), before);
+}
+
+#[test]
+fn pdfs_become_one_and_undo_takes_only_that_away() {
+    let lab = Lab::new();
+    lab.write("C/계약서.pdf", "");
+    write_book(&lab.path("C/계약서.pdf"), &["one", "two"]);
+    write_book(&lab.path("D/별첨.pdf"), &["three"]);
+    let merge = |items: &[&str]| {
+        let items = items.iter().map(|item| lab.path(item)).collect();
+        lab.engine.merge("main", Merge { items, dest: lab.path("C"), name: "합침.pdf".into() })
+    };
+    let job = lab.done(merge(&["D/별첨.pdf", "C/계약서.pdf"]));
+    assert_eq!((job.kind, job.count), (JobKind::Merge, 2));
+    assert_eq!(job.results, [paths::display(&lab.path("C/합침.pdf"))]);
+    assert_eq!(read_book(&lab.path("C/합침.pdf")), ["three", "one", "two"]);
+    lab.undo();
+    assert_eq!((lab.tree("C"), lab.tree("D")), (vec!["계약서.pdf".to_string()], vec!["별첨.pdf".to_string()]));
+
+    // 하나라도 합칠 수 없으면 만들지 않는다. 빼먹은 채로 합친 것을 다 들어 있다고 믿으면 안 된다.
+    lab.write("C/가짜.pdf", "깨진 것");
+    let id = merge(&["C/계약서.pdf", "C/가짜.pdf", "D/별첨.pdf"]);
+    let job = lab.engine.wait(id);
+    assert_eq!(job.failures.iter().map(|failure| failure.name.as_str()).collect::<Vec<_>>(), ["가짜.pdf"]);
+    assert_eq!(lab.tree("C"), ["가짜.pdf", "계약서.pdf"]);
+    write_book(&lab.path("C/가짜.pdf"), &["fixed"]);
+    lab.done(lab.engine.retry(id).unwrap());
+    assert_eq!(read_book(&lab.path("C/합침.pdf")), ["one", "two", "fixed", "three"]);
 }

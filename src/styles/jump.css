@@ -11,7 +11,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--bg-surface);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-lined);
   animation: come-down var(--t-menu) var(--ease-out);
 }
 @keyframes come-down { from { opacity: 0; transform: translateY(-8px) scale(0.97); } }

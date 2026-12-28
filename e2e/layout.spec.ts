@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { findFaint } from './faint';
 import { findLongTexts, findProblems } from './overlaps';
 import { NOW, sample } from './sample';
 import { SCENES } from './scenes';
@@ -28,6 +29,7 @@ for (const scale of SCALES) {
         // 글자를 크게 해 둔 사람에게는 줄이 바뀌어도 다 보이는 것이 낫다.
         if (scale === 1) found.push(...(await page.evaluate(findLongTexts)).map((problem) => `${width}px ${problem}`));
       }
+      if (scale === 1) found.push(...(await findFaint(page)));
       expect([...errors, ...found]).toEqual([]);
     });
   }

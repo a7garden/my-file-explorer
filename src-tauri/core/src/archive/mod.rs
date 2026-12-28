@@ -1,12 +1,18 @@
-//! zip을 읽고 만든다. 어디에 풀고 언제 멈출지는 `ops`가 정한다.
+//! 압축 파일을 읽고 만든다. 어디에 풀고 언제 멈출지는 `ops`가 정한다. 만드는 것은 zip뿐이다.
 //!
-//! zip에 적힌 것은 남이 적은 것이라 믿지 않는다. 푸는 자리를 벗어나는 이름은 버리고, 다른 곳으로 이어지는 링크는
+//! 압축 파일에 적힌 것은 남이 적은 것이라 믿지 않는다. 푸는 자리를 벗어나는 이름은 버리고, 다른 곳으로 이어지는 링크는
 //! 만들지 않고, 적힌 크기보다 크게 풀리면 멈춘다.
 
+mod formats;
 pub mod names;
 pub mod pack;
+mod stream;
 mod window;
 
+#[cfg(test)]
+mod format_tests;
+#[cfg(test)]
+pub(crate) mod samples;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -15,6 +21,7 @@ use crate::{
     platform,
     secret::Secret,
 };
+use formats::{since_1601, Kind, Listed, Trouble};
 use names::Charset;
 use std::{
     borrow::Cow,
@@ -23,25 +30,31 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
+use stream::Stream;
 use window::Window;
 use zip::{
     read::ZipFile, result::ZipError, CompressionMethod, DateTime, ExtraField, System, ZipArchive, ZipReadOptions,
 };
 
-/// zip에 든 파일이나 폴더 하나
+/// 풀 수 있는 압축 파일의 확장자
+pub const EXTS: [&str; 5] = ["zip", "7z", "rar", "alz", "egg"];
+
+/// 압축 파일에 든 파일이나 폴더 하나
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
-    /// zip에서의 차례
+    /// 압축 파일에서의 차례
     pub at: usize,
     /// 푸는 자리에서부터의 이름. 폴더마다 나눠 적는다
     pub parts: Vec<String>,
     pub is_dir: bool,
-    /// 풀었을 때의 크기. zip에 적힌 것이라 다를 수도 있다
+    /// 풀었을 때의 크기. 목록에 적힌 것이라 다를 수도 있다
     pub size: u64,
-    is_locked: bool,
+    /// 목록에 적힌 날짜. zip은 푼 다음에 더 자세한 것을 알려 준다
+    pub modified: Option<SystemTime>,
+    pub is_locked: bool,
 }
 
-/// zip에서 풀 것 모두
+/// 압축 파일에서 풀 것 모두
 #[derive(Debug, Default)]
 pub struct Contents {
     pub entries: Vec<Entry>,
@@ -104,123 +117,223 @@ impl Key {
     }
 }
 
-/// 읽는 중인 zip
-pub struct Zip {
+/// 읽는 중인 압축 파일
+pub struct Package {
     path: PathBuf,
     stamp: Stamp,
-    inner: ZipArchive<Window>,
-    buffer: Box<[u8]>,
+    inner: Inner,
+    /// 이름까지 잠근 것을 연 비밀번호. 안에 든 것도 이것으로 푼다
+    secret: Option<Secret>,
 }
 
-type Stamp = (u64, Option<SystemTime>);
+enum Inner {
+    Zip { archive: ZipArchive<Window>, buffer: Box<[u8]> },
+    Stream(Stream),
+}
 
-fn open(path: &Path) -> Result<(ZipArchive<Window>, Stamp)> {
+/// 그사이에 다른 파일로 바뀌었는지 알아보는 데 쓴다.
+pub type Stamp = (u64, Option<SystemTime>);
+
+pub fn stamp(path: &Path) -> Result<Stamp> {
+    let meta = path.metadata().at(path)?;
     // Windows에서는 폴더를 파일로 열면 권한이 없다고 한다.
-    if path.is_dir() {
+    if meta.is_dir() {
         return Err(AppError::unsupported("압축 파일이 아닙니다").at(path));
     }
-    let file = File::open(path).at(path)?;
-    let meta = file.metadata().at(path)?;
-    let inner = ZipArchive::new(Window::new(file).at(path)?).map_err(|error| match broken(error) {
-        // 여러 개로 나눈 것은 `자료.z01`, `자료.z02`가 옆에 있고, 마지막 것만 `자료.zip`이다.
-        _ if path.with_extension("z01").exists() => {
-            AppError::unsupported("여러 개로 나눈 압축 파일은 아직 풀 수 없습니다").at(path)
-        }
-        error if error.code == ErrorCode::Other => {
-            AppError::other("압축 파일이 손상되었거나 zip이 아니어서 열 수 없습니다").at(path)
-        }
-        error => error.at(path),
-    })?;
-    Ok((inner, (meta.len(), meta.modified().ok())))
+    Ok((meta.len(), meta.modified().ok()))
 }
 
-impl Zip {
-    pub fn open(path: &Path) -> Result<(Self, Contents)> {
-        let (inner, stamp) = open(path)?;
-        let mut charset = Charset::default();
-        let entries = || (0..inner.len()).filter_map(|at| Some((at, inner.by_index_data(at).ok()?)));
-        // UTF-8로 적었다는 표시
-        let says_utf8 = |flags: u16| flags & 0x800 != 0;
-        for (_, entry) in entries() {
-            if !says_utf8(entry.flags().as_u16()) {
-                let by_unix = matches!(entry.system(), System::Unix | System::OsDarwin | System::Macintosh);
-                charset.see(entry.name_raw(), by_unix);
-            }
+fn open_zip(path: &Path) -> Result<ZipArchive<Window>> {
+    let file = File::open(path).at(path)?;
+    ZipArchive::new(Window::new(file).at(path)?).map_err(|error| match broken(error) {
+        // 여러 개로 나눈 것은 `자료.z01`, `자료.z02`가 옆에 있고, 마지막 것만 `자료.zip`이다.
+        _ if path.with_extension("z01").exists() => {
+            AppError::unsupported("여러 개로 나눈 zip은 아직 풀 수 없습니다").at(path)
         }
-        let mut contents = Contents::default();
-        for (at, entry) in entries() {
-            let flags = entry.flags().as_u16();
-            let name = charset.read(entry.name_raw(), says_utf8(flags));
-            let mut refuse = |error| contents.refused.push((name.clone(), error));
-            let parts = match names::parts(&name) {
-                Ok(parts) => parts,
-                Err(error) => {
-                    refuse(error);
-                    continue;
-                }
+        error if error.code == ErrorCode::Other => {
+            AppError::other("압축 파일이 손상되었거나 이 앱이 모르는 형식이라 열 수 없습니다").at(path)
+        }
+        error => error.at(path),
+    })
+}
+
+/// zip이 아닌 압축 파일인지. 이름이 아니라 안에 적힌 것으로 안다.
+pub fn is_other(path: &Path) -> Result<bool> {
+    Ok(Kind::of(path).at(path)?.is_some())
+}
+
+/// zip에 적힌 이름을 읽을 글자표를 정하고, 든 것을 차례대로 모은다.
+fn list_zip(archive: &ZipArchive<Window>) -> Contents {
+    let mut charset = Charset::default();
+    let entries = || (0..archive.len()).filter_map(|at| Some((at, archive.by_index_data(at).ok()?)));
+    // UTF-8로 적었다는 표시
+    let says_utf8 = |flags: u16| flags & 0x800 != 0;
+    for (_, entry) in entries() {
+        if !says_utf8(entry.flags().as_u16()) {
+            let by_unix = matches!(entry.system(), System::Unix | System::OsDarwin | System::Macintosh);
+            charset.see(entry.name_raw(), by_unix);
+        }
+    }
+    let mut contents = Contents::default();
+    for (at, entry) in entries() {
+        let flags = entry.flags().as_u16();
+        let name = charset.read(entry.name_raw(), says_utf8(flags));
+        // 폴더의 이름 끝에 `/`를 적지 않고 폴더라는 표시만 해 두는 프로그램도 있다.
+        let is_marked = entry.size() == 0 && entry.unix_mode().is_some_and(|mode| mode & 0o170_000 == 0o040_000);
+        contents.take(
+            at,
+            Listed {
+                is_dir: name.ends_with('/') || is_marked,
+                is_link: entry.is_symlink(),
+                is_locked: entry.encrypted(),
+                size: entry.size(),
+                modified: entry.last_modified().and_then(local),
+                // 인증서로 잠그는 방식. 비밀번호가 있어도 풀 수 없다.
+                refused: (flags & 0x40 != 0).then_some("이 앱이 아직 풀지 못하는 방식으로 잠근 파일입니다"),
+                name,
+            },
+        );
+    }
+    contents
+}
+
+impl Contents {
+    /// 목록에 적힌 것 하나를 넣는다. 풀지 않을 것이면 따로 적어 둔다.
+    fn take(&mut self, at: usize, listed: Listed) {
+        let Listed { name, is_dir, is_link, is_locked, size, modified, refused } = listed;
+        let parts = match names::parts(&name) {
+            Ok(parts) => parts,
+            Err(error) => return self.refused.push((name, error)),
+        };
+        // 맥이 압축할 때 함께 넣는 것. Windows에서는 쓸 데가 없다.
+        if parts.is_empty() || parts[0] == "__MACOSX" || !is_dir && parts.last().is_some_and(|p| p == ".DS_Store") {
+            return;
+        }
+        if is_link {
+            self.links += 1;
+        } else if let Some(reason) = refused {
+            self.refused.push((name, AppError::unsupported(reason)));
+        } else {
+            let size = if is_dir { 0 } else { size };
+            self.entries.push(Entry { at, parts, is_dir, size, modified, is_locked: !is_dir && is_locked });
+        }
+    }
+}
+
+impl Package {
+    /// 연다. 이름까지 잠근 것은 `secrets`에 맞는 비밀번호가 있어야 목록이라도 볼 수 있다.
+    pub fn open(path: &Path, secrets: &[Secret]) -> Result<(Self, Contents)> {
+        let stamp = stamp(path)?;
+        let Some(kind) = Kind::of(path).at(path)? else {
+            let archive = open_zip(path)?;
+            let contents = list_zip(&archive);
+            let inner = Inner::Zip { archive, buffer: vec![0; 256 << 10].into() };
+            return Ok((Self { path: path.to_path_buf(), stamp, inner, secret: None }, contents));
+        };
+        let mut found = Err(Trouble::Password);
+        for secret in [None].into_iter().chain(secrets.iter().map(Some)) {
+            found = kind.list(path, secret).map(|list| (list, secret.cloned()));
+            // 비밀번호를 넣어도 틀린 것이면 손상된 것처럼 읽히기도 한다.
+            let is_wrong = |trouble: &Trouble| match trouble {
+                Trouble::Password => true,
+                Trouble::Damaged => secret.is_some(),
+                Trouble::Failed(_) => false,
             };
-            // 폴더의 이름 끝에 `/`를 적지 않고 폴더라는 표시만 해 두는 프로그램도 있다.
-            let is_marked = entry.size() == 0 && entry.unix_mode().is_some_and(|mode| mode & 0o170_000 == 0o040_000);
-            let is_dir = name.ends_with('/') || is_marked;
-            // 맥이 압축할 때 함께 넣는 것. Windows에서는 쓸 데가 없다.
-            if parts.is_empty() || parts[0] == "__MACOSX" || !is_dir && parts.last().is_some_and(|p| p == ".DS_Store") {
-                continue;
+            if !found.as_ref().is_err_and(is_wrong) {
+                break;
             }
-            if entry.is_symlink() {
-                contents.links += 1;
-                continue;
-            }
-            // 인증서로 잠그는 방식. 비밀번호가 있어도 풀 수 없다.
-            if flags & 0x40 != 0 {
-                refuse(AppError::unsupported("이 앱이 아직 풀지 못하는 방식으로 잠근 파일입니다"));
-                continue;
-            }
-            let size = if is_dir { 0 } else { entry.size() };
-            contents.entries.push(Entry { at, parts, is_dir, size, is_locked: !is_dir && entry.encrypted() });
         }
-        let zip = Self { path: path.to_path_buf(), stamp, inner, buffer: vec![0; 256 << 10].into() };
-        Ok((zip, contents))
+        let (list, secret) = found.map_err(|trouble| match trouble {
+            Trouble::Failed(error) => error.at(path),
+            Trouble::Damaged if secrets.is_empty() => damaged().at(path),
+            _ => needs_password(secrets).at(path),
+        })?;
+        let mut contents = Contents::default();
+        list.into_iter().enumerate().for_each(|(at, listed)| contents.take(at, listed));
+        let inner = Inner::Stream(Stream::new(path.to_path_buf(), kind, &contents.entries));
+        Ok((Self { path: path.to_path_buf(), stamp, inner, secret }, contents))
     }
 
     /// 읽다가 끊긴 다음에 다시 연다. 그사이에 다른 파일로 바뀌었으면 이어서 풀 수 없다.
     pub fn reopen(&mut self) -> Result<()> {
-        let (inner, stamp) = open(&self.path)?;
-        if stamp != self.stamp {
+        if stamp(&self.path)? != self.stamp {
             return Err(AppError::new(ErrorCode::Changed, "푸는 동안 압축 파일이 바뀌었습니다").at(&self.path));
         }
-        self.inner = inner;
+        match &mut self.inner {
+            Inner::Zip { archive, .. } => *archive = open_zip(&self.path)?,
+            Inner::Stream(stream) => stream.restart(),
+        }
         Ok(())
+    }
+
+    /// 앞으로 이것들만 푼다. 앞에서부터 읽어야 하는 압축 파일에서 나머지를 건너뛰게 한다.
+    pub fn expect<'a>(&mut self, entries: impl Iterator<Item = &'a Entry>) {
+        if let Inner::Stream(stream) = &mut self.inner {
+            stream.expect(entries);
+        }
+    }
+
+    /// 아무 파일이나 바로 찾아가 풀 수 있는지
+    pub fn is_random(&self) -> bool {
+        matches!(self.inner, Inner::Zip { .. })
     }
 
     /// 잠긴 파일이 있으면 `secrets` 가운데 맞는 비밀번호를 찾는다. 잠긴 것이 없으면 `None`이다.
     pub fn unlock(&mut self, contents: &Contents, secrets: &[Secret]) -> Result<Option<Key>> {
-        // 맞는지는 풀어 보아야 알 수 있다. 가장 작은 것이 빠르지만, 빈 파일로는 옛 방식에서 틀린 것을 다 가려내지 못한다.
         let locked = contents.entries.iter().filter(|entry| entry.is_locked);
-        let Some(entry) = locked.min_by_key(|entry| (entry.size == 0, entry.size)) else { return Ok(None) };
-        for secret in secrets {
+        // 맞는지는 풀어 보아야 알 수 있다. zip은 가장 작은 것이 빠르고, 나머지는 맨 앞에 있는 것이 빠르다.
+        // 빈 파일로는 옛 방식에서 틀린 것을 다 가려내지 못한다.
+        let entry = if self.is_random() {
+            locked.min_by_key(|entry| (entry.size == 0, entry.size))
+        } else {
+            locked.min_by_key(|entry| (entry.size == 0, entry.at))
+        };
+        let Some(entry) = entry else { return Ok(None) };
+        let known = self.secret.clone();
+        for secret in known.iter().chain(secrets) {
             for is_old in [false, true] {
                 let key = Key { secret: secret.clone(), is_old };
-                if !(is_old && secret.reveal().is_ascii()) && self.fits(entry, &key)? {
+                // CP949로 적는 것은 zip뿐이다. alz는 라이브러리가 알아서 바꾼다.
+                if !(is_old && (secret.reveal().is_ascii() || !self.is_random())) && self.fits(entry, &key)? {
                     return Ok(Some(key));
                 }
             }
         }
-        Err(if secrets.is_empty() {
-            AppError::new(ErrorCode::Locked, "비밀번호가 필요합니다").at(&self.path)
-        } else {
-            wrong_password().at(&self.path)
-        })
+        Err(needs_password(secrets).at(&self.path))
     }
 
     fn fits(&mut self, entry: &Entry, key: &Key) -> Result<bool> {
         /// 이만큼 풀릴 때까지 아무 문제가 없으면 맞는 비밀번호다.
         const ENOUGH: u64 = 64 << 20;
         let from_disk = |error: &io::Error| error.raw_os_error().is_some();
-        if !has_memory(&self.inner, entry) {
+        let archive = match &mut self.inner {
+            Inner::Zip { archive, .. } => archive,
+            Inner::Stream(stream) => {
+                let mut is_enough = false;
+                let mut progress = |done| {
+                    is_enough = done >= ENOUGH;
+                    !is_enough
+                };
+                let result = stream.unpack(entry, Some(&key.secret), &mut io::sink(), &mut progress);
+                stream.restart();
+                return match result {
+                    Ok(()) => Ok(true),
+                    Err(Trouble::Password) => Ok(false),
+                    Err(Trouble::Damaged) => Ok(!stream.kind().hides_wrong_password()),
+                    Err(Trouble::Failed(_)) if is_enough => Ok(true),
+                    // 모르는 방식처럼 비밀번호 탓이 아닌 것은 풀 때 까닭을 알린다.
+                    Err(Trouble::Failed(error)) if matches!(error.code, ErrorCode::Unsupported | ErrorCode::Other) => {
+                        Ok(true)
+                    }
+                    Err(Trouble::Failed(error)) => Err(error.at(&self.path)),
+                };
+            }
+        };
+        if !has_memory(archive, entry) {
             return Ok(true);
         }
         let options = ZipReadOptions::new();
-        let mut file = match self.inner.by_index_with_options(entry.at, options.password(Some(&key.bytes()))) {
+        let mut file = match archive.by_index_with_options(entry.at, options.password(Some(&key.bytes()))) {
             Ok(file) => file,
             Err(ZipError::InvalidPassword) => return Ok(false),
             Err(ZipError::Io(error)) if from_disk(&error) => return Err(error).at(&self.path),
@@ -238,7 +351,10 @@ impl Zip {
 
     /// 적혀 있는 수정한 날짜
     pub fn modified(&mut self, entry: &Entry) -> Option<SystemTime> {
-        self.inner.by_index_raw(entry.at).ok().as_ref().and_then(modified)
+        match &mut self.inner {
+            Inner::Zip { archive, .. } => archive.by_index_raw(entry.at).ok().as_ref().and_then(modified),
+            Inner::Stream(_) => entry.modified,
+        }
     }
 
     /// 파일 하나를 풀어 `out`에 적고, 적혀 있는 수정한 날짜를 돌려준다. `progress`에는 지금까지 푼 크기를 알리고,
@@ -250,16 +366,29 @@ impl Zip {
         out: &mut dyn Write,
         progress: &mut dyn FnMut(u64) -> bool,
     ) -> Result<Option<SystemTime>> {
-        if !has_memory(&self.inner, entry) {
+        let (archive, buffer) = match &mut self.inner {
+            Inner::Zip { archive, buffer } => (archive, buffer),
+            Inner::Stream(stream) => {
+                let secret = key.map(|key| &key.secret).or(self.secret.as_ref());
+                return stream.unpack(entry, secret, out, progress).map(|()| entry.modified).map_err(|trouble| {
+                    match trouble {
+                        Trouble::Password => wrong_password(),
+                        Trouble::Damaged => damaged(),
+                        Trouble::Failed(error) => error,
+                    }
+                });
+            }
+        };
+        if !has_memory(archive, entry) {
             return Err(AppError::other("메모리가 모자라 풀 수 없습니다"));
         }
         let secret = key.filter(|_| entry.is_locked).map(Key::bytes);
         let options = ZipReadOptions::new().password(secret.as_deref());
-        let mut file = self.inner.by_index_with_options(entry.at, options).map_err(broken)?;
+        let mut file = archive.by_index_with_options(entry.at, options).map_err(broken)?;
         let modified = modified(&file);
         let mut done = 0;
         loop {
-            let read = match file.read(&mut self.buffer) {
+            let read = match file.read(buffer) {
                 Ok(0) => break,
                 Ok(read) => read,
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
@@ -270,7 +399,7 @@ impl Zip {
             if done > entry.size {
                 return Err(damaged());
             }
-            out.write_all(&self.buffer[..read])?;
+            out.write_all(&buffer[..read])?;
             if !progress(done) {
                 return Err(AppError::cancelled());
             }
@@ -298,6 +427,14 @@ fn wrong_password() -> AppError {
     AppError::new(ErrorCode::Locked, "비밀번호가 맞지 않습니다")
 }
 
+fn needs_password(tried: &[Secret]) -> AppError {
+    if tried.is_empty() {
+        AppError::new(ErrorCode::Locked, "비밀번호가 필요합니다")
+    } else {
+        wrong_password()
+    }
+}
+
 /// zip을 읽다가 난 문제. 디스크에서 읽지 못한 것과 내용이 잘못된 것을 나눈다.
 fn broken(error: ZipError) -> AppError {
     match error {
@@ -313,24 +450,29 @@ fn broken(error: ZipError) -> AppError {
 
 /// 1970년부터의 시각으로 적은 것이 있으면 그것을, 없으면 압축한 곳의 시각을 쓴다.
 fn modified(file: &ZipFile<'_, Window>) -> Option<SystemTime> {
-    /// 1601년부터 1970년까지를 100나노초로 센 것
-    const TO_1970: u64 = 116_444_736_000_000_000;
-    let since = |time| SystemTime::UNIX_EPOCH.checked_add(time);
     let mut seconds = None;
     for field in file.extra_data_fields() {
         match field {
-            ExtraField::Ntfs(times) if times.mtime() > TO_1970 => {
-                let ticks = times.mtime() - TO_1970;
-                return since(Duration::new(ticks / 10_000_000, (ticks % 10_000_000) as u32 * 100));
+            ExtraField::Ntfs(times) => {
+                if let Some(time) = since_1601(times.mtime()) {
+                    return Some(time);
+                }
             }
             ExtraField::ExtendedTimestamp(times) => seconds = times.mod_time(),
             _ => {}
         }
     }
     if let Some(seconds) = seconds {
-        return since(Duration::from_secs(seconds.into()));
+        return SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(seconds.into()));
     }
-    let at = file.last_modified().filter(DateTime::is_valid)?;
+    file.last_modified().and_then(local)
+}
+
+/// 압축한 곳의 시각으로 적힌 때
+fn local(at: DateTime) -> Option<SystemTime> {
+    if !at.is_valid() {
+        return None;
+    }
     let rest = [at.month(), at.day(), at.hour(), at.minute(), at.second()].map(u16::from);
     platform::from_local([at.year(), rest[0], rest[1], rest[2], rest[3], rest[4]])
 }

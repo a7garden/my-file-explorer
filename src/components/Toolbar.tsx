@@ -1,9 +1,10 @@
-import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Package, PanelRight, Search, Trash2, X } from 'lucide-react';
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Package, PanelRight, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { emptyTrash, togglePanel } from '../actions';
+import { read } from '../lib/asked';
 import { fadeAway } from '../lib/motion';
 import { KINDS } from '../lib/projects';
-import { openMoreMenu, openProjectMenu } from '../menus';
+import { openAskMenu, openMoreMenu, openProjectMenu, openVisitsMenu } from '../menus';
 import { usePlaces } from '../state/places';
 import { useProject } from '../state/projects';
 import { focusList } from '../state/shown';
@@ -35,8 +36,8 @@ export function Toolbar({ pane, split }: { pane: Pane; split: boolean }) {
   const more = useMenuButton(pane, (at) => void openMoreMenu(pane.id, at));
   return (
     <div className="toolbar" onPointerDown={() => focusPane(pane.id)}>
-      <IconButton icon={ChevronLeft} label="뒤로" keys="Alt+←" disabled={pane.at === 0} onClick={() => step(pane.id, -1)} />
-      <IconButton icon={ChevronRight} label="앞으로" keys="Alt+→" disabled={pane.at === pane.visits.length - 1} data-wide="" onClick={() => step(pane.id, 1)} />
+      <StepButton pane={pane} by={-1} />
+      <StepButton pane={pane} by={1} />
       {place.kind !== 'home' && (
         <IconButton icon={ArrowUp} label="상위 폴더" keys="Alt+↑" disabled={parentPlace(pane) === null} onClick={() => goUp(pane.id)} />
       )}
@@ -48,6 +49,46 @@ export function Toolbar({ pane, split }: { pane: Pane; split: boolean }) {
       <IconButton icon={Ellipsis} label="더보기" {...more} />
       {!split && <IconButton icon={PanelRight} label="오른쪽 패널" className="panel-open" onClick={togglePanel} />}
     </div>
+  );
+}
+
+/** 이만큼 누르고 있으면 목록이 나온다. */
+const HOLDS = 450;
+
+/** 뒤로와 앞으로. 길게 누르거나 오른쪽 클릭하면 다녀온 곳의 목록이 나온다. 누른 채 목록까지 끌어가 놓아도 골라진다. */
+function StepButton({ pane, by }: { pane: Pane; by: -1 | 1 }) {
+  const holding = useRef(0);
+  const held = useRef(false);
+  const letGo = () => clearTimeout(holding.current);
+  const show = (button: Element) => {
+    letGo();
+    focusPane(pane.id);
+    openVisitsMenu(pane.id, by, under(button, true));
+  };
+  useEffect(() => letGo, []);
+  return (
+    <IconButton
+      icon={by < 0 ? ChevronLeft : ChevronRight} label={by < 0 ? '뒤로' : '앞으로'} keys={by < 0 ? 'Alt+←' : 'Alt+→'}
+      data-wide={by > 0 ? '' : undefined} disabled={!pane.visits[pane.at + by]}
+      onPointerDown={({ button, currentTarget }) => {
+        held.current = false;
+        if (button !== 0) return;
+        holding.current = window.setTimeout(() => {
+          held.current = true;
+          show(currentTarget);
+        }, HOLDS);
+      }}
+      onPointerUp={letGo} onPointerLeave={letGo} onPointerCancel={letGo}
+      onClick={() => {
+        if (!held.current) step(pane.id, by);
+        held.current = false;
+      }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        show(event.currentTarget);
+      }}
+    />
   );
 }
 
@@ -79,12 +120,19 @@ function SearchField({ pane }: { pane: Pane }) {
   const label = kind === 'home' ? '파일과 폴더 찾기' : kind === 'trash' ? '휴지통에서 찾기' : tidyOf(pane) !== undefined ? '바뀌는 이름에서 찾기' : cleanOf(pane) !== undefined ? '찾은 것에서 찾기' : '이 폴더에서 찾기';
   const opened = useUi((state) => state.searching === pane.id);
   const input = useRef<HTMLInputElement>(null);
-  const open = opened || pane.query !== '';
+  const conditions = useMenuButton(pane, (at) => openAskMenu(pane.id, at));
+  /** 이름만으로 거르는 곳에는 고를 조건이 없다. */
+  const asks = kind !== 'network' && !isWorking(pane);
+  const chosen = useMemo(() => asks && read(pane.query).tokens.length > 0, [asks, pane.query]);
+  const open = opened || pane.query !== '' || conditions['aria-expanded'];
 
   useEffect(() => {
     if (!opened) return;
-    input.current?.focus();
-    input.current?.select();
+    const field = input.current!;
+    field.focus();
+    // 메뉴에서 고른 조건 뒤에 이어 적을 때는 적힌 것을 지우지 않는다.
+    if (field.value.endsWith(':')) field.setSelectionRange(field.value.length, field.value.length);
+    else field.select();
   }, [opened]);
 
   const close = () => {
@@ -95,7 +143,7 @@ function SearchField({ pane }: { pane: Pane }) {
   return (
     <>
       <IconButton icon={Search} label="찾기" keys="Ctrl+F" className="search-open" onClick={() => useUi.setState({ searching: pane.id })} />
-      <div className="search" role="search" data-open={open || undefined} data-filled={pane.query !== '' || undefined}>
+      <div className="search" role="search" data-open={open || undefined} data-filled={pane.query !== '' || undefined} data-asks={asks || undefined}>
         <Search size={16} strokeWidth={1.5} />
         <input
           ref={input}
@@ -112,11 +160,18 @@ function SearchField({ pane }: { pane: Pane }) {
           onBlur={() => useUi.setState((state) => (state.searching === pane.id ? { searching: null } : state))}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return;
-            if (event.key === 'Enter') searchDeep(pane.id);
+            if (event.key === 'Enter') searchDeep(pane.id, event.ctrlKey);
             else if (event.key === 'Escape') close();
           }}
         />
-        {pane.query !== '' && <IconButton icon={X} label="검색 지우기" small onClick={close} />}
+        {pane.query !== '' && <IconButton icon={X} label="검색 지우기" small className="search-clear" onClick={close} />}
+        {/* 누르는 동안에도 찾기 칸에 글을 적던 자리가 그대로여야, 좁은 창에서 칸이 접히지 않는다. */}
+        {asks && (
+          <IconButton
+            icon={SlidersHorizontal} label="찾기 조건" small className="search-ask" data-on={chosen || undefined}
+            onMouseDown={(event) => event.preventDefault()} {...conditions}
+          />
+        )}
       </div>
     </>
   );
