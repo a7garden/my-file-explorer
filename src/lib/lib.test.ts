@@ -145,10 +145,23 @@ describe('정렬과 묶기', () => {
     expect(names(sortEntries(list, 'size', true))).toEqual(['다', '가', '나']);
   });
 
-  it('용량을 볼 때는 폴더도 파일과 섞어 큰 것부터 놓는다', () => {
+  it('날짜로 놓으면 폴더도 파일과 섞는다', () => {
+    const list = [entry('옛 폴더', { isDir: true, modified: 1, created: 9 }), entry('새 파일', { modified: 9, created: 1 }), entry('폴더', { isDir: true, modified: 5, created: 5 })];
+    expect(names(sortEntries(list, 'modified', true))).toEqual(['새 파일', '폴더', '옛 폴더']);
+    expect(names(sortEntries(list, 'modified', false))).toEqual(['옛 폴더', '폴더', '새 파일']);
+    expect(names(sortEntries(list, 'created', true))).toEqual(['옛 폴더', '폴더', '새 파일']);
+    expect(names(sortEntries(list, 'kind', true)).at(-1)).toBe('새 파일');
+  });
+
+  it('크기를 세지 않은 폴더는 큰 것부터 놓을 때 맨 아래로 간다', () => {
+    const list = [entry('나 폴더', { isDir: true }), entry('빈 파일'), entry('가 폴더', { isDir: true }), entry('큰 파일', { size: 9 })];
+    expect(names(sortEntries(list, 'size', true))).toEqual(['큰 파일', '빈 파일', '가 폴더', '나 폴더']);
+    expect(names(sortEntries(list, 'size', false))).toEqual(['가 폴더', '나 폴더', '빈 파일', '큰 파일']);
+  });
+
+  it('용량을 볼 때는 폴더도 센 크기대로 놓는다', () => {
     const list = [entry('작은 폴더', { isDir: true, size: 1 }), entry('파일', { size: 5 }), entry('큰 폴더', { isDir: true, size: 9 })];
     expect(names(sortEntries(list, 'size', true, true))).toEqual(['큰 폴더', '파일', '작은 폴더']);
-    expect(names(sortEntries(list, 'size', true))).toEqual(['큰 폴더', '작은 폴더', '파일']);
     expect(names(sortEntries(list, 'name', false, true))).toEqual(['작은 폴더', '큰 폴더', '파일']);
   });
 

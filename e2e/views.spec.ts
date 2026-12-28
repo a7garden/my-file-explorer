@@ -528,7 +528,7 @@ test('보기 설정에서 정렬하고 묶고, 무엇을 따르는지 보고 되
   await expect(sheet).toContainText('기본 보기');
   const sort = sheet.getByRole('radiogroup', { name: '정렬' });
   await sort.getByRole('radio', { name: '크기' }).click();
-  await expect.poll(() => app.names()).toEqual(['안', '큰.png', '중간.txt', '작은.txt']);
+  await expect.poll(() => app.names()).toEqual(['큰.png', '중간.txt', '작은.txt', '안']);
   await sheet.getByRole('button', { name: '큰 것부터' }).click();
   await expect.poll(() => app.names()).toEqual(['안', '작은.txt', '중간.txt', '큰.png']);
   await sheet.getByRole('radiogroup', { name: '묶기' }).getByRole('radio', { name: '종류' }).click();
@@ -556,10 +556,12 @@ test('다운로드 폴더는 최근에 받은 것이 맨 위에 나온다', asyn
   app.files({ 'Downloads/가 옛것.txt': '', 'Downloads/나 새것.txt': '', 'Downloads/안/가.txt': '', 'Downloads/안/나.txt': '' });
   utimesSync(app.path('Downloads/가 옛것.txt'), 1_700_000_000, 1_700_000_000);
   utimesSync(app.path('Downloads/안/가.txt'), 1_700_000_000, 1_700_000_000);
+  utimesSync(app.path('Downloads/안'), 1_750_000_000, 1_750_000_000);
   await app.start();
   const { page } = app;
   await app.go(app.path('Downloads'));
-  await expect.poll(() => app.names()).toEqual(['안', '나 새것.txt', '가 옛것.txt']);
+  // 폴더도 날짜대로 섞인다.
+  await expect.poll(() => app.names()).toEqual(['나 새것.txt', '안', '가 옛것.txt']);
   // 그 안의 폴더는 이름대로
   await app.go(app.path('Downloads/안'));
   await expect.poll(() => app.names()).toEqual(['가.txt', '나.txt']);

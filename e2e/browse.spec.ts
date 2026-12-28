@@ -196,9 +196,9 @@ test('보기, 정렬, 묶기, 열은 폴더마다 기억한다', async ({ app })
   await app.start();
   const { page } = app;
   await app.go(app.path('A'));
-  // 크기와 날짜는 처음 누르면 큰 것과 최근 것이 먼저다.
+  // 크기와 날짜는 처음 누르면 큰 것과 최근 것이 먼저다. 폴더도 앞에 세우지 않고, 크기를 세지 않았으므로 가장 작은 것으로 친다.
   await page.locator('.columns').getByRole('button', { name: '크기' }).click();
-  await expect.poll(() => app.names()).toEqual(['폴더', '큰.txt', '중간.png', '작은.txt']);
+  await expect.poll(() => app.names()).toEqual(['큰.txt', '중간.png', '작은.txt', '폴더']);
   await page.locator('.columns').getByRole('button', { name: '크기' }).click();
   await expect.poll(() => app.names()).toEqual(['폴더', '작은.txt', '중간.png', '큰.txt']);
 

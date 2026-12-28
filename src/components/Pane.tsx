@@ -84,7 +84,7 @@ export function useArrange({ sort, descending }: FolderView, whole = false): (en
   const showHidden = useCore((state) => whole || state.settings.showHidden);
   const showProtected = useCore((state) => whole || state.settings.showProtected);
   return useMemo(
-    () => (source) => arrange(source, { sort, descending }, { showHidden, showProtected, mixed: whole }),
+    () => (source) => arrange(source, { sort, descending }, { showHidden, showProtected, counted: whole }),
     [sort, descending, showHidden, showProtected, whole],
   );
 }
