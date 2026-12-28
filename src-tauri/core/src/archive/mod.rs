@@ -231,6 +231,7 @@ impl Package {
             return Ok((Self { path: path.to_path_buf(), stamp, inner, secret: None }, contents));
         };
         let mut found = Err(Trouble::Password);
+        let mut is_damaged = false;
         for secret in [None].into_iter().chain(secrets.iter().map(Some)) {
             found = kind.list(path, secret).map(|list| (list, secret.cloned()));
             // 비밀번호를 넣어도 틀린 것이면 손상된 것처럼 읽히기도 한다.
@@ -240,12 +241,14 @@ impl Package {
                 Trouble::Failed(_) => false,
             };
             if !found.as_ref().is_err_and(is_wrong) {
+                // 비밀번호 없이도 손상된 것으로 읽혔으면, 무엇을 넣어도 열리지 않는다.
+                is_damaged = matches!(found, Err(Trouble::Damaged));
                 break;
             }
         }
         let (list, secret) = found.map_err(|trouble| match trouble {
             Trouble::Failed(error) => error.at(path),
-            Trouble::Damaged if secrets.is_empty() => damaged().at(path),
+            Trouble::Damaged if is_damaged => damaged().at(path),
             _ => needs_password(secrets).at(path),
         })?;
         let mut contents = Contents::default();

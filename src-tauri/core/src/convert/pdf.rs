@@ -166,7 +166,20 @@ fn array<'a>(document: &'a Document, of: &'a Dictionary, key: &[u8]) -> Option<&
 }
 
 /// 이름 나무에 적힌 이름과 값
-fn names(document: &Document, tree: &Dictionary, depth: usize, found: &mut Vec<(Vec<u8>, Object)>) {
+fn names(document: &Document, tree: &Dictionary) -> Vec<(Vec<u8>, Object)> {
+    let mut found = Vec::new();
+    gather(document, tree, 0, &mut HashSet::new(), &mut found);
+    found
+}
+
+/// `seen`은 이미 본 가지. 자기를 다시 가리키는 나무도 있다.
+fn gather(
+    document: &Document,
+    tree: &Dictionary,
+    depth: usize,
+    seen: &mut HashSet<ObjectId>,
+    found: &mut Vec<(Vec<u8>, Object)>,
+) {
     for pair in array(document, tree, b"Names").map(Vec::as_slice).unwrap_or_default().chunks_exact(2) {
         if let Ok((_, Object::String(name, _))) = document.dereference(&pair[0]) {
             found.push((name.clone(), pair[1].clone()));
@@ -174,8 +187,11 @@ fn names(document: &Document, tree: &Dictionary, depth: usize, found: &mut Vec<(
     }
     if depth < DEEPEST {
         for kid in array(document, tree, b"Kids").map(Vec::as_slice).unwrap_or_default() {
-            if let Ok((_, Object::Dictionary(kid))) = document.dereference(kid) {
-                names(document, kid, depth + 1, found);
+            match document.dereference(kid) {
+                Ok((id, Object::Dictionary(kid))) if id.is_none_or(|id| seen.insert(id)) => {
+                    gather(document, kid, depth + 1, seen, found);
+                }
+                _ => {}
             }
         }
     }
@@ -189,7 +205,7 @@ fn places(document: &Document) -> HashMap<Vec<u8>, Object> {
         found.extend(old.iter().map(|(name, place)| (name.clone(), place.clone())));
     }
     if let Some(tree) = dict(document, catalog, b"Names").and_then(|all| dict(document, all, b"Dests")) {
-        names(document, tree, 0, &mut found);
+        found.extend(names(document, tree));
     }
     let place = |object: &Object| match document.dereference(object).ok()?.1 {
         Object::Dictionary(dict) => document.dereference(dict.get(b"D").ok()?).ok()?.1.as_array().ok().cloned(),
@@ -374,9 +390,7 @@ impl Merged {
             let Ok(dict) = self.document.get_dictionary(id) else { continue };
             // 서명은 문서 전체를 확인하는 것이라 합치면 맞지 않게 된다. 도장의 모양은 쪽에 남는다.
             if dict.get(b"FT").and_then(Object::as_name).is_ok_and(|kind| kind == b"Sig") {
-                if let Ok(dict) = self.document.get_dictionary_mut(id) {
-                    dict.remove(b"V");
-                }
+                self.unsign(id);
                 continue;
             }
             let name = dict.get(b"T").and_then(Object::as_str).map(<[u8]>::to_vec).unwrap_or_default();
@@ -392,6 +406,7 @@ impl Merged {
                 }
             }
             self.fields.push(field);
+            self.unsign(id);
         }
         // 글꼴과 기본 모양은 앞의 문서 것을 두고, 거기에 없는 것만 더한다.
         for key in [&b"DA"[..], b"Q", b"NeedAppearances"] {
@@ -412,13 +427,24 @@ impl Merged {
         self.form.set("DR", shared);
     }
 
+    /// 이 칸과 그 아래에 묶인 칸에서 서명을 지운다.
+    fn unsign(&mut self, top: ObjectId) {
+        let (mut seen, mut next) = (HashSet::new(), vec![top]);
+        while let Some(id) = next.pop() {
+            let Some(dict) = self.document.get_dictionary(id).ok().filter(|_| seen.insert(id)) else { continue };
+            let kids = array(&self.document, dict, b"Kids").into_iter().flatten();
+            next.extend(kids.filter_map(|kid| kid.as_reference().ok()));
+            let is_sign = dict.get(b"FT").and_then(Object::as_name).is_ok_and(|kind| kind == b"Sig");
+            if let (true, Ok(dict)) = (is_sign, self.document.get_dictionary_mut(id)) {
+                dict.remove(b"V");
+            }
+        }
+    }
+
     /// 문서에 첨부한 파일
     fn add_files(&mut self, catalog: &Dictionary) {
         let tree = dict(&self.document, catalog, b"Names").and_then(|all| dict(&self.document, all, b"EmbeddedFiles"));
-        let mut found = Vec::new();
-        if let Some(tree) = tree {
-            names(&self.document, tree, 0, &mut found);
-        }
+        let found = tree.map(|tree| names(&self.document, tree)).unwrap_or_default();
         // 이름 나무는 이름의 차례대로 적어야 한다. 앞에 번호를 붙여 문서끼리 겹치지 않게 한다.
         let part = self.parts.len();
         self.attached.extend(found.into_iter().map(|(name, file)| {
@@ -719,6 +745,62 @@ pub mod tests {
     }
 
     #[test]
+    fn signatures_inside_a_group_of_fields_are_removed_too() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut signed = book(&["form"]);
+        let page = signed.pages[0];
+        let group = signed.document.new_object_id();
+        let mut field = |name: &str, kind: &str, value: Object| {
+            signed.document.add_object(dictionary! { "Type" => "Annot", "Subtype" => "Widget", "FT" => kind,
+            "T" => Object::string_literal(name), "V" => value, "P" => page, "Parent" => group })
+        };
+        let kids = [
+            field("name", "Tx", Object::string_literal("Kim")),
+            field("sign", "Sig", dictionary! { "Type" => "Sig" }.into()),
+        ];
+        // 자기를 다시 가리켜도 끝난다.
+        let all = [kids[0], kids[1], group].map(Object::from).to_vec();
+        signed
+            .document
+            .objects
+            .insert(group, dictionary! { "T" => Object::string_literal("group"), "Kids" => all }.into());
+        signed.document.get_dictionary_mut(page).unwrap().set("Annots", kids.map(Object::from).to_vec());
+        signed.catalog().set("AcroForm", dictionary! { "Fields" => vec![group.into()] });
+        let (made, _) =
+            join(tmp.path(), &[signed.save(tmp.path(), "가.pdf"), book(&["two"]).save(tmp.path(), "나.pdf")]);
+        let form = dict(&made, made.catalog().unwrap(), b"AcroForm").unwrap();
+        let group = made.dereference(&array(&made, form, b"Fields").unwrap()[0]).unwrap().1.as_dict().unwrap();
+        let has_value = |at: usize| {
+            made.dereference(&array(&made, group, b"Kids").unwrap()[at]).unwrap().1.as_dict().unwrap().has(b"V")
+        };
+        assert_eq!([0, 1].map(has_value), [true, false]);
+    }
+
+    /// 가지마다 자기를 두 번씩 다시 가리키면, 그대로 따라가서는 끝나지 않는다.
+    #[test]
+    fn names_that_point_back_to_themselves_end() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut first = book(&["one"]);
+        let page = first.pages[0];
+        let (tree, leaf) = (first.document.new_object_id(), first.document.new_object_id());
+        let place = vec![page.into(), "Fit".into()];
+        first
+            .document
+            .objects
+            .insert(leaf, dictionary! { "Names" => vec![Object::string_literal("place"), place.into()] }.into());
+        first
+            .document
+            .objects
+            .insert(tree, dictionary! { "Kids" => vec![tree.into(), tree.into(), leaf.into()] }.into());
+        first.catalog().set("Names", dictionary! { "Dests" => tree });
+        let (made, failed) =
+            join(tmp.path(), &[first.save(tmp.path(), "가.pdf"), book(&["two"]).save(tmp.path(), "나.pdf")]);
+        assert!(failed.is_empty());
+        assert_eq!([1, 2].map(|page| text(&made, page)), ["one", "two"]);
+        assert_eq!(places(&first.document).len(), 1);
+    }
+
+    #[test]
     fn filled_in_forms_and_attached_files_are_kept_apart() {
         let tmp = tempfile::tempdir().unwrap();
         let filled = |value: &str| {
@@ -753,8 +835,7 @@ pub mod tests {
         assert_eq!(fields, [(&b"name"[..], &b"Kim"[..]), (b"name (2)", b"Lee")]);
         let fonts = dict(&made, dict(&made, form, b"DR").unwrap(), b"Font").unwrap();
         assert!(fonts.has(b"Kim") && fonts.has(b"Lee"));
-        let mut attached = Vec::new();
-        names(&made, dict(&made, dict(&made, catalog, b"Names").unwrap(), b"EmbeddedFiles").unwrap(), 0, &mut attached);
+        let attached = names(&made, dict(&made, dict(&made, catalog, b"Names").unwrap(), b"EmbeddedFiles").unwrap());
         let names: Vec<&[u8]> = attached
             .iter()
             .map(|(_, file)| {

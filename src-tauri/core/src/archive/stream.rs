@@ -17,16 +17,19 @@ use std::{
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
-        mpsc::{sync_channel, Receiver, SyncSender},
+        mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender},
         Arc,
     },
     thread,
+    time::Duration,
 };
 
 /// 한 번에 건네는 양
 const CHUNK: usize = 256 << 10;
 /// 받는 쪽이 늦을 때 쌓아 두는 수
 const AHEAD: usize = 16;
+/// 아무것도 오지 않을 때 그만두라고 했는지 보는 사이
+const BEAT: Duration = Duration::from_millis(100);
 
 /// 푸는 스레드가 보내는 것. 앞의 숫자는 몇 번째 파일인지다.
 enum Message {
@@ -173,7 +176,7 @@ impl Stream {
         }
         let mut done = 0;
         loop {
-            match run.messages.recv() {
+            match run.messages.recv_timeout(BEAT) {
                 Ok(Message::Data(at, data)) if at == entry.at => {
                     done += data.len() as u64;
                     // 몇 바이트짜리라고 적어 두고 디스크를 가득 채우는 것도 있다.
@@ -190,13 +193,18 @@ impl Stream {
                 Ok(Message::Done(at, result)) if at == entry.at => {
                     return result.and(if done == entry.size { Ok(()) } else { Err(Trouble::Damaged) });
                 }
-                // 앞에서 받다가 그만둔 파일의 나머지
-                Ok(Message::Data(..) | Message::Done(..)) => {}
+                // 앞에서 받다가 그만둔 파일의 나머지가 오거나, 이 파일이 나올 때까지 앞의 것을 풀고 있다.
+                Ok(Message::Data(..) | Message::Done(..)) | Err(RecvTimeoutError::Timeout) => {
+                    if !progress(done) {
+                        self.run = None;
+                        return Err(Trouble::Failed(AppError::cancelled()));
+                    }
+                }
                 Ok(Message::End(trouble)) => {
                     run.trouble = Some(trouble.clone());
                     return Err(trouble);
                 }
-                Err(_) => {
+                Err(RecvTimeoutError::Disconnected) => {
                     run.trouble = Some(Trouble::Damaged);
                     return Err(Trouble::Damaged);
                 }

@@ -20,6 +20,8 @@ use std::{
     thread,
 };
 
+/// 이보다 큰 사진은 여럿을 함께 바꾸지 않는다
+const HUGE: u64 = 24 << 20;
 /// 여러 장을 바꾸면 이 이름의 새 폴더에 모은다
 const FOLDER: &str = "변환한 사진";
 
@@ -122,8 +124,13 @@ impl Engine {
         // 큰 사진은 푸는 동안 메모리를 수백 MB씩 쓴다.
         let at_once = thread::available_parallelism().map_or(1, |cores| (cores.get() / 2).clamp(1, 4));
         let mut finished = 0;
-        for (items, sizes) in order.items.chunks(at_once).zip(sizes.chunks(at_once)) {
+        let mut at = 0;
+        while at < order.items.len() {
             self.checkpoint(job)?;
+            // 아주 큰 것은 한 장으로도 몇 GB를 쓰므로 하나씩 한다.
+            let count = sizes[at..].iter().take(at_once).take_while(|size| **size < HUGE).count().max(1);
+            let (items, sizes) = (&order.items[at..at + count], &sizes[at..at + count]);
+            at += count;
             let ready: Vec<Option<Vec<u8>>> = thread::scope(|scope| {
                 let running: Vec<_> =
                     items.iter().map(|path| scope.spawn(|| picture::convert(path, order.order).ok())).collect();

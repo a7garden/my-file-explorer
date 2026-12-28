@@ -5,6 +5,7 @@
 use super::{names::Charset, stream::Pipe};
 use crate::error::{classify_code, AppError, ErrorCode, Result};
 use crate::secret::Secret;
+use parking_lot::Mutex;
 use std::{
     cell::Cell,
     collections::BTreeSet,
@@ -376,13 +377,55 @@ fn run_rar(path: &Path, secret: Option<&Secret>, wanted: &BTreeSet<usize>, pipe:
     }
     // 나눈 것은 고른 것만 건너뛰며 풀 수 없어, 나머지는 풀어서 버린다. 링크는 차례에서 빠진다.
     let members = members_of(&volumes)?;
-    let mut order =
-        members.iter().enumerate().filter(|(_, member)| !member.meta.is_redirection && !is_rar_link(member));
-    let open = |_: &rars::ExtractedEntryMeta| -> rars::Result<Box<dyn Write>> {
-        let at = order.next().map_or(usize::MAX, |(at, _)| at);
+    let turn = Mutex::new(Turn::new(&members));
+    let open = |meta: &rars::ExtractedEntryMeta| -> rars::Result<Box<dyn Write>> {
+        let at = turn.lock().open(&meta.name);
         Ok(Box::new(if wanted.contains(&at) { pipe.tap(at, true) } else { pipe.drain() }))
     };
-    is_done(rars::extract_volumes_to_with_options(&volumes, options, open))
+    // 하나가 망가져도 나머지는 풀 수 있다.
+    let failed = |member: &rars::ArchiveMember, error: &rars::Error| {
+        let at = turn.lock().fail(&member.meta.name);
+        if pipe.is_over() {
+            return Ok(rars::ExtractionErrorAction::Abort);
+        }
+        pipe.done(at, Err(error.into()));
+        Ok(rars::ExtractionErrorAction::Continue)
+    };
+    is_done(rars::extract_volumes_to_with_options(&volumes, options.with_member_error_handler(&failed), open))
+}
+
+/// 나눈 rar에서 지금 몇 번째 것을 푸는지. 라이브러리는 이름만 알려 준다.
+struct Turn<'a> {
+    /// 풀 차례대로 적은 번호와 이름
+    order: Vec<(usize, &'a [u8])>,
+    next: usize,
+    now: Option<(usize, &'a [u8])>,
+}
+
+impl<'a> Turn<'a> {
+    fn new(members: &'a [rars::ArchiveMember]) -> Self {
+        let is_told = |(_, member): &(usize, &rars::ArchiveMember)| !member.meta.is_redirection && !is_rar_link(member);
+        let order =
+            members.iter().enumerate().filter(is_told).map(|(at, member)| (at, &member.meta.name[..])).collect();
+        Self { order, next: 0, now: None }
+    }
+
+    /// 다음에 풀 것. 열지도 못하고 지나간 것이 있으면 건너뛰어, 이름이 같은 데로 간다.
+    fn open(&mut self, name: &[u8]) -> usize {
+        let left = &self.order[self.next.min(self.order.len())..];
+        let skipped = left.iter().position(|(_, one)| *one == name).unwrap_or(0);
+        self.now = left.get(skipped).copied();
+        self.next += skipped + 1;
+        self.now.map_or(usize::MAX, |(at, _)| at)
+    }
+
+    /// 풀지 못한 것. 열다가 만 것이 아니면 열지도 못한 다음 것이다.
+    fn fail(&mut self, name: &[u8]) -> usize {
+        match self.now.take() {
+            Some((at, one)) if one == name => at,
+            _ => self.open(name),
+        }
+    }
 }
 
 // ── alz와 egg ─────────────────────────────────────────────────

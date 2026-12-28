@@ -8,7 +8,7 @@ use crate::{
     platform::{self, Elevated},
 };
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     time::SystemTime,
@@ -136,25 +136,26 @@ impl Engine {
 
         let mut done: Vec<Action> = Vec::new();
         let mut move_one = |from: &Path, to: &Path| -> Result<()> {
-            if from != to {
-                let _released = self.watcher().release(from);
-                platform::rename(from, to).at(from).map_err(|e| who_uses(from, e))?;
-                done.push(Action::Moved { from: from.to_path_buf(), to: to.to_path_buf() });
-            }
+            let _released = self.watcher().release(from);
+            platform::rename(from, to).at(from).map_err(|e| who_uses(from, e))?;
+            done.push(Action::Moved { from: from.to_path_buf(), to: to.to_path_buf() });
             Ok(())
         };
-        // 새 이름이 아직 바꾸지 않은 다른 파일과 겹치면 임시 이름을 거친다.
-        let overlaps = pairs.iter().any(|(from, to)| from != to && sources.contains(&paths::key(to)));
-        let result = if overlaps {
+        // 폴더와 그 안에 든 것을 함께 골랐으면 안쪽부터 바꾼다. 바깥부터 바꾸면 안에 든 것의 자리가 달라진다.
+        let mut depths: BTreeMap<usize, Vec<(&PathBuf, &PathBuf)>> = BTreeMap::new();
+        for (from, to) in pairs.iter().filter(|(from, to)| from != to) {
+            depths.entry(from.components().count()).or_default().push((from, to));
+        }
+        let result = depths.values().rev().try_for_each(|pairs| {
+            // 새 이름이 아직 바꾸지 않은 다른 파일과 겹치면 임시 이름을 거친다.
+            if !pairs.iter().any(|(_, to)| sources.contains(&paths::key(to))) {
+                return pairs.iter().try_for_each(|(from, to)| move_one(from, to));
+            }
             let steps: Vec<_> =
                 pairs.iter().map(|(from, to)| (from, partial_path(from.parent().unwrap_or(from)), to)).collect();
-            steps
-                .iter()
-                .try_for_each(|(from, aside, _)| move_one(from, aside))
-                .and_then(|()| steps.iter().try_for_each(|(_, aside, to)| move_one(aside, to)))
-        } else {
-            pairs.iter().try_for_each(|(from, to)| move_one(from, to))
-        };
+            steps.iter().try_for_each(|(from, aside, _)| move_one(from, aside))?;
+            steps.iter().try_for_each(|(_, aside, to)| move_one(aside, to))
+        });
         if result.is_err() {
             // 하나라도 안 되면 모두 원래대로 돌린다.
             for action in done.iter().rev() {
@@ -167,7 +168,18 @@ impl Engine {
         if !done.is_empty() {
             self.record("이름 변경", done);
         }
-        Ok(pairs.into_iter().map(|(_, to)| to).collect())
+        if depths.len() < 2 {
+            return Ok(pairs.into_iter().map(|(_, to)| to).collect());
+        }
+        // 그것이 든 폴더의 이름도 바뀌었으면 바뀐 폴더 안의 자리를 알려 준다.
+        let names: HashMap<String, &Path> = pairs.iter().map(|(from, to)| (paths::key(from), to.as_path())).collect();
+        let now = |from: &PathBuf| {
+            let mut parts: Vec<&Path> = from.ancestors().collect();
+            let top = parts.pop().unwrap_or(from).to_path_buf();
+            let names = parts.iter().rev().map(|part| names.get(&paths::key(part)).copied().unwrap_or(part));
+            names.filter_map(Path::file_name).fold(top, |dir, name| dir.join(name))
+        };
+        Ok(pairs.iter().map(|(from, _)| now(from)).collect())
     }
 
     pub fn new_folder(&self, dir: &Path, admin: Option<isize>) -> Result<PathBuf> {

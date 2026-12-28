@@ -106,10 +106,8 @@ fn locked_ones_open_only_with_their_password() {
     }
 }
 
-#[test]
-fn a_rar_in_parts_opens_from_any_of_them() {
-    let lab = Lab::new();
-    // 눌러도 작아지지 않는 것
+/// 눌러도 작아지지 않는 것
+fn noise(size: usize) -> Vec<u8> {
     let mut seed = 1u32;
     let mut next = || {
         for (by, is_left) in [(13, true), (17, false), (5, true)] {
@@ -117,7 +115,64 @@ fn a_rar_in_parts_opens_from_any_of_them() {
         }
         seed.to_le_bytes()
     };
-    let noise: Vec<u8> = (0..60_000).flat_map(|_| next()).collect();
+    (0..size / 4).flat_map(|_| next()).collect()
+}
+
+#[test]
+fn a_damaged_file_in_a_rar_in_parts_does_not_stop_the_others() {
+    let lab = Lab::new();
+    let noise = noise(240_000);
+    let items: [Item; 4] = [("일/앞.txt", b"1"), ("일/큰 것.bin", &noise), ("일/뒤.txt", b"2"), ("일/끝.txt", b"3")];
+    let mut parts = rar_parts(&items, How::default(), 100_000);
+    parts[1][50_000] ^= 0x55;
+    let paths: Vec<_> =
+        parts.iter().enumerate().map(|(at, part)| lab.put(&format!("일.part{}.rar", at + 1), part)).collect();
+    let (mut package, contents) = Package::open(&paths[0], &[]).unwrap();
+    let mut got = |name: &str| {
+        let entry = contents.entries.iter().find(|entry| entry.parts.ends_with(&[name.into()])).unwrap();
+        read(&mut package, entry, None).map_err(|error| error.message)
+    };
+    assert_eq!(got("앞.txt").unwrap(), b"1");
+    assert_eq!(got("큰 것.bin").unwrap_err(), damaged().message);
+    assert_eq!(got("뒤.txt").unwrap(), b"2");
+    assert_eq!(got("끝.txt").unwrap(), b"3");
+}
+
+#[test]
+fn a_damaged_one_is_not_asked_for_a_password() {
+    let lab = Lab::new();
+    let how = How { is_solid: true, ..How::default() };
+    let known = [Secret::new("전에 쓴 것"), Secret::new("비밀 1!")];
+    for (name, bytes) in [("일.7z", seven_z(&TREE, how)), ("일.egg", egg(&TREE, true))] {
+        let path = lab.put(name, &bytes[..bytes.len() - 20]);
+        for secrets in [&[][..], &known] {
+            let error = Package::open(&path, secrets).err().unwrap();
+            assert_eq!((error.code, error.message), (damaged().code, damaged().message), "{name}");
+        }
+    }
+}
+
+/// 이어 붙여 누른 것에서 뒤의 것만 풀 때는 앞의 것을 한참 푼다. 그동안에도 그만둘 수 있다.
+#[test]
+fn what_comes_first_can_be_given_up() {
+    let lab = Lab::new();
+    // 조금만 눌리는 것이 푸는 데 가장 오래 걸린다.
+    let big: Vec<u8> = noise(3_000_000).iter().map(|byte| byte & 0x1F).collect();
+    let items: [Item; 2] = [("앞.bin", &big), ("뒤.txt", b"2")];
+    let path = lab.put("일.7z", seven_z(&items, How { is_solid: true, ..How::default() }));
+    let (mut package, contents) = Package::open(&path, &[]).unwrap();
+    package.expect(contents.entries[1..].iter());
+    let mut out = Vec::new();
+    let error = package.unpack(&contents.entries[1], None, &mut out, &mut |_| false).unwrap_err();
+    assert_eq!(error.code, ErrorCode::Cancelled);
+    // 그만둔 다음에 다시 풀어도 온전하다.
+    assert_eq!(read(&mut package, &contents.entries[1], None).unwrap(), b"2");
+}
+
+#[test]
+fn a_rar_in_parts_opens_from_any_of_them() {
+    let lab = Lab::new();
+    let noise = noise(240_000);
     let items: [Item; 3] = [("일/앞.txt", b"1"), ("일/큰 것.bin", &noise), ("일/뒤.txt", b"2")];
     let parts = rar_parts(&items, How::default(), 100_000);
     assert!(parts.len() > 2);

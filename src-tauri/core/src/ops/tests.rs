@@ -888,6 +888,26 @@ fn many_files_are_numbered_in_order() {
 }
 
 #[test]
+fn a_folder_and_what_is_in_it_are_renamed_together() {
+    let lab = Lab::new();
+    let list = [
+        lab.write("C/일/일정.txt", "일정"),
+        lab.path("C/일"),
+        lab.write("C/일/안의 일/일지.txt", "일지"),
+        lab.path("C/일/안의 일"),
+        lab.write("C/일/그대로.txt", "그대로"),
+    ];
+    let how = Renaming::Replace { find: "일".into(), to: "업무".into() };
+    let renamed = lab.engine.rename_many(&list, &how).unwrap();
+    let now = ["C/업무/업무정.txt", "C/업무", "C/업무/안의 업무/업무지.txt", "C/업무/안의 업무", "C/업무/그대로.txt"];
+    assert_eq!(renamed, now.map(|path| lab.path(path)));
+    assert_eq!(lab.read("C/업무/안의 업무/업무지.txt").unwrap(), "일지");
+    assert_eq!(lab.tree("C").len(), 5);
+    lab.undo();
+    assert_eq!(lab.tree("C"), ["일/", "일/그대로.txt", "일/안의 일/", "일/안의 일/일지.txt", "일/일정.txt"]);
+}
+
+#[test]
 fn letters_in_many_names_are_replaced() {
     let lab = Lab::new();
     let write = |names: &[&str]| -> Vec<PathBuf> { names.iter().map(|n| lab.write(&format!("C/{n}"), n)).collect() };
@@ -1463,6 +1483,38 @@ fn what_cannot_be_unpacked_is_told_and_tried_again() {
     assert_eq!(job.results, [paths::display(&lab.path("D/맞는 것.txt"))]);
     assert_eq!(lab.tree("D"), ["맞는 것.txt", "일/", "일/안/", "일/안/둘.txt", "일/하나.txt"]);
     assert_eq!(lab.read("D/일/안/둘.txt").unwrap(), "다음 것");
+}
+
+/// 이어 붙여 누른 것은 가운데가 망가지면 그 뒤를 풀 수 없다. 앞의 것은 나오고, 하나하나 처음부터 다시 풀어 보지 않는다.
+#[test]
+fn what_comes_before_the_damage_is_kept() {
+    let lab = Lab::new();
+    let mut seed = 1u32;
+    let mut noise = || -> Vec<u8> {
+        let mut next = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            // 조금만 눌리는 것이 푸는 데 가장 오래 걸린다.
+            (seed >> 27) as u8
+        };
+        (0..50_000).map(|_| next()).collect()
+    };
+    // 모두 같은 데가 있어, 망가진 데가 뒤로 번진다.
+    let same = noise();
+    let files: Vec<(String, Vec<u8>)> =
+        (0..40).map(|at| (format!("일/{at:02}.bin"), [noise(), same.clone()].concat())).collect();
+    let items: Vec<samples::Item> = files.iter().map(|(name, data)| (name.as_str(), &data[..])).collect();
+    let mut bytes = samples::seven_z(&items, samples::How { is_solid: true, ..Default::default() });
+    let half = bytes.len() / 2;
+    bytes[half] ^= 0x55;
+    lab.write("C/일.7z", "");
+    fs::write(lab.path("C/일.7z"), bytes).unwrap();
+    let job = lab.engine.wait(unpack(&lab, &["C/일.7z"], "D"));
+    let made = lab.tree("D/일");
+    assert_eq!(made.len() + job.failures.len(), 40);
+    assert!(made.len() >= 15 && !job.failures.is_empty(), "{}", made.len());
+    for (name, data) in files.iter().filter(|(name, _)| made.contains(&name.replace("일/", ""))) {
+        assert!(&fs::read(lab.path(&format!("D/{name}"))).unwrap() == data, "{name}");
+    }
 }
 
 #[test]

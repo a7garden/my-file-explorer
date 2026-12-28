@@ -14,7 +14,7 @@ use crate::{
 };
 use parking_lot::{Mutex, MutexGuard};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, VecDeque},
     fs, io, iter,
     path::{Path, PathBuf},
     sync::{
@@ -61,6 +61,8 @@ pub struct Archives {
     /// 맞는 것을 확인한 비밀번호. 디스크에는 적지 않는다
     secrets: Mutex<Vec<Secret>>,
     taken: Mutex<Vec<Taken>>,
+    /// 다른 프로그램에 넘긴 폴더와 그 크기. 아직 붙여넣는 중일 수 있어 앱을 닫아도 두고, 너무 많아지면 오래된 것부터 치운다
+    handed: Mutex<VecDeque<(PathBuf, u64)>>,
     next: AtomicU64,
 }
 
@@ -294,8 +296,14 @@ impl Archives {
     /// `dir`은 이 앱만 쓰는 폴더여야 한다. 전에 꺼내 두고 치우지 못한 것부터 치운다.
     pub fn new(dir: PathBuf) -> Self {
         clear(&dir);
-        let (opened, secrets, taken) = (Mutex::default(), Mutex::default(), Mutex::default());
-        Self { dir, opened, secrets, taken, next: AtomicU64::new(1) }
+        Self {
+            dir,
+            opened: Mutex::default(),
+            secrets: Mutex::default(),
+            taken: Mutex::default(),
+            handed: Mutex::default(),
+            next: AtomicU64::new(1),
+        }
     }
 
     /// 앱을 닫을 때 부른다. 다른 프로그램에 넘긴 것은 아직 쓰고 있을 수 있어, 다음에 켤 때 치운다.
@@ -501,13 +509,19 @@ impl Archives {
         }
         let dir = self.new_dir()?;
         let orders = self.orders(&list, &dir)?;
-        if orders.iter().map(Unpack::size).sum::<u64>() > HANDED {
+        let size = orders.iter().map(Unpack::size).sum::<u64>();
+        if size > HANDED {
             clear(&dir);
             return Ok(None);
         }
         let mut out: Vec<_> = list.into_iter().filter(|path| holder(path).is_none()).collect();
         for order in orders {
             out.extend(order.now(quit).inspect_err(|_| clear(&dir))?);
+        }
+        let mut handed = self.handed.lock();
+        handed.push_back((dir, size));
+        while handed.iter().map(|(_, size)| size).sum::<u64>() > ROOM {
+            handed.pop_front().into_iter().for_each(|(old, _)| clear(&old));
         }
         Ok(Some(out))
     }
@@ -527,8 +541,7 @@ fn wait<'a>(turn: &'a Mutex<()>, quit: &dyn Fn() -> bool) -> Result<MutexGuard<'
 
 /// 폴더째 치운다. 다른 프로그램이 쓰고 있는 것은 남는다.
 fn clear(dir: &Path) {
-    let Ok(items) = fs::read_dir(dir) else { return };
-    for item in items.flatten() {
+    for item in paths::items(dir) {
         match item.file_type() {
             Ok(kind) if kind.is_dir() => clear(&item.path()),
             _ => _ = platform::remove_file(&item.path()),

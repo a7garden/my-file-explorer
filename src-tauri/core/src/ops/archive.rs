@@ -20,6 +20,7 @@ use std::{
     collections::{HashMap, HashSet},
     fs::{self, File},
     io::{self, Write},
+    iter,
     path::{Path, PathBuf},
     sync::Arc,
     time::SystemTime,
@@ -56,15 +57,39 @@ struct Rest {
 
 /// 안에 든 것 가운데 `only`에 든 것만 남긴다. Windows에서처럼 대문자와 소문자는 가리지 않는다.
 fn pick(contents: &mut Contents, only: &[Vec<String>]) {
-    let picked = |parts: &[String]| only.iter().any(|one| is_under(parts, one));
+    let picks = Picks::new(only);
+    let picked = |parts: &[String]| picks.of(parts).is_some();
     contents.entries.retain(|entry| picked(&entry.parts));
     contents.refused.retain(|(name, _)| names::parts(name).is_ok_and(|parts| picked(&parts)));
     contents.links = 0;
 }
 
-fn is_under(parts: &[String], above: &[String]) -> bool {
-    let is_same = |(a, b): (&String, &String)| a == b || a.to_lowercase() == b.to_lowercase();
-    parts.len() >= above.len() && parts.iter().zip(above).all(is_same)
+/// 고른 것을 자리로 바로 찾는 표. 든 것도 고른 것도 수만 개일 때가 있어 하나씩 견주지 않는다.
+#[derive(Default)]
+struct Picks(HashMap<String, usize>);
+
+impl Picks {
+    fn new(only: &[Vec<String>]) -> Self {
+        let mut picks = HashMap::new();
+        for (at, one) in only.iter().enumerate() {
+            picks.entry(steps(one).last().unwrap_or_default()).or_insert(at);
+        }
+        Self(picks)
+    }
+
+    /// 이것이 몇 번째로 고른 것이거나 그 안에 든 것인지
+    fn of(&self, parts: &[String]) -> Option<usize> {
+        iter::once(String::new()).chain(steps(parts)).filter_map(|step| self.0.get(&step).copied()).min()
+    }
+}
+
+/// 맨 위부터 여기까지 내려오는 자리들
+fn steps(parts: &[String]) -> impl Iterator<Item = String> + '_ {
+    parts.iter().scan(String::new(), |step, name| {
+        step.push('/');
+        step.push_str(&name.to_lowercase());
+        Some(step.clone())
+    })
 }
 
 impl Unpack {
@@ -153,6 +178,7 @@ struct Place {
     base: PathBuf,
     /// 골라서 꺼내는 것들. `base`에는 다른 것도 있으므로, 고른 것마다 비어 있는 이름으로 놓는다
     only: Vec<Vec<String>>,
+    picks: Picks,
     /// `base`에 바로 놓은 것. 되돌릴 때 치운다
     tops: Vec<PathBuf>,
     /// 새로 만든 맨 위의 폴더. 파일 하나만 풀 때와 다시 풀 때는 없다
@@ -175,6 +201,7 @@ impl Place {
         let mut place = Self {
             base: order.dest.clone(),
             only: order.only.clone(),
+            picks: Picks::new(&order.only),
             tops: Vec::new(),
             root: None,
             is_again: order.rest.is_some(),
@@ -212,7 +239,7 @@ impl Place {
 
     /// 이 항목을 놓을 자리. 몇 번째로 고른 것에 든 것인지와, 거기에서부터의 이름
     fn spot<'a>(&self, entry: &'a Entry) -> (usize, &'a [String]) {
-        let picked = self.only.iter().position(|one| is_under(&entry.parts, one));
+        let picked = self.picks.of(&entry.parts);
         let skip = picked.map_or(self.skip, |at| self.only[at].len().saturating_sub(1));
         (picked.unwrap_or(0), &entry.parts[skip.min(entry.parts.len())..])
     }
@@ -340,6 +367,11 @@ impl Place {
     }
 }
 
+/// 압축 파일의 내용 탓에 풀지 못한 것인지. 이런 것은 다시 열어도 같아서, 이어서 풀던 것을 버리고 처음부터 다시 풀지 않는다.
+fn is_content(code: ErrorCode) -> bool {
+    matches!(code, ErrorCode::Other | ErrorCode::Unsupported | ErrorCode::Locked)
+}
+
 /// 비어 있는 이름으로 새 폴더를 만든다.
 pub(super) fn new_folder(dir: &Path, name: &str) -> Result<PathBuf> {
     loop {
@@ -429,12 +461,15 @@ impl Engine {
                 self.progress(job, before + done);
                 self.checkpoint(job).is_ok()
             };
+            let mut is_again = false;
             let done = self.persist(job, || {
                 // 디스크가 빠졌다가 돌아오면 전에 열어 둔 것으로는 읽을 수 없다.
-                if std::mem::take(&mut is_stale) {
-                    zip.reopen().inspect_err(|_| is_stale = true)?;
+                if std::mem::replace(&mut is_again, true) || is_stale {
+                    zip.reopen()?;
                 }
-                place.put(&mut zip, entry, order.key.as_ref(), &mut tick).inspect_err(|_| is_stale = true)
+                let done = place.put(&mut zip, entry, order.key.as_ref(), &mut tick);
+                is_stale = done.as_ref().is_err_and(|error| !is_content(error.code));
+                done
             });
             match done {
                 Ok(()) => job.view.lock().files_done += u64::from(!entry.is_dir),
@@ -540,5 +575,23 @@ impl Engine {
             Err(flow) => return Err(flow),
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chosen_things_are_found_at_once() {
+        let parts = |path: &str| path.split('/').map(String::from).collect::<Vec<_>>();
+        let picks = Picks::new(&["일/사진", "글.txt", "일/사진/바다.jpg", "Docs"].map(parts));
+        let of = |path: &str| picks.of(&parts(path));
+        assert_eq!([of("일/사진"), of("일/사진/안/산.jpg"), of("일/사진/바다.jpg")], [Some(0); 3]);
+        assert_eq!([of("글.txt"), of("DOCS/a.txt")], [Some(1), Some(3)]);
+        assert_eq!([of("일"), of("일/사진 (2)/a.jpg"), of("일사진"), of("글.txt.bak")], [None; 4]);
+        // 맨 위를 고른 것은 모두 고른 것이다.
+        assert_eq!(Picks::new(&[Vec::new()]).of(&parts("일/사진")), Some(0));
+        assert_eq!(Picks::default().of(&parts("일")), None);
     }
 }

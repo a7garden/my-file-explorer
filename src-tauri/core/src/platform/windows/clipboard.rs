@@ -39,12 +39,12 @@ impl Opened {
     /// 다른 프로그램이 잠깐 쓰고 있으면 조금 기다린다.
     fn new() -> Result<Self> {
         let mut last = None;
-        for _ in 0..10 {
+        for _ in 0..20 {
             match unsafe { OpenClipboard(None) } {
                 Ok(()) => return Ok(Self),
                 Err(e) => last = Some(e),
             }
-            thread::sleep(Duration::from_millis(15));
+            thread::sleep(Duration::from_millis(25));
         }
         Err(last.map_or_else(|| AppError::other("클립보드를 열지 못했습니다"), AppError::from))
     }
