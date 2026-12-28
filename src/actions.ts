@@ -48,16 +48,24 @@ const opensHere = async ({ name, path, isDir }: Named) => !isDir && isArchive(na
 
 /** 폴더는 이 자리에서, 파일은 기본 프로그램으로, 바로 가기는 가리키는 곳을 연다. 압축 파일은 폴더처럼 연다. */
 export async function openEntry(paneId: string, entry: Named) {
-  if (await opensHere(entry)) go(paneId, folder(entry.path), [], true);
-  else await openOutside(paneId, entry);
+  const still = stayer(paneId);
+  if (!(await opensHere(entry))) return openOutside(paneId, entry);
+  if (still()) go(paneId, folder(entry.path), [], true);
+}
+
+/** 무엇인지 알아보는 사이에 다른 곳으로 갔으면, 늦게 데려가지 않는다. */
+function stayer(paneId: string): () => boolean {
+  const turn = paneById(paneId)?.turn;
+  return () => paneById(paneId)?.turn === turn;
 }
 
 /** 압축 파일도 기본 프로그램으로 연다. */
 export async function openOutside(paneId: string, entry: Named) {
   if (entry.isDir) return go(paneId, folder(entry.path), [], true);
   if (isShortcut(entry.name)) {
+    const still = stayer(paneId);
     const target = await targetOf(entry.path);
-    if (target === 'cancelled') return;
+    if (target === 'cancelled' || (target?.isDir && !still())) return;
     if (target?.isDir && target.exists) return go(paneId, folder(target.path));
     if (target && !target.exists) return missingTarget(entry.path, target.path);
   }
@@ -579,6 +587,7 @@ export async function newFolderWith(chosen: string[]) {
   const [first, ...others] = paths.map((path) => parentOf(path) ?? '');
   const dir = first && others.every((other) => samePath(other, first)) ? first : folderOf(activePane());
   if (paths.length && dir) await make(dir, () => host.newFolderWith(paths, dir));
+  else if (paths.length) notify('한 폴더에 든 것만 골라 주세요');
 }
 
 export const newShortcut = (dir: string) => void host.newShortcut(dir).catch(report);

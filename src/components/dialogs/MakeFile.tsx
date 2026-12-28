@@ -23,7 +23,7 @@ export function askPlace(dialog: Open & { kind: 'pack' | 'merge' }, plan: (paths
     done: (dest) => {
       back(dest);
       void plan(dialog.paths, dest).then(
-        (found) => useUi.setState(({ dialog: now }) => (now?.kind === dialog.kind && now.paths === dialog.paths ? { dialog: { ...now, plan: found } } : {})),
+        (found) => useUi.setState(({ dialog: now }) => (now?.kind === dialog.kind && now.paths === dialog.paths && now.plan.dest === dest ? { dialog: { ...now, plan: found } } : {})),
         report,
       );
     },

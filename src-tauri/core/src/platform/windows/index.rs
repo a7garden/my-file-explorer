@@ -39,6 +39,8 @@ const PAGE: i32 = 500;
 const PATIENCE: i32 = 5;
 /// 파일에서 글을 꺼내는 것(IFilter)의 번호
 const FILTER: &str = "{89BCB740-6119-101A-BCB7-00DD010655AF}";
+/// 이름과 날짜만 색인에 넣기로 한 확장자에 붙는, 아무것도 꺼내지 않는 것
+const NO_FILTER: &str = "{C3278E90-BEA7-11CD-B579-08002B30BFEB}";
 
 /// 이름으로 부르는 옛 방식의 물건
 struct Object(IDispatch);
@@ -66,9 +68,17 @@ impl Object {
     }
 }
 
-/// 맞는 것을 하나씩 `found`에 넘긴다. 거짓을 돌려주면 그만둔다.
-pub fn ask(asked: &Asked, root: Option<&Path>, most: usize, found: &mut dyn FnMut(PathBuf) -> bool) {
-    let _ = com(|| ask_in(&question(asked, root, most), found));
+/// 맞는 것을 하나씩 `found`에 넘긴다. 거짓을 돌려주면 그만둔다. 색인이 아는 것을 모두 넘겼으면 참이다.
+pub fn ask(asked: &Asked, root: Option<&Path>, most: usize, found: &mut dyn FnMut(PathBuf) -> bool) -> bool {
+    let mut count = 0;
+    let done = com(|| {
+        ask_in(&question(asked, root, most), &mut |path| {
+            count += 1;
+            found(path)
+        })
+    });
+    // `most`개를 채웠으면 더 있는데 잘린 것일 수 있다.
+    done.is_ok() && count < most
 }
 
 fn ask_in(question: &str, found: &mut dyn FnMut(PathBuf) -> bool) -> windows::core::Result<()> {
@@ -135,7 +145,8 @@ fn crawled() -> windows::core::Result<ISearchCrawlScopeManager> {
 fn has_filter(ext: &str) -> bool {
     let text = |path: &str| registry::open(HKEY_CLASSES_ROOT, path).and_then(|key| registry::text(*key, ""));
     text(&format!(".{ext}\\PersistentHandler"))
-        .is_some_and(|handler| text(&format!("CLSID\\{handler}\\PersistentAddinsRegistered\\{FILTER}")).is_some())
+        .and_then(|handler| text(&format!("CLSID\\{handler}\\PersistentAddinsRegistered\\{FILTER}")))
+        .is_some_and(|filter| !filter.eq_ignore_ascii_case(NO_FILTER))
 }
 
 #[cfg(test)]
@@ -152,11 +163,13 @@ mod tests {
         assert!(!covered.holds(Path::new(r"Z:\없는 폴더")));
         assert!(has_filter("txt") && !has_filter("없는확장자"));
         let mut found = Vec::new();
-        ask(&Asked { name: "a".into(), ..Default::default() }, None, 20, &mut |path| {
+        let is_whole = ask(&Asked { name: "a".into(), ..Default::default() }, None, 20, &mut |path| {
             found.push(path);
             true
         });
-        assert!(found.len() <= 20);
+        assert!(found.len() <= 20 && !(is_whole && found.len() == 20));
+        // 물을 수 없는 말이면 다 답한 것이 아니다.
+        assert!(!ask(&Asked { inside: "---".into(), ..Default::default() }, None, 20, &mut |_| true));
         assert!(found.iter().all(|path| path.is_absolute()), "{found:?}");
     }
 }

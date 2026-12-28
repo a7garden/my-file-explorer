@@ -18,6 +18,10 @@ type Cancelled<'a> = &'a dyn Fn() -> bool;
 
 /// 한 부분을 풀었을 때 이보다 큰 것은 읽지 않는다.
 const MOST_BYTES: u64 = 256 << 20;
+/// PDF의 한 쪽을 푼 것이 이보다 크면 글이 아니라 도면이나 지도다. 그리는 명령을 하나씩 풀어 적느라 메모리를 수십 배 쓴다.
+const MOST_PAGE: usize = 16 << 20;
+/// 한 번에 읽는 PDF의 쪽 수. 라이브러리가 부를 때마다 쪽의 목록을 처음부터 다시 만든다
+const PAGES: usize = 16;
 /// 이보다 큰 PDF는 통째로 들고 있어야 해서 읽지 않는다.
 const MOST_PDF: u64 = 200 << 20;
 
@@ -168,13 +172,13 @@ fn pdf(path: &Path, wanted: &Needle, cancelled: Cancelled) -> Option<bool> {
     }
     let file = lopdf::Document::load(path).ok()?;
     let mut tail = String::new();
-    for page in file.get_pages().into_keys() {
+    let pages: Vec<u32> = file.get_pages().into_keys().collect();
+    for pages in pages.chunks(PAGES) {
         if cancelled() {
             return None;
         }
         // 읽지 못하는 글꼴이나 쪽이 있어도 나머지는 본다.
-        let text: String =
-            file.extract_text_chunks_with_limit(&[page], MOST_BYTES as usize).into_iter().flatten().collect();
+        let text: String = file.extract_text_chunks_with_limit(pages, MOST_PAGE).into_iter().flatten().collect();
         if wanted.is_in(&text) || wanted.is_in(&format!("{tail}{text}")) {
             return Some(true);
         }
@@ -385,6 +389,20 @@ mod tests {
         assert!(!has(&files.join("locked.doc"), "가"));
         fs::write(tmp.path().join("깨짐.docx"), b"PK\x03\x04").unwrap();
         assert!(!has(&tmp.path().join("깨짐.docx"), "가"));
+    }
+
+    #[test]
+    fn a_long_pdf_is_read_to_the_end() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("긴 책.pdf");
+        let texts: Vec<String> = (1..=40).map(|page| format!("page {page} of the book")).collect();
+        crate::convert::pdf::tests::write_book(&path, &texts.iter().map(String::as_str).collect::<Vec<_>>());
+        for page in [1, 16, 17, 40] {
+            assert!(has(&path, &format!("page {page} of")), "{page}");
+        }
+        // 한 번에 읽는 쪽이 갈리는 자리에 걸친 말
+        assert!(has(&path, "book page 17") || has(&path, "bookpage 17"));
+        assert!(!has(&path, "page 41"));
     }
 
     #[test]

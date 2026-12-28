@@ -48,7 +48,9 @@ pub mod index {
         path::{Path, PathBuf},
     };
 
-    pub fn ask(_asked: &Asked, _root: Option<&Path>, _most: usize, _found: &mut dyn FnMut(PathBuf) -> bool) {}
+    pub fn ask(_asked: &Asked, _root: Option<&Path>, _most: usize, _found: &mut dyn FnMut(PathBuf) -> bool) -> bool {
+        false
+    }
 
     #[derive(Default)]
     pub struct Covered;
@@ -410,7 +412,7 @@ pub fn trash_code(_code: i32) -> ErrorCode {
 
 /// 이 파일들을 열어 둔 프로그램. 다른 사용자의 프로그램은 볼 수 없다.
 pub fn programs_using(files: &[&Path]) -> Vec<String> {
-    let list = |dir: &Path| fs::read_dir(dir).into_iter().flatten().flatten().map(|one| one.path());
+    let list = |dir: &Path| crate::paths::items(dir).map(|one| one.path());
     let is_open = |at: PathBuf| fs::read_link(at).is_ok_and(|file| files.contains(&file.as_path()));
     list(Path::new("/proc"))
         .filter(|process| list(&process.join("fd")).any(is_open))

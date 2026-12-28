@@ -16,11 +16,12 @@ use crate::{
     ops::is_partial_name,
     paths,
     platform::{self, index},
+    store::now_ms,
 };
 use parking_lot::{Condvar, Mutex};
 use std::{
-    collections::{HashSet, VecDeque},
-    fs,
+    collections::{HashMap, HashSet, VecDeque},
+    fs::{self, Metadata},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -29,6 +30,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use unicode_normalization::is_nfc;
 
 const MAX_HITS: usize = 10_000;
 /// 모두 모을 때는 더 많이 받는다. 사진 폴더 하나에도 만 장은 넘게 들어 있다
@@ -37,6 +39,8 @@ const MAX_FILES: usize = 50_000;
 const AT_ONCE: usize = 5_000;
 /// 문서 안의 글을 함께 읽는 수. 더 늘리면 다른 일이 느려진다
 const READERS: usize = 4;
+/// 고친 지 이만큼 지나지 않은 문서는 아직 색인에 없을 수 있다(밀리초)
+const SETTLES: i64 = 10 * 60 * 1000;
 /// 휴지통에 든 것은 휴지통에서 찾는다.
 const BIN: &str = "$recycle.bin";
 
@@ -150,6 +154,8 @@ struct Hunt<'a> {
     finds: &'a Finds,
     /// 색인이 먼저 알려 준 것
     known: HashSet<String>,
+    /// 색인이 아는 것을 빠짐없이 답했는지. 묻다가 끊겼으면 색인에 든 문서도 직접 읽어야 한다
+    is_answered: bool,
     full: AtomicBool,
 }
 
@@ -192,6 +198,7 @@ impl<'a> Hunt<'a> {
             cancelled,
             finds,
             known: HashSet::new(),
+            is_answered: false,
             full: AtomicBool::new(false),
         }
     }
@@ -232,10 +239,13 @@ impl<'a> Hunt<'a> {
         }
         let root = self.query.places.first.first().filter(|_| !self.query.places.everywhere);
         let mut known = HashSet::new();
-        index::ask(asked, root.map(PathBuf::as_path), self.most, &mut |path| {
+        let mut tucked = HashMap::new();
+        let is_answered = index::ask(asked, root.map(PathBuf::as_path), self.most, &mut |path| {
             let Some(meta) = fs::symlink_metadata(&path).ok() else { return !self.stopped() };
             let name = paths::file_name(&path);
-            let hidden = platform::flags(&name, &meta).hidden && !self.query.include_hidden;
+            let hidden = !self.query.include_hidden
+                && (platform::flags(&name, &meta).hidden
+                    || path.parent().is_some_and(|dir| self.is_tucked(dir, &mut tucked)));
             let entry = entry_from(&path, name, &meta);
             let named = self.name.is_empty() || fold(&entry.name).contains(&self.name);
             if !hidden && named && self.fits(&entry) && known.insert(paths::key(&path)) {
@@ -244,7 +254,25 @@ impl<'a> Hunt<'a> {
             !self.stopped()
         });
         self.known = known;
+        self.is_answered = is_answered;
         self.finds.came.notify_one();
+    }
+
+    /// 숨긴 폴더 안인지. 직접 뒤질 때 들어가지 않는 곳에 든 것은 색인이 알려 주어도 보여 주지 않는다.
+    fn is_tucked(&self, dir: &Path, seen: &mut HashMap<PathBuf, bool>) -> bool {
+        if let Some(is_tucked) = seen.get(dir) {
+            return *is_tucked;
+        }
+        let Places { first, last, .. } = &self.query.places;
+        // 일부러 뒤지는 곳은 숨긴 폴더여도 된다.
+        let is_open = first.iter().chain(last).any(|root| paths::same(root, dir));
+        let is_tucked = !is_open
+            && dir.parent().is_some_and(|above| {
+                let is_hidden = |meta: Metadata| platform::flags(&paths::file_name(dir), &meta).hidden;
+                fs::symlink_metadata(dir).is_ok_and(is_hidden) || self.is_tucked(above, seen)
+            });
+        seen.insert(dir.to_path_buf(), is_tucked);
+        is_tucked
     }
 
     /// 안의 글을 읽는 것은 `papers`에 맡기고, 나머지는 맞으면 바로 담는다.
@@ -263,10 +291,13 @@ impl<'a> Hunt<'a> {
             put_off.insert(paths::key(root));
             pending.push_back(root.clone());
             while let Some(dir) = pending.pop_front() {
-                // 열 권한이 없는 폴더는 건너뛴다.
-                let Ok(items) = fs::read_dir(&dir) else { continue };
+                // 끊긴 곳에서는 폴더마다 한참 만에 실패하므로, 열어 보기 전에도 본다.
+                if self.stopped() {
+                    return;
+                }
                 let mut is_covered = None;
-                for item in items.flatten() {
+                // 열 권한이 없는 폴더는 건너뛴다.
+                for item in paths::items(&dir) {
                     if self.stopped() {
                         return;
                     }
@@ -302,13 +333,23 @@ impl<'a> Hunt<'a> {
                         continue;
                     }
                     // 색인이 안의 글까지 아는 문서면 이미 물어본 것이다.
-                    if covered.reads(&ext, &meta) && *is_covered.get_or_insert_with(|| covered.holds(&dir)) {
+                    if self.is_answered
+                        && self.is_known(&entry)
+                        && covered.reads(&ext, &meta)
+                        && *is_covered.get_or_insert_with(|| covered.holds(&dir))
+                    {
                         continue;
                     }
                     papers((path, kind, entry));
                 }
             }
         }
+    }
+
+    /// 색인에 물은 것으로 넉넉한 문서인지. 방금 고친 것은 아직 색인에 없을 수 있고, 색인은 맥에서 만든 이름처럼
+    /// 자음과 모음이 풀린 것을 다른 이름으로 안다.
+    fn is_known(&self, entry: &Entry) -> bool {
+        now_ms() - entry.modified > SETTLES && (self.name.is_empty() || is_nfc(&entry.name))
     }
 
     fn read(&self, path: &Path, kind: inside::Kind, entry: Entry) {
@@ -515,6 +556,23 @@ mod tests {
             assert!(broken.join().is_err());
         });
         assert!(finds.take().done);
+    }
+
+    #[test]
+    fn what_is_in_a_hidden_folder_stays_hidden() {
+        let tmp = tempfile::tempdir().unwrap();
+        let deep = tmp.path().join(".숨긴 곳/안");
+        fs::create_dir_all(&deep).unwrap();
+        #[cfg(windows)]
+        std::process::Command::new("attrib").arg("+h").arg(tmp.path().join(".숨긴 곳")).status().unwrap();
+        let is_tucked = |root: &Path, dir: &Path| {
+            let (query, finds) = (Query { places: inside(root), asked: None, include_hidden: false }, Finds::default());
+            Hunt::new(&query, 1, &|| false, &finds).is_tucked(dir, &mut HashMap::new())
+        };
+        assert!(is_tucked(tmp.path(), &deep) && is_tucked(tmp.path(), &tmp.path().join(".숨긴 곳")));
+        assert!(!is_tucked(tmp.path(), tmp.path()));
+        // 숨긴 폴더를 열어 놓고 그 안에서 찾을 때는 보인다.
+        assert!(!is_tucked(&tmp.path().join(".숨긴 곳"), &deep));
     }
 
     #[test]

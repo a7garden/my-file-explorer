@@ -526,9 +526,10 @@ function networkMenu(pane: Pane, path: string, entries: Entry[]) {
 }
 
 /** 목록에서 고른 것의 메뉴. 고른 것이 없으면 빈 곳의 메뉴다. */
-function listMenu(pane: Pane, dir: string, entries: Entry[], at: At | null): Promise<MenuEntry[]> {
+async function listMenu(pane: Pane, entries: Entry[], at: At | null): Promise<MenuEntry[]> {
   const [first] = entries;
-  if (!first) return blankMenu(pane, dir, at);
+  const dir = tabs.folderOf(pane);
+  if (!first) return dir === null ? [] : blankMenu(pane, dir, at);
   if (entries.length > 1) return manyMenu(pane, entries, at);
   return first.isDir ? folderMenu(pane, first, at) : fileMenu(pane, first, at);
 }
@@ -538,10 +539,10 @@ export async function openListMenu(paneId: string, at: At) {
   const pane = tabs.useTabs.getState().panes[paneId];
   if (!pane) return;
   const entries = act.selectedEntries(pane);
-  const place = tabs.placeOf(pane);
-  if (place.kind === 'network') return openMenu(at, networkMenu(pane, place.path, entries));
-  const dir = tabs.folderOf(pane);
-  if (dir !== null) await openMenuWith(at, listMenu(pane, dir, entries, at));
+  const [place, kind] = [tabs.placeOf(pane), tabs.listKind(pane)];
+  if (kind === 'network' && 'path' in place) return openMenu(at, networkMenu(pane, place.path, entries));
+  // 컴퓨터 전체에서 찾은 것의 빈 곳은 어느 폴더도 아니라서 할 일이 없다.
+  if (kind === 'folder' && (entries.length || tabs.folderOf(pane) !== null)) await openMenuWith(at, listMenu(pane, entries, at));
 }
 
 /** 위쪽 막대의 더보기. 보기와 프로젝트는 바로 옆에 버튼이 있어서 넣지 않는다. */
@@ -594,10 +595,10 @@ async function moreItems(pane: Pane, jump?: MenuItem): Promise<MenuEntry[]> {
 export async function commands(): Promise<{ on: string; entries: MenuEntry[] }[]> {
   const pane = tabs.activePane();
   const dir = tabs.folderOf(pane);
-  const picked = dir === null ? [] : act.selectedEntries(pane);
+  const picked = tabs.listKind(pane) === 'folder' ? act.selectedEntries(pane) : [];
   const { shelf } = core();
   const [chosen, here, more] = await Promise.all([
-    dir === null || !picked.length ? [] : listMenu(pane, dir, picked, null),
+    picked.length ? listMenu(pane, picked, null) : [],
     dir === null ? [] : blankMenu(pane, dir, null),
     moreItems(pane),
   ]);

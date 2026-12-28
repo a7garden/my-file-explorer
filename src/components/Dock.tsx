@@ -14,7 +14,7 @@ import { openMoveMenu } from '../menus';
 import { isPackedIn } from '../state/archives';
 import { connectionOf, isRemote, useCore } from '../state/core';
 import { grow, useScale } from '../state/scale';
-import { activePane, isListed, isWorking, placeOf, previewed, setSelection, useTabs, type Pane } from '../state/tabs';
+import { activePane, isListed, isWorking, listKind, previewed, setSelection, useTabs, type Pane } from '../state/tabs';
 import { openDialog, report, under, useUi } from '../state/ui';
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
@@ -34,7 +34,7 @@ const useMany = () =>
   useTabs((state) => {
     const pane = state.tabs.length ? activePane(state) : null;
     if (!pane) return null;
-    const { kind } = placeOf(pane);
+    const kind = listKind(pane);
     // 정리하는 화면에서 고른 것은 바뀔 이름이나 지울 것이라, 파일을 옮기고 지우는 버튼을 두지 않는다.
     return !['home', 'network'].includes(kind) && !isWorking(pane) && pane.selected.size > (kind === 'trash' ? 0 : 1) ? pane : null;
   });
@@ -236,7 +236,7 @@ function Tools({ pane }: { pane: Pane }) {
   );
   return (
     <div ref={sinkAway} className="pill" data-tools="" role="toolbar" aria-label="고른 항목">
-      {placeOf(pane).kind === 'trash' ? (
+      {listKind(pane) === 'trash' ? (
         <>
           {tool('복원', RotateCcw, () => void host.restore(paths).catch(report))}
           {tool('완전 삭제', Trash2, () => void act.purgeTrash(paths, paths.length))}

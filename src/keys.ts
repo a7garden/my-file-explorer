@@ -22,10 +22,12 @@ type Run = (event: KeyboardEvent) => void;
 const pane = () => tabs.activePane();
 const dir = () => tabs.folderOf(pane());
 const paths = () => act.selectedEntries(pane()).map((entry) => entry.path);
-const isTrash = () => tabs.placeOf(pane()).kind === 'trash';
-const isHome = () => tabs.placeOf(pane()).kind === 'home';
+const isTrash = () => tabs.listKind(pane()) === 'trash';
+const isHome = () => tabs.listKind(pane()) === 'home';
 /** 네트워크의 컴퓨터나 공유 폴더는 열기만 한다. */
-const isNetwork = () => tabs.placeOf(pane()).kind === 'network';
+const isNetwork = () => tabs.listKind(pane()) === 'network';
+/** 파일이 늘어서 있어, 고른 것을 옮기고 고칠 수 있는지 */
+const hasFiles = () => tabs.listKind(pane()) === 'folder';
 const isWorking = () => tabs.isWorking(pane());
 
 /** 어디에서나 되는 것. 글자를 치는 중에도 된다. */
@@ -96,19 +98,19 @@ const IN_LIST: Record<string, Run> = {
     // 휴지통에서 고른 것은 경로가 아니라 휴지통에서 부르는 이름이다.
     if (list.length && !isTrash()) void act.copyPath(list);
   },
-  'Ctrl+KeyX': () => dir() && act.copyFiles(paths(), true),
+  'Ctrl+KeyX': () => hasFiles() && act.copyFiles(paths(), true),
   'Ctrl+KeyV': () => dir() && void act.pasteInto(act.pasteTo(pane())!),
   'Shift+Insert': () => dir() && void act.pasteInto(act.pasteTo(pane())!),
   'Ctrl+KeyZ': act.undo,
   'Ctrl+KeyY': act.redo,
   'Ctrl+Shift+KeyZ': act.redo,
   'Ctrl+KeyA': () => isHome() || selectAll(pane().id),
-  F2: () => dir() && void act.renameSelected(pane()),
+  F2: () => hasFiles() && void act.renameSelected(pane()),
   Delete: () => remove(false),
   'Ctrl+KeyD': () => remove(false),
   'Shift+Delete': () => remove(true),
   'Ctrl+Shift+KeyN': () => dir() && void act.newFolder(act.insideOf(pane())!),
-  'Ctrl+KeyG': () => dir() && void act.newFolderWith(paths()),
+  'Ctrl+KeyG': () => hasFiles() && void act.newFolderWith(paths()),
   'Ctrl+KeyB': () => isTrash() || isNetwork() || void act.toggleShelf(paths()),
   Backspace: () => back(),
   Escape: () => {

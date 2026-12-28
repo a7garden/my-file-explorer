@@ -21,7 +21,7 @@ import { useCore } from '../state/core';
 import { grow, useScale } from '../state/scale';
 import { registerList, type ShownList } from '../state/shown';
 import {
-  focusPane, folder, go, isShown, openTab, placeOf, rememberScroll, scrollOf, setSelection, setShut, shutIn, unfolded, unselect, useTabs,
+  focusPane, folder, go, isShown, listKind, openTab, rememberScroll, scrollOf, setSelection, setShut, shutIn, unfolded, unselect, useTabs,
   type Pane,
 } from '../state/tabs';
 import { openMenu, useUi, type At } from '../state/ui';
@@ -449,7 +449,7 @@ export function FileList(props: FileListProps) {
     }
     const grip = isSelected || (event.target as Element).closest('[data-grip]') !== null || event.button === 2;
     if (!grip) return drawMarquee(event);
-    const place = placeOf(pane).kind;
+    const place = listKind(pane);
     // 휴지통에 있는 것은 복원해야 꺼낼 수 있다.
     if (place === 'trash' || (place === 'network' && event.button === 2)) return;
     watchDrag(event, () => {
@@ -520,7 +520,7 @@ export function FileList(props: FileListProps) {
     const title = titleAt(event);
     if (title !== undefined) return groupMenu(title, { x: event.clientX, y: event.clientY });
     if ((event.target as Element).closest('.columns')) return props.onHeaderMenu?.({ x: event.clientX, y: event.clientY });
-    if (event.shiftKey && !['trash', 'network'].includes(placeOf(pane).kind)) act.windowsMenu(now(), event.clientX, event.clientY);
+    if (event.shiftKey && !['trash', 'network'].includes(listKind(pane))) act.windowsMenu(now(), event.clientX, event.clientY);
     else onMenu({ x: event.clientX, y: event.clientY });
   };
 

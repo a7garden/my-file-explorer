@@ -98,6 +98,7 @@ describe('조건 바꾸기', () => {
     expect(turnInside('계약서')).toBe('내용:계약서');
     expect(turnInside('계약 조건 종류:문서')).toBe('내용:"계약 조건" 종류:문서');
     expect(turnInside('내용:"계약 조건" 종류:문서')).toBe('계약 조건 종류:문서');
+    expect(turnInside('여행 내용:계약')).toBe('여행 계약');
     expect(turnInside('')).toBe('내용:');
     // 문서 안의 글은 하위 폴더까지 찾을 때만 보므로, 목록은 거르지 않는다.
     expect(filterOf('내용:계약서')).toBeNull();

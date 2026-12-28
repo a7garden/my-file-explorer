@@ -562,7 +562,9 @@ fn relocate_favorite<R: Runtime>(handle: AppHandle<R>, app: Shared, from: String
         return Err(AppError::new(ErrorCode::NotFound, "폴더가 아닙니다").at(&to));
     }
     app.store.relocate(&to_path(&from)?, &to)?;
-    favorites_changed(&handle, &app)
+    favorites_changed(&handle, &app)?;
+    // 그 안을 찾는 저장한 검색도 함께 옮겨진다.
+    searches_changed(&handle, &app)
 }
 
 // ── 연결한 주소 ───────────────────────────────────────────────

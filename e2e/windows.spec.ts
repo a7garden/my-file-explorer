@@ -47,6 +47,63 @@ test('누른 곳에 맞는 우클릭 메뉴가 나온다', async ({ page }) => {
   await expectMenu(page, ['복원', '완전 삭제', '속성', '휴지통 비우기']);
 });
 
+/** 찾기 칸에 적고 Enter를 누른다. */
+async function find(page: Page, text: string) {
+  await page.keyboard.press('Control+f');
+  await page.locator('.search input').fill(text);
+  await page.keyboard.press('Enter');
+}
+
+test('홈과 휴지통에서 찾기 시작해도, 찾은 것은 폴더에서처럼 고르고 옮기고 지운다', async ({ page }) => {
+  await open(page, { tabs: null });
+  const name = '제주 일정.hwp';
+  for (const start of ['홈', '휴지통']) {
+    if (start === '휴지통') {
+      await side(page, start).click();
+      await page.keyboard.press('Control+k');
+      const box = page.getByRole('dialog', { name: '이름으로 가기' });
+      await box.getByRole('combobox').fill('제주');
+      await box.getByRole('option', { name: '컴퓨터 전체에서' }).click();
+    } else await find(page, '제주');
+    await expect(page.locator('.status'), start).toContainText('컴퓨터 전체에서');
+    await row(page, name).click({ button: 'right' });
+    await expect(page.getByRole('menuitem', { name: '이름 변경' }), start).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: '복원' }), start).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await row(page, name).click();
+    await row(page, '제주 2026').click({ modifiers: ['Control'] });
+    await expect(page.locator('[data-tools]').getByRole('button', { name: '휴지통으로 이동' }), start).toBeVisible();
+    await page.keyboard.press('Delete');
+    await expect.poll(() => calls(page, 'trash').then((all) => all.length), start).toBe(start === '홈' ? 1 : 2);
+  }
+  expect(await calls(page, 'purge')).toEqual([]);
+});
+
+test('컴퓨터 전체에서 찾은 폴더의 이름을 바꾸면 새 이름으로 남는다', async ({ page }) => {
+  const { core } = await open(page, { tabs: null });
+  await find(page, '영상 원본');
+  await expect(row(page, '영상 원본')).toBeVisible();
+  core.emit({ type: 'moved', data: [['D:\\영상 원본', 'D:\\영상 모음']] });
+  await expect(row(page, '영상 모음')).toBeVisible();
+});
+
+test('하위 폴더까지 모아 보다가도 문서 안의 글로 찾고, 찾지 못한 까닭을 알린다', async ({ page }) => {
+  let broken = false;
+  await open(page, at(DOCS), {
+    search_in: ({ asked }: { asked: { inside: string } | null }) => {
+      if (broken) throw problem('accessDenied');
+      return { entries: [], scanned: 1, done: true, full: false, asked };
+    },
+  });
+  await page.keyboard.press('Control+Shift+h');
+  await expect.poll(() => calls(page, 'search_in').then((all) => all.length)).toBe(1);
+  await find(page, '내용:계약');
+  await expect.poll(() => calls(page, 'search_in').then((all) => all.length)).toBe(2);
+  broken = true;
+  await find(page, '내용:견적');
+  await expect(page.locator('.toast')).toBeVisible();
+});
+
 test('설정에서 기본 탐색기로 지정하고, 바꾸지 못하면 스위치가 돌아온다', async ({ page }) => {
   let on = false;
   let broken = false;

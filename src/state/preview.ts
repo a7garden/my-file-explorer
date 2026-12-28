@@ -5,7 +5,7 @@ import { create } from 'zustand';
 import type { MenuEntry } from '../lib/menu';
 import { pathKey } from '../lib/paths';
 import { shownList } from './shown';
-import { activePane, placeOf, setPreview, setSelection, useTabs } from './tabs';
+import { activePane, listKind, setPreview, setSelection, useTabs } from './tabs';
 import { useUi } from './ui';
 
 /** 찾은 개수와, 그 가운데 지금 보이는 것의 차례. 하나도 없으면 둘 다 0이다. */
@@ -84,7 +84,7 @@ export function useAsViewer(on: boolean, viewer: Viewer) {
 let last = { index: 0, by: 1 as 1 | -1 };
 export const lastStep = () => last.by;
 
-const canPreview = () => !['trash', 'network'].includes(placeOf(activePane()).kind);
+const canPreview = () => !['trash', 'network'].includes(listKind(activePane()));
 
 /** 목록에서 가리키는 파일을 크게 본다. 폴더이거나 볼 수 없는 곳이면 거짓 */
 export function openPreview(): boolean {

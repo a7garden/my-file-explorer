@@ -159,7 +159,8 @@ pub fn first_text(path: &Path) -> Result<Option<String>> {
 /// 보이는 시트의 칸을 하나씩 `found`에 보인다. `found`가 참을 돌려주면 거기서 그만두고 참을 돌려준다.
 pub fn any_cell(path: &Path, cancelled: Cancelled, found: &mut dyn FnMut(&str) -> bool) -> Result<bool> {
     let mut book = open(path)?;
-    let mut fits = |value: &Data| !matches!(value, Data::Empty) && found(&written(value));
+    // 그만두라고 하면 큰 시트의 가운데에서도 멈춘다.
+    let mut fits = |value: &Data| cancelled() || !matches!(value, Data::Empty) && found(&written(value));
     for (at, (name, hidden)) in book.sheets().into_iter().enumerate() {
         if cancelled() {
             return Err(AppError::cancelled());
@@ -184,7 +185,7 @@ pub fn any_cell(path: &Path, cancelled: Cancelled, found: &mut dyn FnMut(&str) -
             Book::Markup(sheets) => sheets[at].rows.iter().flatten().any(|(_, text)| fits(&Data::String(text.clone()))),
         };
         if done {
-            return Ok(true);
+            return if cancelled() { Err(AppError::cancelled()) } else { Ok(true) };
         }
     }
     Ok(false)

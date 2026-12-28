@@ -173,7 +173,8 @@ function Folder({ pane, split }: { pane: Pane; split: boolean }) {
   const showEmpty = shown.length === 0 && ready;
 
   const lost = useLost(path, dir);
-  const problem = (flat || !found) && !lost ? dir?.error : null;
+  // 저장해 둔 검색의 폴더가 없어졌으면, 찾은 것이 없다고 하지 않고 폴더를 열 수 없는 까닭을 말한다.
+  const problem = (flat || !found || (!found.everywhere && found.done && !found.entries.length)) && !lost ? dir?.error : null;
 
   return (
     <>

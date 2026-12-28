@@ -11,6 +11,7 @@ import {
   changeSettings, changeView, clearView, connectionOf, core, orderOf, placeIcon, placeName, startOf, trail, useCore, viewOf, type CoreState,
 } from './core';
 import { readDir, reconcile, setShown, useDirs } from './dirs';
+import { report } from './ui';
 
 /** `network`는 컴퓨터나 공유 폴더가 모여 있는 곳이다. 열어 볼 수만 있어 폴더와 따로 둔다. */
 export type Place = { kind: 'home' } | { kind: 'trash' } | { kind: 'folder' | 'network'; path: string };
@@ -144,6 +145,8 @@ const rests = new Map<string, number>();
 export const restOf = (pane: string) => rests.get(pane) ?? 0;
 
 export const placeOf = (pane: Pane): Place => pane.visits[pane.at]!.place;
+/** 목록에 늘어놓은 것이 무엇인지. 홈이나 휴지통에서 찾기 시작했어도, 찾은 것은 폴더에 든 파일과 똑같이 다룬다. */
+export const listKind = (pane: Pane): Place['kind'] => (pane.found ? 'folder' : placeOf(pane).kind);
 /** 보고 있는 폴더. 파일을 넣거나 바꾸는 일은 모두 여기에 한다. */
 export const folderOf = (pane: Pane | undefined): string | null => {
   const place = pane && placeOf(pane);
@@ -558,11 +561,11 @@ export function leavePlace(root: string) {
 /** 폴더를 옮기거나 이름을 바꾸면 그 안을 보던 탭도 따라간다. */
 export function followMoved(moved: [string, string][]) {
   const relocate = follower(moved);
-  /** 찾은 결과도 새 이름과 자리로 바뀐다. 찾던 폴더 밖으로 나간 것은 뺀다. */
-  const follow = (entries: Entry[], root: string) => {
+  /** 찾은 결과도 새 이름과 자리로 바뀐다. 찾던 폴더 밖으로 나간 것은 뺀다. 컴퓨터 전체에서 찾았으면 밖이 없다. */
+  const follow = (entries: Entry[], root: string | null) => {
     const next = entries.flatMap((entry) => {
       const path = relocate(entry.path);
-      return path === entry.path ? [entry] : isInside(path, root) ? [{ ...entry, path, name: nameOf(path) }] : [];
+      return path === entry.path ? [entry] : root === null || isInside(path, root) ? [{ ...entry, path, name: nameOf(path) }] : [];
     });
     return next.length === entries.length && next.every((entry, i) => entry === entries[i]) ? entries : next;
   };
@@ -580,7 +583,7 @@ export function followMoved(moved: [string, string][]) {
       return same ? item : { ...item, place: folder(path), columns, survey, tidy, clean };
     });
     const open = pane.open.map(relocate);
-    const root = relocate(folderOf(pane) ?? core().home);
+    const root = pane.found?.everywhere ? null : relocate(folderOf(pane) ?? core().home);
     const entries = pane.found && follow(pane.found.entries, root);
     const before = pane.found?.before && follow(pane.found.before, root);
     const found = entries === (pane.found?.entries ?? null) && before === pane.found?.before ? pane.found : { ...pane.found!, entries: entries!, before };
@@ -898,10 +901,13 @@ export function setQuery(paneId: string, query: string) {
 export function searchDeep(paneId: string, everywhere = false) {
   const pane = state().panes[paneId];
   const text = pane?.query.trim();
-  if (!pane || !text || isWorking(pane) || !isAsking(read(text).asked)) return;
+  if (!pane || !text || isWorking(pane)) return;
+  const { asked } = read(text);
+  if (!isAsking(asked)) return;
   const { kind } = placeOf(pane);
   const whole = everywhere || kind === 'home';
-  if (!whole && (isFlat(pane) || kind === 'trash' || kind === 'network')) return;
+  // 한꺼번에 모은 것에는 하위 폴더의 파일이 이미 다 있어서 거르기만 한다. 문서 안의 글은 찾아야 안다.
+  if (!whole && ((isFlat(pane) && !asked.inside) || kind === 'trash' || kind === 'network')) return;
   // 한꺼번에 모은 것에서 거르던 중이면 그것을 풀고 찾는다.
   if (isFlat(pane)) lookAs(pane, {}, { query: pane.query });
   scrolls.set(paneId, 0);
@@ -913,6 +919,7 @@ export function searchDeep(paneId: string, everywhere = false) {
 /** 저장해 둔 검색을 연다. 그 폴더로 가서 찾는다. */
 export function openSearch(paneId: string, { text, root }: Pick<SavedSearch, 'text' | 'root'>) {
   go(paneId, root === null ? HOME : folder(root));
+  showFlat(paneId, false);
   setQuery(paneId, text);
   searchDeep(paneId, root === null);
 }
@@ -1021,7 +1028,11 @@ async function gather(paneId: string, text: string, everywhere = false) {
   const before = old ? old.before ?? old.entries : text ? undefined : gathered.get(pathKey(root));
   change(paneId, { found: { id, text, everywhere, entries: [], scanned: 0, done: false, full: false, before, since: performance.now() } });
   const lost = { entries: [], scanned: 0, done: true, full: false };
-  let part = await host.search(id, everywhere ? null : root, text ? read(text).asked : null, showHidden).catch(() => lost);
+  let part = await host.search(id, everywhere ? null : root, text ? read(text).asked : null, showHidden).catch((error) => {
+    // 찾지 못한 것과 맞는 것이 없는 것은 다르다.
+    if (text) report(error);
+    return lost;
+  });
   // 앞의 것을 늘어놓은 다음에 그다음 것을 받는다. 느린 컴퓨터에서도 일이 밀리지 않는다.
   while (onFound(id, part) && !part.done) part = await host.searchMore(id).catch(() => lost);
   if (!part.done) return void host.cancel(id);

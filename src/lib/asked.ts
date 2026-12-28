@@ -238,7 +238,7 @@ export function turnInside(text: string): string {
   const { asked, tokens } = read(text);
   const [whole, others] = [text.normalize('NFC'), tokens.filter((token) => token.key !== 'inside')];
   const kept = others.map(({ from, to }) => whole.slice(from, to));
-  if (asked.inside) return [asked.inside, ...kept].join(' ');
+  if (asked.inside) return [asked.name, asked.inside, ...kept].filter(Boolean).join(' ');
   return [`${NAMES.inside}:${/\s/.test(asked.name) ? `"${asked.name}"` : asked.name}`, ...kept].join(' ');
 }
 

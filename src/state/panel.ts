@@ -8,7 +8,7 @@
 import { create } from 'zustand';
 import { isMark } from '../lib/clean';
 import { core, useCore } from './core';
-import { activePane, activeTab, LEFT, lineOf, placeOf, tidyOf, useTabs } from './tabs';
+import { activePane, activeTab, LEFT, lineOf, listKind, tidyOf, useTabs } from './tabs';
 import { useUi } from './ui';
 import { isNarrow, useWidths } from './widths';
 
@@ -33,7 +33,7 @@ export function chosenOne(tabs = useTabs.getState()): string | null {
   if (!tabs.tabs.length) return null;
   const pane = activePane(tabs);
   // 폴더를 정리하는 동안에는 그림과 이름을 나란히 놓을 자리가 있어야 한다.
-  if (!pane.selected.size || ['trash', 'network'].includes(placeOf(pane).kind) || tidyOf(pane) !== undefined) return null;
+  if (!pane.selected.size || ['trash', 'network'].includes(listKind(pane)) || tidyOf(pane) !== undefined) return null;
   const path = pane.cursor !== null && pane.selected.has(pane.cursor) ? pane.cursor : [...pane.selected].at(-1)!;
   // 디스크 정리에서 고른 것 가운데 미리 볼 만한 것은 내 파일뿐이다.
   return isMark(path) ? null : path;
