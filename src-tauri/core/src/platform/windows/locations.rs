@@ -6,7 +6,7 @@ use crate::{
     model::{Location, LocationKind},
     paths,
 };
-use std::{fs, io, path::PathBuf, slice};
+use std::{io, path::PathBuf, slice};
 use windows::{
     core::{GUID, HSTRING},
     Win32::{
@@ -76,8 +76,7 @@ const PHONES: &str = "CrossDevice";
 
 fn phone_folders() -> Vec<Location> {
     let Some(dir) = known_folder(&FOLDERID_Profile).map(|home| home.join(PHONES)) else { return Vec::new() };
-    let folders =
-        fs::read_dir(dir).into_iter().flatten().flatten().map(|item| item.path()).filter(|path| path.is_dir());
+    let folders = paths::items(&dir).map(|item| item.path()).filter(|path| path.is_dir());
     folders
         .map(|path| Location { kind: LocationKind::Phone, name: paths::file_name(&path), path: paths::display(&path) })
         .collect()

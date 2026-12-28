@@ -114,8 +114,10 @@ impl Contents {
             return Err(AppError::cancelled());
         }
         let is_top = self.items.is_empty();
-        let mut inside: Vec<(String, fs::DirEntry)> = match fs::read_dir(&dir.path) {
-            Ok(items) => items.flatten().map(|item| (item.file_name().to_string_lossy().into_owned(), item)).collect(),
+        let mut inside: Vec<(String, fs::DirEntry)> = match fs::read_dir(&dir.path).and_then(|items| {
+            items.map(|item| item.map(|item| (item.file_name().to_string_lossy().into_owned(), item))).collect()
+        }) {
+            Ok(items) => items,
             Err(error) => {
                 self.closed.push((dir.path.clone(), AppError::from(error).at(&dir.path)));
                 return Ok(());

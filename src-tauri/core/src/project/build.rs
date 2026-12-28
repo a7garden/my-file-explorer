@@ -232,7 +232,7 @@ fn folders(dir: &Path, depth: u32) -> Vec<PathBuf> {
     const SKIPPED: [&str; 5] = ["node_modules", "src", "build", "gradle", "androidTest"];
     let mut found = vec![dir.to_path_buf()];
     if depth > 0 {
-        for item in fs::read_dir(dir).into_iter().flatten().flatten() {
+        for item in paths::items(dir) {
             let name = item.file_name();
             let name = name.to_string_lossy();
             let is_dir = item.file_type().is_ok_and(|kind| kind.is_dir());
@@ -245,8 +245,7 @@ fn folders(dir: &Path, depth: u32) -> Vec<PathBuf> {
 }
 
 fn files(dir: &Path) -> Vec<PathBuf> {
-    let items = fs::read_dir(dir).into_iter().flatten().flatten();
-    items.filter(|item| item.file_type().is_ok_and(|kind| kind.is_file())).map(|item| item.path()).collect()
+    paths::items(dir).filter(|item| item.file_type().is_ok_and(|kind| kind.is_file())).map(|item| item.path()).collect()
 }
 
 /// 스토어용 묶음을 누구의 열쇠로 서명했는지 본다.

@@ -17,7 +17,7 @@ use crate::{
 use std::{
     cmp::Reverse,
     collections::{BTreeSet, HashMap, HashSet},
-    fs::{self, File, Metadata},
+    fs::{File, Metadata},
     hash::{DefaultHasher, Hasher},
     io::{Read, Seek, SeekFrom},
     path::{Component, Path, PathBuf},
@@ -180,10 +180,7 @@ impl<'a> Walk<'a> {
 
     /// 폴더 하나에 바로 든 것을 보고, 들어가 볼 폴더를 돌려준다.
     fn visit(&mut self, dir: &Path, zone: Zone) -> Vec<(PathBuf, Zone)> {
-        let items: Vec<(String, Metadata)> = fs::read_dir(dir)
-            .into_iter()
-            .flatten()
-            .flatten()
+        let items: Vec<(String, Metadata)> = paths::items(dir)
             .filter_map(|item| Some((item.file_name().into_string().ok()?, item.metadata().ok()?)))
             .collect();
         let names: BTreeSet<String> = items.iter().map(|(name, _)| name.to_lowercase()).collect();
@@ -270,7 +267,7 @@ impl<'a> Walk<'a> {
                 return;
             }
             let (mut names, mut inside, mut newest) = (BTreeSet::new(), Vec::new(), 0);
-            for item in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            for item in paths::items(&dir) {
                 let Ok(meta) = item.metadata() else { continue };
                 let name = item.file_name().to_string_lossy().to_lowercase();
                 if meta.is_file() {
@@ -400,8 +397,9 @@ pub fn is_unpacked(path: &Path) -> bool {
 
 /// 바로 안에 든 파일 가운데 가장 나중에 바뀐 때
 fn newest_in(dir: &Path) -> i64 {
-    let items = fs::read_dir(dir).into_iter().flatten().flatten();
-    let times =
-        items.filter_map(|item| item.metadata().ok()).filter(Metadata::is_file).map(|meta| platform::arrived(&meta));
+    let times = paths::items(dir)
+        .filter_map(|item| item.metadata().ok())
+        .filter(Metadata::is_file)
+        .map(|meta| platform::arrived(&meta));
     times.max().unwrap_or_default()
 }

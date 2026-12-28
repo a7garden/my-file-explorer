@@ -369,10 +369,7 @@ fn read_shortcut(path: &Path) -> Option<(PathBuf, bool)> {
 pub fn recent_files() -> Vec<(PathBuf, i64)> {
     const MAX: usize = 300;
     let Some(dir) = known_folder(&FOLDERID_Recent) else { return Vec::new() };
-    let mut links: Vec<(PathBuf, i64)> = fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
+    let mut links: Vec<(PathBuf, i64)> = paths::items(&dir)
         .filter(|item| item.path().extension().is_some_and(|ext| ext.eq_ignore_ascii_case("lnk")))
         .filter_map(|item| Some((item.path(), millis(item.metadata().ok()?.modified()))))
         .collect();

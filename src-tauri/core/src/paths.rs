@@ -1,7 +1,10 @@
 //! 경로와 이름 규칙.
 
 use crate::error::{AppError, ErrorCode, Result};
-use std::path::{Component, Path, PathBuf};
+use std::{
+    fs,
+    path::{Component, Path, PathBuf},
+};
 
 /// 같은 경로인지 비교할 때 쓰는 값. Windows는 대소문자를 가리지 않는다.
 pub fn key(path: &Path) -> String {
@@ -185,6 +188,12 @@ pub fn validate_name(name: &str) -> Result<()> {
         return bad("Windows가 쓰는 이름이라 사용할 수 없습니다");
     }
     Ok(())
+}
+
+/// 폴더에 바로 든 것. 읽을 수 없으면 비어 있고, 읽다가 막히면 거기까지다.
+/// 읽는 사이에 디스크나 네트워크가 끊기면 Windows는 같은 오류를 끝없이 돌려주므로, 오류를 건너뛰며 더 읽지 않는다.
+pub fn items(dir: &Path) -> impl Iterator<Item = fs::DirEntry> {
+    fs::read_dir(dir).into_iter().flatten().map_while(std::result::Result::ok)
 }
 
 /// 파일이나 링크가 있는지. 깨진 링크도 있는 것으로 본다.

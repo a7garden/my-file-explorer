@@ -271,7 +271,7 @@ pub fn delete(path: &Path, on_file: &mut dyn FnMut() -> bool) -> Result<()> {
     }
     // 지울 수 없는 파일이 있어도 나머지는 계속 지우고, 첫 이유를 알린다.
     let mut first_error = None;
-    for item in fs::read_dir(path).at(path)?.flatten() {
+    for item in fs::read_dir(path).at(path)?.map_while(std::result::Result::ok) {
         match delete(&item.path(), on_file) {
             Err(e) if e.code == ErrorCode::Cancelled => return Err(e),
             Err(e) => drop(first_error.get_or_insert(e)),
@@ -286,9 +286,7 @@ pub fn delete(path: &Path, on_file: &mut dyn FnMut() -> bool) -> Result<()> {
 
 pub fn count_files(path: &Path) -> u64 {
     match path.symlink_metadata() {
-        Ok(meta) if meta.is_dir() => {
-            fs::read_dir(path).into_iter().flatten().flatten().map(|item| count_files(&item.path())).sum()
-        }
+        Ok(meta) if meta.is_dir() => paths::items(path).map(|item| count_files(&item.path())).sum(),
         Ok(_) => 1,
         Err(_) => 0,
     }

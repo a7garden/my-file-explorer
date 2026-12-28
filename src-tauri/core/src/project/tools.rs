@@ -7,7 +7,6 @@ use crate::{
 };
 use std::{
     collections::HashMap,
-    fs,
     path::{Path, PathBuf},
 };
 
@@ -123,7 +122,7 @@ impl Places {
         let mine = self.folder("JAVA_HOME").into_iter();
         let mine = mine.chain(self.on_path(JAVAC).into_iter().filter_map(|bin| bin.parent().map(Path::to_path_buf)));
         let mut found: Vec<(u32, PathBuf)> = mine.chain(self.usual.jdks.clone()).filter_map(jdk).collect();
-        let folders = self.usual.jdk_folders.iter().filter_map(|dir| fs::read_dir(dir).ok()).flatten().flatten();
+        let folders = self.usual.jdk_folders.iter().flat_map(|dir| paths::items(dir));
         let mut others: Vec<(u32, PathBuf)> = folders.filter_map(|item| jdk(item.path())).collect();
         others.sort_by(|a, b| b.cmp(a));
         found.extend(others);

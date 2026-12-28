@@ -405,7 +405,7 @@ fn keep_glancing(glanced: &Mutex<Glanced>, woken: &Receiver<()>, tx: &Sender<Cha
 /// 폴더 안 항목들의 이름, 크기, 날짜가 하나라도 바뀌면 달라지는 값
 fn glance(dir: &Path) -> u64 {
     let Ok(items) = fs::read_dir(dir) else { return u64::MAX };
-    items.flatten().fold(0, |sum, item| {
+    items.map_while(Result::ok).fold(0, |sum, item| {
         let mut hash = DefaultHasher::new();
         let name = item.file_name();
         name.hash(&mut hash);

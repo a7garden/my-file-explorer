@@ -15,7 +15,7 @@ use crate::{
 };
 use std::{
     collections::HashMap,
-    fs,
+    fs, io,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -205,7 +205,8 @@ impl Engine {
 
     /// `outer` 안에 `inner` 하나뿐이면 둘을 하나로 줄인다. 안쪽 폴더가 바깥 폴더의 자리에 온다.
     fn lift(&self, inner: &Path, outer: &Path) -> Result<Vec<Action>> {
-        let inside: Vec<_> = fs::read_dir(outer).at(outer)?.flatten().map(|item| item.path()).collect();
+        let inside: Vec<_> =
+            fs::read_dir(outer).at(outer)?.map(|item| Ok(item.at(outer)?.path())).collect::<Result<_>>()?;
         if inside.len() != 1 || !paths::same(&inside[0], inner) {
             return Err(AppError::other("그사이에 폴더에 다른 것이 들어왔습니다").at(outer));
         }
@@ -233,9 +234,11 @@ impl Engine {
         if platform::remove_dir(dir).is_ok() {
             return Ok(vec![Action::FolderRemoved(dir.to_path_buf())]);
         }
-        let Ok(items) = fs::read_dir(dir) else { return Ok(Vec::new()) };
-        let names: Vec<String> =
-            items.flatten().map(|item| item.file_name().to_string_lossy().to_lowercase()).collect();
+        // 다 읽지 못했으면 무엇이 더 들어 있는지 모르므로 그대로 둔다.
+        let Ok(items) = fs::read_dir(dir).and_then(Iterator::collect::<io::Result<Vec<_>>>) else {
+            return Ok(Vec::new());
+        };
+        let names: Vec<String> = items.iter().map(|item| item.file_name().to_string_lossy().to_lowercase()).collect();
         let only_leftovers = !names.is_empty() && names.iter().all(|name| LEFTOVERS.contains(&name.as_str()));
         Ok(if only_leftovers { vec![transfer::trash(dir)?] } else { Vec::new() })
     }

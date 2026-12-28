@@ -374,7 +374,7 @@ pub fn measure(path: &Path, quit: &dyn Fn() -> bool) -> Measure {
     out.add(|| path.to_path_buf(), &meta);
     let mut dirs = if meta.is_dir() { vec![path.to_path_buf()] } else { Vec::new() };
     while let Some(dir) = dirs.pop().filter(|_| !quit()) {
-        for item in fs::read_dir(dir).into_iter().flatten().flatten() {
+        for item in paths::items(&dir) {
             let Ok(meta) = item.metadata() else { continue };
             out.add(|| item.path(), &meta);
             if meta.is_dir() {
@@ -390,7 +390,7 @@ pub fn settle_dates(path: &Path, newest: i64) {
     let at = UNIX_EPOCH + Duration::from_millis(newest.max(0) as u64);
     let mut dirs = vec![path.to_path_buf()];
     while let Some(dir) = dirs.pop() {
-        for item in fs::read_dir(&dir).into_iter().flatten().flatten() {
+        for item in paths::items(&dir) {
             if item.metadata().is_ok_and(|meta| meta.is_dir()) {
                 dirs.push(item.path());
             }

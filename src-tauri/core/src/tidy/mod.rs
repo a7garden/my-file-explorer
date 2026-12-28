@@ -95,7 +95,7 @@ impl Borders {
 
 /// 바로 안에 든 것의 이름을 소문자로
 fn names_in(dir: &Path) -> io::Result<BTreeSet<String>> {
-    Ok(fs::read_dir(dir)?.flatten().map(|item| item.file_name().to_string_lossy().to_lowercase()).collect())
+    fs::read_dir(dir)?.map(|item| Ok(item?.file_name().to_string_lossy().to_lowercase())).collect()
 }
 
 /// 안에 든 것이 서로를 찾아 쓰는 폴더라서 통째로 그대로 두어야 하는지. `names`는 [`names_in`]이 준 것이다.
@@ -148,8 +148,8 @@ fn look_within(borders: &Borders, root: &Path, cancelled: &dyn Fn() -> bool) -> 
             look.folders[at].kept = Some(KeptFolder::Unread);
         }
         if look.folders[at].kept.is_none() {
-            match fs::read_dir(&dir) {
-                Ok(items) => read(borders, &dir, items.flatten().collect(), at, &mut look),
+            match fs::read_dir(&dir).and_then(Iterator::collect) {
+                Ok(items) => read(borders, &dir, items, at, &mut look),
                 Err(error) if at == 0 => return Err(error).at(root),
                 Err(_) => look.folders[at].kept = Some(KeptFolder::Unread),
             }

@@ -35,7 +35,8 @@ struct Folder {
 
 impl Folder {
     fn read(dir: &Path) -> Option<Self> {
-        let names = fs::read_dir(dir).ok()?.flatten().map(|item| item.file_name().to_string_lossy().to_lowercase());
+        let names =
+            fs::read_dir(dir).ok()?.map_while(Result::ok).map(|item| item.file_name().to_string_lossy().to_lowercase());
         Some(Self { names: names.collect(), dir: dir.to_path_buf() })
     }
 

@@ -57,18 +57,20 @@ pub fn list(dir: &Path, cancelled: &dyn Fn() -> bool, on_part: &mut dyn FnMut(&[
     }
     let mut entries = Vec::new();
     let (mut sent, mut sent_at) = (0, Instant::now());
-    let items = fs::read_dir(dir).at(dir).map_err(|mut e| {
+    let failed = |error: std::io::Error| {
+        let mut e = AppError::from(error).at(dir);
         if e.code == ErrorCode::NotFound && !platform::is_connected(dir) {
             e.code = ErrorCode::Disconnected;
         }
         e
-    })?;
-    for item in items {
+    };
+    for item in fs::read_dir(dir).map_err(failed)? {
         if cancelled() {
             return Err(AppError::cancelled());
         }
+        // 읽다가 막히면 읽은 것까지를 전부인 것처럼 보여 주지 않는다.
+        let item = item.map_err(failed)?;
         // 읽는 동안 사라진 항목은 건너뛴다.
-        let Ok(item) = item else { continue };
         let Ok(meta) = item.metadata() else { continue };
         let name = item.file_name().to_string_lossy().into_owned();
         if is_partial_name(&name) {
@@ -143,7 +145,7 @@ pub fn complete(text: &str, look: &dyn Fn(&Path) -> Option<Vec<Entry>>) -> Vec<S
         return found;
     };
     let mut found: Vec<(String, String)> = items
-        .flatten()
+        .map_while(std::result::Result::ok)
         .filter(|item| item.metadata().is_ok_and(|m| m.is_dir() || m.is_symlink()))
         .filter_map(|item| {
             let name = item.file_name().to_string_lossy().into_owned();
@@ -189,8 +191,7 @@ pub fn folder_size(id: u64, dir: &Path, cancelled: &dyn Fn() -> bool, on_progres
     let mut pending = vec![dir.to_path_buf()];
     let mut sent = Instant::now();
     while let Some(dir) = pending.pop() {
-        let Ok(items) = fs::read_dir(&dir) else { continue };
-        for item in items.flatten() {
+        for item in paths::items(&dir) {
             if cancelled() {
                 return;
             }

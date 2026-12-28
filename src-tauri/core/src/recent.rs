@@ -91,7 +91,7 @@ fn changed_files(dir: &Path) -> Vec<(PathBuf, i64)> {
 }
 
 fn visible(dir: &Path) -> impl Iterator<Item = (PathBuf, fs::Metadata)> {
-    fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|item| {
+    paths::items(dir).filter_map(|item| {
         let meta = item.metadata().ok()?;
         let name = item.file_name().to_string_lossy().into_owned();
         let shown = !platform::flags(&name, &meta).hidden && !crate::ops::is_partial_name(&name);

@@ -141,8 +141,8 @@ impl Parcel {
         let prefix = meta.is_dir().then(|| format!("{name}/"));
         self.items.push(Item::new(path.clone(), name, meta));
         let Some(prefix) = prefix else { return Ok(()) };
-        let mut inside: Vec<_> = match fs::read_dir(&path) {
-            Ok(items) => items.flatten().collect(),
+        let mut inside: Vec<_> = match fs::read_dir(&path).and_then(Iterator::collect) {
+            Ok(items) => items,
             Err(error) => {
                 self.closed.push((path.clone(), AppError::from(error).at(&path)));
                 return Ok(());

@@ -324,7 +324,7 @@ fn read(dir: &Path, quit: &AtomicBool) -> Found {
             return found;
         }
     };
-    for item in items.flatten() {
+    for item in items.map_while(Result::ok) {
         if quit.load(Ordering::Relaxed) {
             break;
         }

@@ -25,11 +25,10 @@ pub use transfer::sweep;
 
 use crate::{
     error::{AppError, ErrorCode},
-    platform,
+    paths, platform,
 };
 use std::{
     collections::VecDeque,
-    fs,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -62,7 +61,7 @@ fn who_uses(path: &Path, mut error: AppError) -> AppError {
     let mut pending = VecDeque::from([path.to_path_buf()]);
     while let Some(next) = pending.pop_front().filter(|_| files.len() < MAX_FILES) {
         if next.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
-            pending.extend(fs::read_dir(&next).into_iter().flatten().flatten().map(|item| item.path()));
+            pending.extend(paths::items(&next).map(|item| item.path()));
         } else {
             files.push(next);
         }

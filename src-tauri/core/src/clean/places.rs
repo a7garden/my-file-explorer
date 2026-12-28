@@ -9,10 +9,7 @@ use crate::{
     platform::{self, DataPlaces},
     store::now_ms,
 };
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 /// 크롬과 같은 엔진을 쓰는 프로그램이 프로필마다 두는 캐시. 로그인 정보는 `Network`에, 저장한 것은 `Local Storage`에 있다.
 const CHROMIUM: [&str; 8] = [
@@ -153,7 +150,7 @@ pub struct Spot {
 impl Spot {
     /// 지금 지워도 되는 덩어리. 볼 때마다 다시 잰다.
     pub fn pieces(&self, quit: &dyn Fn() -> bool) -> Vec<Piece> {
-        let inside = |dir: &PathBuf| fs::read_dir(dir).into_iter().flatten().flatten().map(|item| item.path());
+        let inside = |dir: &PathBuf| paths::items(dir).map(|item| item.path());
         let paths: Vec<PathBuf> = match self.way {
             Way::Whole => self.paths.clone(),
             Way::Inside => self.paths.iter().flat_map(inside).collect(),
@@ -182,8 +179,7 @@ fn plain(base: &Path, inside: &str) -> Option<PathBuf> {
 }
 
 fn children(dir: &Path) -> Vec<(String, PathBuf)> {
-    let items = fs::read_dir(dir).into_iter().flatten().flatten();
-    let folders = items.filter(|item| item.file_type().is_ok_and(|kind| kind.is_dir()));
+    let folders = paths::items(dir).filter(|item| item.file_type().is_ok_and(|kind| kind.is_dir()));
     let mut out: Vec<_> =
         folders.filter_map(|item| Some((item.file_name().to_str()?.to_string(), item.path()))).collect();
     out.sort();
@@ -340,8 +336,7 @@ fn leftovers(data: &DataPlaces) -> Vec<Spot> {
     // 임시 폴더를 엉뚱한 곳으로 정해 둔 컴퓨터에서 남의 것을 지우지 않는다.
     let named = matches!(paths::file_name(&data.temp).to_lowercase().as_str(), "temp" | "tmp");
     if named && !paths::is_root(&data.temp) && !paths::is_inside(&data.profile, &data.temp) {
-        let items = fs::read_dir(&data.temp).into_iter().flatten().flatten();
-        for item in items.filter(|item| item.file_type().is_ok_and(|kind| !kind.is_symlink())) {
+        for item in paths::items(&data.temp).filter(|item| item.file_type().is_ok_and(|kind| !kind.is_symlink())) {
             let path = item.path();
             out.push(spot(&item.file_name().to_string_lossy(), path.clone(), vec![path], Way::Whole));
         }
