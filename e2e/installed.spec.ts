@@ -11,6 +11,7 @@ import { randomBytes } from 'node:crypto';
 import {
   chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync,
 } from 'node:fs';
+import { get } from 'node:https';
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { App, look, shown } from './app';
@@ -196,12 +197,19 @@ test.beforeAll(() => {
 });
 
 if (previous) {
-  // 배포한 직후에는 GitHub가 잠깐 앞 버전을 최신이라고 답한다. 새 버전과 앞 버전을 번갈아 답하기도 해서, 여러 번 이어서 새 버전이라고 할 때까지 기다린다.
+  /** 최신 버전을 물었을 때 GitHub가 가 보라고 하는 주소. 그 버전의 번호가 들어 있다. */
+  const latest = () => new Promise<string>((done, fail) => {
+    const url = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/releases/latest/download/latest.json`;
+    get(url, { agent: false, headers: { accept: 'application/json' } }, (answer) => {
+      answer.resume();
+      done(answer.headers.location ?? '');
+    }).on('error', fail);
+  });
+  // 배포한 다음에도 GitHub는 1분쯤 앞 버전을 최신이라고 답한다. 묻는 모양(머리말)마다 답을 따로 기억해 두므로, 앱과 똑같은 모양으로 물어야
+  // 앱도 새 버전을 들을 때를 안다. 새 버전과 앞 버전을 번갈아 답하기도 해서, 여러 번 이어서 새 버전이라고 할 때까지 기다린다.
   test.beforeAll(async () => {
-    const latest = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/releases/latest/download/latest.json`;
-    const served = async () => ((await (await fetch(latest)).json()) as { version: string }).version;
     let times = 0;
-    const again = async () => (times = (await served().catch(() => null)) === version ? times + 1 : 0);
+    const again = async () => (times = (await latest().catch(() => '')).includes(`/v${version}/`) ? times + 1 : 0);
     await expect.poll(again, { timeout: 170_000, intervals: [2000] }).toBeGreaterThanOrEqual(8);
   });
 
@@ -212,11 +220,18 @@ if (previous) {
     await expect(app.row('가.txt')).toBeVisible();
     const card = app.page.locator('.side-update');
     // 앱은 한 번 물어보면 여섯 시간 뒤에야 다시 묻는다. 그래도 앞 버전이라고 들었으면 사람이 하듯 설정에서 다시 물어본다.
-    const comes = () => expect(card).toContainText(`새 버전 ${version}`, { timeout: 30_000 });
-    await comes().catch(async () => {
+    await expect(card).toContainText(`새 버전 ${version}`, { timeout: 30_000 }).catch(async () => {
       await app.settings('업데이트');
-      await app.page.getByRole('dialog').getByRole('button', { name: '업데이트 확인' }).click();
-      await comes();
+      const dialog = app.page.getByRole('dialog');
+      const answer = dialog.getByRole('status').first();
+      await expect(async () => {
+        await dialog.getByRole('button', { name: '업데이트 확인' }).click();
+        await expect(answer).toHaveText(/니다$/);
+        // ‘최신 버전입니다’면 GitHub의 답이 아직 늦은 것이고, 다른 말이면 앱에서 고칠 것이 있다.
+        const said = await answer.textContent();
+        console.log(`${new Date().toISOString()} 업데이트 확인의 답: ${said}`);
+        expect(said).toBe(`${version} 버전이 나왔습니다`);
+      }).toPass({ timeout: 60_000, intervals: [5_000, 10_000] });
       await app.page.keyboard.press('Escape');
     });
     await shoot('업데이트 전');
