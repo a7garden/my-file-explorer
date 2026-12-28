@@ -192,7 +192,9 @@ export function findLongTexts(): string[] {
   for (const input of document.querySelectorAll<HTMLInputElement>('input[placeholder]:placeholder-shown')) {
     const style = getComputedStyle(input);
     pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    const room = input.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+    // 입력 칸의 clientWidth에서 안쪽 여백을 빼고 알려 주는 브라우저도 있다.
+    const around = [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth].map(Number.parseFloat);
+    const room = around.reduce((room, one) => room - one, input.offsetWidth);
     if (shown(input) && pen.measureText(input.placeholder).width > room + 1) problems.push(`잘림: 빈칸의 “${input.placeholder}”`);
   }
   return problems;

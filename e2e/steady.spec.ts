@@ -197,6 +197,9 @@ test('다른 작업이 접혀 있어도 공간이 부족하다는 말은 잘리�
   core.emit({ type: 'jobs', data: [job({ phase: 'diskFull' }), job({ id: 2, phase: 'waiting' })] });
   const what = page.locator('.job-text > .cut').last();
   await expect(what).toHaveText('공간이 부족해 멈췄습니다');
+  // 글꼴이 늦게 오거나 막대가 아직 넓어지는 중이면 너비가 다르다.
+  await page.evaluate(() => document.fonts.ready.then(() => {}));
+  await calm(page);
   expect(await what.evaluate((one) => one.scrollWidth - one.clientWidth), '가려진 글자의 너비').toBeLessThanOrEqual(0);
 });
 
