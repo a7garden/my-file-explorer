@@ -255,37 +255,52 @@ export function roll(element: HTMLElement, open: boolean, now: number): Animatio
 
 // ── 자리 옮기기 ───────────────────────────────────────────────
 
+export interface Slide {
+  /** 다른 부품이 사이에 들고 나기 바로 앞에, 지금 보이는 자리를 적어 둔다. */
+  hold: () => void;
+  /** 적어 둔 자리에서 새 자리까지 미끄러진다. `wait`만큼은 있던 자리에 머문다. */
+  go: (wait?: number) => void;
+}
+
 /**
  * 차례가 바뀌거나 사이에 무엇이 들어오면, 남은 것들이 새 자리까지 늘어선 쪽(`way`)으로 미끄러져 간다.
  * `order`가 달라질 때만 잰다. 새로 들어온 것은 그 자리에서 나타난다.
  * 패널이 오가며 옮기는 것(`transform`)과 겹쳐도 함께 움직이게 `translate`로 옮긴다.
  * 스크롤처럼 다 바뀐 너비로 맞춰야 하는 것은 `settle`에서 한다. 움직이기 시작하면 너비가 아직 옛것이다.
  */
-export function useSlide(container: RefObject<HTMLElement | null>, items: string, way: 'x' | 'y', order: string, settle?: () => void) {
+export function useSlide(container: RefObject<HTMLElement | null>, items: string, way: 'x' | 'y', order: string, settle?: () => void): Slide {
   const last = useRef(order);
   const running = useRef<(Animation | null)[]>([]);
   const before = useRef<{ at: Map<Element, DOMRect>; width: number } | null>(null);
   const all = () => [...(container.current?.querySelectorAll<HTMLElement>(items) ?? [])];
   const widthOf = () => container.current?.getBoundingClientRect().width ?? 0;
+  const hold = () => {
+    before.current ??= { at: new Map(all().map((element) => [element, element.getBoundingClientRect()])), width: widthOf() };
+  };
   if (last.current !== order) {
     last.current = order;
-    before.current = { at: new Map(all().map((element) => [element, element.getBoundingClientRect()])), width: widthOf() };
+    before.current = null;
+    hold();
   }
-  useLayoutEffect(() => {
+  const move = (fades: boolean, wait = 0) => {
     const old = before.current;
     before.current = null;
     if (!old) return;
     // 앞의 움직임이 아직 끝나지 않았으면 거두어야 다 놓인 자리를 잴 수 있다.
     for (const animation of running.current) animation?.cancel();
     running.current = [];
-    const slide = (element: Element | null, frames: Keyframe[]) => void running.current.push(play(element, frames));
+    const slide = (element: Element | null, frames: Keyframe[]) => {
+      const animation = play(element, frames);
+      if (wait) animation?.effect!.updateTiming({ delay: wait, fill: 'backwards' });
+      running.current.push(animation);
+    };
     settle?.();
     // 재는 것을 모두 마친 다음에 움직여야 화면을 여러 번 다시 계산하지 않는다.
     const width = widthOf();
     const moves = all().map((element) => ({ element, from: old.at.get(element), to: element.getBoundingClientRect() }));
     for (const { element, from, to } of moves) {
       const by = from ? from[way] - to[way] : 0;
-      if (!from) slide(element, [{ opacity: 0 }, { opacity: 1 }]);
+      if (!from) fades && slide(element, [{ opacity: 0 }, { opacity: 1 }]);
       else if (Math.abs(by) > 0.5) slide(element, [{ translate: way === 'x' ? `${by}px` : `0 ${by}px` }, { translate: 'none' }]);
     }
     if (way === 'y' || !old.width || Math.abs(width - old.width) < 1) return;
@@ -295,7 +310,10 @@ export function useSlide(container: RefObject<HTMLElement | null>, items: string
       const kept = { width: `${to.width}px`, flexShrink: 0 };
       slide(element, [kept, kept]);
     }
-  }, [order]);
+  };
+  useLayoutEffect(() => move(true), [order]);
+  // 사이에 들고 난 것은 그것을 그린 부품이 따로 움직인다.
+  return { hold, go: (wait) => move(false, wait) };
 }
 
 /** 고른 것의 바탕이 놓일 자리. 처음에는 바로 제자리에 나오고, 그다음부터 미끄러진다. `rows`면 위아래로도 옮긴다. */

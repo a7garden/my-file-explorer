@@ -49,6 +49,8 @@
 .stage-view { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .take { position: absolute; inset: 0; display: flex; flex-direction: column; visibility: hidden; }
 .take[data-on] { visibility: visible; }
+/* 기다리는 동안에는 회색 줄만 보인다. 아직 그리지 않은 빈 종이가 먼저 나오면, 다 그린 다음 새로 들어올 때 한 번 번쩍인다. */
+.take[data-wait] > :not(.opening, .empty) { visibility: hidden; }
 .take[data-motion="forward"]:not([data-wait]) { animation: from-right var(--t-move) var(--ease-out); }
 .take[data-motion="back"]:not([data-wait]) { animation: from-left var(--t-move) var(--ease-out); }
 .take > .empty { inset: 0; }

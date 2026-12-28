@@ -1,5 +1,5 @@
 import { Copy, Download, FolderInput, FolderOutput, Inbox, Pause, Pencil, Play, RotateCcw, Scissors, Trash2, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useSyncExternalStore, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type CSSProperties } from 'react';
 import * as act from '../actions';
 import type { BuildProgress, Job } from '../bindings/core';
 import { showResults } from '../build';
@@ -7,7 +7,7 @@ import { useDrag } from '../drag';
 import { object, quoted, remaining, spent } from '../lib/format';
 import { host } from '../lib/host';
 import { doing } from '../lib/messages';
-import { sinkAway, useLeave, useSlide } from '../lib/motion';
+import { sinkAway, useLeave, useSlide, type Slide } from '../lib/motion';
 import { parentOf } from '../lib/paths';
 import { GOALS, madeName, warningFor } from '../lib/projects';
 import { openMoveMenu } from '../menus';
@@ -48,8 +48,11 @@ export function useDockRoom(): number {
   return pills ? 24 + pills * grow(28, 20, scale) : 0;
 }
 
-/** 크게 미리 보는 중에 그 형식의 도구막대가 들어올 자리와, 맨 아래에 있는 것을 가리지 않게 띄우는 높이. `foot`은 미리보기의 뒤에 있는 화면의 것이다. */
-export const useDockSlot = create<{ element: HTMLElement | null; lift: number; foot: number }>()(() => ({ element: null, lift: 0, foot: 0 }));
+/**
+ * 크게 미리 보는 중에 그 형식의 도구막대가 들어올 자리와, 맨 아래에 있는 것을 가리지 않게 띄우는 높이.
+ * `foot`은 미리보기의 뒤에 있는 화면의 것이다. `slide`는 그 막대가 들고 날 때 위에 떠 있는 것들을 비켜 세운다.
+ */
+export const useDockSlot = create<{ element: HTMLElement | null; lift: number; foot: number; slide: Slide | null }>()(() => ({ element: null, lift: 0, foot: 0, slide: null }));
 const setSlot = (element: HTMLElement | null) => useDockSlot.setState({ element });
 
 /** 시트 탭이나 발표자 노트처럼 맨 아래에 붙은 것이 있는 동안, 막대를 그 높이(`by`)만큼 띄운다. */
@@ -72,7 +75,8 @@ export function Dock() {
   const through = useDrag(({ payload }) => payload !== null);
   // 아래에 새 막대가 나오면 위에 있던 것들이 자리를 비켜 올라간다.
   const dock = useRef<HTMLDivElement>(null);
-  useSlide(dock, '.pill, .toast', 'y', [jobs.length > 0, previewing, dragging, holds, many !== null].join());
+  const slide = useSlide(dock, '.pill, .toast', 'y', [jobs.length > 0, previewing, dragging, holds, many !== null].join());
+  useLayoutEffect(() => useDockSlot.setState({ slide }), []);
   return (
     <div ref={dock} className="dock" data-low={previewing || undefined} data-through={through || undefined} style={{ '--lift': `${lift}px` } as CSSProperties}>
       <ToastView />
@@ -121,7 +125,7 @@ function FileLine({ job, more }: LineProps) {
   const moving = job.phase === 'running' || stopped;
   const [what, text] = doing(job);
   return (
-    <div className="job">
+    <div className="job" data-full={job.phase === 'diskFull' || undefined}>
       <span className="job-text">{what && <Name text={what} />}{' '}<span className="cut" data-tip={text}>{text}</span></span>
       {moving && <Bar value={job.progress} label="진행률" />}
       {moving && (

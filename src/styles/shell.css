@@ -62,6 +62,8 @@
 .tab-body { display: flex; align-items: center; gap: var(--s-8); height: 100%; padding: 0 4px 0 8px; font-size: var(--f-12); }
 .tab-body > .cut { flex: 1; }
 .tab .icon-button { opacity: 0; }
+/* 바로 감춘다. 새 탭이 들어와 좁아지는 탭에서는 ×가 옆으로 밀리면서 흐려진다. */
+.tab:not(:hover, [aria-selected="true"]) .icon-button { transition: none; }
 .tab:hover .icon-button, .tab[aria-selected="true"] .icon-button, .tab .icon-button:focus-visible { opacity: 1; }
 @container tab (width < 9.6rem) { .tab .icon-button { display: none; } }
 @container tab (width < 5.6rem) { .tab-body > .cut { display: none; } }

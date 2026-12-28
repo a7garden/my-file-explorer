@@ -1,5 +1,5 @@
 import { Minus, Plus } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { menu } from '../../lib/menu';
 import { useRelay } from '../../lib/motion';
@@ -22,8 +22,23 @@ export function Pill(props: Props) {
   return open && slot && createPortal(<Box {...props} />, slot);
 }
 
+/** 다음 문서의 막대가 이 안에 오면, 위에 떠 있는 것들은 내려왔다 올라가지 않고 그대로 있는다. */
+const SOON = 400;
+
 function Box({ label, children }: Props) {
   const box = useRelay<HTMLDivElement>('viewer');
+  // 문서를 다 읽은 다음에 들어오고, 다른 문서로 넘기면 나간다. 그때마다 알림과 진행 막대가 비켜 준다.
+  const slide = useDockSlot((state) => state.slide);
+  const fresh = useRef(true);
+  if (fresh.current) slide?.hold();
+  useLayoutEffect(() => {
+    fresh.current = false;
+    slide?.go();
+    return () => {
+      slide?.hold();
+      queueMicrotask(() => slide?.go(SOON));
+    };
+  }, []);
   return <div ref={box} className="pill" data-viewer="" role="toolbar" aria-label={label}>{children}</div>;
 }
 

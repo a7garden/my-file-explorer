@@ -88,8 +88,8 @@ function Overview({ cleaning: { root, groups, searching, seen } }: { cleaning: C
             ))}
           </div>
           <ul className="clean-legend">
-            {parts.map(({ key, label, bytes, text }) => (key !== 'own' || bytes > 0) && (
-              <li key={key}><i data-part={key} /><span className="cut">{label}</span> <b>{text}</b></li>
+            {parts.map(({ key, label, bytes, text }) => (
+              <li key={key} data-none={(key === 'own' && bytes === 0) || undefined}><i data-part={key} /><span className="cut">{label}</span> <b>{text}</b></li>
             ))}
           </ul>
         </>

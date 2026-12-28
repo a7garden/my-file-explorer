@@ -161,6 +161,8 @@
 .job-text > .cut { flex: 0 0 auto; max-width: 100%; }
 .job .bar { flex: 1; min-width: 32px; }
 .job > small { flex: none; min-width: 8.4rem; font-size: var(--f-12); }
+/* 남은 시간이 없는 대신 버튼이 하나 더 있다. */
+.job[data-full] > small { min-width: 0; }
 .job > div:last-child { display: flex; flex: none; align-items: center; margin-left: auto; }
 .job .button { min-height: 24px; padding: 0 var(--s-8); font-size: var(--f-12); white-space: nowrap; }
 .job[data-build] { min-height: calc(12px + 3.4rem); }

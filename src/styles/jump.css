@@ -28,8 +28,8 @@
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   transition: height var(--t-menu) var(--ease);
 }
-.jump-list { height: var(--tall); padding: 4px; overflow: hidden auto; }
-.jump-row { display: flex; align-items: center; gap: var(--s-8); height: var(--h-control); padding: 0 var(--s-12); border-radius: var(--radius-sm); }
+.jump-list { height: var(--tall); padding: 4px 0 4px 4px; overflow: hidden auto; scrollbar-gutter: stable; }
+.jump-row { display: flex; align-items: center; gap: var(--s-8); height: var(--h-control); padding: 0 calc(var(--s-16) - var(--w-bar)) 0 var(--s-12); border-radius: var(--radius-sm); }
 .jump-row[aria-selected="true"] { background: var(--bg-active); }
 .jump-row > svg { flex: none; color: var(--text-secondary); }
 .jump-row > .cut:not(.jump-note) { flex: 0 1 auto; }

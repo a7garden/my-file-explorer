@@ -19,18 +19,18 @@ import { Sheet } from './Sheet';
 const familiesFor = (pane: Pane) =>
   FAMILIES.map((family) => ({ ...family, disabled: Boolean(pane.found?.text) && (family.value === 'tree' || family.value === 'columns') }));
 
-/** 지금 어떻게 보고 있는지 보여 주고, 누르면 모두 바꿀 수 있는 판이 나온다. */
-export function ViewButton({ pane }: { pane: Pane }) {
-  const open = useUi((state) => state.viewing === pane.id);
+/** 지금 어떻게 보고 있는지 보여 주고, 누르면 모두 바꿀 수 있는 판이 나온다. 정리하는 화면에서는 끄기만(`off`) 한다. 없애면 찾기 칸이 옆으로 밀린다. */
+export function ViewButton({ pane, off }: { pane: Pane; off: boolean }) {
+  const open = useUi((state) => state.viewing === pane.id) && !off;
   const family = useCore((state) => familyOf(viewShown(state, pane).mode));
   const Icon = FAMILIES.find((item) => item.value === family)!.icon;
   const show = (on: boolean) => useUi.setState((state) => (on ? { viewing: pane.id } : state.viewing === pane.id ? { viewing: null } : state));
-  // 홈으로 가서 버튼이 없어졌다가 돌아왔을 때 저절로 열리지 않게 한다.
-  useEffect(() => () => show(false), [pane.id]);
+  // 홈이나 정리하는 화면으로 갔다가 돌아왔을 때 저절로 열리지 않게 한다.
+  useEffect(() => () => show(false), [pane.id, off]);
   return (
     <Popover.Root open={open} onOpenChange={show}>
       <Popover.Trigger asChild>
-        <button type="button" className="icon-button view-open" aria-label="보기 설정" data-tip="보기 설정 (Alt+V)">
+        <button type="button" className="icon-button view-open" disabled={off} aria-label="보기 설정" data-tip="보기 설정 (Alt+V)">
           <Icon size={16} strokeWidth={1.5} />
           <ChevronDown size={14} strokeWidth={1.5} />
         </button>
