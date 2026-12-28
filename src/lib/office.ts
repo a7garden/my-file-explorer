@@ -40,8 +40,12 @@ export async function load<T extends Loaded, L>(
   throw new Error('작업자에서 열 수 없는 문서');
 }
 
-/** 엔진이 적어 준 `normal 700 24px "맑은 고딕", …`에서 문서에 정해 둔 글꼴. 뒤의 것은 엔진이 붙인 대신할 글꼴이다. */
-export const familyOf = (font: string) => /px\s+(?:"([^"]+)"|([^",]+))/.exec(font)?.slice(1).find(Boolean)?.trim();
+/**
+ * 엔진이 적어 준 `normal 700 24px "맑은 고딕", …`에서 문서에 정해 둔 글꼴. 뒤의 것은 엔진이 붙인 대신할 글꼴이다.
+ * 이 컴퓨터에서 찾아 쓴 글꼴에는 엔진이 따로 이름을 지어 붙인다. 이미 있는 것이라 알아볼 것이 없다.
+ */
+export const familyOf = (font: string) =>
+  /px\s+(?:"([^"]+)"|([^",]+))/.exec(font)?.slice(1).find((name) => name && !name.startsWith('__ooxml_local_'))?.trim();
 
 /** 그릴 수 없는 쪽이나 시트에 엔진이 대신 적는 말 */
 export const BLANK = { title: '이 부분은 보여 줄 수 없습니다', detail: null };
