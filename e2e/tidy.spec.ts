@@ -516,7 +516,7 @@ test('든 것에 맞는 정리법을 골라 폴더와 안쪽 폴더와 이름을
   await expect(section(page, '카페 하루 › 견적서')).toBeVisible();
   await way.click();
   const ways = page.getByRole('dialog', { name: '정리법' });
-  await expect(ways.getByRole('radio', { name: /^업무 문서추천/ })).toBeChecked();
+  await expect(ways.getByRole('radio', { name: /^업무 문서 추천/ })).toBeChecked();
   // 닫지 않고 견주어 본다.
   await ways.getByRole('radio', { name: /^영수증과 증빙/ }).click();
   await expect(section(page, '2026-10')).toBeVisible();
