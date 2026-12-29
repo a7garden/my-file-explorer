@@ -90,15 +90,15 @@ function endsOf(facts: Facts, wish: Wish): Map<Split, string> {
 /** 이 정리법이면 어느 폴더로 가는지. 아직 셈하지 않았으면 undefined */
 export const endOf = (facts: Facts, wish: Wish, split: Split): string | undefined => endsOf(facts, wish).get(split);
 
-/** 정리법마다 어느 폴더로 가는지 한가할 때 하나씩 셈해 둔다. 고르는 곳을 열 때 기다리지 않게 된다. 돌려주는 것을 부르면 그만둔다. */
-export function foresee(facts: Facts, wish: Wish, splits: Split[]): () => void {
-  if (facts.look.files.length > MOST_FORESEEN) return () => {};
+/** 정리법마다 어느 폴더로 가는지 한가할 때 하나씩 셈해 두고, 다 셈하면 `done`을 부른다. 돌려주는 것을 부르면 그만둔다. */
+export function foresee(facts: Facts, wish: Wish, splits: Split[], done: () => void): () => void {
   const says = endsOf(facts, wish);
   const left = splits.filter((split) => !says.has(split));
+  if (!left.length || facts.look.files.length > MOST_FORESEEN) return () => {};
   let waiting = 0;
   const next = () => {
     const split = left.shift();
-    if (!split) return;
+    if (!split) return done();
     const made = split === wish.split ? planOf(facts, wish) : drawUp(facts, withWay(wish, split));
     if (made) says.set(split, sayPlaces(made));
     waiting = requestIdleCallback(next);

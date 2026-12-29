@@ -2,7 +2,7 @@
 
 import { ChevronDown } from 'lucide-react';
 import { Popover } from 'radix-ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { DEEP_SAYS } from '../../lib/tidy/ask';
 import { itemsOf } from '../../lib/tidy/items';
 import type { Facts } from '../../lib/tidy/plan';
@@ -15,7 +15,8 @@ import { Picks } from './Picks';
 export function WayPicker({ tidying: { root, wish, read }, facts }: { tidying: Tidying; facts: Facts }) {
   const [open, setOpen] = useState(false);
   const { label } = WAYS[wish.split];
-  useEffect(() => (read === 1 ? foresee(facts, wish, waysFor(itemsOf(facts.look), wish.split)) : undefined), [facts, wish, read]);
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => (read === 1 ? foresee(facts, wish, waysFor(itemsOf(facts.look), wish.split), redraw) : undefined), [facts, wish, read]);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
@@ -27,14 +28,15 @@ export function WayPicker({ tidying: { root, wish, read }, facts }: { tidying: T
 }
 
 function Ways({ root, wish, facts, shut }: Pick<Tidying, 'root' | 'wish'> & { facts: Facts; shut: () => void }) {
-  // 고르는 동안에는 줄도 글도 바뀌지 않게, 열 때 적은 것을 그대로 둔다. 아직 다 셈하지 못했으면 모두 어떤 폴더가 생기는지만 적는다.
-  const [ways] = useState(() => {
-    const splits = waysFor(itemsOf(facts.look), wish.split);
-    const known = splits.every((split) => endOf(facts, wish, split) !== undefined);
-    return splits.map((split) => {
-      const { label, folders } = WAYS[split];
-      return { value: split, label, end: split === 'keep' || !known ? folders : endOf(facts, wish, split) || '옮길 것 없음' };
-    });
+  // 고르는 동안에는 줄도 글도 바뀌지 않게, 열 때 적은 것을 그대로 둔다.
+  const [splits] = useState(() => waysFor(itemsOf(facts.look), wish.split));
+  // 다 셈하기 전에 열었으면 어떻게 나누는지만 적어 두었다가, 다 셈했을 때 한꺼번에 이 폴더의 결과로 바꾼다.
+  const ends = useRef<string[] | null>(null);
+  const found = ends.current ? [] : splits.map((split) => endOf(facts, wish, split));
+  if (!ends.current && found.every((end) => end !== undefined)) ends.current = found;
+  const ways = splits.map((split, at) => {
+    const { label, folders } = WAYS[split];
+    return { value: split, label, end: split === 'keep' || !ends.current ? folders : ends.current[at] || '옮길 것 없음' };
   });
   return (
     <Sheet className="view-sheet tidy-sheet" aria-label="정리법" align="start" shut={shut}>

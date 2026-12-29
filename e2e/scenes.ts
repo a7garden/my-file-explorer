@@ -373,13 +373,9 @@ export const SCENES: Record<string, Scene> = {
   '부탁한 대로 한 정리': tidy(say(`영수증은 ${LONG.slice(0, 40)} 폴더로 모으고 회의를 미팅으로 바꾸고 엑셀은 그대로 둬`, true)),
   '정리법을 고르는 중': tidy(async (page) => {
     await tidied(page);
+    await page.getByRole('button', { name: /^정리법/ }).click();
     // 정리법마다의 결과는 한가할 때 셈한다.
-    await expect.poll(async () => {
-      await page.getByRole('button', { name: /^정리법/ }).click();
-      const says = await page.getByRole('radio', { name: /^월별/ }).innerText();
-      if (says.includes('처럼')) await page.keyboard.press('Escape');
-      return says;
-    }).not.toContain('처럼');
+    await expect(page.getByRole('radio', { name: /^월별/ })).not.toContainText('처럼');
     await page.getByRole('radio', { name: /^문서 종류별/ }).click();
     await expect(page.getByRole('radio', { name: /^문서 종류별/ })).toBeChecked();
   }),

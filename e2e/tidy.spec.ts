@@ -2,6 +2,10 @@ import { readdirSync, rmSync, utimesSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { expect, search, test, type App } from './app';
 import { docx } from './documents';
+import { pick } from './menus';
+import { HOME } from './sample';
+import { settled } from './shim';
+import { at, open } from './windows';
 
 // 바뀌는 이름이 스크롤하지 않고도 다 보이게 한다.
 test.use({ viewport: { width: 1280, height: 1100 } });
@@ -249,6 +253,35 @@ test('이름 규칙과 정리법은 한 줄에 하나씩 놓이고, 고르면 �
   await expect(app.row('PDF')).toBeVisible();
   await expect.poll(() => inside(app)).toContain('PDF/항공권.pdf');
   expect(inside(app)).toContain('엑셀/카페_하루_견적서_20261103.xlsx');
+});
+
+test('어떤 폴더가 생길지 셈하는 동안 정리법을 열면, 다 셈했을 때 그 자리에서 알려 준다', async ({ page }) => {
+  // 바쁜 컴퓨터에서는 쉬는 틈이 한참 뒤에 난다. 놓아줄 때까지 쉬는 틈이 없는 것처럼 한다.
+  await page.addInitScript(() => {
+    const [idle, cancel] = [window.requestIdleCallback.bind(window), window.cancelIdleCallback.bind(window)];
+    const held = new Map<number, IdleRequestCallback>();
+    let last = 0;
+    window.requestIdleCallback = (run) => (held.set((last -= 1), run), last);
+    window.cancelIdleCallback = (id) => void (held.delete(id) || cancel(id));
+    Object.assign(window, { rest: () => {
+      window.requestIdleCallback = idle;
+      for (const run of held.values()) idle(run);
+      held.clear();
+    } });
+  });
+  await open(page, at(`${HOME}\\Downloads`));
+  await page.getByRole('button', { name: '더보기' }).first().click();
+  await pick(page, '정리와 용량', '폴더 정리');
+  await expect(page.locator('.tidy-foot button')).toBeEnabled();
+  await page.getByRole('button', { name: /^정리법, / }).click();
+  const [ways, month] = [page.getByRole('radio'), page.getByRole('radio', { name: /^월별/ })];
+  await expect(month).toHaveText('월별2026-11, 2026-12처럼');
+  await settled(page);
+  const spots = () => ways.evaluateAll((all) => all.map((one) => [one.getBoundingClientRect().top, one.querySelector('small')!.getBoundingClientRect().left]));
+  const before = await spots();
+  await page.evaluate(() => (window as never as { rest: () => void }).rest());
+  await expect(month).toHaveText('월별2026-10, 2026-11, 2026-12');
+  expect(await spots()).toEqual(before);
 });
 
 test('바뀔 이름을 손으로 고치고, 뺄 것은 빼고, 마음이 바뀌면 처음 제안으로 돌아간다', async ({ app }) => {
