@@ -1,11 +1,12 @@
 /** 폴더마다 지난번에 쓴 정리법을 글로 적고 다시 읽는다. 손으로 고친 것은 그때의 파일에만 맞으므로 적지 않는다. */
 
-import { RULE_SAYS, SCOPE_SAYS, SPLIT_SAYS, SHAPE_SAYS, type Ask } from './ask';
+import { RULE_SAYS, SCOPE_SAYS, SHAPE_SAYS, type Ask } from './ask';
 import { FORM_SAYS, type Form } from './forms';
-import type { Style } from './names';
+import type { Gap, Style } from './names';
 import type { Scope, Wish } from './plan';
 import type { Split } from './place';
 import type { Rule } from './rename';
+import { WAYS } from './ways';
 
 type Kept = Omit<Wish, 'only' | 'hand'>;
 
@@ -37,10 +38,11 @@ export function unpacked(text: string, first: Wish): Wish | null {
     return null;
   }
   const { split, scope, off, stamp, forms, deep, asks } = kept;
-  if (!isIn<Split>(SPLIT_SAYS, split) || !isIn<Scope>(SCOPE_SAYS, scope)) return null;
-  const { shape, place, gap } = (kept.style ?? {}) as Record<string, unknown>;
+  if (!isIn<Split>(WAYS, split) || !isIn<Scope>(SCOPE_SAYS, scope)) return null;
+  const { shape, place, gap, inner } = (kept.style ?? {}) as Record<string, unknown>;
+  const isGap = (value: unknown): value is Gap => value === ' ' || value === '_' || value === '-';
   const style: Partial<Style> = {
-    ...(isIn<Style['shape']>(SHAPE_SAYS, shape) ? { shape } : {}), ...(place === 'front' || place === 'back' ? { place } : {}), ...(gap === ' ' || gap === '_' || gap === '-' ? { gap } : {}),
+    ...(isIn<Style['shape']>(SHAPE_SAYS, shape) ? { shape } : {}), ...(place === 'front' || place === 'back' ? { place } : {}), ...(isGap(gap) ? { gap } : {}), ...(isGap(inner) ? { inner } : {}),
   };
   return {
     ...first, split, scope, style, stamp: stamp === true, deep: deep !== false, asks: listOf(asks).flatMap(askOf),

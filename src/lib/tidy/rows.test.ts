@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { factsOf, tree, type Tree } from './made';
 import { FIRST_WISH, NO_HAND, plan, type Wish } from './plan';
-import { isIdle, rowsOf, sayPlan, sift, treeOf } from './rows';
+import { isIdle, rowsOf, sayPlaces, sayPlan, sift, treeOf } from './rows';
 
 const PHOTOS = ['IMG_20251203_141530.jpg', 'IMG_20251203_141822.jpg', 'IMG_20251204_090011.jpg', 'IMG_20251205_120000.jpg'];
 const PAPERS = ['견적서_최종.docx', '견적서_최종2.docx', '회의록 1203.docx', '계약서.pdf', '제안서.pdf'];
@@ -14,7 +14,7 @@ const show = (all: Tree, wish: Partial<Wish> = {}) => {
 
 test('갈 폴더마다 모으고, 지금 이름과 바뀔 이름과 까닭을 함께 적는다', () => {
   const { sections } = show(tree([...PHOTOS, ...PAPERS]), { split: 'kind' });
-  expect(sections.map(({ title }) => title)).toEqual(['문서', '사진']);
+  expect(sections.map(({ title }) => title)).toEqual(['PDF', '사진', '워드']);
   const photo = sections[1]!.rows[0]!;
   expect(photo).toMatchObject({ path: 'IMG_20251203_141530.jpg', was: 'IMG_20251203_141530.jpg', note: '찍은 때로', isDir: false });
   expect(photo.name).toMatch(/^2025-12-03/);
@@ -65,6 +65,13 @@ test('무엇이 얼마나 바뀌는지 가장 큰 것만 한 줄로 말한다', 
   expect(say(tree(['계약서.pdf', '사진/a.jpg', '새 폴더/', '새 폴더 (2)/']), { scope: 'names' })).toBe('빈 폴더 2개 삭제');
   expect(say(tree(['계약서.pdf', '제안서.pdf']))).toBe('');
   expect(isIdle(show(tree(['계약서.pdf', '제안서.pdf'])).made)).toBe(true);
+});
+
+test('어느 폴더로 나뉘는지 맨 바깥 폴더의 이름만 적는다', () => {
+  expect(sayPlaces(show(tree([...PHOTOS, ...PAPERS]), { split: 'kind' }).made)).toBe('PDF, 사진, 워드');
+  const bills = tree(Array.from({ length: 16 }, (_, n) => [`상점${n} 영수증.pdf`, { modified: new Date(2025, n, 9).getTime(), size: 10 + n }]));
+  expect(sayPlaces(show(bills, { split: 'month' }).made)).toBe('2025, 2026');
+  expect(sayPlaces(show(tree(['계약서.pdf', '제안서.pdf'])).made)).toBe('');
 });
 
 test('폴더 바로 다음에 그 안의 폴더가 온다', () => {

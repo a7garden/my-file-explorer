@@ -5,20 +5,22 @@ import { dayAtNumber, dayNumber, findDay, writeDay, writeSpan, type DateShape, t
 import { gather, matcherOf, readSpot, type Item, type Spot } from './items';
 import type { Style } from './names';
 import { isOlderFolder } from './older';
-import { partsIn, sectionOf, sectionsIn, type Section } from './sections';
-import { commonOf, groupName, isCommon, keyOf, speaksOf, spelledIn, topicsOf, useName, type Group, type Use } from './topics';
+import { isSectioned, partsIn, sectionOf, sectionsIn, tellingIn, type Section } from './sections';
+import { commonOf, formatOf, groupName, keyOf, kindsIn, speaksOf, spelledIn, topicsOf, useName, useOfFormat, type Group, type Use } from './topics';
 
 /**
- * `date`는 파일이 몇 달에 걸쳐 있는지 보고 달이나 해를 고른다. `event`는 사진을 많이 찍은 날끼리 모으고, 나머지는 추천대로 나눈다.
- * `topic`은 추천과 같지만, 문서의 쓰임보다 무엇에 관한 것인지를 먼저 본다.
- * `section`은 이름의 맨 앞에 되풀이해 적은 말을 사업으로 보고 나눈다. 사업에 들지 않는 것은 `topic`처럼 나눈다.
+ * `auto`는 있던 폴더에 먼저 넣고, 남은 것은 여럿이 모일 때만 새 폴더를 만든다. 프로젝트마다 이름을 지어 왔으면 그렇게, 거의 다 사진이면 찍은 날끼리 나눈다.
+ * `use`는 계약서, 보고서처럼 문서의 종류로, `kind`는 한글, 엑셀, 사진처럼 파일의 형식으로 나눈다.
+ * `date`는 파일이 몇 달에 걸쳐 있는지 보고 달이나 해를 고른다. `event`는 사진을 많이 찍은 날끼리 모으고, 나머지는 `auto`처럼 나눈다.
+ * `topic`은 `auto`와 같지만, 문서의 쓰임보다 무엇에 관한 것인지를 먼저 본다.
+ * `section`은 이름의 맨 앞에 되풀이해 적은 말을 프로젝트로 보고 나눈다. 거기에 들지 않는 것은 `topic`처럼 나눈다.
  */
-export type Split = 'auto' | 'section' | 'topic' | 'kind' | 'event' | 'date' | 'month' | 'year' | 'keep';
+export type Split = 'auto' | 'use' | 'section' | 'topic' | 'month' | 'year' | 'date' | 'kind' | 'event' | 'keep';
 
-export const isByDate = (split: Asked['split']): split is 'date' | 'month' | 'year' => split === 'date' || split === 'month' || split === 'year';
+export const isByDate = (split: Split): split is 'date' | 'month' | 'year' => split === 'date' || split === 'month' || split === 'year';
 
 /** 이름에 든 말을 보고 나누는지 */
-export const isByWords = (split: Asked['split']) => split === 'auto' || split === 'section' || split === 'topic' || split === 'event';
+export const isByWords = (split: Split) => split === 'auto' || split === 'section' || split === 'topic' || split === 'event';
 
 /** 새로 만들 폴더. 열쇠는 `+`로 시작하고, 규칙을 바꿔도 같은 폴더면 같다. */
 export interface Fresh {
@@ -37,16 +39,15 @@ export interface Collect {
 }
 
 interface Asked {
-  /** `use`는 폴더 안을 또 나눌 때만 쓴다. 문서의 쓰임과 파일의 종류로 나눈다. */
-  split: Split | 'use';
+  split: Split;
   /** 한 폴더에 많이 모이면 그 안에서 또 나눌지 */
   deep: boolean;
   /** 있던 폴더의 바로 안에 있고, 자리는 맞지만 또 나눌 수는 있는 것 */
   settled: (path: string) => Item[];
   collects: Collect[];
-  /** 말해 준 사업의 이름들 */
+  /** 말해 준 프로젝트의 이름들 */
   sections: string[];
-  /** 정리하는 폴더가 곧 사업 하나의 폴더면 그 폴더. 이때는 또 사업으로 나누지 않는다. */
+  /** 정리하는 폴더가 곧 프로젝트 하나의 폴더면 그 폴더. 이때는 또 프로젝트로 나누지 않는다. */
   home: Spot | null;
   style: Style;
   /** 이 폴더의 이름에 든 말. 나누는 데 쓰지 않는다. */
@@ -55,14 +56,18 @@ interface Asked {
   dayOf: (item: Item) => Day;
   /** 폴더 안을 또 나눌 때, 그 폴더의 종류나 쓰임. ‘견적서’ 안에 또 ‘견적서’나 ‘문서’를 두지 않는다. */
   within: Pick<Spot, 'group' | 'use'> | null;
-  /** 똑같아서 버릴 것과 따로 모을 이전 판마다, 함께 다닐 파일. 곧 빠질 것이라 몇 개나 모였는지 셀 때 넣지 않는다. */
+  /** 똑같아서 버릴 것과 따로 모을 이전 버전마다, 함께 다닐 파일. 곧 빠질 것이라 몇 개나 모였는지 셀 때 넣지 않는다. */
   followers: (items: Item[]) => Map<Item, Item>;
   /** 폴더 안에 있던 폴더들 */
   inside: (path: string) => Spot[];
-  /** 고르지 않아서 옆에 그대로 남는 파일의 수. 거의 모두가 가진 말인지 셀 때 넣는다. */
+  /** 고르지 않았거나 옮기지 않는 것이라, 옆에 그대로 남는 파일의 수. 거의 모두가 가진 말인지 셀 때 넣는다. */
   around: number;
   /** 날짜 모양을 직접 골랐는지 */
   picked: boolean;
+  /** 문서를 모아 둔 곳인지. 그러면 ‘문서’를 또 만들지 않는다. */
+  isPapers: boolean;
+  /** 다운로드나 바탕 화면처럼 이것저것 모이는 곳인지. 거의 다 사진이어도 사진만 두는 곳으로 보지 않는다. */
+  isMixed: boolean;
 }
 
 const REASONS: Record<Group, string> = {
@@ -72,7 +77,7 @@ const REASONS: Record<Group, string> = {
 /** 새로 만드는 폴더가 이보다 많으면 폴더 목록이 또 하나의 어질러진 곳이 된다. */
 const MOST = 12;
 /** 거의 다 같은 종류면 이 폴더가 곧 그 종류의 폴더다. */
-const NEARLY_ALL = 0.8;
+export const NEARLY_ALL = 0.8;
 /** 사진이 이보다 많고 여러 달에 걸쳐 있으면 달마다 나눈다. */
 const MANY = 60;
 /** 한 폴더에 이만큼은 모여야 그 안에서 또 나눈다. */
@@ -83,8 +88,23 @@ const WORTH = 3;
 const LONG = 6;
 /** 하루에 이만큼은 찍었어야 무슨 일이 있던 날로 본다. */
 const BUSY = 8;
+/** 사진이 이만큼은 되고 열에 여섯을 넘어야 사진을 모아 둔 곳으로 본다. */
+export const ALBUM = 20;
+const SHOTS = 0.6;
 
 export const isShot = ({ group }: Item) => group === 'image' || group === 'video';
+/** ‘현장 사진’에는 사진만 넣는다. */
+const takes = ({ only }: Spot, { group }: Item) => !only || group === only || (only === 'image' && (group === 'capture' || group === 'video'));
+/** 무엇에 관한 것인지를 적은 폴더 */
+const isTopical = ({ vague, day, group, format, kinds }: Spot) => !vague && !day && !group && !format && !kinds.length;
+/** 이 종류의 문서를 모으는 폴더인지. 더 또렷한 이름일수록 크다. ‘검수확인서’는 ‘확인서’보다, ‘견적서’는 ‘계약과 견적’보다 또렷하다. */
+const holds = ({ vague, key, kinds }: Spot, { name, kind, full }: Use) =>
+  (vague ? 0 : full && key === keyOf(full) ? 4 : kinds.includes(kind) ? (kinds.length > 1 ? 2 : 3) : key === keyOf(name) ? 1 : 0);
+/** 이 종류의 문서를 넣을 폴더 */
+export function homeOf(use: Use, spots: readonly Spot[]): Spot | null {
+  const best = Math.max(0, ...spots.map((spot) => holds(spot, use)));
+  return best ? spots.find((spot) => holds(spot, use) === best)! : null;
+}
 
 /** 달마다 두 개는 들어야 달로 나눈다. 두 해가 넘으면 해로 나눈다. */
 export function unitOf(items: Item[], dayOf: Asked['dayOf']): 'month' | 'year' {
@@ -111,11 +131,13 @@ export function monthShape(spots: Spot[]): DateShape | null {
 }
 
 export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Item, string>; fresh: Fresh[] } {
-  const { split, deep, collects, sections, home, style, own, dayOf, inside, around, picked, within, followers } = asked;
+  const { split, deep, collects, sections, home, style, own, dayOf, inside, around, picked, within, followers, isPapers, isMixed } = asked;
   const to = new Map<Item, string>();
   const fresh = new Map<string, Fresh>();
   const rest = new Set(items.filter((item) => !item.lead));
   const total = rest.size + around;
+  const sizes = new Map<Group, number>();
+  for (const { group } of rest) if (group) sizes.set(group, (sizes.get(group) ?? 0) + 1);
   const put = (members: Iterable<Item>, key: string) => {
     for (const item of members) {
       to.set(item, key);
@@ -157,7 +179,7 @@ export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Ite
   const dated = (members: Item[], unit: 'month' | 'year', wanted: DateShape, parent: string) => {
     const among = parent ? inside(parent) : spots;
     // 달을 적은 폴더가 있으면 새 폴더도 같은 모양으로 적는다. 모양을 직접 골랐으면 고른 대로다.
-    const shape = picked ? style.shape : (monthShape(among) ?? wanted);
+    const shape = folderShape(picked ? style.shape : wanted, picked ? null : monthShape(among));
     for (const item of members) {
       const day = dayOf(item);
       const month = unit === 'month' ? day.month : 0;
@@ -203,12 +225,22 @@ export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Ite
         days.delete(day);
       }
       const over = yearOf ? yearOf(dayAtNumber(event.from).year) : parent;
-      put(shots, make(`${over}+event:${event.from}-${event.to}`, writeSpan(dayAtNumber(event.from), dayAtNumber(event.to), style.shape), `이어서 찍은 ${shots.length}장`, over));
+      put(shots, make(`${over}+event:${event.from}-${event.to}`, writeSpan(dayAtNumber(event.from), dayAtNumber(event.to), folderShape(style.shape)), `이어서 찍은 ${shots.length}장`, over));
     }
     others.push(...[...days.values()].flat());
     if (others.length) byDate(others, unitOf(others, dayOf), style.shape, parent);
   };
+  /** 사진, 문서, 설치 파일처럼 종류마다. `least`보다 적으면 새 폴더를 만들지 않는다. */
   const byKind = (least: number) => {
+    const hasPapers = spotOf((spot) => spot.group === 'document') !== undefined;
+    const formats = new Map<string, Item[]>();
+    if (!hasPapers) for (const item of rest) if (item.group === 'document') gather(formats, formatOf(item.file.name) ?? '', item);
+    for (const [format, members] of [...formats].sort((a, b) => b[1].length - a[1].length)) {
+      if (!format) continue;
+      const known = spotOf((spot) => spot.format === format);
+      // 모두 같은 형식이면 폴더 하나로 옮기는 것뿐이라 나누는 뜻이 없다.
+      if (known || (split === 'kind' && members.length < total)) put(members, known ?? make(`+format:${format}`, format, '형식이 같은 문서'));
+    }
     const groups = new Map<Group, Item[]>();
     for (const item of rest) if (item.group) gather(groups, item.group, item);
     // 캡처가 하나뿐이면 따로 모을 것 없이 그림이다.
@@ -219,7 +251,9 @@ export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Ite
     }
     for (const [group, members] of [...groups].sort((a, b) => b[1].length - a[1].length)) {
       const known = spotOf((spot) => spot.group === group);
-      const stays = !known && least > 1 && members.length > total * NEARLY_ALL;
+      const nearly = (sizes.get(group) ?? members.length) > total * NEARLY_ALL;
+      // 무슨 문서인지 모르는 것까지 ‘문서’에 몰아넣지 않는다. 형식으로 나눌 때는 이미 ‘한글’이나 ‘PDF’에 들어갔다.
+      const stays = !known && (group === 'document' && split !== 'kind' ? isPapers || within !== null || split === 'use' : least > 1 && !isMixed ? nearly : members.length === total);
       const names = members.map(({ file }) => file.name);
       const visual = group === 'image' || group === 'video' || group === 'capture';
       const months = visual && members.length > MANY && new Set(members.map((item) => monthOf(dayOf(item)))).size > 2;
@@ -230,6 +264,30 @@ export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Ite
       if (habit) byHabit(members, habit, known);
       else if (months) byDate(members, 'month', style.shape, parent);
       else if (!stays) put(members, parent);
+    }
+  };
+
+  /** 무엇에 관한 것인지를 적은 폴더 가운데 이 이름에 맞는 것 */
+  const topicalIn = () => {
+    // 폴더의 이름에 든 말은 그 안의 모든 것에 붙는 말이라, 안에서 나누는 데 쓰지 않는다.
+    const ownKey = [...own].join('');
+    const about = spots.filter(isTopical)
+      .map((spot) => ({ spot, parts: (spot.words.length === 1 ? spot.words : tellingIn(spot.words)).filter((word) => !within || split !== 'topic' || !ownKey.includes(word)) }))
+      .filter(({ parts }) => parts.length > 0 && parts.join('').length > 1).sort((a, b) => b.parts.join('').length - a.parts.join('').length);
+    return (item: Item) => about.find(({ spot, parts }) => takes(spot, item) && speaksOf(item, parts))?.spot.path;
+  };
+  /** 계약서, 보고서처럼 문서의 종류마다 */
+  const byUse = (least: number) => {
+    const uses = new Map<string, { item: Item; use: Use }[]>();
+    for (const item of rest) {
+      const use = item.use ?? (within ? null : useOfFormat(item.file.name));
+      if (!use || use.name === within?.use) continue;
+      const known = homeOf(use, spots);
+      if (known) put([item], known.path);
+      else gather(uses, use.name, { item, use });
+    }
+    for (const members of uses.values()) {
+      for (const { key, name, list } of kindsIn(members, ({ use }) => use, !within)) if (list.length >= least && list.length < total) put(list.map(({ item }) => item), make(`+use:${key}`, name, '종류가 같은 문서'));
     }
   };
 
@@ -263,7 +321,7 @@ export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Ite
       const habit = habitOf(among);
       // 달이나 해로 나눌 때는 하나뿐인 달도 그 달의 폴더에 넣는다. 몇 달만 밖에 남으면 찾기 어렵다.
       const byTime = habit ? (habit.month ? 'month' : 'year') : how === 'month' ? unitOf(left, dayOf) : null;
-      const sub = place(left, among, { ...asked, split: byTime ?? how, deep: false, collects: [], sections: [], home: null, within: spot, own: words, around: 0, inside: (path) => (path.includes('+') ? [] : inside(path)) });
+      const sub = place(left, among, { ...asked, split: byTime ?? how, deep: false, collects: [], sections: [], home: null, within: spot, own: words, around: 0, isMixed: false, inside: (path) => (path.includes('+') ? [] : inside(path)) });
       const sizes = new Map<string, number>();
       for (const inner of sub.to.values()) sizes.set(inner, (sizes.get(inner) ?? 0) + 1);
       const olds = new Set(among.map(({ path }) => path));
@@ -299,7 +357,7 @@ export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Ite
     return true;
   };
   const bySection = (finds: boolean) => {
-    const all: (Section & { name?: string; reason?: string })[] = spots.filter(({ vague, day, group, use, label }) => !vague && !day && !group && !use && !isOlderFolder(label, ''))
+    const all: (Section & { name?: string; reason?: string })[] = spots.filter((spot) => isTopical(spot) && !spot.only && !isOlderFolder(spot.label, ''))
       .map(({ path, words }) => ({ key: path, parts: partsIn(words) })).filter(({ parts }) => parts.length > 0);
     const add = (key: string, name: string, reason: string) => {
       const parts = partsIn(readSpot('', name).words);
@@ -307,7 +365,7 @@ export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Ite
     };
     for (const name of sections) add(keyOf(name), name, '부탁한 대로');
     const speaking = [...rest].filter(telling);
-    if (finds) for (const { key, name } of sectionsIn(speaking, all, total - speaking.length, own, MOST)) add(key, name, `이름이 ${quoted(name, toward)} 시작`);
+    if (finds) for (const { key, name } of sectionsIn(speaking, all, total - speaking.length, own, MOST, split === 'section' ? 2 : undefined)) add(key, name, `이름이 ${quoted(name, toward)} 시작`);
     for (const item of speaking) {
       const found = sectionOf(item, all);
       if (found) put([item], found.name === undefined ? found.key : make(found.key, found.name, found.reason!));
@@ -323,48 +381,54 @@ export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Ite
     else put(members, key);
   }
 
-  if (sections.length || (split === 'section' && !home)) bySection(split === 'section' && !home);
+  // 달이나 연도로 나눠 온 곳이면 그대로 이어서 나눈다.
+  const habit = split === 'auto' ? habitOf(spots) : null;
+  const parted = split === 'section' ? !home : split === 'auto' && !within && !habit && isSectioned([...rest].filter(telling), spots.map(({ name }) => name), own);
+  if (sections.length || parted) bySection(parted);
   if (split === 'section' && home) {
     if (deep) nest('', [...rest]);
     rest.clear();
   }
-  // 달이나 연도로 나눠 온 곳이면 그대로 이어서 나눈다.
-  const habit = split === 'auto' ? habitOf(spots) : null;
-  if (split === 'event') {
+  if (split === 'event' || (split === 'auto' && !within && !habit)) {
     const shots = [...rest].filter(isShot);
-    if (shots.length) byEvent(shots);
+    const before = fresh.size;
+    if (shots.length && (split === 'event' || (shots.length >= ALBUM && shots.length >= total * (isMixed ? 1 : SHOTS)))) byEvent(shots);
+    // 여행 한 번의 사진을 모아 둔 곳은 이미 나눈 것이다. 폴더 하나로 모두 옮기지 않는다.
+    const last = [...fresh.keys()].at(-1)!;
+    if (split === 'auto' && fresh.size === before + 1 && shots.every((item) => to.get(item) === last)) {
+      for (const item of shots) rest.add(item) && to.delete(item);
+      fresh.delete(last);
+    }
   }
   if (habit) byHabit([...rest], habit);
   else if (isByDate(split)) byDate([...rest], split === 'date' ? unitOf([...rest], dayOf) : split);
   else if (split === 'kind') byKind(1);
   else if (isByWords(split)) {
-    // 폴더의 이름에 든 말은 그 안의 모든 것에 붙는 말이라, 안에서 나누는 데 쓰지 않는다.
-    const ownKey = [...own].join('');
-    const about = spots.filter((spot) => !spot.vague && !spot.day && !spot.group && !spot.use)
-      .map((spot) => ({ spot, parts: spot.words.filter((word) => !isCommon(word) || spot.words.length === 1).filter((word) => !within || split !== 'topic' || !ownKey.includes(word)) }))
-      .filter(({ parts }) => parts.length > 0 && parts.join('').length > 1).sort((a, b) => b.parts.join('').length - a.parts.join('').length);
+    const topical = topicalIn();
     for (const item of [...rest].filter(telling)) {
-      const known = about.find(({ parts }) => speaksOf(item, parts))?.spot.path ?? (item.use && spotOf((spot) => spot.use === item.use!.name));
+      const known = topical(item) ?? (item.use ? homeOf(item.use, spots)?.path : undefined);
       if (known) put([item], known);
     }
     const speaking = [...rest].filter(telling);
-    for (const { key, name: words, members, use } of topicsOf(speaking, total - speaking.length, own, MOST, split === 'topic' || split === 'section', within ? { within: within.use, least: WORTH } : {})) {
-      const name = use ? words : spelledIn(words, members.map((item) => item.name.text));
+    for (const { key, name: words, members, use } of topicsOf(speaking, total - speaking.length, own, MOST, split === 'topic' || split === 'section' || parted, within ? { within: within.use, least: WORTH } : {})) {
+      if (!use) {
+        const name = spelledIn(words, members.map((item) => item.name.text));
+        put(members, make(`+${key}`, name, `이름에 ‘${name}’`));
+        continue;
+      }
       // 띄어쓰기만 다른 같은 문서라도 쓰임은 한쪽에서만 읽힐 수 있다.
-      const found = [...new Set(use ? members.map((item) => item.use?.word).filter(Boolean) : [name])].slice(0, 3);
-      put(members, make(`+${key}`, name, found.length ? `이름에 ${found.map((word) => `‘${word}’`).join(', ')}` : '쓰임이 같은 문서'));
+      const uses = members.flatMap((item) => item.use ?? []);
+      const found = uses.every(({ full }) => full === words) ? [words] : [...new Set(uses.map(({ word }) => word).filter(Boolean))].slice(0, 3);
+      put(members, make(`+${key}`, words, found.length ? `이름에 ${found.map((word) => `‘${word}’`).join(', ')}` : '종류가 같은 문서'));
     }
     if (!within) byKind(2);
     else if (!within.use && !within.group) byKind(WORTH);
   }
   else if (split === 'use') {
-    const uses = new Map<string, Item[]>();
-    for (const item of rest) if (item.use) gather(uses, item.use.name, item);
-    for (const [name, members] of [...uses].sort((a, b) => b[1].length - a[1].length)) {
-      const known = spotOf((spot) => spot.use === name);
-      if (known || members.length >= WORTH) put(members, known ?? make(`+use:${name}`, useName(members.map((item) => item.use!)), '문서의 종류'));
-    }
-    byKind(WORTH);
+    byUse(within ? WORTH : 1);
+    const topical = topicalIn();
+    if (!within) for (const item of [...rest].filter(telling)) if (topical(item)) put([item], topical(item)!);
+    byKind(within ? WORTH : 1);
   }
   if (deep) for (const [key, members] of nestable()) nest(key, members);
   for (const item of items) if (item.lead && to.has(item.lead)) to.set(item, to.get(item.lead)!);
@@ -373,13 +437,17 @@ export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Ite
 
 const BY_TIME = new Set(['영수증과 청구서', '급여와 세금']);
 
+/** 폴더 이름에 적을 날짜의 모양. `202612`는 연도와 달인지 알아보기 어려워서, 그렇게 나눠 온 곳이 아니면 `2026-12`로 적는다. */
+export const folderShape = (shape: DateShape, known: DateShape | null = null): DateShape => known ?? (shape === 'plain' || shape === 'short' ? 'dash' : shape);
+
 /** 폴더 하나에 든 것을 무엇으로 또 나눌지. 나눌 것이 없는 폴더면 null. `among`은 그 안에 이미 있는 폴더다. */
-function splitIn({ group, use, day }: Spot, split: Asked['split'], among: Spot[]): Asked['split'] | null {
+function splitIn({ group, format, use, day }: Spot, split: Split, among: Spot[]): Split | null {
+  if (format) return null;
   if (group) return group === 'image' || group === 'video' ? 'month' : group === 'document' ? 'topic' : null;
   // 돈에 관한 것은 언제 것인지로 찾고, 나머지는 무엇에 관한 것인지로 찾는다.
   if (use) return BY_TIME.has(use) ? 'month' : 'topic';
   if (day) return split === 'year' && !day.month ? 'topic' : null;
-  // 사업 하나의 것은 언제 것인지로 찾는다. 안에서 다르게 나눠 왔으면 그대로 따른다.
+  // 프로젝트 하나의 것은 언제 것인지로 찾는다. 안에서 다르게 나눠 왔으면 그대로 따른다.
   if (split === 'section') return among.some((one) => !one.day && !one.span && !one.vague && !isOlderFolder(one.label, '')) ? 'topic' : 'month';
   return 'use';
 }
@@ -390,7 +458,9 @@ function numbered(fresh: Fresh[], spots: Spot[]): Fresh[] {
   if (used.length < 2 || used.length * 2 < spots.length) return fresh;
   let next = Math.max(...used.map(({ value }) => value));
   const { width, gap } = used[0]!;
-  const top = fresh.filter(({ parent, key }) => !parent && !key.startsWith('+ask')).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  // 날짜를 적은 폴더는 번호가 없어도 차례대로 놓인다. 거기에도 번호를 붙여 온 곳에서만 붙인다.
+  const byTime = spots.some(({ day, number }) => day && number);
+  const top = fresh.filter(({ parent, key, name }) => !parent && !key.startsWith('+ask') && (byTime || !/^\d{4}/.test(name))).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   const names = new Map(top.map((one) => [one.key, `${String((next += 1)).padStart(width, '0')}${gap}${one.name}`]));
   return fresh.map((one) => ({ ...one, name: names.get(one.key) ?? one.name }));
 }
@@ -416,7 +486,7 @@ export function describe(items: Item[], { style, own, dayOf }: Pick<Asked, 'styl
     const months = new Set(members.map((item) => monthOf(dayOf(item))));
     const { year, month } = dayOf(members[0]!);
     // 사진은 언제 찍은 것인지가 곧 이름이다.
-    return { name: months.size === 1 && (group === 'image' || group === 'video') ? `${writeDay({ year, month }, style.shape)}${style.gap}${name}` : name, reason: `든 것이 ${REASONS[group]}` };
+    return { name: months.size === 1 && (group === 'image' || group === 'video') ? `${writeDay({ year, month }, folderShape(style.shape))}${style.gap}${name}` : name, reason: `든 것이 ${REASONS[group]}` };
   }
   return null;
 }

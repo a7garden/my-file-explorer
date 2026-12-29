@@ -759,8 +759,6 @@ if (previous) {
       '받은 것/IMG_20261018_142233.jpg': 3500, '받은 것/IMG_20261019_090000.jpg': 3600, '받은 것/제주도/항공권.pdf': 3700,
     });
     aged(app.path('받은 것'), 3);
-    // 업무 문서로 알아보고, 이름에 날짜가 없으면 고친 날을 붙인다.
-    const day = statSync(app.path('받은 것', '회의록 최종.docx')).mtime.toLocaleDateString('sv-SE');
     await app.start();
     const { page } = app;
     const inside = () => (readdirSync(app.path('받은 것'), { recursive: true }) as string[]).map((name) => name.replaceAll('\\', '/')).sort();
@@ -776,8 +774,8 @@ if (previous) {
     await page.getByRole('button', { name: '이대로 정리하기' }).click();
     await expect(app.toast()).toContainText('폴더를 정리했습니다');
     expect(inside().filter((name) => name.includes('.'))).toEqual([
-      `문서/${day} 회의록 v1.docx`, `문서/${day} 회의록 v2.docx`, '사진/2026-10-18 142233.jpg', '사진/2026-10-19 090000.jpg', '제주도/항공권.pdf',
-      '카페 하루/2026-11-03 카페 하루 견적서.xlsx', `카페 하루/${day} 카페 하루 계약서.pdf`, `카페 하루/${day} 카페 하루 메뉴판.hwp`,
+      '사진/2026-10-18 142233.jpg', '사진/2026-10-19 090000.jpg', '제주도/항공권.pdf', '카페 하루/2026-11-03 카페 하루 견적서.xlsx', '카페 하루/카페 하루 메뉴판.hwp', '카페 하루/카페 하루_계약서.pdf',
+      '회의록 v1.docx', '회의록 v2.docx',
     ]);
     await page.keyboard.press('Control+z');
     await expect.poll(inside).toEqual(before);

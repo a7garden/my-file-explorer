@@ -5,13 +5,13 @@ import { isGiven, readSpot, reworded, type Item } from './items';
 import { kindLast, readName } from './names';
 import { isCommon, keyOf } from './topics';
 
-/** 문서의 종류를 이름의 끝에 / 차례를 두 자리로 / 사진을 폴더 이름과 번호로 / 사업 이름을 이름의 맨 앞에 */
+/** 문서의 종류를 이름의 끝에 / 차례를 두 자리로 / 사진을 폴더 이름과 번호로 / 프로젝트 이름을 맨 앞에 */
 export type Form = 'kind' | 'pad' | 'serial' | 'lead';
 
-/** 고르는 곳에 적는 말과, 그렇게 지은 이름의 예 */
-export const FORM_SAYS: Record<Form, [label: string, sample: string]> = {
-  lead: ['사업 이름은 맨 앞에', '기획안 → AI_기획안'],
-  kind: ['문서의 종류는 이름 끝에', '견적서 카페 하루 → 카페 하루 견적서'], pad: ['차례는 두 자리로', '3주차 → 03주차'], serial: ['사진은 폴더 이름과 번호로', 'IMG_2041 → 2026-12-03 제주 여행 001'],
+/** 할 때와 하지 않을 때를 적는 말 */
+export const FORM_SAYS: Record<Form, [on: string, off: string]> = {
+  lead: ['프로젝트 이름은 맨 앞에', '프로젝트 이름은 붙이지 않기'], kind: ['문서 종류는 이름 끝에', '문서 종류는 적힌 자리에'],
+  pad: ['차례는 두 자리로', '차례는 적힌 대로'], serial: ['사진은 폴더 이름과 번호로', '사진에 번호 붙이지 않기'],
 };
 
 /** 문서의 종류 뒤에 와서, 그 문서가 아니라 다른 것을 말하게 하는 말. ‘견적서 요청 메일’은 견적서가 아니다. */

@@ -115,12 +115,12 @@ test('뺀 자리에 괄호나 줄표가 남지 않는다', () => {
 test('고른 모양대로 짓고, 지은 것은 이미 맞는 이름이다', () => {
   const making = { title: '회의록', day: { year: 2026, month: 12, day: 3 }, version: 'v2' };
   expect(writeName(making, PLAIN)).toBe('2026-12-03 회의록 v2');
-  expect(writeName(making, { shape: 'plain', place: 'back', gap: '_' })).toBe('회의록_20261203_v2');
+  expect(writeName(making, { ...PLAIN, shape: 'plain', place: 'back', gap: '_' })).toBe('회의록_20261203_v2');
   expect(writeName({ title: '카톡', day: { ...making.day, time: '142233', turn: 2 } }, PLAIN)).toBe('2026-12-03 142233-2 카톡');
   for (const shape of ['dash', 'plain', 'short', 'dot', 'korean'] as const) {
     for (const place of ['front', 'back'] as const) {
       for (const gap of [' ', '_', '-'] as const) {
-        const style = { shape, place, gap };
+        const style = { shape, place, gap, inner: null };
         expect(fits(read(`${writeName(making, style)}.hwp`), style), writeName(making, style)).toBe(true);
         expect(fits(read(`${writeName({ ...making, day: { ...making.day, time: '142233' } }, style)}.hwp`), style)).toBe(true);
         expect(fits(read(`${writeName(making, { ...style, place: place === 'front' ? 'back' : 'front' })}.hwp`), style)).toBe(false);
@@ -132,15 +132,32 @@ test('고른 모양대로 짓고, 지은 것은 이미 맞는 이름이다', () 
 test('폴더에서 가장 많이 쓴 모양을 따른다', () => {
   const style = (...names: string[]) => styleOf(names.map(read));
   expect(style()).toEqual(PLAIN);
-  expect(style('20261201_회의록.hwp', '20261202_회의록.hwp', '20261203_견적서.xlsx', '12월 메뉴.pdf')).toEqual({ shape: 'plain', place: 'front', gap: '_' });
-  expect(style('회의록_261201.hwp', '회의록_261202.hwp', '회의록_261203.hwp')).toEqual({ shape: 'short', place: 'back', gap: '_' });
-  expect(style('2026년 12월 1일 회의록.hwp', '2026년 12월 2일 회의록.hwp', '12.03 회의록.hwp')).toEqual({ ...PLAIN, shape: 'korean' });
+  expect(style('20261201_회의록.hwp', '20261202_회의록.hwp', '20261203_견적서.xlsx', '12월 메뉴.pdf')).toEqual({ shape: 'plain', place: 'front', gap: '_', inner: null });
+  expect(style('회의록_261201.hwp', '회의록_261202.hwp', '회의록_261203.hwp')).toEqual({ shape: 'short', place: 'back', gap: '_', inner: null });
+  expect(style('2026년 12월 1일 회의록.hwp', '2026년 12월 2일 회의록.hwp', '12.03 회의록.hwp')).toEqual({ ...PLAIN, shape: 'korean', inner: ' ' });
   // 하나뿐이라도 이미 쓴 모양이 있으면 그것을 따른다. 저마다 다르면 권하는 모양이다.
   expect(style('2026.12.03 회의록.hwp', '메뉴판.pdf')).toEqual({ ...PLAIN, shape: 'dot' });
   expect(style('2026.12.03 회의록.hwp', '20261204 회의록.hwp')).toEqual(PLAIN);
   expect(style('2026-12-03-회의록.hwp', '2026-12-04-메뉴.hwp')).toEqual({ ...PLAIN, gap: '-' });
   // 기계가 지은 이름은 세지 않는다. 날짜로 시작하는 사진이 대부분이면 그 모양을 따른다.
   expect(style('KakaoTalk_20261203_142233512.jpg', 'KakaoTalk_20261203_142233513.jpg', 'KakaoTalk_20261203_142233514.jpg')).toEqual(PLAIN);
-  expect(style('20261203_142233.jpg', '20261203_142234.jpg', '20261203_142235.jpg')).toEqual({ shape: 'plain', place: 'front', gap: '_' });
-  expect(style('하루-메뉴판.pdf', '하루-로고.png', '하루-견적.xlsx')).toMatchObject({ gap: '-' });
+  expect(style('20261203_142233.jpg', '20261203_142234.jpg', '20261203_142235.jpg')).toEqual({ shape: 'plain', place: 'front', gap: '_', inner: null });
+  expect(style('하루-메뉴판.pdf', '하루-로고.png', '하루-견적.xlsx')).toMatchObject({ gap: '-', inner: '-' });
+});
+
+test('제목 안의 낱말 사이는 거의 한 가지로 써 왔을 때만 맞춘다', () => {
+  const style = (...names: string[]) => styleOf(names.map(read));
+  expect(style('가을_메뉴.hwp', '겨울_메뉴.hwp', '봄_메뉴.hwp', '여름 메뉴.hwp')).toMatchObject({ inner: '_' });
+  expect(style('가을_메뉴.hwp', '겨울 메뉴.hwp', '봄_메뉴.hwp', '여름 메뉴.hwp')).toMatchObject({ inner: null });
+  // 날짜와 판의 곁은 제목이 아니다.
+  expect(style('20261201_가을 메뉴.hwp', '20261202_겨울 메뉴_v2.hwp', '20261203_봄 메뉴.hwp')).toMatchObject({ gap: '_', inner: ' ' });
+});
+
+test('프로젝트 이름은 많이 써 온 대로 잇고, 섞여 있으면 밑줄로 잇는다', () => {
+  const style = (...names: string[]) => styleOf(names.map(read), true);
+  expect(style('AI 기획안.hwp', 'AI_견적서.xlsx', '교육 일정.hwp', '교육_명단.xlsx')).toMatchObject({ gap: '_', place: 'back' });
+  expect(style('AI 기획안.hwp', 'AI 견적서.xlsx', '교육 일정.hwp', '교육_명단.xlsx')).toMatchObject({ gap: ' ' });
+  expect(style('카페 하루_봄 메뉴.pdf', '카페 하루_새 로고.png', '카페 하루_큰 간판.jpg')).toMatchObject({ gap: '_', inner: ' ' });
+  // 두 낱말로 된 프로젝트 이름의 안쪽은 밑줄로 바꾸지 않는다.
+  expect(style('봄 이벤트 기획안.hwp', '봄 이벤트 예산.xlsx', '새_메뉴.pdf', 'AI_견적서.xlsx', 'AI_기획안.hwp')).toMatchObject({ gap: '_', inner: null });
 });

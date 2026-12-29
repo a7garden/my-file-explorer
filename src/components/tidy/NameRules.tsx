@@ -1,72 +1,50 @@
-/** 이름을 맞추는 규칙. 하나 고칠 때마다 닫히지 않아, 뒤에서 바뀌는 이름을 보며 고른다. */
+/** 이름 규칙. 이름의 모양을 하나만 고른다. 닫히지 않아서, 뒤에서 바뀌는 이름을 보며 고른다. 세세한 것은 말로 부탁한다. */
 
 import { ChevronDown } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { useState } from 'react';
-import { count } from '../../lib/format';
-import { RULE_SAYS, SHAPE_SAYS } from '../../lib/tidy/ask';
-import { writeName, type Style } from '../../lib/tidy/names';
-import { FORM_SAYS, type Form } from '../../lib/tidy/forms';
-import type { Plan } from '../../lib/tidy/plan';
-import type { Rule } from '../../lib/tidy/rename';
+import { LOOK_KEYS, lookOf, LOOKS, patternOf, renaming, styled, withLook, type Look } from '../../lib/tidy/looks';
+import type { Style } from '../../lib/tidy/names';
 import { wishFor, type Tidying } from '../../state/tidy';
-import { CheckRow, Segmented } from '../parts';
+import { CheckRow } from '../parts';
 import { Sheet } from '../Sheet';
-import { Choices } from '../ViewSettings';
+import { Picks } from './Picks';
 
-const DAY = { year: 2026, month: 12, day: 3 };
-/** 고른 모양으로 지은 이름의 예 */
-const sampleOf = (style: Style) => writeName({ title: `회의${style.gap}기록`, day: DAY, version: 'v2' }, style);
+interface RulesProps {
+  tidying: Tidying;
+  /** 지금 이름을 맞추는 모양 */
+  style: Style;
+}
 
-const SHAPES = Object.entries(SHAPE_SAYS) as [Style['shape'], string][];
-const RULES = Object.entries(RULE_SAYS) as [Rule, string][];
-const FORMS = Object.entries(FORM_SAYS) as [Form, (typeof FORM_SAYS)[Form]][];
-
-export function NameRules({ tidying, plan }: { tidying: Tidying; plan: Plan }) {
+export function NameRules(props: RulesProps) {
   const [open, setOpen] = useState(false);
+  const look = lookOf(props.tidying.wish, props.style);
+  const label = look ? LOOKS[look].label : patternOf(props.style);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
-        <button type="button" className="tidy-drop">이름 규칙<ChevronDown size={14} strokeWidth={1.5} /></button>
+        <button type="button" className="tidy-drop" aria-label={`이름 규칙, ${label}`}><small>이름 규칙</small>{label}<ChevronDown size={14} strokeWidth={1.5} /></button>
       </Popover.Trigger>
-      <Popover.Portal><Rules tidying={tidying} plan={plan} shut={() => setOpen(false)} /></Popover.Portal>
+      <Popover.Portal><Rules {...props} shut={() => setOpen(false)} /></Popover.Portal>
     </Popover.Root>
   );
 }
 
-function Rules({ tidying: { root, wish }, plan: { style, counts }, shut }: { tidying: Tidying; plan: Plan; shut: () => void }) {
-  const choose = (part: Partial<Style>) => wishFor(root, (now) => ({ ...now, style: { ...now.style, ...part } }));
-  // 바뀔 것이 없는 규칙은 나오지 않는다. 꺼서 없어진 것은 다시 켤 수 있게 둔다.
-  const rules = RULES.filter(([rule]) => counts[rule] || wish.off.includes(rule));
+function Rules({ tidying: { root, wish }, style, shut }: RulesProps & { shut: () => void }) {
+  const look = lookOf(wish, style);
+  // 말로 부탁한 모양이 여기에 없으면 한 줄을 더 둔다. 다른 것을 골라 보고 돌아올 수 있게 닫을 때까지 남긴다.
+  const [said] = useState(() => (look ? null : { label: patternOf(style), style: wish.style }));
+  const options: { value: Look | 'said'; label: string }[] = LOOK_KEYS.map((value) => ({ value, label: LOOKS[value].label }));
+  if (said) options.splice(1, 0, { value: 'said', label: said.label });
   return (
-    <Sheet className="view-sheet tidy-sheet" aria-label="이름 규칙" align="start" shut={shut}>
-      <p className="tidy-sample cut" data-tip={sampleOf(style)}>{sampleOf(style)}</p>
-      <Choices label="날짜 모양" value={style.shape} options={SHAPES} onChange={(shape) => choose({ shape })} />
-      <div className="tidy-pair">
-        <Segmented label="날짜 자리" value={style.place} onChange={(place) => choose({ place })} options={[{ value: 'front', label: '날짜 먼저' }, { value: 'back', label: '날짜는 뒤에' }]} />
-        <Segmented label="낱말 사이" value={style.gap} onChange={(gap) => choose({ gap })} options={[{ value: ' ', label: '빈칸' }, { value: '_', label: '밑줄 _' }, { value: '-', label: '붙임표 -' }]} />
-      </div>
-      <CheckRow
-        label="날짜가 없는 이름에도 붙이기" hint="파일을 고친 날을 붙입니다" checked={wish.stamp}
-        onChange={(stamp) => wishFor(root, (now) => ({ ...now, stamp }))}
+    <Sheet className="view-sheet tidy-sheet tidy-names" aria-label="이름 규칙" align="start" shut={shut}>
+      <Picks
+        label="이름 규칙" value={look ?? 'said'} options={options}
+        onChange={(value) => wishFor(root, (now) => (value === 'said' ? styled(now, said!.style) : withLook(now, value)))}
       />
-      {FORMS.map(([form, [says, sample]]) => (
-        <CheckRow
-          key={form} label={says} hint={sample} checked={wish.forms.includes(form)}
-          onChange={(on) => wishFor(root, (now) => ({ ...now, forms: on ? [...now.forms, form] : now.forms.filter((one) => one !== form) }))}
-        />
-      ))}
-      {rules.length > 0 && (
-        <section className="tidy-rules" aria-label="고치는 것">
-          <header><h4>고치는 것</h4></header>
-          {rules.map(([rule, says]) => (
-            <CheckRow
-              key={rule} label={says} hint={wish.off.includes(rule) ? '그대로 둡니다' : `${count(counts[rule]!)}개`} checked={!wish.off.includes(rule)}
-              onChange={(on) => wishFor(root, (now) => ({ ...now, off: on ? now.off.filter((one) => one !== rule) : [...now.off, rule] }))}
-            />
-          ))}
-        </section>
-      )}
+      <div className="tidy-more">
+        <CheckRow label="날짜가 없으면 고친 날 붙이기" checked={wish.stamp && look !== 'still'} onChange={(stamp) => wishFor(root, (now) => ({ ...renaming(now), stamp }))} />
+      </div>
     </Sheet>
   );
 }

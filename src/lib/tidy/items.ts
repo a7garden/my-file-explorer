@@ -6,10 +6,12 @@ import { extOf, splitName } from '../paths';
 import { dayOf, findDay, spanIn, writeDay, type Day, type Found } from './dates';
 import type { Form } from './forms';
 import { mend, readName, withoutCopy, type Name } from './names';
-import { groupOf, groupOfFolder, headIn, isCommon, isUnnamed, isVague, keyOf, speaksOf, spellOf, useOf, useOfFolder, type Group, type Named, type Spell } from './topics';
+import {
+  extsOfFormat, formatCalled, groupOf, groupOfFolder, headIn, isCommon, isUnnamed, isVague, keyOf, speaksOf, spellOf, useOf, usesOfFolder, type Group, type Named, type Spell,
+} from './topics';
 
 /** 파일을 그대로 두는 까닭 */
-export type Left = 'shortcut' | 'code' | 'partial' | 'hidden';
+export type Left = 'shortcut' | 'code' | 'partial' | 'hidden' | 'odd';
 
 export interface Item extends Named {
   /** `look.files`에서의 번호 */
@@ -42,12 +44,33 @@ const PARTIAL = new Set('crdownload part partial download opdownload aria2 !ut t
 /** 프로그램이 이름으로 찾는 것. 바꾸면 그 프로그램이 돌지 않는다. */
 const PROGRAMS = new Set('dll sys drv ocx cpl cfg conf inf cat dat db sqlite sqlite3 bin so dylib jar class o obj lib pdb wasm map lock pak asar reg vbs wsf htaccess env plist pst ost vhd vhdx vmdk vdi vmx vbox nvram'.split(' '));
 
+const PAGE = /^html?$/;
+/** 웹 페이지 옆에 이런 것이 있거나 페이지가 여럿이면 서로 이어진 사이트다. */
+const SITE = new Set('css js mjs ts php asp aspx jsp vue scss'.split(' '));
+const MOST_PAGES = 3;
+
+/** 폴더의 번호마다, 거기 든 웹 페이지를 문서처럼 다뤄도 되는지. 사이트의 한 쪽이면 이름이나 자리가 바뀌었을 때 깨진다. */
+function pagesIn({ files, folders }: TidyLook): (file: TidyFile) => boolean {
+  const pages = new Map<number, number>();
+  for (const { folder, name } of files) if (PAGE.test(extOf(name))) pages.set(folder, (pages.get(folder) ?? 0) + 1);
+  if (!pages.size) return () => false;
+  const sites = new Set(files.filter(({ name }) => SITE.has(extOf(name))).map(({ folder }) => folder));
+  const dirs = new Set(folders.map(({ path }) => path.toLowerCase()));
+  return ({ folder, name }) => {
+    const [stem, path] = [splitName(name, false)[0].toLowerCase(), folders[folder]!.path.toLowerCase()];
+    // 브라우저로 저장한 페이지는 그림을 ‘이름_files’에 둔다.
+    const parts = ['_files', '.files', '_파일'].some((end) => dirs.has(`${path}${path && '/'}${stem}${end}`));
+    return PAGE.test(extOf(name)) && !sites.has(folder) && pages.get(folder)! <= MOST_PAGES && !parts && !/^(?:index|default|home|main)$/.test(stem);
+  };
+}
+
 /** `withParts`는 프로그램의 부품이 바로 옆에 놓여 있다는 뜻이다. 그러면 exe는 설치 파일이 아니라 거기서 도는 프로그램이다. */
-function leftOf({ name, hidden }: TidyFile, withParts: boolean): Left | null {
+function leftOf({ name, hidden }: TidyFile, withParts: boolean, isPage: boolean): Left | null {
   const [ext, { label }] = [extOf(name), kindOf({ name, isDir: false })];
   if (hidden || name.startsWith('.')) return 'hidden';
   if (PARTIAL.has(ext) || name.startsWith('~$')) return 'partial';
   if (label === '바로 가기' || ext === 'webloc') return 'shortcut';
+  if (isPage) return null;
   return label === '코드' || label === '명령 파일' || PROGRAMS.has(ext) || !ext || (withParts && ext === 'exe') ? 'code' : null;
 }
 
@@ -91,6 +114,12 @@ function joinParts(items: Item[]) {
   }
 }
 
+/** 이름을 읽지 못한 파일. 그대로 둔다. */
+const oddOne = (file: TidyFile, at: number): Item => ({
+  at, file, words: [], use: null, group: null, left: 'odd', unit: `${file.folder}/${file.name}`, lead: null, titled: false, part: false, forms: [], paper: String(at),
+  name: { text: file.name, ext: '', mended: false, day: null, version: null, marks: [], tail: null, made: null, blank: false, words: [], spans: [], epoch: null },
+});
+
 const readItems = new WeakMap<TidyLook, Item[]>();
 
 export function itemsOf(look: TidyLook): Item[] {
@@ -98,18 +127,29 @@ export function itemsOf(look: TidyLook): Item[] {
   if (items) return items;
   const units = new Map<string, Item[]>();
   const programs = new Set(look.files.filter(({ name }) => extOf(name) === 'dll').map(({ folder }) => folder));
-  items = look.files.map((file, at) => {
+  const isPage = pagesIn(look);
+  const read = (file: TidyFile, at: number): Item => {
     const name = readName(file.name, file.modified);
     const words = name.words.map((word) => word.toLowerCase());
     const captured = name.made?.by === 'capture' || name.made?.by === 'record';
     const kind = groupOf(file.name);
     // 뜻 없는 이름이 우연히 같은 것은 서로 다른 문서다.
     const unit = `${file.folder}/${splitName(file.name, false)[0].toLowerCase()}${name.blank ? extOf(file.name) : ''}`;
-    const item: Item = {
-      at, file, name, words, unit, use: name.made || name.blank ? null : useOf(words), left: leftOf(file, programs.has(file.folder)), lead: null, titled: false, part: false, forms: [],
+    return {
+      at, file, name, words, unit, use: name.made || name.blank ? null : useOf(words), left: leftOf(file, programs.has(file.folder), isPage(file)), lead: null, titled: false, part: false, forms: [],
       group: captured && (kind === 'image' || kind === 'video') ? 'capture' : kind, paper: paperOf(name, at, kind),
     };
-    gather(units, unit, item);
+  };
+  items = look.files.map((file, at) => {
+    let item: Item;
+    try {
+      item = read(file, at);
+    } catch (error) {
+      // 이름 하나를 읽지 못해도 나머지는 정리한다.
+      console.error(file.name, error);
+      item = oddOne(file, at);
+    }
+    gather(units, item.unit, item);
     return item;
   });
   for (const unit of units.values()) if (unit.length > 1) for (const item of unit) item.lead = leadOf(item, unit);
@@ -178,6 +218,13 @@ export function reworded(item: Item, text: string, form?: Form): Item {
   };
 }
 
+/** 날짜를 붙일 이름은, 붙인 다음의 이름으로 같은 문서인지 가린다. 그러지 않으면 다음에 정리할 때는 다른 문서로 보인다. */
+export function datedAs(item: Item, day: Day): Item {
+  if (item.left || item.name.day || item.name.made) return item;
+  const [before, after] = [paperOf(item.name, item.at, item.group), paperOf({ ...item.name, day: { ...day, from: 0, to: 0 } }, item.at, item.group)];
+  return { ...item, paper: item.paper.startsWith(before) ? after + item.paper.slice(before.length) : after };
+}
+
 /** 사람이 말로 지은 이름인지 */
 export const isSpoken = (item: Item) => !item.left && !item.name.made && !isGiven(item) && item.words.length > 0;
 
@@ -200,15 +247,15 @@ export function respelled(items: Item[], folders: Spot[]): { items: Item[]; spel
 /** 하나씩 고쳐 읽은 다음에, 앞장서는 파일도 고쳐 읽은 것을 가리키게 한다. */
 export const relead = (items: Item[]) => items.map((item) => (item.lead && items[item.lead.at] !== item.lead ? { ...item, lead: items[item.lead.at]! } : item));
 
-/** 사람들이 부르는 말로 확장자를 찾는다. */
-const CALLED: [string, string][] = [
-  ['한글 한글파일 한글문서', 'hwp hwpx'], ['워드 워드파일 워드문서 word', 'doc docx docm rtf odt'], ['엑셀 엑셀파일 엑셀문서 excel 스프레드시트 시트', 'xls xlsx xlsm xlsb csv ods'],
-  ['파워포인트 피피티 피티 powerpoint 프레젠테이션 프리젠테이션 슬라이드', 'ppt pptx pptm ppsx odp key'], ['피디에프', 'pdf'], ['움짤', 'gif'], ['메모장 텍스트', 'txt'], ['포토샵', 'psd'],
-  ['일러스트 일러스트레이터', 'ai'], ['집파일', 'zip'],
-];
-const BY_CALL = new Map(CALLED.flatMap(([names, exts]) => names.split(' ').map((name) => [name, exts.split(' ')] as const)));
+/** 문서가 아닌데 사람들이 형식으로 부르는 것 */
+const CALLED = new Map([['움짤', 'gif'], ['포토샵', 'psd'], ['일러스트', 'ai'], ['일러스트레이터', 'ai'], ['집파일', 'zip']]);
 
-const extsOf = (key: string) => BY_CALL.get(key) ?? BY_CALL.get(key.replace(/파일$/, '')) ?? null;
+function extsOf(key: string): string[] | null {
+  const plain = key.replace(/파일$/, '');
+  const format = formatCalled(key) ?? formatCalled(plain);
+  const ext = CALLED.get(key) ?? CALLED.get(plain);
+  return format ? extsOfFormat(format) : ext ? [ext] : null;
+}
 const groupCalled = (what: string) => groupOfFolder(what) ?? groupOfFolder(what.replace(/\s*파일$/, ''));
 
 // ── 오래된 것과 큰 것 ─────────────────────────────────────────
@@ -265,7 +312,7 @@ export function matcherOf(what: string): (item: Item) => boolean {
   return (item) => exts.includes(extOf(item.file.name)) || (group !== null && (item.group === group || (group === 'image' && item.group === 'capture')))
     || speaksOf(item, parts) || (item.name.made !== null && speaksOf({ words: item.name.made.label.toLowerCase().split(' ') }, parts))
     // 영어로 적은 receipt도 영수증이다.
-    || (use !== null && use.word === key && item.use?.name === use.name && !item.use.word);
+    || (use !== null && use.word === key && item.use?.kind === use.kind && !item.use.word);
 }
 
 /** 있던 폴더 */
@@ -279,6 +326,13 @@ export interface Spot {
   words: string[];
   key: string;
   group: Group | null;
+  /** ‘엑셀’, ‘PDF’처럼 문서의 형식으로 나눈 폴더면 그 형식 */
+  format: string | null;
+  /** ‘현장 사진’처럼 끝의 말이 종류면 그 종류. 다른 것은 이름이 맞아도 넣지 않는다. */
+  only: Group | null;
+  /** 문서의 종류만 적은 이름이면 그 종류들. ‘계약서와 영수증’은 둘이다. */
+  kinds: string[];
+  /** 모두 한 쓰임이면 그것. ‘계약과 견적’은 하나다. */
   use: string | null;
   /** 이름이 통째로 날짜일 때만 있다. 연도만 있으면 달이 0이다. */
   day: (Day & { shape: Found['shape'] | 'year' }) | null;
@@ -304,6 +358,12 @@ function dayOfFolder(name: string): Spot['day'] {
     ? { year: found.year, month: found.month, shape: found.shape } : null;
 }
 
+/** ‘현장 사진’의 ‘사진’. 붙여 쓴 ‘현장사진’도 같다. */
+const MEDIA: [RegExp, Group][] = [
+  [/(?:사진|사진첩|이미지|그림|앨범)$|^(?:photos?|images?|pictures?|pics)$/, 'image'], [/(?:동영상|영상)$|^videos?$/, 'video'], [/(?:캡처|캡쳐|스크린샷)$|^screenshots?$/, 'capture'], [/(?:녹음|음악)$/, 'music'], [/(?:문서|서류)$/, 'document'],
+];
+const onlyOf = (words: string[]): Group | null => MEDIA.find(([re]) => re.test(words.at(-1) ?? ''))?.[1] ?? null;
+
 export function readSpot(path: string, name: string): Spot {
   const text = mend(name).trim();
   const [all, digits, before, beforeDay] = NUMBER.exec(text) ?? [];
@@ -315,9 +375,12 @@ export function readSpot(path: string, name: string): Spot {
   const [day, vague] = [dayOfFolder(plain), isVague(text)];
   // ‘1.2’와 ‘12’는 다르다. 글자 사이의 칸만 가리지 않는다.
   const same = day ? `${day.year}-${day.month}` : plain.toLowerCase().replace(/(?<=\p{L})[\s_-]+(?=\p{L})/gu, '');
+  const group = groupOfFolder(plain);
+  const uses = group ? [] : usesOfFolder(small);
   return {
     path, name, label, words: small, key: keyOf(plain), number: digits ? { value: +digits, width: digits.length, gap: (before ?? beforeDay)! } : null,
-    group: groupOfFolder(plain), use: useOfFolder(small), day, span: day ? null : spanIn(plain), copied: plain !== label, twin: vague ? '' : `${digits ? +digits : ''}|${same}`,
+    group, format: group ? null : formatCalled(plain), only: group ? null : onlyOf(small), kinds: uses.map(({ kind }) => kind),
+    use: uses.length && uses.every(({ name }) => name === uses[0]!.name) ? uses[0]!.name : null, day, span: day ? null : spanIn(plain), copied: plain !== label, twin: vague ? '' : `${digits ? +digits : ''}|${same}`,
     vague, unnamed: isUnnamed(text),
   };
 }

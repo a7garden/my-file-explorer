@@ -98,21 +98,29 @@
 .tidy-drop:is([aria-expanded="true"], [data-state="open"]) > svg { rotate: 180deg; }
 .tidy-drop > small { color: var(--text-secondary); font-weight: 400; font-size: inherit; }
 
-/* 정리법마다 이름 한 줄과, 폴더와 이름이 어떻게 되는지 한 줄 */
-.tidy-ways { width: calc(8px + 40rem); padding: 4px; }
-.tidy-ways button { display: block; width: 100%; padding: var(--s-8) var(--s-12); border-radius: var(--radius-sm); transition: background var(--t-hover); }
-.tidy-ways button:hover { background: var(--bg-hover); }
-.tidy-ways button[aria-checked="true"] { background: var(--accent-soft); }
-.tidy-ways strong { display: flex; align-items: center; gap: var(--s-8); font-weight: 500; }
-.tidy-ways em { padding: 0 6px; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent); font-style: normal; font-size: var(--f-12); }
-.tidy-ways small { display: block; color: var(--text-secondary); font-size: var(--f-12); }
-
-.tidy-sample { flex: none; padding: var(--s-8) var(--s-12); border-radius: var(--radius-sm); background: var(--bg-subtle); }
-.tidy-pair { display: flex; flex-wrap: wrap; gap: var(--s-8); }
-/* 규칙이 많아도 한눈에 들어오게 이름과 개수를 한 줄에 놓는다. */
-.tidy-rules > .setting { width: 100%; min-height: var(--h-compact); padding: 2px 0; }
-.tidy-rules > .setting > .check { margin-top: calc(1rem - 8px); }
-.tidy-rules > .setting > div { display: flex; justify-content: space-between; gap: var(--s-12); }
+/* 정리법과 이름 규칙. 한 줄에 하나씩 놓는다. 오른쪽에 적는 것은 그것을 골랐을 때의 결과다. */
+.tidy-sheet { gap: 4px; width: calc(24px + 44rem); padding: 4px; }
+.tidy-names { width: calc(24px + 24rem); }
+.tidy-picks { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: var(--s-24); }
+.tidy-picks > button {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: var(--h-control);
+  padding: 0 var(--s-8);
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  transition: background var(--t-hover);
+}
+.tidy-picks > button:hover { background: var(--bg-hover); }
+.tidy-picks > button[aria-checked="true"] { background: var(--accent-soft); }
+.tidy-picks small { color: var(--text-secondary); font-weight: 400; font-size: var(--f-12); }
+.tidy-more { padding: 4px var(--s-8); border-top: 1px solid var(--border); }
+.tidy-more .setting { width: 100%; min-height: var(--h-compact); padding: 2px 0; }
+.tidy-more .setting > .check { margin-top: calc(1rem - 8px); }
 .tidy-field {
   position: relative;
   flex: 1;

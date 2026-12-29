@@ -7,11 +7,17 @@ import { dayIn, dayOf, writeDay, type Day } from './dates';
 import { inTurn, isNumbered, lastly, numberIn, type Form, type Shot } from './forms';
 import { gather, isGiven, type Item } from './items';
 import { papersOf } from './older';
-import { spaced, without, writeName, type Making, type Style } from './names';
+import { besideDay, besideVersion, innerOf, mostly, spaced, without, writeName, type Gap, type Making, type Style } from './names';
+import { joinedBy } from './sections';
 import { keyOf, type Spell } from './topics';
 
 /** 하나씩 끌 수 있는 규칙 */
 export type Rule = 'date' | 'gap' | 'version' | 'copy' | 'camera' | 'title' | 'mend' | 'same' | 'empty' | 'nested' | 'merge' | 'vague';
+
+/** 이름을 고치는 규칙 모두 */
+export const NAMING: readonly Rule[] = ['date', 'gap', 'version', 'copy', 'camera', 'title', 'mend'];
+/** 이름은 그대로 두기로 했는지 */
+export const isStill = (off: readonly Rule[]) => NAMING.every((rule) => off.includes(rule));
 
 /** 이름을 바꾸는 까닭. 규칙이 아닌 것은 끌 것이 없다. */
 export type Why = Rule | Form | 'twin' | 'swap' | 'hand';
@@ -38,6 +44,8 @@ export interface Naming {
   spell: Spell;
   /** 카메라가 지은 이름 대신 적을 말. 있으면 뒤에 번호를 붙인다. */
   album: string | null;
+  /** 이름의 맨 앞에 적은 프로젝트 이름. 그 뒤는 낱말 사이가 아니라 날짜의 곁처럼 잇는다. */
+  lead: string | null;
 }
 
 export interface Named {
@@ -88,6 +96,8 @@ interface Unit {
   modified: number;
   /** 복사본 표시를 떼었는지 */
   cut: boolean;
+  /** 제목의 뒤에 번호를 덧붙일 때 쓸 것. 그 이름에 쓰던 것을 따른다. */
+  own: Gap;
 }
 
 const HANGUL = /[가-힣]/;
@@ -101,7 +111,7 @@ export function swapped(text: string, swaps: Swap[]): string {
   for (const { from, to } of swaps) {
     const re = new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '[\\s_]*'), 'gi');
     if (to) out = out.replace(re, () => to);
-    else out = without(out, [...out.matchAll(re)].map((found) => ({ from: found.index, to: found.index + found[0].length })), ' ');
+    else out = without(out, [...out.matchAll(re)].map((found) => ({ from: found.index, to: found.index + found[0].length })), null);
   }
   return out || text;
 }
@@ -113,21 +123,31 @@ export function spelled(title: string, folder: string): string {
   return title.replace(new RegExp(parts.join('[\\s_-]*'), 'giu'), parts.join(' '));
 }
 
+/** 판의 번호를 제목에 잇는 글자. 날짜 옆과 낱말 사이가 같은 폴더면 그것으로 맞추고, 아니면 번호를 붙여 온 그대로 둔다. */
+const jointIn = (names: Item['name'][], own: Gap, { gap, inner }: Style): Gap =>
+  (gap === inner ? gap : mostly(names.map(besideVersion), own) ?? own);
+
 /** 이름 하나를 규칙대로 짓는다. 판의 번호와 겹치는 이름은 모아 놓고 본 다음에 정한다. */
-function makingOf(head: Item, series: boolean, inFamily: boolean, naming: Naming): Pick<Unit, 'making' | 'why' | 'cut'> {
-  const { style, on, stamp, swaps, detailOf, spell } = naming;
+function makingOf(head: Item, series: boolean, inFamily: boolean, naming: Naming): Pick<Unit, 'making' | 'why' | 'cut' | 'own'> {
+  const { style, on, stamp, swaps, detailOf, spell, lead } = naming;
   const { name, group } = head;
   const { text, day, version, marks, tail, made, blank } = name;
   const detail = detailOf(head);
   const why = new Set<Why>();
-  const spaces = (title: string) => (on('gap') || made || blank ? spaced(title, style.gap) : title);
+  const spaces = (title: string) => {
+    if (!on('gap') && !made && !blank) return title;
+    const even = spaced(title, style.inner);
+    return lead ? joinedBy(even, lead, style.gap) : even;
+  };
+  const used = innerOf(name);
+  const own = style.inner ?? (used === null || used === 'mixed' ? style.gap : used);
 
   const media = blank && !head.titled ? (PHOTO.test(name.ext) ? '사진' : MEDIA[group ?? '']) : undefined;
   if (made ? on('camera') : media && on('title')) {
     const when = whenOf(head, detail, made ? ['capture', 'record', 'scan'].includes(made.by) : true);
-    if (when) return { making: { title: spaces(made?.label ?? media!), day: when }, why: why.add(made || when.time ? 'camera' : 'title'), cut: tail !== null };
+    if (when) return { making: { title: spaces(made?.label ?? media!), day: when }, why: why.add(made || when.time ? 'camera' : 'title'), cut: tail !== null, own };
   }
-  if (made || (blank && !head.titled)) return { making: { title: text }, why, cut: false };
+  if (made || (blank && !head.titled)) return { making: { title: text }, why, cut: false, own };
 
   const cuts = [];
   // ‘여행 (1)’부터 ‘여행 (30)’까지에 저마다 다른 날짜를 붙이면 번호로 나눈 것인지 다시 알아볼 수 없다. ‘여행 1’로 적는다.
@@ -135,7 +155,7 @@ function makingOf(head: Item, series: boolean, inFamily: boolean, naming: Naming
   if (numbers) cuts.push(tail);
   const cut = tail !== null && on('copy') && !series;
   if (cut) why.add('copy') && cuts.push(tail);
-  if (isGiven(head)) return { making: { title: without(text, cuts, ' ') }, why, cut };
+  if (isGiven(head)) return { making: { title: without(text, cuts, ' ') }, why, cut, own };
 
   if (head.titled) why.add('title');
   for (const form of head.forms) why.add(form);
@@ -167,17 +187,26 @@ function makingOf(head: Item, series: boolean, inFamily: boolean, naming: Naming
   // 옮기지 않는 날짜는 띄어쓰기를 맞추는 동안 자리만 지킨다.
   const held = written ? `${text.slice(0, day!.from)}\u0001${text.slice(day!.to)}` : text;
   // ‘10월14일최종’처럼 붙여 썼으면 띄운다.
-  if (written && on('gap') && /[\p{L}\p{N}]/u.test(text[day!.to] ?? '')) written += style.gap;
+  if (written && on('gap') && /[\p{L}\p{N}]/u.test(text[day!.to] ?? '')) written += style.inner ?? style.gap;
   const moved = (span: { from: number; to: number }) => {
     const shift = written && span.from >= day!.to ? held.length - text.length : 0;
     return { from: span.from + shift, to: span.to + shift };
   };
-  const bare = `${without(held, cuts.map(moved), style.gap)}${numbers ? `${style.gap}${tail.number}` : ''}`;
+  const bare = `${without(held, cuts.map(moved), style.inner)}${numbers ? `${own}${tail.number}` : ''}`;
   const asked = swapped(bare, swaps);
   if (asked !== bare) why.add('swap');
-  const title = spaces(on('gap') ? spell(asked) : asked);
+  const spelt = on('gap') ? spell(asked) : asked;
+  // 밑줄로 이어 온 폴더에서 ‘AI_카페하루’를 띄우면 ‘AI_카페_하루’다.
+  const evened = spaces(spelt !== asked && (used === '_' || used === '-') && used === style.gap ? spelt.replaceAll(' ', used) : spelt);
+  const joint = jointIn([name], own, style);
+  // `v1.2`는 제자리에 두므로, 낱말 사이를 맞추는 동안 그 앞까지 바뀌지 않게 한다.
+  const fine = version && on('gap') && !cuts.includes(version) ? evened.indexOf(text.slice(version.from, version.to)) : -1;
+  const title = fine > 0 && /[ _-]/.test(evened[fine - 1]!) ? `${evened.slice(0, fine - 1)}${joint}${evened.slice(fine)}` : evened;
   if (title !== asked) why.add('gap');
-  return { making: { title: title.replace('\u0001', written), ...(days ? { day: days } : {}), ...(number ? { version: number } : {}) }, why, cut };
+  const beside = on('gap') ? null : besideDay(name);
+  return {
+    making: { ...(beside ? { gap: beside } : {}), title: title.replace('\u0001', written), joint, ...(days ? { day: days } : {}), ...(number ? { version: number } : {}) }, why, cut, own,
+  };
 }
 
 /** 확장자만 바꿔 쓴 것도 같은 이름으로 본다. */
@@ -198,7 +227,7 @@ function familiesOf(units: Item[][], stamped: ((item: Item) => Day) | null): Map
 }
 
 /** 고친 때의 차례대로 번호를 매긴다. 이미 번호가 있으면 그 번호를 지킨다. */
-function numberVersions(members: Unit[]) {
+function numberVersions(members: Unit[], style: Style) {
   const rank = ({ head: { name } }: Unit) => Math.max(name.version ? 1 : 0, ...name.marks.map((mark) => mark.rank), name.marks.length ? 0 : 1);
   const own = ({ head: { name } }: Unit) => (name.version && !name.marks.length && !name.tail ? name.version.number : null);
   const used = new Set(members.map(own).filter((number) => number !== null));
@@ -218,9 +247,12 @@ function numberVersions(members: Unit[]) {
   const votes = new Map<string, number>();
   for (const { making } of members) votes.set(making.title, (votes.get(making.title) ?? 0) + 1);
   const [title] = [...votes].reduce((a, b) => (b[1] > a[1] || (b[1] === a[1] && b[0].length > a[0].length) ? b : a));
-  for (const { making, why } of members) {
-    if (making.title !== title) why.add('gap');
-    making.title = title;
+  const { own: beside } = members.find(({ making }) => making.title === title)!;
+  const joint = jointIn(members.map(({ head }) => head.name), beside, style);
+  for (const unit of members) {
+    if (unit.making.title !== title) unit.why.add('gap');
+    Object.assign(unit.making, { title, joint });
+    unit.own = beside;
   }
 }
 
@@ -228,12 +260,12 @@ function numberVersions(members: Unit[]) {
 function numberShots(units: Unit[], taken: readonly string[], { album, style, on, swaps, spell, detailOf }: Naming) {
   if (!album || !on('camera')) return;
   const asked = swapped(album, swaps);
-  const title = spaced(on('gap') ? spell(asked) : asked, style.gap);
+  const title = spaced(on('gap') ? spell(asked) : asked, style.inner);
   const shots = units.filter(({ head }) => isNumbered(head)).map((unit) => ({ unit, when: (whenOf(unit.head, detailOf(unit.head), true) ?? lastly(unit.head)) as Shot }));
   let last = Math.max(0, ...[...taken, ...units.map(({ head }) => head.file.name)].map((name) => numberIn(name, title)));
   for (const { unit, when: { year, month, day } } of shots.sort((a, b) => inTurn(a.when, b.when) || a.unit.modified - b.unit.modified || compareNames(a.unit.head.file.name, b.unit.head.file.name))) {
     last += 1;
-    unit.making = { title: `${title}${style.gap}${String(last).padStart(3, '0')}`, day: { year, month, ...(day ? { day } : {}) } };
+    unit.making = { title: `${title}${style.inner ?? style.gap}${String(last).padStart(3, '0')}`, day: { year, month, ...(day ? { day } : {}) } };
     unit.why = new Set(['serial']);
     unit.cut = false;
   }
@@ -295,7 +327,7 @@ export function rename(items: Item[], taken: readonly string[], naming: Naming):
     if (family) gather(byFamily, family, unit);
     return unit;
   });
-  for (const members of byFamily.values()) numberVersions(members);
+  for (const members of byFamily.values()) numberVersions(members, style);
   numberShots(units, taken, naming);
   const write = (unit: Unit) => {
     unit.stem = writeName(unit.making, style);
@@ -319,7 +351,7 @@ export function rename(items: Item[], taken: readonly string[], naming: Naming):
       const { time, ...day } = madeAt(unit);
       const { made } = unit.head.name;
       // 카메라가 지은 이름에는 때가 적힌다. 날짜만 붙이면 다음에 정리할 때 또 바뀐다.
-      if (made && on('camera')) unit.making = { title: spaced(made.label, style.gap), day: { ...day, time } };
+      if (made && on('camera')) unit.making = { title: spaced(made.label, style.inner), day: { ...day, time } };
       else unit.making.day = day;
       unit.why.add('twin');
       write(unit);
@@ -339,9 +371,9 @@ export function rename(items: Item[], taken: readonly string[], naming: Naming):
     Number(keeps(b)) - Number(keeps(a)) || a.modified - b.modified || compareNames(a.head.file.name, b.head.file.name);
   for (const unit of [...units].sort(order)) {
     if (unit.stem.length > LONGEST || !unit.stem.trim()) unit.stem = partsOf(unit.head).stem;
-    const { title, day, version } = unit.making;
+    const { title, day } = unit.making;
     for (let turn = 2; !isFree(unit, unit.stem); turn += 1) {
-      unit.stem = day?.time ? writeName({ title, version, day: { ...day, turn } }, style) : writeName({ title: `${title}${title ? style.gap : ''}${turn}`, day, version }, style);
+      unit.stem = writeName({ ...unit.making, ...(day?.time ? { day: { ...day, turn } } : { title: `${title}${title ? unit.own : ''}${turn}` }) }, style);
       unit.why.add('twin');
     }
     for (const item of unit.items) {

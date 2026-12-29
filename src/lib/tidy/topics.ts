@@ -16,7 +16,7 @@ const BY_KIND: Record<string, Group> = {
 };
 /** 미리 볼 수는 없어도 무엇인지 아는 것 */
 const MORE: [Group, string][] = [
-  ['image', 'cr2 cr3 nef arw dng raf orf rw2 pef srw'], ['document', 'epub mobi azw3 eml msg hwt nxl xps djvu'], ['music', 'amr mid midi 3ga'], ['video', '3gp ts mts m2ts flv'],
+  ['image', 'cr2 cr3 nef arw dng raf orf rw2 pef srw'], ['document', 'epub mobi azw3 eml msg hwt nxl xps djvu html htm mht mhtml'], ['music', 'amr mid midi 3ga'], ['video', '3gp ts mts m2ts flv'],
   ['design', 'dwg dxf rvt skp 3dm stl step stp blend c4d max prproj aep clip procreate xd psb cdr'],
 ];
 const BY_EXT = new Map(MORE.flatMap(([group, exts]) => exts.split(' ').map((ext) => [ext, group] as const)));
@@ -53,56 +53,151 @@ export function groupName(group: Group, names: string[]): string {
   return FOLDERS[group].split('|')[0]!;
 }
 
+// ── 문서의 형식 ───────────────────────────────────────────────
+
+/** 문서를 여는 프로그램마다. 맨 앞이 새로 만들 폴더의 이름이고, 나머지는 있던 폴더와 부탁한 말을 알아보는 데만 쓴다. */
+const FORMATS: [names: string, exts: string][] = [
+  ['한글|한글 문서|한글 파일|아래한글|hwp', 'hwp hwpx hwt'], ['워드|워드 문서|워드 파일|word', 'doc docx docm dotx rtf odt'], ['엑셀|엑셀 문서|엑셀 파일|excel|스프레드시트|시트', 'xls xlsx xlsm xlsb csv tsv ods cell'],
+  ['PPT|파워포인트|피피티|피티|powerpoint|프레젠테이션|프리젠테이션|슬라이드', 'ppt pptx pptm ppsx odp show key'], ['PDF|pdf 문서|pdf 파일|피디에프', 'pdf'], ['텍스트|텍스트 문서|텍스트 파일|메모장', 'txt md markdown log'],
+  ['웹 문서|웹 페이지', 'html htm mht mhtml'], ['메일|이메일', 'eml msg'], ['전자책|이북|ebook|ebooks', 'epub mobi azw3'],
+];
+const FORMAT_BY_EXT = new Map(FORMATS.flatMap(([names, exts]) => exts.split(' ').map((ext) => [ext, names.split('|')[0]!] as const)));
+const FORMAT_BY_NAME = new Map(FORMATS.flatMap(([names]) => names.split('|').map((name) => [keyOf(name), names.split('|')[0]!] as const)));
+
+/** ‘한글’, ‘엑셀’처럼 문서의 형식을 부르는 말. 문서가 아니면 null */
+export const formatOf = (name: string): string | null => FORMAT_BY_EXT.get(extOf(name)) ?? null;
+/** 이 말이 부르는 형식. ‘파워포인트’와 ‘피피티’는 같다. */
+export const formatCalled = (label: string): string | null => FORMAT_BY_NAME.get(keyOf(label)) ?? null;
+export const extsOfFormat = (format: string): string[] => FORMATS.find(([names]) => names.startsWith(`${format}|`))![1].split(' ');
+
 // ── 문서의 쓰임 ───────────────────────────────────────────────
 
-/** `=`이 붙은 말은 낱말이 통째로 같고, `$`가 붙은 말은 낱말의 끝에 있어야 한다. */
-const USES: [name: string, words: string][] = [
-  ['급여와 세금', '급여명세서 급여대장 급여 월급 연말정산 원천징수'],
-  ['영수증과 청구서', '영수증 세금계산서 계산서 거래명세서 거래명세표 매출전표 전표 청구서 고지서 납부서 이용내역 결제내역 사용내역 =invoice =receipt =bill'],
-  ['계약과 견적', '계약서 견적서 계약 견적 발주서 약정서 협약서 합의서 =contract =agreement =quotation =quote =estimate =nda'],
-  ['증명서', '증명서 증명원 등본 초본 자격증 수료증 확인서 인감 신분증 여권 통장사본 등록증 =certificate'],
-  ['이력서', '이력서 자기소개서 자소서 경력기술서 포트폴리오 =resume =cv =portfolio'],
-  ['회의', '회의록 회의 미팅 =minutes =meeting'],
-  ['보고서', '보고서 리포트 보고$ =report'],
-  ['기획과 발표', '기획서 기획안 제안서 제안$ 발표 =proposal =presentation =pitch'],
-  ['수업과 과제', '강의 과제 수업 레포트 중간고사 기말고사 모의고사 기출 시험 =lecture =homework =assignment =exam =quiz'],
-  ['여행', '여행 항공권 탑승권 호텔 숙소 =itinerary =eticket'],
-  ['병원과 보험', '진료 처방전 진단서 보험 실비 병원'],
-  ['설명서', '설명서 매뉴얼 메뉴얼 사용법 가이드 =manual =guide'],
+/**
+ * 쓰임마다, 그 안의 종류를 `/`로 나눠 적는다. 종류의 맨 앞에 있는 말이 그 종류만 모을 때의 이름이다.
+ * `=`이 붙은 말은 낱말이 통째로 같고, `$`가 붙은 말은 낱말의 끝에 있어야 한다. `~`가 붙은 말은 다른 쓰임이 없을 때만 본다. ‘제주 여행 일정’은 여행이다.
+ * 우연히 들어 있는 것(‘상품의 특징’의 ‘품의’, ‘특수업무’의 ‘수업’)은 앞뒤의 글자로 가려낸다.
+ */
+const USES: [name: string, kinds: string][] = [
+  ['급여와 세금', '(?<!지)급여 급여명세서 급여명세 급여대장 월급 =payroll / 세금 연말정산 원천징수 부가세 부가가치세 소득세'],
+  ['영수증과 청구서', '영수증 입금증 매출전표 전표 카드명세서 이용명세서 사용명세서 이용내역 결제내역 사용내역 지출내역 =receipt / 세금계산서 계산서 / 거래명세서 거래명세표 거래명세 / 청구서 고지서 납부서 대금명세서 =invoice =bill / 정산서 정산$ 지출결의서'],
+  ['계약과 견적', '계약서 계약 협약서 협약 약정서 합의서 =contract =agreement =nda / 견적서 견적 내역서 =quotation =quote =estimate / 발주서 주문서 / 납품서'],
+  ['확인서와 증명서', '확인서 확인증 / 증명서 증명원 인증서 보증서 성적서 등본 초본 자격증 수료증 면허증 등록증 (?<!개)인감 신분증 여권(?!한) 통장사본 =certificate'],
+  ['이력서', '이력서 자기소개서 자소서 경력기술서 입사지원서 포트폴리오 =resume =cv =portfolio'],
+  ['회의록', '회의록 (?<!(?:^|[^확])대|사|국|교|학)회의 미팅 =minutes =meeting'],
+  ['보고서', '보고서 보고자료 결과서 리포트 보고$ =report'],
+  ['일지와 대장', '일지$ / (?<![소중부])대장$'],
+  ['기획과 제안', '기획서 기획안 기획$ / 제안서 제안요청서 제안$ =proposal / 계획서 계획안 ~계획$'],
+  ['발표자료', '발표 소개서 소개자료 =presentation =pitch'],
+  ['정의서와 명세서', '정의서 명세서 명세$ 요구사항 =spec =specification'],
+  ['설계서와 시방서', '설계서 / 시방서 규격서 사양서'],
+  ['지침과 매뉴얼', '지침 규정 절차서 ~절차$ 가이드 =guide =guideline =sop =policy / 매뉴얼 메뉴얼 설명서 사용법 =manual'],
+  ['공문과 안내문', '공문$ 공문서 협조전 / 공고문 공고$ / 안내문 안내장 통지서 가정통신문 =notice'],
+  ['신청서와 동의서', '신청서 ~신고서 =application / 동의서 서약서 위임장'],
+  ['품의와 기안', '(?<![상제작식물약용부])품의서 (?<![가-힣])품의 결의서 / 기안서 기안문 (?<!초)기안$ / 사유서 경위서 시말서'],
+  ['명단과 연락처', '명단 명부 조직도 / 연락처 연락망 주소록 =contacts'],
+  ['일정표', '일정표 시간표 공정표 스케줄 ~일정$ =wbs =schedule =timetable'],
+  ['예산과 결산', '예산 예산서 예산안 =budget / 결산 결산서 재무제표 손익계산서 대차대조표 / 가계부'],
+  ['점검표', '점검표 체크리스트 =checklist'],
+  ['수업과 과제', '(?<![건한])강의 (?<!특)수업(?!무|체|종) 교재 =lecture / ~과제(?!품) 레포트 =homework =assignment / ~시험 중간고사 기말고사 모의고사 기출 =exam =quiz'],
+  ['여행', '여행 항공권 탑승권 호텔 숙소 예약확인서 =itinerary =eticket'],
+  ['병원과 보험', '병원 진료 처방전 진단서 건강검진 / 보험 실비(?!아) =insurance'],
+  ['논문', '논문 =thesis'],
   ['양식', '템플릿 양식$ 서식$ =template =form'],
+  ['데이터', '~데이터$ ~데이터셋 =dataset'],
 ];
 
+/** 폴더 이름으로 쓰기에는 짧게 줄인 말 */
+const CALLED: Record<string, string> = {
+  계약: '계약서', 견적: '견적서', 협약: '협약서', 정산: '정산서', 보고: '보고서', 기획: '기획서', 제안: '제안서', 계획: '계획서', 발표: '발표자료', 명세: '명세서', 절차: '절차서', 공고: '공고문', 품의: '품의서', 기안: '기안서', 강의: '강의자료',
+};
+
 export interface Use {
-  /** 쓰임의 이름. 여러 말이 섞여 있을 때 쓴다. */
+  /** 쓰임의 이름. 여러 종류가 섞여 있을 때 쓴다. */
   name: string;
+  /** 그 안의 종류. ‘견적서’와 ‘계약서’는 쓰임은 같아도 종류가 다르다. */
+  kind: string;
   /** 실제로 적힌 말. 영어로 적었으면 빈 글자다. */
   word: string;
+  /** 그 말이 든 낱말. ‘검수확인서’의 쓰임은 ‘확인서’다. */
+  full: string;
 }
 
-const USE_BY_WORD = new Map(USES.flatMap(([name, words]) => words.split(' ').map((word) => [word.replace(/[=$]/, ''), name] as const)));
-const USE_IN = new RegExp(USES.flatMap(([, words]) => words.split(' ')).filter((word) => !word.startsWith('=')).sort((a, b) => b.length - a.length).join('|'), 'g');
+/** 앞뒤의 글자를 가리는 것을 뺀 말 */
+function plainOf(word: string): string {
+  let out = word;
+  while (/\([^()]*\)/.test(out)) out = out.replace(/\([^()]*\)/g, '');
+  return out.replace(/[=~$]/g, '');
+}
+const KINDS = USES.flatMap(([name, all]) => {
+  const kinds = all.split(' / ').map((words) => words.split(' '));
+  return kinds.map((words) => ({ name, kind: kinds.length > 1 ? CALLED[plainOf(words[0]!)] ?? plainOf(words[0]!) : name, words }));
+});
+const ALL_WORDS = KINDS.flatMap(({ words }) => words);
+/** 문서의 종류를 말하는 낱말마다, 그 쓰임과 종류 */
+export const USE_BY_WORD: ReadonlyMap<string, Pick<Use, 'name' | 'kind'>> = new Map(KINDS.flatMap(({ name, kind, words }) => words.map((word) => [plainOf(word), { name, kind }] as const)));
+const wordsAs = (words: string[]) => new RegExp(words.sort((a, b) => plainOf(b).length - plainOf(a).length).join('|'), 'g');
+const STRONG_IN = wordsAs(ALL_WORDS.filter((word) => !/^[=~]/.test(word)));
+const WEAK_IN = wordsAs(ALL_WORDS.filter((word) => word.startsWith('~')).map((word) => word.slice(1)));
 
 /** 우리말은 뒤에 오는 낱말이 무엇인지를 말해 준다. ‘여행 보험 계약서’는 계약서다. */
 export function useOf(words: string[]): Use | null {
-  for (const word of words.toReversed()) {
-    const found = word.match(USE_IN)?.at(-1);
-    if (found) return { name: USE_BY_WORD.get(found)!, word: found };
-    const english = USE_BY_WORD.get(word) ?? USE_BY_WORD.get(word.replace(/s$/, ''));
-    if (english && /^[a-z]+$/.test(word)) return { name: english, word: '' };
-  }
-  return null;
+  const find = (re: RegExp): Use | null => {
+    for (let at = words.length - 1; at >= 0; at -= 1) {
+      const [word, before] = [words[at]!, words[at - 1] ?? ''];
+      // ‘카드 명세서’처럼 띄어 쓴 것은 붙여서도 읽어 본다. ‘확인 서류’는 확인서가 아니다.
+      const joined = before && [...`${before}${word}`.matchAll(re)].find(({ index, 0: text }) => index < before.length && index + text.length === before.length + word.length && text.length > word.length)?.[0];
+      const found = joined || word.match(re)?.at(-1);
+      if (found) return { ...USE_BY_WORD.get(found)!, word: found, full: joined || word };
+      if (re === STRONG_IN && /^[a-z]+$/.test(word)) {
+        const english = USE_BY_WORD.get(word) ?? USE_BY_WORD.get(word.replace(/s$/, ''));
+        if (english) return { ...english, word: '', full: '' };
+      }
+    }
+    return null;
+  };
+  return find(STRONG_IN) ?? find(WEAK_IN);
 }
 
-/** 열에 일곱이 같은 말을 쓰면 그 말로, 아니면 쓰임의 이름으로 부른다. */
+/** 이름에 쓰임이 없어도 형식을 보면 아는 것. 문서의 종류로 나누라고 했을 때만 본다. */
+export function useOfFormat(name: string): Use | null {
+  const use = formatOf(name) === 'PPT' ? '발표자료' : /\.(?:csv|tsv)$/i.test(name) ? '데이터' : null;
+  return use && { name: use, kind: use, word: '', full: '' };
+}
+
+/** 모두 ‘검수확인서’처럼 같은 낱말로 적었으면 그 낱말. 하나뿐이면 그 문서의 이름일 뿐이라 쓰지 않는다. */
+function sharedIn(uses: (Use | null)[]): string | null {
+  const [first] = uses;
+  return first && uses.length > 1 && first.full !== first.word && /^[가-힣]{3,10}$/.test(first.full) && uses.every((use) => use?.full === first.full) ? first.full : null;
+}
+
+/** 모두 같은 낱말이면 그 낱말로, 종류가 같으면 열에 일곱이 쓴 말이나 종류로, 섞여 있으면 쓰임의 이름으로 부른다. */
 export function useName(uses: Use[]): string {
+  const shared = sharedIn(uses);
+  if (shared) return shared;
+  const { name, kind } = uses[0]!;
+  if (uses.some((use) => use.kind !== kind)) return name;
   const counts = new Map<string, number>();
   for (const { word } of uses) counts.set(word, (counts.get(word) ?? 0) + 1);
   const [word, most] = [...counts].reduce((a, b) => (b[1] > a[1] ? b : a));
-  return word && most / uses.length >= 0.7 ? word : uses[0]!.name;
+  return word && most / uses.length >= 0.7 ? (CALLED[word] ?? word) : kind;
+}
+
+/** 한 종류가 이만큼은 되어야 종류마다 따로 모은다. */
+const ENOUGH = 3;
+
+/** 쓰임이 같은 문서들을 넣을 폴더. 견적서와 계약서가 조금씩이면 ‘계약과 견적’ 하나에 모으고, 많으면 종류마다 따로 둔다. */
+export function kindsIn<T>(list: readonly T[], useIn: (one: T) => Use, apart = false): { key: string; name: string; list: T[] }[] {
+  const kinds = new Map<string, T[]>();
+  for (const one of list) kinds.set(useIn(one).kind, [...(kinds.get(useIn(one).kind) ?? []), one]);
+  const parts = [...kinds.values()];
+  return (apart || parts.some(({ length }) => length >= ENOUGH) ? parts : [[...list]]).map((part) => {
+    const uses = part.map(useIn);
+    return { key: uses.every(({ kind }) => kind === uses[0]!.kind) ? uses[0]!.kind : uses[0]!.name, name: useName(uses), list: part };
+  });
 }
 
 /** 문서의 맨 위에 제목으로 적는 말. ‘회의’나 ‘여행’은 본문에도 흔해서 빼고, 무엇인지 분명한 것만 남긴다. */
-const HEADS = new RegExp(`(?:${USES.flatMap(([, words]) => words.split(' ')).filter((word) => /^[가-힣]{3,}$/.test(word) && /(?:서|증|표|록|본|원|내역|대장|권|리포트)$/.test(word)).sort((a, b) => b.length - a.length).join('|')})$`);
+const HEADS = new RegExp(`(?:${ALL_WORDS.map(plainOf).filter((word) => /^[가-힣]{3,}$/.test(word) && /(?:서|증|표|록|본|원|내역|대장|권|리포트)$/.test(word)).sort((a, b) => b.length - a.length).join('|')})$`);
 const ENGLISH = /^(?:tax |commercial |proforma )?(?:invoice|receipt|quotation|contract|agreement|certificate|resume)$/i;
 /** 이만큼 안에 제목이 없으면 본문이다. */
 const [TOP, LONG] = [15, 24];
@@ -121,16 +216,17 @@ export function headIn(lead: string): string | null {
 /** 폴더 이름에서 뜻을 더하지 않는 말 */
 const FILLER = new Set('모음 자료 파일 파일들 관련 서류 목록 및 과 와 보관 보관함 정리 폴더 files file and the of my 내 나의 우리'.split(' '));
 
-/** 폴더의 이름이 문서의 쓰임만 말하고 있으면 그 쓰임. ‘카페 하루 계약서’처럼 다른 말이 있으면 null */
-export function useOfFolder(words: string[]): string | null {
-  const names = new Set<string>();
+/** 폴더의 이름이 문서의 종류만 말하고 있으면 그 종류들. ‘계약서와 영수증’은 둘이고, ‘카페 하루 계약서’처럼 다른 말이 있으면 없다. */
+export function usesOfFolder(words: string[]): Pick<Use, 'name' | 'kind'>[] {
+  const found = new Map<string, Pick<Use, 'name' | 'kind'>>();
   for (const word of words) {
     const bare = word.replace(/(?<=[가-힣]{2})[과와들]$/, '');
-    const use = useOf([bare]);
-    if (use && (use.word === bare || !use.word)) names.add(use.name);
-    else if (!FILLER.has(word) && !/^\d+년?$/.test(word)) return null;
+    // ‘회의자료’, ‘계약서류’, ‘견적파일’
+    const use = [bare, bare.replace(/(?<=[가-힣]{2})(?:자료|서류|문서|파일|모음)$/, '')].map((one) => ({ one, use: useOf([one]) })).find(({ one, use }) => use && (use.word === one || !use.word))?.use;
+    if (use) found.set(use.kind, { name: use.name, kind: use.kind });
+    else if (!FILLER.has(word) && !/^\d+년?$/.test(word)) return [];
   }
-  return names.size === 1 ? [...names][0]! : null;
+  return [...found.values()];
 }
 
 // ── 뜻 없는 폴더 이름 ─────────────────────────────────────────
@@ -146,6 +242,9 @@ export function isVague(name: string): boolean {
 
 /** 이름만으로 지어 준 폴더. 뜻 없는 이름이라도 사람이 정한 자리인 ‘백업’과 ‘기타’는 바꾸지 않는다. */
 export const isUnnamed = (name: string) => isVague(name) && /^(새|new|untitled|제목|이름|[ㄱ-ㅎㅏ-ㅣ]|([a-z])\2*$|\d{1,2}$|asdf|qwer|zxcv)/.test(keyOf(name).replace(/(?<=\D)\d+$/, ''));
+
+/** 이것저것 모이는 곳의 이름. ‘다운로드’와 ‘바탕 화면’, 메신저가 받은 것을 담는 ‘카카오톡 받은 파일’ */
+export const isMixed = (name: string) => (isVague(name) && !isUnnamed(name)) || /받은파일$|downloads?$|^telegramdesktop$/.test(keyOf(name));
 
 // ── 되풀이되는 말 ─────────────────────────────────────────────
 
@@ -185,6 +284,12 @@ export interface Topic<T> {
 
 /** 쓰임이면서, 앞말과 이어지면 무엇에 관한 것인지가 되는 말. ‘제주’보다 ‘제주 여행’이 또렷하다. */
 const EVENTS = new Set(['여행']);
+
+/** ‘주간보고’나 ‘검수확인서’처럼 무슨 문서인지만 말하는 낱말인지. ‘제주여행’은 무엇에 관한 것인지다. */
+export function isPaperWord(word: string): boolean {
+  const use = useOf([word]);
+  return use !== null && !EVENTS.has(use.word);
+}
 
 /** ‘하루카페견적서’에서 문서의 쓰임을 뗀 ‘하루카페’ */
 export function subjectOf(word: string): string {
@@ -324,7 +429,7 @@ export function spellOf(names: readonly string[], folders: readonly string[]): S
   };
 }
 
-const SHARE = 0.7;
+const [SHARE, TYPED] = [0.7, 0.6];
 
 /** 거의 모두의 이름에 든 말. 뜻 없는 이름의 폴더에 이름을 지어 줄 때 쓴다. */
 export function commonOf(items: Pick<Named, 'words'>[], own: Set<string>): string | null {
@@ -374,8 +479,12 @@ export function topicsOf<T extends Named>(items: T[], others: number, own: Set<s
     if (use && use.name !== within) uses.set(use.name, (uses.get(use.name) ?? 0) + by);
   };
   for (const paper of rest) add(paper, 1);
+  // 거의 다 무슨 문서인지 아는 폴더는 문서의 종류로 나눠야 한 가지 기준으로 나뉜다.
+  const typed = !about && [...rest].filter(({ use }) => use && !EVENTS.has(use.word)).length >= all * TYPED;
+  const partsOf = (name: string) => kindsIn([...rest].filter(({ use }) => use?.name === name), ({ use }) => use!)
+    .filter(({ list }) => list.length >= least && list.length <= all * SHARE);
 
-  // 주제마다 나눌 때는 한 거래처의 것이 많아도, 다른 것이 섞여 있으면 따로 모은다.
+  // 주제마다 나눌 때는 한 가지 것이 많아도, 다른 것이 섞여 있으면 따로 모은다.
   const cap = about ? Math.max(all * SHARE, Math.min(all * 0.9, all - 3)) : all * SHARE;
   const topics: Topic<T>[] = [];
   while (topics.length < most) {
@@ -385,13 +494,25 @@ export function topicsOf<T extends Named>(items: T[], others: number, own: Set<s
       // 두 글자로 자른 앞부분은 우연히 같을 때가 많다. 어디선가 낱말로 쓰인 것만 믿는다.
       if (!whole.has(key) && key.length < 3) continue;
       // 같은 수면 문서의 쓰임보다 무엇에 관한 것인지로 모은다.
-      const value = count * (whole.has(key) ? 1.1 : 1);
+      const value = count * (typed ? 0.9 : whole.has(key) ? 1.1 : 1);
       if (value > score || (value === score && key.length > best.length)) [best, score, use] = [key, value, false];
     }
-    if (!about || !score) for (const [name, count] of uses) if (count >= least && count <= all * SHARE && count > score) [best, score, use] = [name, count, true];
+    if (!about || !score) for (const [name, count] of uses) if (count >= least && count > score && partsOf(name).length) [best, score, use] = [name, count, true];
     if (!score) break;
+    if (use) {
+      uses.delete(best);
+      for (const { key, name, list } of partsOf(best)) {
+        for (const paper of list) {
+          add(paper, -1);
+          rest.delete(paper);
+        }
+        topics.push({ key: `use:${key}`, name, members: list.flatMap((paper) => paper.items), use });
+      }
+      uses.delete(best);
+      continue;
+    }
     // 거의 늘 함께 나오는 말이 있으면 이어서 쓴다. ‘카페’보다 ‘카페 하루’가 또렷하다.
-    for (let longer: string | null = use ? null : best; longer; longer && (best = longer)) {
+    for (let longer: string | null = best; longer; longer && (best = longer)) {
       const [now, least] = [best, Math.max(3, counts.get(best)! * 0.6)];
       longer = null;
       for (const [key, count] of counts) {
@@ -403,17 +524,19 @@ export function topicsOf<T extends Named>(items: T[], others: number, own: Set<s
     // 띄어 쓴 이름이 알아보기 쉽다. 셋에 하나만 띄어 썼어도 그대로 따른다.
     const shapes = new Map<string, number>();
     for (const { found } of rest) {
-      const shape = use ? undefined : found.get(best)?.[0];
+      const shape = found.get(best)?.[0];
       if (shape) shapes.set(shape, (shapes.get(shape) ?? 0) + (shape.includes(' ') ? 2 : 1));
     }
-    const shape = use ? best : [...shapes].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
-    const chosen = [...rest].filter((paper) => (use ? paper.use?.name === best : paper.found.has(best) || speaksOf(paper.items[0]!, shape.split(' '))));
+    const shape = [...shapes].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+    const chosen = [...rest].filter((paper) => paper.found.has(best) || speaksOf(paper.items[0]!, shape.split(' ')));
     for (const paper of chosen) {
       add(paper, -1);
       rest.delete(paper);
     }
     const members = chosen.flatMap((paper) => paper.items);
-    topics.push({ key: `${use ? 'use' : 'topic'}:${best}`, name: use ? useName(chosen.map((paper) => paper.use!)) : shape, members, use });
+    // ‘검수확인서’끼리 모인 것을 ‘검수’라고 부르면 무엇이 들었는지 모른다.
+    const shared = sharedIn(chosen.map((paper) => paper.use));
+    topics.push({ key: `topic:${best}`, name: shared?.startsWith(shape) ? shared : shape, members, use });
   }
   return topics;
 }

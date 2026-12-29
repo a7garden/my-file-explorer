@@ -3,13 +3,19 @@
 import { splitName } from '../paths';
 import { findDay, writeDay, type DateShape, type Day, type Found } from './dates';
 
+/** 낱말이나 조각을 잇는 글자 */
+export type Gap = ' ' | '_' | '-';
+
 export interface Style {
   shape: DateShape;
   place: 'front' | 'back';
-  gap: ' ' | '_' | '-';
+  /** 날짜와 제목을 잇는 글자 */
+  gap: Gap;
+  /** 제목 안의 낱말 사이를 맞출 글자. null이면 적은 대로 둔다. */
+  inner: Gap | null;
 }
 
-export const PLAIN: Style = { shape: 'dash', place: 'front', gap: ' ' };
+export const PLAIN: Style = { shape: 'dash', place: 'front', gap: ' ', inner: null };
 
 interface Span {
   from: number;
@@ -286,9 +292,10 @@ export function readName(name: string, near: number): Name & { epoch: number | n
 
 // ── 다시 짓기 ─────────────────────────────────────────────────
 
-/** 이 자리들을 빼고, 빠진 자리에 남은 괄호와 줄표를 치운다. */
-export function without(text: string, spans: Span[], gap: string): string {
+/** 이 자리들을 빼고, 빠진 자리에 남은 괄호와 줄표를 치운다. `gap`이 null이면 그 자리에 쓰던 것으로 잇는다. */
+export function without(text: string, spans: Span[], gap: Gap | null): string {
   if (!spans.length) return text;
+  const joint = (run: string) => `\0${gap ?? (run.includes('_') ? '_' : /\s/.test(run) ? ' ' : run.includes('-') ? '-' : ownGap(text) ?? ' ')}`;
   let [out, at] = ['', 0];
   for (const { from, to } of [...spans].sort((a, b) => a.from - b.from)) {
     out += `${text.slice(at, Math.max(from, at))}\0`;
@@ -296,13 +303,14 @@ export function without(text: string, spans: Span[], gap: string): string {
   }
   return (out + text.slice(at))
     .replace(/[([{（【]\s*(?:\0[\s\0.,_-]*)+[)\]}）】]/g, '\0')
-    .replace(/[\s_.,~+-]*(?:\0[\s_.,~+-]*)+/g, '\0')
-    .replace(/^\0|\0$|(?<=[([{（【])\0|\0(?=[)\]}）】])/g, '').replaceAll('\0', gap);
+    .replace(/[\s_.,~+-]*(?:\0[\s_.,~+-]*)+/g, joint)
+    .replace(/^\0.|\0.$|(?<=[([{（【])\0.|\0.(?=[)\]}）】])/g, '').replaceAll('\0', '');
 }
 
-/** 낱말 사이를 고른 것으로 맞춘다. 낱말 안의 붙임표(`e-ticket`)는 그대로 둔다. */
-export function spaced(text: string, gap: Style['gap']): string {
+/** 낱말 사이를 고른 것으로 맞춘다. 낱말 안의 붙임표(`e-ticket`)는 그대로 둔다. 고른 것이 없으면 겹친 칸만 줄인다. */
+export function spaced(text: string, gap: Gap | null): string {
   const trimmed = text.replace(/^[\s_]+|[\s_]+$/g, '');
+  if (gap === null) return trimmed.replace(/[\s_]{2,}/g, (run) => (run.includes('_') ? '_' : ' '));
   return gap === ' ' ? trimmed.replace(/[\s_]+/g, ' ') : trimmed.replace(/\s+-\s+|[\s_]+/g, gap);
 }
 
@@ -310,17 +318,23 @@ export interface Making {
   title: string;
   day?: Day & { time?: string; turn?: number };
   version?: string;
+  /** 판의 번호를 제목에 잇는 글자. 없으면 날짜와 같다. */
+  joint?: Gap;
+  /** 고른 것 대신 날짜를 이을 글자. 띄어쓰기를 맞추지 않기로 했으면 그 이름에 쓰던 것이다. */
+  gap?: Gap;
 }
 
 const ONLY_NUMBER = /^\d+$/;
 
 /** 고른 모양대로 잇는다. */
-export function writeName({ title, day, version }: Making, { shape, place, gap }: Style): string {
+export function writeName({ title, day, version, joint, gap: own }: Making, { shape, place, gap: chosen }: Style): string {
+  const gap = own ?? chosen;
   const time = day?.time && `${gap}${day.time}${day.turn ? `-${day.turn}` : ''}`;
   const date = day && `${writeDay(day, shape)}${time ?? ''}`;
   // 번호만 남은 이름은 날짜를 뒤에 두면 ‘2 20260206’처럼 알아보기 어렵다.
-  const parts = place === 'front' || ONLY_NUMBER.test(title) ? [date, title, version] : [title, date, version];
-  return parts.filter(Boolean).join(gap);
+  const isFront = place === 'front' || ONLY_NUMBER.test(title);
+  const head = (isFront ? [date, title] : [title, date]).filter(Boolean).join(gap);
+  return [head, version].filter(Boolean).join(date && !isFront ? gap : (joint ?? gap));
 }
 
 /** 이 이름의 날짜가 이미 고른 모양과 자리에 있는지 */
@@ -343,23 +357,77 @@ function winner<T extends string>(votes: T[], plain: T): T {
   return most === votes.length || (most >= 3 && most / votes.length >= 0.6) ? best : plain;
 }
 
-/** 이 이름에서 낱말 사이에 쓴 것. 날짜 옆을 먼저 보고, 섞어 썼으면 없다. */
-function gapOf({ text, tail, day }: Name): Style['gap'] | null {
-  const body = tail ? text.slice(0, tail.from) : text;
-  const used = new Set<Style['gap']>();
-  if (/[^\s_]\s+[^\s_-]/.test(body)) used.add(' ');
-  if (/[^\s_]_[^\s_]/.test(body)) used.add('_');
-  const beside = day && (day.from === 0 ? body[day.to] : body[day.from - 1]);
-  if (beside === '-' || (!used.size && /[^\s_\d-]-[^\s_\d-]/.test(body))) used.add('-');
-  return used.size === 1 ? [...used][0]! : null;
+/** 이 글들의 낱말 사이에 쓴 것. 섞어 썼으면 ‘mixed’, 낱말이 하나씩뿐이면 null */
+function gapsIn(pieces: string[]): Gap | 'mixed' | null {
+  const has = (re: RegExp) => pieces.some((piece) => re.test(piece));
+  const used: Gap[] = [...(has(/[^\s_]\s+[^\s_-]/) ? [' ' as const] : []), ...(has(/[^\s_]_[^\s_]/) ? ['_' as const] : [])];
+  if (!used.length) return has(/[^\s_\d-]-[^\s_\d-]/) ? '-' : null;
+  return used.length > 1 ? 'mixed' : used[0]!;
+}
+const single = (gap: Gap | 'mixed' | null): Gap | null => (gap === 'mixed' ? null : gap);
+/** 한 가지로만 썼으면 그것 */
+const ownGap = (text: string) => single(gapsIn([text]));
+
+/** 제목의 낱말 사이에 쓴 것. 날짜와 판, 이름을 여는 프로젝트 이름의 곁은 제목이 아니라서 보지 않는다. */
+export function innerOf({ text, day, version, marks, tail }: Name, lead: Span | null = null): Gap | 'mixed' | null {
+  // ‘봄 이벤트_기획안’에서 ‘봄 이벤트’의 안쪽은 본다.
+  const pieces = lead ? [text.slice(lead.from, lead.to)] : [];
+  let at = 0;
+  for (const { from, to } of [day, version, tail, lead, ...marks].filter((span) => span !== null).sort((a, b) => a.from - b.from)) {
+    pieces.push(text.slice(at, Math.max(at, from)));
+    at = Math.max(at, to);
+  }
+  return gapsIn([...pieces, text.slice(at)]);
 }
 
-/** 이름들에서 가장 많이 쓴 모양. 쓰던 모양이 없으면 권하는 모양(`PLAIN`)이다. */
-export function styleOf(names: Name[]): Style {
+const isGap = (char: string | undefined): char is Gap => char === ' ' || char === '_' || char === '-';
+/** 판의 번호나 ‘최종’ 바로 앞에 쓴 것 */
+export const besideVersion = ({ text, version, marks }: Name): Gap | null => {
+  const [span] = version ? [version] : marks;
+  const char = span && text[span.from - 1];
+  return isGap(char) ? char : null;
+};
+
+/** 날짜의 바로 곁에 쓴 것. `20261203_142233`처럼 때뿐인 이름이면 날짜와 시각 사이다. */
+export const besideDay = ({ text, day }: Name): Gap | null => {
+  const char = day ? (day.from === 0 ? text[day.to] ?? /(?<=\d)[ _-](?=\d{6})/.exec(text)?.[0] : text[day.from - 1]) : undefined;
+  return isGap(char) ? char : null;
+};
+
+/** 가장 많은 것. 수가 같으면 `first`나 띄어 쓴 쪽이다. */
+export function mostly(gaps: (Gap | null)[], first: Gap | null = null): Gap | null {
+  const count = (gap: Gap) => gaps.filter((one) => one === gap).length;
+  const [best] = ([' ', '_', '-'] as const).filter(count).sort((a, b) => count(b) - count(a) || Number(b === first) - Number(a === first));
+  return best ?? null;
+}
+
+/** 여러 이름을 똑같이 여는 말의 자리. ‘카페 하루_견적서’와 ‘카페 하루_로고’에서 ‘카페 하루’다. */
+function leadsIn(names: Name[]): Map<Name, Span> {
+  const groups = new Map<string, Name[]>();
+  for (const name of names) if (name.words.length > 1) groups.set(name.words[0]!.toLowerCase(), [...(groups.get(name.words[0]!.toLowerCase()) ?? []), name]);
+  return new Map([...groups.values()].filter(({ length }) => length > 1).flatMap((group) => {
+    let size = 1;
+    while (group.every(({ words }) => words.length > size + 1 && words[size]!.toLowerCase() === group[0]!.words[size]!.toLowerCase())) size += 1;
+    return group.map((name) => [name, { from: name.spans[0]!.from, to: name.spans[size - 1]!.to }] as const);
+  }));
+}
+
+/**
+ * 이름들에서 가장 많이 쓴 모양. 쓰던 모양이 없으면 권하는 모양(`PLAIN`)이다. 제목 안의 낱말 사이는 거의 한 가지로 써 왔을 때만 맞춘다.
+ * `leads`면 이름을 프로젝트 이름으로 시작하게 하는 것이라, 쓰던 것이 없으면 ‘AI_기획안_20261203’처럼 짓는다.
+ */
+export function styleOf(names: Name[], leads = false): Style {
   const dated = names.filter(({ day, made }) => day && (!made || day.from === 0));
   const shapes = dated.flatMap(({ day }) => day!.shape ?? []);
   const own = names.filter(({ made, blank }) => !made && !blank);
   const places = dated.filter(({ made }) => !made).map(({ day }) => (day!.from === 0 ? 'front' as const : 'back' as const));
-  const gaps = (own.length ? own : dated).map(gapOf).filter((gap) => gap !== null);
-  return { shape: winner(shapes, PLAIN.shape), place: winner(places, PLAIN.place), gap: winner(gaps, PLAIN.gap) };
+  const led = leads ? leadsIn(own) : new Map<Name, Span>();
+  const inners = own.map((name) => innerOf(name, led.get(name))).filter((gap) => gap !== null);
+  const inner = single(winner<Gap | 'mixed'>(inners, 'mixed'));
+  return {
+    shape: winner(shapes, PLAIN.shape), place: winner(places, leads ? 'back' : PLAIN.place), inner,
+    gap: leads
+      ? winner<Gap>([...[...led].map(([{ text }, { to }]) => text[to]), ...own.map(besideDay)].filter((char) => isGap(char ?? undefined)) as Gap[], '_')
+      : mostly(own.map(besideDay), inner) ?? mostly(dated.map(besideDay), inner) ?? mostly(own.map(besideVersion)) ?? mostly(inners.map(single)) ?? PLAIN.gap,
+  };
 }

@@ -373,14 +373,20 @@ export const SCENES: Record<string, Scene> = {
   '부탁한 대로 한 정리': tidy(say(`영수증은 ${LONG.slice(0, 40)} 폴더로 모으고 회의를 미팅으로 바꾸고 엑셀은 그대로 둬`, true)),
   '정리법을 고르는 중': tidy(async (page) => {
     await tidied(page);
-    await page.getByRole('button', { name: /^정리법/ }).click();
-    await page.getByRole('radio', { name: /^사진과 동영상/ }).click();
-    await expect(page.getByRole('radio', { name: /^사진과 동영상/ })).toBeChecked();
+    // 정리법마다의 결과는 한가할 때 셈한다.
+    await expect.poll(async () => {
+      await page.getByRole('button', { name: /^정리법/ }).click();
+      const says = await page.getByRole('radio', { name: /^월별/ }).innerText();
+      if (says.includes('처럼')) await page.keyboard.press('Escape');
+      return says;
+    }).not.toContain('처럼');
+    await page.getByRole('radio', { name: /^문서 종류별/ }).click();
+    await expect(page.getByRole('radio', { name: /^문서 종류별/ })).toBeChecked();
   }),
   '지난번처럼 한 정리': tidy(async (page) => {
     await tidied(page);
     await expect(page.getByRole('button', { name: '‘지난번처럼’을 거두기' })).toBeVisible();
-  }, { answers: { tidy_wish: () => JSON.stringify({ split: 'year', scope: 'all', style: { shape: 'dash' }, off: [], stamp: true, forms: ['kind'], deep: true, asks: [{ kind: 'older', folder: '이전 판' }] }) } }),
+  }, { answers: { tidy_wish: () => JSON.stringify({ split: 'year', scope: 'all', style: { shape: 'dash' }, off: [], stamp: true, forms: ['kind'], deep: true, asks: [{ kind: 'older', folder: '이전 버전' }] }) } }),
   '고른 것만 정리': {
     boot: open(`${HOME}\\Downloads`),
     act: async (page) => {
@@ -392,8 +398,13 @@ export const SCENES: Record<string, Scene> = {
   },
   '정리하는 이름 규칙': tidy(async (page) => {
     await tidied(page);
-    await page.getByRole('button', { name: '이름 규칙' }).click();
+    await page.getByRole('button', { name: /^이름 규칙/ }).click();
     await expect(page.getByRole('dialog', { name: '이름 규칙' })).toBeVisible();
+  }),
+  '말로 부탁한 이름 규칙': tidy(async (page) => {
+    await say('날짜는 2026.12.03 형식으로 뒤에 적고, 낱말 사이는 밑줄로, 복사본 표시는 떼지 마', true)(page);
+    await page.getByRole('button', { name: /^이름 규칙/ }).click();
+    await expect(page.getByRole('radio', { name: '제목_2026.12.03' })).toBeChecked();
   }),
   '정리하지 않는 폴더': tidy((page) => expect(page.locator('.tidy').getByRole('alert')).toBeVisible(), { answers: { tidy_look: () => untidyOf({ folders: [], files: [], refused: 'home' }) } }),
   '정리할 것이 없음': tidy((page) => expect(page.locator('.tidy-foot')).toContainText('이미 가지런합니다'), { answers: { tidy_look: () => untidyOf({ files: [], folders: [{ path: '', kept: null, items: 0 }], cut: true }) } }),

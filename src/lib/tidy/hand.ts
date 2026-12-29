@@ -24,8 +24,11 @@ export function clashIn(places: readonly Place[], key: string, name: string): st
 
 const changed = (wish: Wish, hand: Partial<Hand>): Wish => ({ ...wish, hand: { ...wish.hand, ...hand } });
 
+/** `path`에 적어 둔 것. 어느 객체에나 있는 `constructor` 같은 이름의 파일도 있어서, 직접 적은 것인지 본다. */
+export const noted = <T>(record: Readonly<Record<string, T>>, path: string): T | undefined => (Object.hasOwn(record, path) ? record[path] : undefined);
+
 function without<T>(record: Readonly<Record<string, T>>, keys: readonly string[]): Readonly<Record<string, T>> {
-  if (!keys.some((key) => key in record)) return record;
+  if (!keys.some((key) => Object.hasOwn(record, key))) return record;
   const gone = new Set(keys);
   return Object.fromEntries(Object.entries(record).filter(([key]) => !gone.has(key)));
 }
@@ -58,7 +61,7 @@ export const suggestAgain = (wish: Wish, paths: readonly string[]): Wish =>
   });
 
 export const isTouched = ({ hand: { names, places, folders, out } }: Wish, path: string) =>
-  path in names || path in places || path in folders || out.includes(path);
+  [names, places, folders].some((record) => Object.hasOwn(record, path)) || out.includes(path);
 
 /** 폴더의 이름을 정한다. */
 export const nameFolder = (wish: Wish, key: string, name: string): Wish =>

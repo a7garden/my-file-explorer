@@ -101,7 +101,7 @@ interface ChoicesProps<T extends string> {
   side?: ReactNode;
 }
 
-export function Choices<T extends string>({ label, value, options, onChange, side }: ChoicesProps<T>) {
+function Choices<T extends string>({ label, value, options, onChange, side }: ChoicesProps<T>) {
   return (
     <section>
       <header><h4>{label}</h4>{side}</header>

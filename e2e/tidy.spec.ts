@@ -1,5 +1,5 @@
 import { readdirSync, rmSync, utimesSync } from 'node:fs';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, search, test, type App } from './app';
 import { docx } from './documents';
 
@@ -88,11 +88,11 @@ test('어떤 파일이 어느 폴더로 가서 무슨 이름이 되는지 보여
   await expect(section(page, '카페 하루').locator('.tidy-title')).toHaveText('이름에 ‘카페 하루’카페 하루새 폴더4개');
   await expect(section(page, '사진').locator('.tidy-title')).toHaveText('사진과 그림사진새 폴더2개');
   await expect(section(page, '다운로드').locator('.tidy-title')).toHaveText('이름만 맞춤다운로드1개');
-  await expect(row(page, '회의록 v2.docx').locator('small')).toHaveText('판 번호로');
+  await expect(row(page, '회의록 v2.docx').locator('small')).toHaveText('버전 번호로');
   await expect(page.locator('.tidy-foot p')).toHaveText('파일 9개 이동 · 이름 8개 변경');
   await page.getByRole('button', { name: '그대로 두는 것', exact: true }).click();
   await expect(rowNow(page, 'ChromeSetup.exe').locator('.tidy-to')).toHaveText('이미 가지런함');
-  expect((await shown(page))['그대로 두는 것']).toEqual(['바로 가기.lnk → 바로 가기', 'ChromeSetup.exe → 이미 가지런함', '제주도 → 이미 가지런함'].slice(0, 2));
+  expect((await shown(page))['그대로 두는 것']).toEqual(['바로 가기.lnk → 바로 가기', 'ChromeSetup.exe → 이미 가지런함']);
   // 보는 동안에는 아무것도 바뀌지 않는다.
   expect(inside(app)).toEqual(before);
 
@@ -129,12 +129,14 @@ test('말로 적으면 알아들은 뜻을 보여 주고, Enter를 누르면 바
   // 무엇을 적을지 모르면 예를 고른다.
   await say.click();
   await expect(heard).toContainText('이렇게 적어 보세요');
-  await heard.getByRole('button', { name: '월별로 나눠 줘' }).click();
-  await expect(say).toHaveValue('월별로 나눠 줘');
-  await expect(heard).toHaveText('달마다 나누기');
+  await heard.getByRole('button', { name: '회의를 미팅으로 바꿔 줘' }).click();
+  await expect(say).toHaveValue('회의를 미팅으로 바꿔 줘');
+  await expect(heard).toHaveText('‘회의’를 ‘미팅’으로 파일 3개');
+  await say.fill('월별로 나눠 줘');
+  await expect(heard).toHaveText('월별로 나누기');
   await say.press('Enter');
   await expect(say).toHaveValue('');
-  await expect(page.getByRole('button', { name: '폴더 나누는 방법, 달마다 나누기' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '정리법, 월별' })).toBeVisible();
   await expect(section(page, '2026-10')).toBeVisible();
 
   // 알아듣지 못하면 바꾸지 않고, 적은 것도 지우지 않는다.
@@ -160,7 +162,7 @@ test('말로 적으면 알아들은 뜻을 보여 주고, Enter를 누르면 바
   await expect(row(page, '미팅록 v2.docx')).toBeVisible();
   await undo.click();
   await undo.click();
-  await expect(page.getByRole('button', { name: '폴더 나누는 방법, 추천대로 나누기' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '정리법, 알아서' })).toBeVisible();
   await expect(undo).toBeDisabled();
   expect(await shown(page)).toEqual(PLAN);
   await redo.click();
@@ -190,42 +192,63 @@ test('펼친 이름 규칙과 말로 고치는 칸의 보기는 다른 곳을 �
   }
 });
 
-test('이름 규칙과 나누는 방법을 고르면 닫지 않아도 뒤에서 바로 바뀐다', async ({ app }) => {
+test('이름 규칙과 정리법은 한 줄에 하나씩 놓이고, 고르면 닫지 않아도 뒤에서 바로 바뀐다', async ({ app }) => {
   mess(app);
   await app.start();
   const { page } = app;
   await tidy(app);
-  await page.getByRole('button', { name: '이름 규칙' }).click();
+  /** 고를 것이 두 줄로 접히면 그 줄만 높아진다. */
+  const heights = (picks: Locator) => picks.evaluateAll((all) => all.map((one) => (one as HTMLElement).offsetHeight));
+  const rule = page.getByRole('button', { name: /^이름 규칙, / });
   const rules = page.getByRole('dialog', { name: '이름 규칙' });
-  await rules.getByRole('radio', { name: '20261203' }).click();
-  await rules.getByRole('button', { name: '밑줄 _' }).click();
-  await rules.getByRole('button', { name: '날짜는 뒤에' }).click();
-  await expect(rules.locator('.tidy-sample')).toHaveText('회의_기록_20261203_v2');
-  await expect.poll(() => names(page, '카페 하루')).toEqual(['카페_하루_견적서_20261103.xlsx', '카페_하루_계약서.pdf', '카페_하루_로고.png', '카페_하루_메뉴판.hwp']);
-  // 끈 규칙은 다시 켤 수 있게 남는다.
-  await rules.getByRole('checkbox', { name: /최종과 수정본/ }).click();
-  await expect(rules).toContainText('그대로 둡니다');
-  await expect(row(page, '회의록_진짜최종.docx')).toBeVisible();
+  await expect(rule).toHaveText('이름 규칙쓰던 모양으로');
+  await rule.click();
+  await expect(rules.getByRole('radio')).toHaveText(['쓰던 모양으로', '20261203_제목', '2026-12-03 제목', '제목_20261203', '그대로 두기']);
+  expect(Math.max(...await heights(rules.getByRole('radio')))).toBeLessThan(40);
+  await rules.getByRole('radio', { name: '그대로 두기' }).click();
+  await expect.poll(() => names(page, '회의록')).toEqual(['2026.11.10 회의록.docx', '회의록 진짜최종.docx', '회의록 최종.docx']);
+  await expect(page.locator('.tidy-foot p')).toHaveText('파일 9개 이동');
+  await rules.getByRole('radio', { name: '제목_20261203' }).click();
+  await expect.poll(() => names(page, '카페 하루')).toEqual(['카페 하루 견적서_20261103.xlsx', '카페 하루 계약서.pdf', '카페 하루 로고.png', '카페 하루 메뉴판.hwp']);
+  const stamp = rules.getByRole('checkbox', { name: '날짜가 없으면 고친 날 붙이기' });
+  await stamp.click();
+  await expect.poll(() => names(page, '카페 하루')).toEqual(['카페 하루 견적서_20261103.xlsx', '카페 하루 계약서_20261005.pdf', '카페 하루 로고_20261007.png', '카페 하루 메뉴판_20261001.hwp']);
+  await stamp.click();
   await page.keyboard.press('Escape');
   await expect(rules).toHaveCount(0);
+  await expect(rule).toHaveText('이름 규칙제목_20261203');
 
-  await page.getByRole('button', { name: /^폴더 나누는 방법/ }).click();
-  await app.menu('종류별로 나누기').click();
-  await expect(section(page, '문서')).toBeVisible();
+  // 세세한 것은 말로 부탁하고, 부탁한 것은 하나씩 거둔다.
+  for (const text of ['낱말 사이는 밑줄로', '최종을 v1로 바꾸지 마']) {
+    await page.getByLabel('말로 고치기').fill(text);
+    await page.keyboard.press('Enter');
+  }
+  const asks = page.getByRole('group', { name: '부탁한 것' }).getByRole('button');
+  await expect(asks).toHaveText(['낱말 사이는 밑줄(_)로', '‘최종과 수정본’ 그대로 두기']);
+  await expect.poll(() => names(page, '회의록')).toEqual(['회의록_20261110.docx', '회의록_진짜최종.docx', '회의록_최종.docx']);
+  await asks.last().click();
+  await expect(row(page, '회의록_v2.docx')).toBeVisible();
+
+  const way = page.getByRole('button', { name: /^정리법, / });
+  const ways = page.getByRole('dialog', { name: '정리법' });
+  await way.click();
+  expect(new Set(await heights(ways.getByRole('radio'))).size).toBe(1);
+  await ways.getByRole('radio', { name: /^파일 형식별/ }).click();
+  await expect(section(page, '한글')).toBeVisible();
   await expect(section(page, '카페 하루')).toHaveCount(0);
-  await page.getByRole('button', { name: /^폴더 나누는 방법/ }).click();
-  await app.menu('폴더로 나누지 않기').click();
-  await expect(section(page, '문서')).toHaveCount(0);
+  await ways.getByRole('radio', { name: /^이름만 맞추기/ }).click();
+  await expect(section(page, '한글')).toHaveCount(0);
+  await ways.getByRole('radio', { name: /^파일 형식별/ }).click();
+  await page.keyboard.press('Escape');
+  await expect(way).toHaveText('정리법파일 형식별');
   // 하위 폴더에 든 것까지 꺼내서 나눈다.
-  await page.getByRole('button', { name: /^폴더 나누는 방법/ }).click();
-  await app.menu('종류별로 나누기').click();
   await page.getByRole('button', { name: /^어디까지 정리할지/ }).click();
   await app.menu('하위 폴더에 든 것도 꺼내서 다시 나누기').click();
-  await expect.poll(() => names(page, '문서')).toContain('항공권.pdf');
+  await expect.poll(() => names(page, 'PDF')).toContain('항공권.pdf');
   await page.keyboard.press('Control+Enter');
-  await expect(app.row('문서')).toBeVisible();
-  await expect.poll(() => inside(app)).toContain('문서/항공권.pdf');
-  expect(inside(app)).toContain('문서/카페_하루_견적서_20261103.xlsx');
+  await expect(app.row('PDF')).toBeVisible();
+  await expect.poll(() => inside(app)).toContain('PDF/항공권.pdf');
+  expect(inside(app)).toContain('엑셀/카페_하루_견적서_20261103.xlsx');
 });
 
 test('바뀔 이름을 손으로 고치고, 뺄 것은 빼고, 마음이 바뀌면 처음 제안으로 돌아간다', async ({ app }) => {
@@ -399,7 +422,7 @@ test('다른 곳에 다녀와도 고치던 것이 남고, 그만두면 목록으
   await tidy(app);
   await page.getByLabel('말로 고치기').fill('월별로 나눠 줘');
   await page.keyboard.press('Enter');
-  const monthly = page.getByRole('button', { name: '폴더 나누는 방법, 달마다 나누기' });
+  const monthly = page.getByRole('button', { name: '정리법, 월별' });
   await expect(monthly).toBeVisible();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Alt+ArrowLeft');
@@ -474,7 +497,7 @@ test('폴더를 접어 두면 나뉘는 폴더만 한눈에 보이고, 찾는 �
   await expect.poll(() => shown(page)).toEqual(PLAN);
 });
 
-test('나누는 방법을 바꾸면 파일이 있던 자리에서 새 자리로 흘러간다', async ({ app }) => {
+test('정리법을 바꾸면 파일이 있던 자리에서 새 자리로 흘러간다', async ({ app }) => {
   mess(app);
   await app.start();
   const { page } = app;
@@ -482,8 +505,9 @@ test('나누는 방법을 바꾸면 파일이 있던 자리에서 새 자리로 
   await app.settled();
   const top = () => rowNow(page, '문서1.docx').evaluate((line) => line.getBoundingClientRect().top);
   const before = await top();
-  await page.getByRole('button', { name: /^폴더 나누는 방법/ }).click();
-  await app.menu('해마다 나누기').hover();
+  await page.getByRole('button', { name: /^정리법, / }).click();
+  await expect(page.getByRole('radio', { name: /^연도별/ })).toBeVisible();
+  await app.settled();
   // 바뀐 바로 그 장면에서는 아직 있던 자리에 있다.
   const first = await page.evaluate(() => new Promise<number>((done) => {
     const line = () => [...document.querySelectorAll('.tidy-row')].find((one) => one.querySelector('.tidy-from [data-tip="문서1.docx"]'))!;
@@ -492,7 +516,7 @@ test('나누는 방법을 바꾸면 파일이 있던 자리에서 새 자리로 
       watcher.disconnect();
       requestAnimationFrame(() => done(line().getBoundingClientRect().top));
     }).observe(document.querySelector('.tidy')!, { subtree: true, childList: true });
-    [...document.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]')].find((one) => one.textContent!.includes('해마다'))!.click();
+    [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((one) => one.textContent!.startsWith('연도별'))!.click();
   }));
   await app.settled();
   const far = Math.abs((await top()) - before);
@@ -502,41 +526,43 @@ test('나누는 방법을 바꾸면 파일이 있던 자리에서 새 자리로 
 });
 
 const WORK = [
-  '견적서_카페하루 20261103.xlsx', '카페 하루 계약서 - 복사본.pdf', '카페 하루 견적서 최종.xlsx', '카페 하루 견적서 진짜최종.xlsx', '카페 하루 메뉴판.hwp', '카페 하루 로고.png', '카페 하루 간판 시안.png', '카페 하루 매장 사진.jpg',
-  '회의록 카페 하루 11월 20일.hwp', '카페 하루 회의록 2026.12.01.hwp', '카페하루 회의록 1202.hwp', '봄 이벤트 기획안.pptx', '봄 이벤트 예산.xlsx', '봄 이벤트 보고서.docx', '세금계산서 2026-11.pdf',
+  'AI_기획안.hwp', '견적서_AI 20261103.xlsx', 'AI 계약서 - 복사본.pdf', 'AI_보고서 최종.docx', 'AI_보고서 진짜최종.docx', 'AI_회의록 20261120.hwp', 'AI_회의록 2026.12.01.hwp',
+  '교육_커리큘럼.hwp', '교육 강의안 v1.pptx', '교육_출석부 20261102.xlsx', '컨설팅_제안서.pptx', '컨설팅 계약서.pdf', '컨설팅_회의록 20261105.hwp', '세금계산서 2026-11.pdf',
 ];
 
-test('든 것에 맞는 정리법을 골라 폴더와 안쪽 폴더와 이름을 한꺼번에 정하고, 다음에도 그대로 쓴다', async ({ app }) => {
+test('프로젝트별로 나누면 폴더와 이름을 한꺼번에 맞추고, 다음에도 그대로 쓴다', async ({ app }) => {
   mess(app, '업무', Object.fromEntries(WORK.map((name, i) => [name, 3000 + i])));
   await app.start();
   const { page } = app;
   await tidy(app, '업무');
   const way = page.getByRole('button', { name: /^정리법, / });
-  await expect(way).toHaveText('정리법업무 문서');
-  await expect(section(page, '카페 하루 › 견적서')).toBeVisible();
+  await expect(way).toHaveText('정리법알아서');
   await way.click();
   const ways = page.getByRole('dialog', { name: '정리법' });
-  await expect(ways.getByRole('radio', { name: /^업무 문서 추천/ })).toBeChecked();
-  // 닫지 않고 견주어 본다.
-  await ways.getByRole('radio', { name: /^영수증과 증빙/ }).click();
+  await expect(ways.getByRole('radio', { name: /^알아서/ })).toBeChecked();
+  // 고르기 전에도 어느 폴더로 가는지 적혀 있고, 닫지 않고 견주어 본다.
+  await expect(ways.getByRole('radio', { name: /^프로젝트별/ })).toHaveText('프로젝트별AI, 교육, 컨설팅');
+  await ways.getByRole('radio', { name: /^월별/ }).click();
   await expect(section(page, '2026-10')).toBeVisible();
-  await ways.getByRole('radio', { name: /^업무 문서/ }).click();
+  await ways.getByRole('radio', { name: /^프로젝트별/ }).click();
   await expect(section(page, '2026-10')).toHaveCount(0);
+  await expect(section(page, 'AI')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: '이대로 정리하기' }).click();
   await expect(app.toast()).toContainText('정리했습니다');
   expect(inside(app, '업무').filter((name) => /\.\w+$/.test(name))).toEqual([
-    '2026-11 세금계산서.pdf', '봄 이벤트/2026-10-23 봄 이벤트 기획안.pptx', '봄 이벤트/2026-10-25 봄 이벤트 예산.xlsx', '봄 이벤트/2026-10-27 봄 이벤트 보고서.docx', '카페 하루/2026-10-09 카페 하루 메뉴판.hwp',
-    '카페 하루/견적서/2026-10-03 카페 하루 계약서.pdf', '카페 하루/견적서/2026-10-05 카페 하루 견적서 v1.xlsx', '카페 하루/견적서/2026-10-07 카페 하루 견적서 v2.xlsx', '카페 하루/견적서/2026-11-03 카페 하루 견적서.xlsx',
-    '카페 하루/이미지/2026-10-11 카페 하루 로고.png', '카페 하루/이미지/2026-10-13 카페 하루 간판 시안.png', '카페 하루/이미지/2026-10-15 카페 하루 매장 사진.jpg',
-    '카페 하루/회의록/2026-11-20 카페 하루 회의록.hwp', '카페 하루/회의록/2026-12-01 카페 하루 회의록.hwp', '카페 하루/회의록/2026-12-02 카페 하루 회의록.hwp',
+    'AI/AI_견적서_20261103.xlsx', 'AI/AI_계약서.pdf', 'AI/AI_기획안.hwp', 'AI/AI_보고서 v1.docx', 'AI/AI_보고서 v2.docx', 'AI/AI_회의록_20261120.hwp', 'AI/AI_회의록_20261201.hwp',
+    '교육/교육_강의안 v1.pptx', '교육/교육_출석부_20261102.xlsx', '교육/교육_커리큘럼.hwp', '세금계산서_202611.pdf',
+    '컨설팅/컨설팅_계약서.pdf', '컨설팅/컨설팅_제안서.pptx', '컨설팅/컨설팅_회의록_20261105.hwp',
   ]);
 
-  // 다음에는 지난번에 고른 대로 시작하고, 거두면 처음 추천으로 돌아간다.
+  // 다음에는 지난번에 고른 대로 시작하고, 거두면 처음으로 돌아간다.
   await tidy(app, '업무');
-  await expect(way).toHaveText('정리법업무 문서');
+  await expect(way).toHaveText('정리법프로젝트별');
+  await expect(page.locator('.tidy-foot p')).toHaveText('이미 가지런합니다');
   await page.getByRole('button', { name: '‘지난번처럼’을 거두기' }).click();
   await expect(page.getByRole('button', { name: /지난번처럼/ })).toHaveCount(0);
+  await expect(way).toHaveText('정리법알아서');
 });
 
 test('고른 것만 정리하고, 나머지는 건드리지 않는다', async ({ app }) => {

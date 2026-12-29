@@ -5,13 +5,14 @@ import { compareNames } from '../sort';
 import type { Ask } from './ask';
 import { dayNumber, dayOf as dayAt, writeDay, type Day } from './dates';
 import { albumIn, formed, type Form } from './forms';
-import { gather, isGiven, isSpoken, relead, reworded, itemsOf, matcherOf, readSpot, respelled, spotsOf, titled, type Item, type Spot } from './items';
-import { FORBIDDEN, mend, styleOf, type Style } from './names';
+import { noted } from './hand';
+import { datedAs, gather, isGiven, isSpoken, relead, reworded, itemsOf, matcherOf, readSpot, respelled, spotsOf, titled, type Item, type Spot } from './items';
+import { FORBIDDEN, mend, PLAIN, readName, styleOf, type Style } from './names';
 import { isOlderFolder, editionsOf } from './older';
-import { describe, isByDate, isByWords, isShot, monthShape, place, type Fresh, type Split } from './place';
-import { isRule, rename, shotAt, spelled, stampOf, swapped, type Rule, type Why } from './rename';
+import { describe, folderShape, homeOf, isByDate, isByWords, isShot, monthShape, NEARLY_ALL, place, type Fresh, type Split } from './place';
+import { isRule, isStill, rename, shotAt, spelled, stampOf, swapped, type Rule, type Why } from './rename';
 import { led, sectionHere, sectionIn } from './sections';
-import { keyOf, spellOf, type Spell } from './topics';
+import { isMixed, keyOf, spellOf, useOfFormat, type Spell } from './topics';
 
 /** 폴더를 둘러보고 안 것 */
 export interface Facts {
@@ -52,7 +53,7 @@ export interface Wish {
   style: Partial<Style>;
   off: readonly Rule[];
   stamp: boolean;
-  /** 정리법마다 다른 이름의 짜임 */
+  /** 골라서 켜는 이름의 짜임 */
   forms: readonly Form[];
   /** 한 폴더에 많이 모이면 그 안에서 또 나눌지 */
   deep: boolean;
@@ -123,6 +124,9 @@ const depthOf = (path: string) => path.split('/').length;
 const clean = (name: string) => name.replace(FORBIDDEN, ' ').replace(/\s+/g, ' ').replace(/^\s+|[\s.]+$/g, '');
 const wordsOf = (name: string) => readSpot('', name).words;
 
+/** 문서가 이보다 많으면 그 폴더가 곧 문서 폴더다. 그 안에 ‘문서’를 또 만들면 무엇이 들었는지 알 수 없는 폴더만 하나 늘어난다. 바탕 화면이나 다운로드는 `NEARLY_ALL`까지 본다. */
+const MOSTLY = 0.5;
+
 /** 폴더를 만들 때 Windows나 맥이 남겨 둔 것. 이것만 남은 폴더는 빈 폴더다. */
 const LEFTOVERS = new Set(['desktop.ini', 'thumbs.db', '.ds_store']);
 
@@ -189,7 +193,7 @@ class Draft {
   private readonly out: Set<string>;
   private readonly only: Set<string> | null;
   private readonly outside: Set<Item>;
-  /** 정리하는 폴더가 곧 사업 하나의 폴더면 그 사업의 이름 */
+  /** 정리하는 폴더가 곧 프로젝트 하나의 폴더면 그 프로젝트의 이름 */
   private readonly section: string | null;
   private readonly parents: number[];
   private readonly children: number[][];
@@ -254,7 +258,9 @@ class Draft {
   private detailOf = (item: Item) => this.facts.details.get(item.at);
   private dayOf = (item: Item): Day => item.name.day ?? shotAt(this.detailOf(item)) ?? dayAt(item.name.epoch ?? item.file.modified);
   private asked = <K extends Ask['kind']>(kind: K) => this.wish.asks.filter((ask): ask is Extract<Ask, { kind: K }> => ask.kind === kind);
-  private byHand = (item: Item) => this.wish.hand.places[this.pathOf(item)] !== undefined || this.wish.hand.names[this.pathOf(item)] !== undefined;
+  private nameByHand = (item: Item) => noted(this.wish.hand.names, this.pathOf(item));
+  private placeByHand = (item: Item) => noted(this.wish.hand.places, this.pathOf(item));
+  private byHand = (item: Item) => (this.placeByHand(item) ?? this.nameByHand(item)) !== undefined;
   /** 정리하기로 고른 것인지. 고른 폴더의 안에 든 것도 들어간다. */
   private picks(path: string): boolean {
     for (let at = path; this.only && at; at = dirOf(at)) if (this.only.has(at)) return true;
@@ -391,8 +397,8 @@ class Draft {
     for (const children of this.children) {
       const months = children.filter((index) => this.isNamed(index)).map((index) => ({ index, spot: this.spotAt(index) })).filter(({ spot }) => spot.day?.month && !spot.copied);
       const asked = this.wish.style.shape;
-      // 여섯 글자로 줄이면 연도와 달만 적은 것인지 알 수 없어서 `2026-12`로 적는다.
-      const shape = (asked === 'short' ? 'dash' : asked) ?? monthShape(months.map(({ spot }) => spot));
+      // 숫자만 적으면 연도와 달인지 알아보기 어려워서 `2026-12`로 적는다.
+      const shape = (asked && folderShape(asked)) ?? monthShape(months.map(({ spot }) => spot));
       if (!shape || (months.length < 2 && !asked)) continue;
       for (const { index, spot: { name, label, day } } of months) {
         const written = writeDay({ year: day!.year, month: day!.month }, shape);
@@ -454,18 +460,22 @@ class Draft {
     const known = tops.filter((index) => this.usable(index) && this.keepsName(this.keys[index]!))
       .sort((a, b) => Number(this.spots[a]!.copied) - Number(this.spots[b]!.copied) || size(b) - size(a)).map(this.spotAt);
     // 이름만 직접 고친 것은 추천한 폴더로 그대로 간다.
-    const movable = (item: Item) => !item.left && !this.outside.has(item) && this.wish.hand.places[this.pathOf(item)] === undefined;
+    const movable = (item: Item) => !item.left && !this.outside.has(item) && !this.placeByHand(item);
     const loose = this.items.filter((item) => movable(item) && (item.file.folder === 0 || (this.scope === 'all' && !this.isSettled(item, known))));
     const loosened = new Set(loose);
-    // 사업의 폴더에서 꺼내는 것은 이름에 없어도 그 사업의 것이다.
+    // 프로젝트의 폴더에서 꺼내는 것은 이름에 없어도 그 프로젝트의 것이다.
     const read = (items: Item[]) => {
       if (this.scope !== 'all' || !this.wish.forms.includes('lead')) return items;
       const now = new Map(items.map((item) => [item.at, item.file.folder ? this.ledIn(this.homeOf(item), [item])[0]! : item]));
       return [...now.values()].map((item) => (item.lead && now.has(item.lead.at) ? Object.assign(item === this.items[item.at] ? { ...item } : item, { lead: now.get(item.lead.at)! }) : item));
     };
+    const here = readSpot('', this.facts.name);
+    const mixed = isMixed(this.facts.name);
+    // 바탕 화면의 바로 가기처럼 옮기지 않는 것도 옆에 함께 있는 것이다.
+    const stands = (item: Item) => (item.left ? mixed && item.left !== 'hidden' : this.only !== null && this.outside.has(item));
     const placed = place(read(loose), known, {
-      split: this.wish.split, collects: this.asked('collect'), sections: this.asked('section').map(({ what }) => what), home: this.section === null ? null : readSpot('', this.facts.name), style: this.style, dayOf: this.dayOf, own: new Set(wordsOf(this.facts.name)),
-      inside: this.inside, around: this.only ? this.items.filter((item) => !item.left && !item.lead && item.file.folder === 0 && this.outside.has(item)).length : 0,
+      split: this.wish.split, isPapers: this.papers() > (here.vague || mixed ? NEARLY_ALL : MOSTLY), isMixed: mixed, collects: this.asked('collect'), sections: this.asked('section').map(({ what }) => what), home: this.section === null ? null : here, style: this.style, dayOf: this.dayOf, own: new Set(wordsOf(this.facts.name)),
+      inside: this.inside, around: this.items.filter((item) => item.file.folder === 0 && !item.lead && stands(item)).length,
       picked: this.wish.style.shape !== undefined, deep: this.wish.deep, within: null, followers: this.followers,
       settled: (path) => (this.scope === 'all' ? read(this.items.filter((item) => movable(item) && !loosened.has(item) && this.homeOf(item) === path)) : []),
     });
@@ -476,7 +486,7 @@ class Draft {
     for (const to of placed.to.values()) this.fill(to);
   }
 
-  /** 한 폴더에 모인 것 가운데, 똑같아서 버릴 것은 남길 것을 따라가고 따로 모을 이전 판은 새 판을 따라간다. */
+  /** 한 폴더에 모인 것 가운데, 똑같아서 버릴 것은 남길 것을 따라가고 따로 모을 이전 버전은 새것을 따라간다. */
   private followers = (items: Item[]): Map<Item, Item> => {
     const follow = new Map<Item, Item>();
     const same = new Map<number, Item[]>();
@@ -494,6 +504,12 @@ class Draft {
     }
     return follow;
   };
+  /** 하위 폴더에 든 것까지 통틀어 문서가 차지하는 몫. 파일을 옮겨도 달라지지 않아야 두 번 정리해도 같은 답이 나온다. */
+  private papers(): number {
+    const isPaper = new Map<number | string, boolean>();
+    for (const item of this.items) if (!item.left && !item.lead) isPaper.set(this.groupOf(item) ?? `${item.at}`, item.group === 'document' || (isPaper.get(this.groupOf(item) ?? '') ?? false));
+    return [...isPaper.values()].filter(Boolean).length / isPaper.size;
+  }
   private editions = (items: Item[]) => editionsOf(items, this.wish.stamp ? (item) => stampOf(item, this.detailOf(item)) : null);
 
   /** 겹친 폴더의 바깥쪽인지. 안쪽만 남기고 다 비워야 하므로, 곁에 있던 폴더를 다시 쓰면 안 된다. */
@@ -505,7 +521,7 @@ class Draft {
       .filter((child) => this.usable(child) && !this.merged.has(child) && this.keys[child] !== key)
       .map((child) => (this.hint.labels.has(child) ? readSpot(this.keys[child]!, this.hint.labels.get(child)!.name) : this.spotAt(child)));
 
-  /** 같은 문서의 이전 판은 가장 새 판이 있는 폴더 안에 따로 모아 달라는 부탁 */
+  /** 같은 문서의 이전 버전은 가장 새것이 있는 폴더 안에 따로 모아 달라는 부탁 */
   private setOlderAside(movable: (item: Item) => boolean) {
     const ask = this.asked('older').at(-1);
     if (!ask) return;
@@ -535,7 +551,7 @@ class Draft {
     const home = this.homeOf(item);
     const spot = known.find(({ path }) => path === this.keys[this.tops[item.file.folder]!]);
     if (!spot || spot.vague || this.hint.loose.has(item.at)) return false;
-    // 이전 판은 새 판이 있는 폴더를 따라간 것이다. 이름만 보면 다른 폴더가 맞을 수 있다.
+    // 이전 버전은 새것이 있는 폴더를 따라간 것이다. 이름만 보면 다른 폴더가 맞을 수 있다.
     if (this.asked('older').length && home !== spot.path && isOlderFolder(this.spots[item.file.folder]!.label, '')) return true;
     const { split } = this.wish;
     // 뜻이 같은 폴더는 많이 든 쪽으로 합친다. 그 안에 폴더를 또 나눠 두었으면 나눈 대로 둔다.
@@ -545,10 +561,15 @@ class Draft {
     if (spot.day) {
       return split !== 'kind' && spot.day.year === day.year && (!spot.day.month || spot.day.month === day.month);
     }
-    // 행사마다 나눌 때는 ‘사진’에 한데 모아 둔 사진도 나눈다.
-    if (spot.group) return !isByDate(split) && !(split === 'event' && isShot(item)) && spot.group === this.groupIn(item, known) && isBest(({ group }) => group === spot.group);
-    if (!isByWords(split)) return false;
-    return !spot.use || (spot.use === item.use?.name && isBest(({ use }) => use === spot.use));
+    // 찍은 날끼리 나눌 때는 ‘사진’에 한데 모아 둔 사진도 나누고, 문서의 종류로 나눌 때는 ‘문서’에 바로 든 것도 나눈다.
+    if (spot.group) {
+      const parted = (split === 'event' && isShot(item)) || (split === 'use' && home === spot.path && (item.use ?? useOfFormat(item.file.name)) !== null);
+      return !isByDate(split) && !parted && spot.group === this.groupIn(item, known) && isBest(({ group }) => group === spot.group);
+    }
+    // 안에서 또 나눠 두었으면 나눈 대로 둔다.
+    if (spot.kinds.length) return (split === 'use' || isByWords(split)) && item.use !== null && (homeOf(item.use, home === spot.path ? known : [spot]) === spot);
+    // 문서의 종류로 나눌 때는, 종류를 아는 것이 다른 폴더에 있으면 꺼낸다.
+    return split === 'use' ? !item.use : isByWords(split);
   }
 
   /** 캡처가 하나뿐이고 따로 모으는 폴더도 없으면 그림으로 친다. */
@@ -563,14 +584,13 @@ class Draft {
   private real = (key: string): string => (this.alias.has(key) ? this.real(this.alias.get(key)!) : key);
 
   applyHand() {
-    const { places, folders } = this.wish.hand;
     for (const item of this.items) {
-      const to = places[this.pathOf(item)];
+      const to = this.placeByHand(item);
       if (!to || this.outside.has(item)) continue;
       if (!this.paths.has(to.key) && !this.fresh.has(to.key)) this.fresh.set(to.key, { ...to, parent: this.paths.has(to.parent) ? to.parent : '', reason: '직접 옮김' });
       this.target.set(item, to.key);
     }
-    for (const [key, edit] of [...this.askedFolders(), ...Object.entries(folders)]) {
+    for (const [key, edit] of [...this.askedFolders(), ...Object.entries(this.wish.hand.folders)]) {
       const made = this.fresh.get(key);
       const { into } = edit;
       const name = edit.name && clean(edit.name);
@@ -667,32 +687,36 @@ class Draft {
     for (const [item, to] of this.target) if (!this.twins.has(item)) gather(this.gathered, to, item);
     const folderOf = (key: string) => key && this.nameOf(key);
     const ledAt = new Map([...this.gathered].map(([key, list]) => [key, this.ledIn(key, list)]));
-    // 새로 만든 폴더의 이름도 따른다. 비어서 없어질 폴더의 이름은 따르지 않는다.
+    // 새로 만든 폴더의 이름도 따른다. 비어서 없어질 폴더의 이름은 따르지 않는다. 프로젝트 이름을 앞에 붙인 것도 한 번 맞춘 다음의 모습을 보고 정한다.
     const again = this.on('gap') ? spellOf(
-      [...ledAt.values()].flatMap((list) => list.filter(isSpoken).map(({ words }) => words.join(' '))),
-      [...this.spots.flatMap(({ vague }, index) => (index && !vague && !this.nested.has(index) && !this.merged.has(index) && !this.emptied.has(index) ? this.spotAt(index).words.join(' ') : [])), ...this.made.map(({ name }) => wordsOf(name).join(' '))],
+      [...ledAt.values()].flatMap((list) => list.filter(isSpoken).map(({ words }) => this.read.spell(words.join(' ')))),
+      [...this.spots.flatMap((_, index) => {
+        if (!index || this.nested.has(index) || this.merged.has(index) || this.emptied.has(index)) return [];
+        const { vague, words } = this.spotAt(index);
+        return vague ? [] : words.join(' ');
+      }), ...this.made.map(({ name }) => wordsOf(name).join(' '))],
     ) : this.read.spell;
     for (const [to, list] of ledAt) {
       const folder = folderOf(to);
       const spell = (text: string) => spelled(again(this.read.spell(text)), folder);
       const taken = [...list.filter((item) => !this.touched(item)).map(({ file }) => file.name), ...this.usedIn(to).keys()];
       const named = rename(list.filter(this.touched), taken, {
-        style: this.style, on: this.on, stamp: this.wish.stamp, swaps: this.asked('swap'), detailOf: this.detailOf, spell, album: this.albumOf(to),
-        handOf: (item) => this.wish.hand.names[this.pathOf(item)] ?? (item.left || item.part || (this.swept(item) && this.scope === 'here') ? item.file.name : undefined),
+        style: this.style, on: this.on, stamp: this.wish.stamp, swaps: this.asked('swap'), detailOf: this.detailOf, spell, album: this.albumOf(to), lead: this.sectionAt(to),
+        handOf: (item) => this.nameByHand(item) ?? (item.left || item.part || (this.swept(item) && this.scope === 'here') ? item.file.name : undefined),
       });
-      for (const [item, { name, why }] of named) this.finals.set(this.items[item.at]!, { name, why: why[0] === 'hand' && this.wish.hand.names[this.pathOf(item)] === undefined ? ['twin'] : why });
+      for (const [item, { name, why }] of named) this.finals.set(this.items[item.at]!, { name, why: why[0] === 'hand' && this.nameByHand(item) === undefined ? ['twin'] : why });
     }
   }
 
-  /** 이 폴더에 모일 파일의 이름을 사업 이름으로 시작하게 고쳐 읽은 것 */
+  /** 이 폴더에 모일 파일의 이름을 프로젝트 이름으로 시작하게 고쳐 읽은 것 */
   private ledIn(key: string, items: Item[]): Item[] {
     const section = this.sectionAt(key);
-    return section === null ? items : items.map((item) => (this.touched(item) && this.wish.hand.names[this.pathOf(item)] === undefined ? led(item, section, this.style.gap) : item));
+    return section === null ? items : items.map((item) => (this.touched(item) && this.nameByHand(item) === undefined ? led(item, section, this.style.gap) : item));
   }
   /** 고쳐 읽은 것의 원래 파일 */
   private own = (items: Item[]) => items.map(({ at }) => this.items[at]!);
 
-  /** 파일 이름의 앞에 붙일 사업 이름. 바깥 폴더부터 보고 처음 나오는 사업의 이름이다. */
+  /** 파일 이름의 앞에 붙일 프로젝트 이름. 바깥 폴더부터 보고 처음 나오는 것이다. */
   private sectionAt(key: string): string | null {
     if (!this.wish.forms.includes('lead')) return null;
     if (this.section !== null || !key) return this.section;
@@ -841,6 +865,16 @@ class Draft {
       && [...this.hint.vacated].every((index) => this.emptied.has(index) || this.keepsName(this.keys[index]!));
   }
 
+  /** 정리한 뒤의 이름들에서 가장 많이 쓴 모양. 이번에 맞춘 것과 다르면, 다음에 정리할 때 또 바뀐다. */
+  styleAfter(): Style {
+    const before = itemsOf(this.look);
+    return styleIn(this.items.filter((item) => !this.twins.has(item)).map((item) => {
+      const name = this.finals.get(item)?.name ?? item.file.name;
+      const old = before[item.at]!;
+      return name === item.file.name ? old : { ...old, name: readName(name, item.file.modified) };
+    }), this.wish);
+  }
+
   // ── 그림과 할 일 ────────────────────────────────────────────
 
   finish(): Plan {
@@ -905,16 +939,24 @@ class Draft {
   }
 }
 
-function readNames({ look, details }: Facts, { off, style, forms }: Wish): Read {
+/** 이 이름들에 맞출 모양. 고른 것이 있으면 고른 대로다. */
+const styleIn = (items: readonly Item[], { forms, style }: Wish): Style =>
+  ({ ...styleOf(items.filter((item) => !item.left && !isGiven(item)).map(({ name }) => name), forms.includes('lead')), ...style });
+
+function readNames(facts: Facts, wish: Wish, style: Style): Read {
+  const { items, spell } = readWords(facts, wish);
+  return { style, spell, items: wish.stamp ? relead(items.map((item) => datedAs(item, stampOf(item, facts.details.get(item.at))))) : items };
+}
+
+function readWords({ look, details }: Facts, { off, forms }: Wish): Omit<Read, 'style'> {
   const items = itemsOf(look);
   const known = relead(items.map((item) => formed(titled(formed(item, forms), details.get(item.at), !off.includes('title')), forms)));
-  const own = { ...styleOf(items.filter((item) => !item.left && !isGiven(item)).map(({ name }) => name)), ...style };
-  if (off.includes('gap')) return { style: own, items: known, spell: (text) => text };
+  if (off.includes('gap')) return { items: known, spell: (text) => text };
   const { items: spaced, spell } = respelled(known, spotsOf(look));
-  if (!forms.length) return { style: own, items: spaced, spell };
+  if (!forms.length) return { items: spaced, spell };
   // ‘회의록카페하루’는 띄어 쓰고 나서야 문서의 종류가 앞에 온 것을 알 수 있다.
   const again = spaced.map((item) => (item.words[0] === known[item.at]!.words[0] ? item : formed(reworded(item, spell(item.name.text)), forms)));
-  return { style: own, items: relead(again), spell };
+  return { items: relead(again), spell };
 }
 
 function draft(facts: Facts, wish: Wish, read: Read, hint: Hint): Draft {
@@ -939,8 +981,25 @@ function nestedNow({ look }: Facts, { off, hand, only }: Wish): Set<number> {
   }));
 }
 
-export function plan(facts: Facts, wish: Wish): Plan {
-  const read = readNames(facts, wish);
+const isSameStyle = (a: Style, b: Style) => a.shape === b.shape && a.place === b.place && a.gap === b.gap && a.inner === b.inner;
+
+export function plan(facts: Facts, asked: Wish): Plan {
+  // 이름을 그대로 두기로 했으면 고른 짜임도, 붙일 날짜도 쓰지 않는다.
+  const wish: Wish = isStill(asked.off) ? { ...asked, forms: [], stamp: false } : asked;
+  let style = styleIn(itemsOf(facts.look), wish);
+  for (let turn = 0; turn < 4; turn += 1) {
+    const made = drafted(facts, wish, style);
+    const after = made.styleAfter();
+    if (isSameStyle(after, style)) return made.finish();
+    // 이름을 고치고 나면 가장 많이 쓴 모양이 달라지기도 한다. 그 모양으로 다시 맞춘다.
+    style = after;
+  }
+  // 맞출수록 달라지면 모두 권하는 모양으로 한다.
+  return drafted(facts, wish, { ...PLAIN, inner: PLAIN.gap, ...wish.style }).finish();
+}
+
+function drafted(facts: Facts, wish: Wish, style: Style): Draft {
+  const read = readNames(facts, wish, style);
   let hint: Hint = { nested: nestedNow(facts, wish), loose: new Set(), vacated: new Set(), merged: new Map(), labels: new Map() };
   let best = draft(facts, wish, read, hint);
   // 파일을 옮기고 나서야 겹치거나 비는 폴더도 있다. 그 이름을 보고 처음부터 다시 짜야 두 번 정리할 일이 없다.
@@ -955,5 +1014,5 @@ export function plan(facts: Facts, wish: Wish): Plan {
     if (!next.isSound()) break;
     best = next;
   }
-  return best.finish();
+  return best;
 }

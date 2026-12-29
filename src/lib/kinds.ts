@@ -130,8 +130,8 @@ export const isPressed = (name: string) => PRESSED_ONE.test(name);
 export const isPhoto = (name: string) => ['jpg', 'jpeg', 'jfif', 'png', 'webp', 'avif', 'bmp', 'heic', 'heif', 'tif', 'tiff'].includes(extOf(name));
 
 /** 누구나 쓰는 폴더. 사이드바에 나란히 있어도 이름을 읽기 전에 알아보게 저마다 다르게 그린다. */
-const KNOWN: Record<string, LucideIcon> = { 바탕화면: Monitor, 다운로드: Download, 문서: FileText, 사진: Image, 음악: Music, 동영상: SquarePlay };
-export const knownIcon = (name: string): LucideIcon => KNOWN[name] ?? Folder;
+const KNOWN = new Map<string, LucideIcon>([['바탕화면', Monitor], ['다운로드', Download], ['문서', FileText], ['사진', Image], ['음악', Music], ['동영상', SquarePlay]]);
+export const knownIcon = (name: string): LucideIcon => KNOWN.get(name) ?? Folder;
 
 export function locationIcon(location: Location): LucideIcon {
   return { phone: Smartphone, cloud: Cloud, network: Network, linux: SquareTerminal }[location.kind];

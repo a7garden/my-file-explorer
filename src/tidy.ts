@@ -55,9 +55,10 @@ const sheets = new WeakMap<Plan, Sheet & { query: string; turned: readonly strin
 /** 접혀 있어서 줄이 없는지. ‘그대로 두는 것’은 처음부터 접혀 있고, 찾는 동안에는 모두 펼친다. */
 export const isShut = ({ key }: Section, turned: readonly string[], query: string) => !query.trim() && (key === '#left') !== turned.includes(key);
 
+/** 아직 둘러보지 못했거나, 정리할 방법을 찾지 못했으면 null */
 export function sheetOf({ root, facts, wish, turned }: Tidying, query: string): Sheet | null {
-  if (!facts) return null;
-  const plan = planOf(facts, wish);
+  const plan = facts && planOf(facts, wish);
+  if (!plan) return null;
   const before = sheets.get(plan);
   if (before && before.query === query && before.turned === turned) return before;
   const sections = sift(rowsOf(facts, plan, wish.hand.out), query);
@@ -133,7 +134,7 @@ const targetOf = ({ key, name, parent }: Place): Target => ({ key, name, parent:
 /** 파일을 정리한 뒤의 그 폴더로 보낸다. */
 export function sendRows(root: string, paths: string[], key: string) {
   const tidying = tidyingAt(useTidy.getState(), root);
-  const place = tidying?.facts && planOf(tidying.facts, tidying.wish).places.find((one) => one.key === key);
+  const place = tidying?.facts && planOf(tidying.facts, tidying.wish)?.places.find((one) => one.key === key);
   if (place) wishFor(root, (wish) => sendTo(wish, paths, targetOf(place)));
 }
 

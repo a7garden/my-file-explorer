@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { readName } from './names';
-import { groupName, groupOf, groupOfFolder, isUnnamed, isVague, spelledIn, topicsOf, useOf, useOfFolder } from './topics';
+import { groupName, groupOf, groupOfFolder, isMixed, isUnnamed, isVague, kindsIn, spelledIn, topicsOf, USE_BY_WORD, useName, useOf, usesOfFolder } from './topics';
 
 const near = new Date(2026, 11, 20).getTime();
 const words = (name: string) => readName(name, near).words.map((word) => word.toLowerCase());
@@ -26,14 +26,40 @@ test('문서의 쓰임은 뒤에 오는 말로 정한다', () => {
   expect(use('receipts.pdf')).toBe('영수증과 청구서');
   expect(use('주간보고.hwp')).toBe('보고서');
   for (const name of ['보고싶다.mp3', '메뉴판.pdf', 'billing address.txt', '양식장 도면.pdf', '제안서']) if (name !== '제안서') expect(use(name), name).toBe(null);
-  expect(['영수증', '영수증 모음', '2026 영수증', '계약과 견적', '영수증과 청구서', 'Receipts', '카페 하루 계약서', '여름', '영수증 계약서'].map((name) => useOfFolder(words(name))))
-    .toEqual(['영수증과 청구서', '영수증과 청구서', '영수증과 청구서', '계약과 견적', '영수증과 청구서', '영수증과 청구서', null, null, null]);
+  expect(use('재난 표준 작전 절차.hwp')).toBe('지침과 매뉴얼');
+  expect(use('차량운행일지 11월.xlsx')).toBe('일지와 대장');
+});
+
+test('폴더의 이름이 말하는 문서의 종류를 모두 알아본다', () => {
+  const kinds = (name: string) => usesOfFolder(words(name)).map(({ kind }) => kind);
+  expect(['영수증', '영수증 모음', '2026 영수증', '계약서', '계약과 견적', '영수증과 청구서', 'Receipts', '회의자료', '정의서'].map(kinds))
+    .toEqual([['영수증'], ['영수증'], ['영수증'], ['계약서'], ['계약서', '견적서'], ['영수증', '청구서'], ['영수증'], ['회의록'], ['정의서와 명세서']]);
+  // 다른 말이 있으면 문서의 종류로 나눈 폴더가 아니다.
+  expect(['카페 하루 계약서', '여름', '양식장 도면'].map(kinds)).toEqual([[], [], []]);
+  // 새로 지은 폴더의 이름은 다음에 정리할 때도 알아보아야 한다.
+  for (const [word, { name, kind }] of USE_BY_WORD) {
+    expect(kinds(kind).length, kind).toBeGreaterThan(0);
+    expect(usesOfFolder(words(name)).every((one) => one.name === name), name).toBe(true);
+    if (/^[가-힣]{2,}$/.test(word)) expect(kinds(useName([useOf([word])!, useOf([word])!])), word).toEqual([kind]);
+  }
+});
+
+test('종류마다 나누되, 조금씩이면 함께 모은다', () => {
+  const split = (names: string[], apart = false) => Object.fromEntries(kindsIn(names, (name) => useOf(words(name))!, apart).map(({ name, list }) => [name, list.length]));
+  expect(split(['가 견적서.pdf', '나 계약서.pdf'])).toEqual({ '계약과 견적': 2 });
+  expect(split(['가 견적서.pdf', '나 견적.pdf', '다 견적서.pdf', '라 계약서.pdf'])).toEqual({ 견적서: 3, 계약서: 1 });
+  expect(split(['가 견적서.pdf', '나 계약서.pdf'], true)).toEqual({ 견적서: 1, 계약서: 1 });
+  // 모두 같은 낱말로 적었으면 그대로 부른다.
+  expect(split(['검수확인서_가.hwp', '검수확인서_나.hwp'])).toEqual({ 검수확인서: 2 });
+  expect(split(['검수확인서_가.hwp', '납품확인서_나.hwp'])).toEqual({ 확인서: 2 });
 });
 
 test('뜻 없는 폴더 이름을 알아본다', () => {
   for (const name of ['새 폴더', '새 폴더 (2)', 'New folder (3)', '기타', 'ㅇㅇ', 'aaa', '1', 'temp']) expect(isVague(name), name).toBe(true);
   for (const name of ['사진', '새 학기', '2026', '카페 하루', '하하', 'IT']) expect(isVague(name), name).toBe(false);
   expect(['새 폴더 (2)', 'ㅇㅇ', '1', '기타', '백업', 'temp'].map(isUnnamed)).toEqual([true, true, true, false, false, false]);
+  for (const name of ['다운로드', 'Downloads', '바탕 화면', '바탕화면', 'Desktop', '카카오톡 받은 파일', 'KakaoTalk Downloads', '네이트온 받은 파일', '기타']) expect(isMixed(name), name).toBe(true);
+  for (const name of ['새 폴더', '사진', '제주 여행', '카페 하루', '받은 편지']) expect(isMixed(name), name).toBe(false);
 });
 
 test('되풀이되는 말로 모은다', () => {

@@ -1,7 +1,7 @@
 /** 바뀌는 것을 줄로 놓는다. 한 줄이 파일 하나이고, 정리한 뒤에 들어갈 폴더마다 모은다. */
 
 import type { KeptFolder } from '../../bindings/core';
-import { count, quoted, withAnd } from '../format';
+import { brief, count, quoted, withAnd } from '../format';
 import { matches } from '../hangul';
 import { compareNames } from '../sort';
 import type { Item, Left } from './items';
@@ -62,8 +62,8 @@ export function treeOf(plan: Plan): Place[] {
 }
 
 const WHY: Record<Exclude<Why, 'camera' | 'title' | 'date'>, string> = {
-  gap: '띄어쓰기', version: '판 번호로', copy: '복사본 표시를 뗌', mend: '깨진 글자', same: '똑같은 파일', empty: '비어 있음', nested: '겹친 폴더', merge: '이름이 같은 폴더', vague: '뜻 없는 이름',
-  kind: '문서 종류를 뒤로', pad: '차례를 두 자리로', serial: '폴더 이름과 번호로', lead: '사업 이름을 앞에', twin: '같은 이름이 여럿', swap: '부탁한 말로', hand: '직접 고침',
+  gap: '띄어쓰기', version: '버전 번호로', copy: '복사본 표시를 뗌', mend: '깨진 글자', same: '똑같은 파일', empty: '비어 있음', nested: '겹친 폴더', merge: '이름이 같은 폴더', vague: '뜻 없는 이름',
+  kind: '문서 종류를 뒤로', pad: '차례를 두 자리로', serial: '폴더 이름과 번호로', lead: '프로젝트 이름을 앞에', twin: '같은 이름이 여럿', swap: '부탁한 말로', hand: '직접 고침',
 };
 const MADE = { photo: '찍은 때로', chat: '받은 때로', capture: '캡처한 때로', record: '녹화한 때로', scan: '스캔한 때로' };
 
@@ -77,7 +77,7 @@ function sayWhy(why: Why, { name, titled }: Item): string {
 }
 
 const LEFT: Record<Left | KeptFolder | 'out' | 'asked' | 'fine', string> = {
-  out: '빼 둠', asked: '부탁한 대로 둠', shortcut: '바로 가기', code: '프로그램이나 코드가 쓰는 파일', partial: '받는 중이거나 열려 있음', hidden: '숨긴 파일',
+  out: '빼 둠', asked: '부탁한 대로 둠', shortcut: '바로 가기', code: '프로그램이나 코드가 쓰는 파일', partial: '받는 중이거나 열려 있음', hidden: '숨긴 파일', odd: '이름을 읽을 수 없음',
   project: '프로젝트', program: '프로그램이 쓰는 폴더', web: '웹 페이지의 그림이 든 폴더', link: '다른 곳으로 이어진 폴더', place: 'Windows가 정해 둔 폴더', unread: '열 수 없는 폴더',
   fine: '이미 가지런함',
 };
@@ -180,6 +180,17 @@ export function sayPlan({ changes, places, steps }: Plan): string[] {
   if (titled) return [`폴더 이름 ${count(titled)}개 변경`];
   const [lifted, emptied] = [steps.lifted.length, steps.emptied.length];
   return lifted ? [`겹친 폴더 ${count(lifted)}개 합침`] : emptied ? [`빈 폴더 ${count(emptied)}개 삭제`] : [];
+}
+
+/** 파일이 어느 폴더로 가는지. 맨 바깥 폴더의 이름만 적고, 옮길 것이 없으면 비어 있다. */
+export function sayPlaces(plan: Plan): string {
+  const at = new Map(plan.places.map((place) => [place.key, place]));
+  const outer = (place: Place): Place => {
+    const up = at.get(place.parent ?? '');
+    return !up || up.parent === null ? place : outer(up);
+  };
+  const into = new Set(plan.places.filter(({ parent, items }) => parent !== null && items.some((item) => plan.changes.get(item.at)?.moved)).map(outer));
+  return treeOf(plan).filter((place) => into.has(place)).map(({ name }) => brief(name, 14)).join(', ');
 }
 
 /** 하나도 바꾸지 않는 계획인지 */

@@ -43,6 +43,32 @@ test('달까지만 적은 것과 연도가 빠진 것은 고친 때를 보고 �
   expect(read('회의록 12.18')).toBe('2026-12-18 회의록 |');
 });
 
+test('공문처럼 점을 찍거나 연도를 두 글자로 줄여 적은 날짜를 알아듣는다', () => {
+  expect(read("'26.5. 안전점검 표준절차")).toBe('2026-05 | 안전점검 표준절차');
+  expect(read("안전점검 결과('26. 5. 12.)")).toBe('2026-05-12 안전점검 결과(|)');
+  expect(read("'26년 5월 근무표")).toBe('2026-05 | 근무표');
+  expect(read("'26년 5월 12일 공문")).toBe('2026-05-12 | 공문');
+  expect(read("'98.5. 옛 자료")).toBe('1998-05 | 옛 자료');
+  expect(read('2026. 5. 점검표')).toBe('2026-05 | 점검표');
+  expect(read('2026.5월 근무표')).toBe('2026-05 | 근무표');
+  expect(read('2026 5월 12일 회의')).toBe('2026-05-12 | 회의');
+  expect(read('26.5. 점검표')).toBe('2026-05 | 점검표');
+  // 점이 없으면 프로그램의 판일 수 있다.
+  expect(read('설치 안내 2026.5')).toBe(null);
+});
+
+test('있을 수 없는 날짜가 적혀 있어도 멈추지 않는다', () => {
+  const numbers = ['0', '00', '1', '5', '9', '12', '13', '26', '30', '31', '32', '99', '2026', '1899'];
+  for (const a of numbers) for (const b of numbers) {
+    for (const text of [`'${a}.${b}.`, `${a}.${b}.`, `${a}월 ${b}일`, `${a}년 ${b}월`, `${a}/${b}`, `${a}.${b}.${a}`, `2026.${a}.${b}`, `2026-${a}-${b}`, `(${a}${b})`, `${a}월`, `${b}.${a}. ~ ${a}.${b}.`]) {
+      const found = findDay(`점검표 ${text}`, near);
+      if (!found || found === 'many') continue;
+      const { year, month, day = 1 } = found;
+      expect([new Date(year, month - 1, day).getMonth(), new Date(year, month - 1, day).getDate()], text).toEqual([month - 1, day]);
+    }
+  }
+});
+
 test('날짜가 아닌 숫자는 날짜로 읽지 않는다', () => {
   const names = [
     'IMG_1234', 'DSC01234', '010-1234-5678', '견적 1,200,000원', 'v1.2.3', 'COVID-19', '101동 1203호', '회의록_0402', '2026', '2026학년도 1학기',

@@ -7,12 +7,12 @@ import { create } from 'zustand';
 import type { AppError, TidyDetail, TidyLook, Untidy } from '../bindings/core';
 import { host, nextId, toAppError } from '../lib/host';
 import { pathKey, samePath, serverOf } from '../lib/paths';
-import { itemsOf } from '../lib/tidy/items';
 import { packed, unpacked } from '../lib/tidy/keep';
+import type { Split } from '../lib/tidy/place';
 import { FIRST_WISH, plan, type Facts, type Plan, type Scope, type Wish } from '../lib/tidy/plan';
 import { alikeIn, dimIn, pathsOf } from '../lib/tidy/read';
-import { isIdle } from '../lib/tidy/rows';
-import { suits, withWay, type WayKey } from '../lib/tidy/ways';
+import { isIdle, sayPlaces } from '../lib/tidy/rows';
+import { withWay } from '../lib/tidy/ways';
 import { connectionOf, core, placeName } from './core';
 import { canSurvey } from './survey';
 import { endTidy, useTabs, type Pane } from './tabs';
@@ -31,10 +31,6 @@ export interface Tidying {
   /** 파일 안에서 읽을 것을 얼마나 읽었는지. 1이면 다 읽어서 정리할 수 있다. */
   read: number;
   wish: Wish;
-  /** 손대기 전에 추천한 것. ‘처음으로’라고 하면 여기로 돌아온다. */
-  first: Wish;
-  /** 든 것을 보고 추천하는 정리법. 둘러보기 전이면 null */
-  suited: WayKey | null;
   /** 지난번에 이 폴더에 쓴 정리법으로 시작했는지 */
   recalled: boolean;
   /** 앞서 바랐던 것과, 되돌리기 전에 바랐던 것 */
@@ -53,15 +49,62 @@ export const useTidy = create<Record<string, Tidying>>()(() => ({}));
 
 export const tidyingAt = (all: Record<string, Tidying>, root: string | undefined): Tidying | undefined => (root === undefined ? undefined : all[pathKey(root)]);
 
-const plans = new WeakMap<Facts, { wish: Wish; plan: Plan }>();
+const plans = new WeakMap<Facts, { wish: Wish; plan: Plan | null }>();
+
+/** 짜다가 잘못되면 null. 그래도 화면은 그대로 있어서 다른 방법을 고를 수 있다. */
+function drawUp(facts: Facts, wish: Wish): Plan | null {
+  try {
+    return plan(facts, wish);
+  } catch (error) {
+    console.error(error);
+    return null;
+  }
+}
 
 /** 본 것과 바라는 것이 그대로면 앞서 짠 것을 준다. */
-export function planOf(facts: Facts, wish: Wish): Plan {
+export function planOf(facts: Facts, wish: Wish): Plan | null {
   const before = plans.get(facts);
   if (before?.wish === wish) return before.plan;
-  const next = plan(facts, wish);
+  const next = drawUp(facts, wish);
   plans.set(facts, { wish, plan: next });
   return next;
+}
+
+// ── 정리법마다의 결과 ─────────────────────────────────────────
+
+/** 파일이 이보다 많으면 하나 셈하는 데도 화면이 멈칫한다. */
+const MOST_FORESEEN = 1000;
+
+const ends = new WeakMap<Facts, { base: string; says: Map<Split, string> }>();
+
+/** 정리법만 빼고 바라는 것이 그대로면 앞서 셈한 것을 쓴다. */
+function endsOf(facts: Facts, wish: Wish): Map<Split, string> {
+  const base = JSON.stringify(withWay(wish, 'keep'));
+  const before = ends.get(facts);
+  if (before?.base === base) return before.says;
+  const says = new Map<Split, string>();
+  ends.set(facts, { base, says });
+  return says;
+}
+
+/** 이 정리법이면 어느 폴더로 가는지. 아직 셈하지 않았으면 undefined */
+export const endOf = (facts: Facts, wish: Wish, split: Split): string | undefined => endsOf(facts, wish).get(split);
+
+/** 정리법마다 어느 폴더로 가는지 한가할 때 하나씩 셈해 둔다. 고르는 곳을 열 때 기다리지 않게 된다. 돌려주는 것을 부르면 그만둔다. */
+export function foresee(facts: Facts, wish: Wish, splits: Split[]): () => void {
+  if (facts.look.files.length > MOST_FORESEEN) return () => {};
+  const says = endsOf(facts, wish);
+  const left = splits.filter((split) => !says.has(split));
+  let waiting = 0;
+  const next = () => {
+    const split = left.shift();
+    if (!split) return;
+    const made = split === wish.split ? planOf(facts, wish) : drawUp(facts, withWay(wish, split));
+    if (made) says.set(split, sayPlaces(made));
+    waiting = requestIdleCallback(next);
+  };
+  waiting = requestIdleCallback(next);
+  return () => cancelIdleCallback(waiting);
 }
 
 // ── 바라는 것 ─────────────────────────────────────────────────
@@ -106,12 +149,10 @@ export function aimTidy(root: string, only: readonly string[] | null, deeper = f
   readMore(key);
 }
 
-/** 지난번에 쓴 정리법을 잊고, 처음 추천으로 돌아간다. */
+/** 지난번에 고른 것을 잊고 처음으로 돌아간다. */
 export function forgetTidy(root: string) {
-  const now = useTidy.getState()[pathKey(root)];
-  if (!now) return;
   void host.setTidyWish(root, null).catch(() => {});
-  wishFor(root, ({ only, hand }) => ({ ...now.first, only, hand }));
+  wishFor(root, ({ only, hand }) => ({ ...FIRST_WISH, only, hand }));
   change(pathKey(root), { recalled: false });
 }
 
@@ -138,7 +179,7 @@ export async function applyTidy(paneId: string, root: string) {
   const { facts, wish, read } = useTidy.getState()[pathKey(root)] ?? {};
   if (!facts || !wish || read !== 1) return;
   const made = planOf(facts, wish);
-  if (isIdle(made)) return;
+  if (!made || isIdle(made)) return;
   try {
     await host.tidy(root, made.steps);
     // 다음에 이 폴더를 정리할 때 다시 고르지 않아도 된다. 적어 두지 못했어도 정리는 된 것이다.
@@ -162,7 +203,7 @@ interface Session {
   turn: number;
   /** 보고 있는 칸의 수 */
   seen: number;
-  /** 아직 둘러본 적이 없어서, 알맞은 정리법을 골라 주어야 하는지 */
+  /** 아직 둘러본 적이 없어서, 지난번에 고른 것이 있는지 물어봐야 하는지 */
   starting: boolean;
   /** 안 보는 동안 바뀌어서 다시 둘러봐야 하는지 */
   stale: boolean;
@@ -237,7 +278,7 @@ async function look(key: string) {
     ]);
     if (!live()) return;
     if (seen.refused) return change(key, { facts: null, refused: seen.refused, error: null, read: 1 });
-    suggest(key, session, seen, kept);
+    recall(key, session, kept);
     const before = useTidy.getState()[key]?.facts?.look;
     // 달라진 것이 없으면 읽어 둔 것을 그대로 쓴다.
     await fill(key, session, before && isSameLook(before, seen) ? before : seen, live);
@@ -246,19 +287,14 @@ async function look(key: string) {
   }
 }
 
-/** 든 것에 알맞은 정리법을 추천한다. 처음 연 것이면 그대로 시작하고, 지난번에 고른 것이 있으면 그것으로 시작한다. */
-function suggest(key: string, session: Session, seen: TidyLook, kept: string | null) {
-  const { wish } = useTidy.getState()[key]!;
-  const { only } = wish;
-  const paths = only && pathsOf(seen);
-  const folders = seen.folders.flatMap(({ path, kept }) => (path && !kept && !path.includes('/') ? [path] : []));
-  const suited = suits(itemsOf(seen).filter((_, at) => !paths || only.some((one) => `${paths[at]}/`.startsWith(`${one}/`))), folders);
-  if (!session.starting) return change(key, { suited });
+/** 처음 연 폴더면 지난번에 고른 것으로 시작한다. */
+function recall(key: string, session: Session, kept: string | null) {
+  if (!session.starting) return;
   session.starting = false;
-  const first = withWay(FIRST_WISH, suited);
   const last = kept === null ? null : unpacked(kept, FIRST_WISH);
-  const start = last ?? first;
-  change(key, { suited, first, recalled: last !== null, wish: { ...start, only, scope: wish.scope === 'here' ? start.scope : wish.scope } });
+  if (!last) return;
+  const { wish } = useTidy.getState()[key]!;
+  change(key, { recalled: true, wish: { ...last, only: wish.only, scope: wish.scope === 'here' ? last.scope : wish.scope } });
 }
 
 /** 바라는 범위가 넓어졌으면 더 읽는다. */
@@ -336,7 +372,7 @@ export function followTidying(root: string): () => void {
     const wish = useTidy.getState()[key]?.wish ?? aimed(FIRST_WISH, aims.get(key) ?? { only: null, deeper: false });
     aims.delete(key);
     useTidy.setState({
-      [key]: { root, facts: null, refused: null, error: null, read: 0, wish, first: FIRST_WISH, suited: null, recalled: false, past: [], future: [], turned: [], editing: null },
+      [key]: { root, facts: null, refused: null, error: null, read: 0, wish, recalled: false, past: [], future: [], turned: [], editing: null },
     });
   }
   session.seen += 1;

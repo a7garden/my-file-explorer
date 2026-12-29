@@ -96,11 +96,11 @@ const lastDay = (year: number, month: number) => new Date(year, month, 0).getDat
 const isDay = ({ year, month, day }: Day) =>
   month >= 1 && month <= 12 && (day === undefined || (day >= 1 && day <= lastDay(year, month)));
 
-/** 연도 없이 적힌 날. 대개 지난 일이지만, 새해 계획처럼 두 달 안의 앞날도 적는다. */
-function nearest(month: number, day: number | undefined, near: number): Day {
+/** 연도 없이 적힌 날. 대개 지난 일이지만, 새해 계획처럼 두 달 안의 앞날도 적는다. 없는 달이나 날이면 null */
+function nearest(month: number, day: number | undefined, near: number): Day | null {
   const year = new Date(near).getFullYear();
-  const days = [year + 1, year, year - 1].map((y): Day => ({ year: y, month, ...(day && { day }) }));
-  return days.find((one) => stamp(one) - near <= 60 * DAY)!;
+  const days = [year + 1, year, year - 1].map((y): Day => ({ year: y, month, ...(day === undefined ? {} : { day }) }));
+  return days.find((one) => isDay(one) && stamp(one) - near <= 60 * DAY) ?? null;
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -117,14 +117,19 @@ const far = (day: Day, near: number) => Math.abs(stamp(day) - near) / DAY;
 /** 여섯 글자는 날짜가 아닌 번호일 때도 많다. 파일을 고친 때에서 스무 해 안의 날만 날짜로 본다. */
 const plausible = (day: Day, near: number) => (isDay(day) && far(day, near) < 366 * 20 ? day : null);
 /** 연도가 없거나 달과 날의 차례를 모르는 숫자는, 파일을 고친 때와 가까울 때만 날짜로 본다. */
-const close = (day: Day, near: number, days: number) => (isDay(day) && far(day, near) <= days ? day : null);
+const close = (day: Day | null, near: number, days: number) => (day && isDay(day) && far(day, near) <= days ? day : null);
 const full = (match: string[]): Day => ({ year: +match[1]!, month: +match[2]!, day: +match[3]! });
 const century = (year: string) => 2000 + Number(year);
+/** 따옴표를 붙인 두 글자는 틀림없이 연도다. `'98`은 1998년이다. */
+const centuryBy = (year: string, near: number) => (century(year) > new Date(near).getFullYear() + 10 ? century(year) - 100 : century(year));
 
 /** 뒤에 세는 말이 오면 날짜가 아니다. ‘1203호’는 방 번호이고, ‘1203회의록’은 날짜다. */
 const NOT_COUNT = '(?!\\d|\\s?(?:학년|학기|분기|주차|단계|(?:호|동|번|원|개|명|층|점|권|쪽|차|회)(?=$|[\\s_)\\].,-])))';
 /** 달 뒤에 이어지는 숫자가 있으면 다른 번호다. ‘2026-11-3학년’의 3처럼 세는 말이 붙은 것은 괜찮다. */
 const LAST = (gap: string) => `(?!${gap}?\\d+${NOT_COUNT})(?!\\d)`;
+
+/** 공문에서는 연도의 앞 두 글자를 줄이고 따옴표를 붙인다. `'26. 5. 12.`, `'26.5.`, `'26년 5월` */
+const SHORT_YEAR = "['‘’`´′]\\s?(\\d\\d)";
 
 /** 카메라와 스캐너는 이름 뒤에 차례를 네 글자로 적는다. `DSC_0123`은 1월 23일이 아니다. */
 const NOT_SERIAL = '(?<!\\d|(?:dsc[fn]?|img|_mg|dji|gopr|g[hx]|mvi|cimg|sam|pict|scan|image|photo|no\\.?|#)[ _-]?)';
@@ -136,10 +141,12 @@ const RULES: Rule[] = [
   { re: /(?<!\d)(20\d\d)(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?=(?:[01]\d|2[0-3])[0-5]\d[0-5]\d(?:\d{3})?(?!\d))/, read: full },
   { re: /(?<!\d)((?:19|20)\d\d)\.(0[1-9]|1[0-2])\.(0[1-9]|[12]\d|3[01])(?!\d)/, read: full, shape: 'dot' },
   { re: /(?<!\d)((?:19|20)\d\d)년 (\d{1,2})월 (\d{1,2})일(?!차)/, read: full, shape: 'korean' },
-  { re: /(?<!\d)((?:19|20)\d\d)년\s*(\d{1,2})월\s*(\d{1,2})일(?!차)/, read: full },
+  { re: /(?<!\d)((?:19|20)\d\d)(?:년|\.|(?=\s))\s*(\d{1,2})월\s*(\d{1,2})일(?!차)/, read: full },
   // 사이에 쓴 것이 서로 다르면 하나의 날짜가 아니다. `2026-09_3학년`은 9월 3일이 아니다.
   { re: new RegExp(`(?<!\\d)((?:19|20)\\d\\d)(?<gap>\\s?[-._]\\s?)(\\d{1,2})\\k<gap>(\\d{1,2})${NOT_COUNT}\\.?(?!\\d)`),
     read: ([, year, , month, day]) => ({ year: +year!, month: +month!, day: +day! }) },
+  { re: new RegExp(`${SHORT_YEAR}(?:\\.\\s?(\\d{1,2})\\.\\s?(\\d{1,2})\\.?|년\\s*(\\d{1,2})월\\s*(\\d{1,2})일(?!차))(?!\\d)`),
+    read: (m, near) => ({ year: centuryBy(m[1]!, near), month: +(m[2] ?? m[4]!), day: +(m[3] ?? m[5]!) }) },
   { re: /(?<!\d)(\d\d)년\s*(\d{1,2})월\s*(\d{1,2})일(?!차)/, read: (m, near) => plausible({ year: century(m[1]!), month: +m[2]!, day: +m[3]! }, near) },
   { re: new RegExp(`(?<![a-z\\d])${MONTH_NAMES}[ ._-]?(\\d{1,2})(?:st|nd|rd|th)?,?[ ._-]?(20\\d\\d)(?!\\d)`, 'i'),
     read: (m) => ({ year: +m[3]!, month: MONTHS.indexOf(m[1]!.toLowerCase()) + 1, day: +m[2]! }) },
@@ -158,7 +165,12 @@ const RULES: Rule[] = [
   { re: new RegExp(`(?<!\\d)((?:19|20)\\d\\d)-(0[1-9]|1[0-2])${LAST('-')}`), read: (m) => ({ year: +m[1]!, month: +m[2]! }), shape: 'dash' },
   { re: new RegExp(`(?<!\\d)((?:19|20)\\d\\d)\\.(0[1-9]|1[0-2])${LAST('\\.')}`), read: (m) => ({ year: +m[1]!, month: +m[2]! }), shape: 'dot' },
   { re: /(?<!\d)(20\d\d)(0[1-9]|1[0-2])(?!\d)/, read: (m) => ({ year: +m[1]!, month: +m[2]! }), shape: 'plain' },
+  { re: new RegExp(`${SHORT_YEAR}(?:\\.\\s?(\\d{1,2})(?:월(?!호)|\\.)?|년\\s*(\\d{1,2})월(?!호))(?![\\d.])`), read: (m, near) => ({ year: centuryBy(m[1]!, near), month: +(m[2] ?? m[3]!) }) },
   { re: /(?<!\d)(\d\d)년\s*(\d{1,2})월(?!호)/, read: (m, near) => plausible({ year: century(m[1]!), month: +m[2]! }, near) },
+  // 달 뒤에 점까지 찍은 것은 공문에서 쓰는 날짜다. 점이 없으면 `2026.5`처럼 프로그램의 판일 수 있다.
+  { re: /(?<![\d.])((?:19|20)\d\d)\.\s?(\d{1,2})\.(?!\s?\d)/, read: (m) => ({ year: +m[1]!, month: +m[2]! }) },
+  { re: /(?<!\d)((?:19|20)\d\d)(?:\.|(?=\s))\s*(\d{1,2})월(?!호|\s*[~-]?\s*\d)/, read: (m) => ({ year: +m[1]!, month: +m[2]! }) },
+  { re: /(?<![\d.])(\d\d)\.\s?(\d{1,2})\.(?!\s?\d)/, read: (m, near) => (+m[1]! > 12 ? close({ year: century(m[1]!), month: +m[2]! }, near, 366 * 3) : null) },
   // 여기부터는 연도가 없는 것
   { re: /(?<!\d)(\d{1,2})월\s*(\d{1,2})일(?!차)/, read: (m, near) => nearest(+m[1]!, +m[2]!, near) },
   { re: /(?<![\d.])(\d{1,2})\.(\d{1,2})\.?(?![\d.])/, read: (m, near) => close(nearest(+m[1]!, +m[2]!, near), near, 10) },

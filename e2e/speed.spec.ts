@@ -228,19 +228,24 @@ test('파일이 천 개인 폴더도 바로 정리해 보이고, 규칙을 바�
   await expect(page.locator('.tidy-foot button')).toBeEnabled();
   await app.settled();
   const folder = (name: string) => `[...document.querySelectorAll('.tidy-place')].some((place) => place.textContent.includes(${JSON.stringify(name)}))`;
-  times['나누는 방법 바꾸기'] = await choose('폴더 나누는 방법', '해마다 나누기', folder('2026새 폴더'));
+  /** 펼쳐 둔 곳에서 하나를 고른다. */
+  const picking = (label: string) => `[...document.querySelectorAll('[role="radio"]')].find((item) => item.textContent.startsWith('${label}')).click()`;
+  await page.getByRole('button', { name: /^정리법, / }).click();
+  await app.settled();
+  times['정리법 바꾸기'] = await timed(page, picking('연도별'), folder('2026새 폴더'));
+  await page.keyboard.press('Escape');
   await app.settled();
   times['되돌리기'] = await timed(page, press('z', `code: 'KeyZ', ctrlKey: true`), `!(${folder('2026새 폴더')})`);
   await app.settled();
-  await page.getByRole('button', { name: '이름 규칙' }).click();
+  await page.getByRole('button', { name: /^이름 규칙, / }).click();
   await app.settled();
-  times['날짜 모양 바꾸기'] = await timed(page, `[...document.querySelectorAll('[role="radio"]')].find((item) => item.textContent.includes('년')).click()`, `/\\d년 \\d/.test(document.querySelector('.tidy-row').textContent)`);
+  times['이름 규칙 바꾸기'] = await timed(page, picking('20261203_제목'), `/2026\\d{4}_/.test(document.querySelector('.tidy-row .tidy-to').textContent)`);
   await page.keyboard.press('Escape');
   await app.settled();
   const frames = await watchFrames(page, `document.querySelector('.tidy-tools > .icon-button').click()`, 700);
   console.log(JSON.stringify({ ...times, '모두 접는 동안': frames }, null, 1));
   expect(times['바뀔 이름이 나오기까지']).toBeLessThan(1000);
-  for (const name of ['나누는 방법 바꾸기', '되돌리기', '날짜 모양 바꾸기']) expect(times[name], name).toBeLessThan(250);
+  for (const name of ['정리법 바꾸기', '되돌리기', '이름 규칙 바꾸기']) expect(times[name], name).toBeLessThan(250);
   expect(frames.worst).toBeLessThan(150);
 });
 

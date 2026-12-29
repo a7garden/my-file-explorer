@@ -3,9 +3,10 @@
 import { CornerDownLeft, Redo2, Undo2, WandSparkles, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { count, object, quoted } from '../../lib/format';
-import { EXAMPLES, grant, hear, sayAsk, sayHeard, type Ask } from '../../lib/tidy/ask';
+import { askedFor, EXAMPLES, grant, hear, sayAsk, sayHeard, type Ask } from '../../lib/tidy/ask';
 import { matcherOf } from '../../lib/tidy/items';
 import { editionsOf } from '../../lib/tidy/older';
+import { FIRST_WISH } from '../../lib/tidy/plan';
 import { swapped } from '../../lib/tidy/rename';
 import { keyOf } from '../../lib/tidy/topics';
 import { endTidy, type Pane } from '../../state/tabs';
@@ -33,7 +34,7 @@ const Chip = ({ says, onDrop }: { says: string; onDrop: () => void }) => (
 );
 
 export function AskBar({ pane, tidying, sheet }: { pane: Pane; tidying: Tidying; sheet: Sheet | null }) {
-  const { root, wish, first, recalled, past, future } = tidying;
+  const { root, wish, recalled, past, future } = tidying;
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -41,10 +42,11 @@ export function AskBar({ pane, tidying, sheet }: { pane: Pane; tidying: Tidying;
   useOutside(box, () => setOpen(false));
   const typed = text.trim();
   const heard = useMemo(() => (typed ? hear(typed) : null), [typed]);
+  const said = askedFor(wish);
 
   const send = () => {
     if (!heard) return setOpen(true);
-    wishFor(root, (now) => grant(now, heard, first));
+    wishFor(root, (now) => grant(now, heard, FIRST_WISH));
     setText('');
     setOpen(false);
   };
@@ -55,7 +57,7 @@ export function AskBar({ pane, tidying, sheet }: { pane: Pane; tidying: Tidying;
           <WandSparkles size={16} strokeWidth={1.5} />
           <input
             ref={input} className="field" value={text} aria-label="말로 고치기" spellCheck={false} disabled={!sheet}
-            placeholder="예: 월별로 나눠 줘"
+            placeholder="예: 영수증은 따로 모아 줘"
             onChange={(event) => {
               setText(event.target.value);
               setOpen(true);
@@ -102,13 +104,11 @@ export function AskBar({ pane, tidying, sheet }: { pane: Pane; tidying: Tidying;
           <IconButton icon={X} label="폴더 정리 그만두기" onClick={() => endTidy(pane.id)} />
         </div>
       </div>
-      <Fold open={wish.asks.length > 0 || wish.only !== null || recalled}>
+      <Fold open={said.length > 0 || wish.only !== null || recalled}>
         <div className="tidy-asks" role="group" aria-label="부탁한 것">
           {wish.only && <Chip says={`고른 ${count(wish.only.length)}개만`} onDrop={() => wishFor(root, (now) => ({ ...now, only: null }))} />}
           {recalled && <Chip says="지난번처럼" onDrop={() => forgetTidy(root)} />}
-          {wish.asks.map((ask, i) => (
-            <Chip key={`${i} ${sayAsk(ask)}`} says={sayAsk(ask)} onDrop={() => wishFor(root, (now) => ({ ...now, asks: now.asks.filter((one) => one !== ask) }))} />
-          ))}
+          {said.map(({ says, drop }) => <Chip key={says} says={says} onDrop={() => wishFor(root, drop)} />)}
         </div>
       </Fold>
     </>

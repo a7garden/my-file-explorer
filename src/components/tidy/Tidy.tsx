@@ -6,14 +6,13 @@ import type { Untidy } from '../../bindings/core';
 import { count } from '../../lib/format';
 import type { MenuEntry } from '../../lib/menu';
 import { explainFolder } from '../../lib/messages';
-import { DEEP_SAYS, SCOPE_SAYS, SPLIT_SAYS } from '../../lib/tidy/ask';
+import { SCOPE_SAYS } from '../../lib/tidy/ask';
 import type { Scope } from '../../lib/tidy/plan';
-import type { Split } from '../../lib/tidy/place';
 import { isIdle, sayPlan } from '../../lib/tidy/rows';
 import { grow, useScale } from '../../state/scale';
 import { registerList, type ShownList } from '../../state/shown';
 import { endTidy, setQuery, useTabs, type Pane } from '../../state/tabs';
-import { applyTidy, followTidying, lookAgain, tidyingAt, useTidy, wishFor, type Tidying } from '../../state/tidy';
+import { applyTidy, followTidying, lookAgain, tidyingAt, undoWish, useTidy, wishFor, type Tidying } from '../../state/tidy';
 import { openMenu, type At } from '../../state/ui';
 import { isShut, sheetOf, turnAll, type Sheet } from '../../tidy';
 import { useLift } from '../Dock';
@@ -87,7 +86,13 @@ export function Tidy({ pane, root }: { pane: Pane; root: string }) {
               <div><Button onClick={() => lookAgain(root)}>다시 시도</Button>{leave}</div>
             </div>
           )
-          : !sheet ? <Waiting text="둘러보는 중" onCancel={() => endTidy(pane.id)} />
+          : !tidying.facts ? <Waiting text="둘러보는 중" onCancel={() => endTidy(pane.id)} />
+          : !sheet ? (
+            <div className="empty" role="alert">
+              <p>정리할 방법을 찾지 못했습니다</p>
+              <div>{tidying.past.length > 0 && <Button onClick={() => undoWish(root)}>고친 것 되돌리기</Button>}{leave}</div>
+            </div>
+          )
           : width > 0 && <View ref={list} pane={pane} tidying={tidying} sheet={sheet} width={width} />}
       </div>
       {tidying && sheet && !tidying.error && <Foot pane={pane} tidying={tidying} sheet={sheet} />}
@@ -102,29 +107,17 @@ function View({ ref, pane, tidying, sheet, width }: { ref: Ref<ChangeList>; pane
   const scale = useScale((state) => state.value);
   const stacked = width < NARROW * scale;
   const inner = useMemo(() => facts.look.files.some(({ folder, hidden }) => folder > 0 && !hidden), [facts.look]);
-  const choices = <T extends string>(says: Record<T, string>, now: T, change: (value: T) => void): MenuEntry[] =>
-    (Object.entries(says) as [T, string][]).map(([value, label]) => ({ label, checked: value === now, run: () => change(value) }));
-
-  const splits = (
-    <Drop pane={pane} label="폴더 나누는 방법" onOpen={(at) => openMenu(at, [
-      ...choices<Split>(SPLIT_SAYS, wish.split, (split) => wishFor(root, (now) => ({ ...now, split }))), '-',
-      { label: DEEP_SAYS, checked: wish.deep, run: () => wishFor(root, (now) => ({ ...now, deep: !now.deep })) },
-    ])}>
-      {SPLIT_SAYS[wish.split]}
-    </Drop>
-  );
-  const scopes = (inner || wish.scope !== 'here') && (
-    <Drop pane={pane} label="어디까지 정리할지" onOpen={(at) => openMenu(at, choices<Scope>(SCOPE_SAYS, wish.scope, (scope) => wishFor(root, (now) => ({ ...now, scope }))))}>
-      {SHORT[wish.scope]}
-    </Drop>
-  );
+  const scopes = (Object.entries(SCOPE_SAYS) as [Scope, string][])
+    .map(([scope, label]): MenuEntry => ({ label, checked: scope === wish.scope, run: () => wishFor(root, (now) => ({ ...now, scope })) }));
   // ‘그대로 두는 것’은 처음부터 접혀 있으므로 세지 않는다.
   const folds = sections.filter(({ key }) => key !== '#left');
   const open = folds.some((section) => !isShut(section, turned, ''));
   return (
     <>
       <header className="tidy-tools">
-        <WayPicker tidying={tidying} />{splits}{scopes}<NameRules tidying={tidying} plan={plan} />
+        <WayPicker tidying={tidying} facts={facts} />
+        <NameRules tidying={tidying} style={plan.style} />
+        {(inner || wish.scope !== 'here') && <Drop pane={pane} label="어디까지 정리할지" onOpen={(at) => openMenu(at, scopes)}>{SHORT[wish.scope]}</Drop>}
         {folds.length > 1 && !pane.query.trim() && (
           <IconButton icon={open ? ChevronsDownUp : ChevronsUpDown} label={open ? '모두 접기' : '모두 펼치기'} onClick={() => turnAll(root, sheet, turned, open)} />
         )}
