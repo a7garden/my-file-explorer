@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import * as act from '../actions';
 import type { AppError, Connection, Entry, FolderView, SortKey } from '../bindings/core';
 import { filterOf, fits, read } from '../lib/asked';
+import { withWidths, type Widths } from '../lib/columns';
 import { brief, count, fileSize, fullDate, when, withAnd } from '../lib/format';
 import { host } from '../lib/host';
 import { kindOf } from '../lib/kinds';
@@ -146,12 +147,19 @@ function Folder({ pane, split }: { pane: Pane; split: boolean }) {
     const list = view.columns.flatMap(({ key, width, visible: on }): ListColumn[] =>
       on && key !== 'name' ? [{ key, width: split ? Math.min(width, 118) : width, label: label(key), ...TEXT[key] }] : []);
     if (!scattered && !survey) return list;
+    // 찾은 것은 몇 폴더에 몰려 있기 마련이라, 폴더마다 한 번만 줄여 적는다.
+    const places = new Map<string, string>();
+    const placed = (parent: string) => {
+      const inside = isInside(parent, base) ? parent.slice(base.length).replace(/^[\\/]/, '') : parent;
+      return inside || placeName(useCore.getState(), base);
+    };
     const where: ListColumn = {
       key: 'where', label: '위치', width: 200,
       text: (entry) => {
         const parent = parentOf(entry.path) ?? '';
-        const inside = isInside(parent, base) ? parent.slice(base.length).replace(/^[\\/]/, '') : parent;
-        return inside || placeName(useCore.getState(), base);
+        const text = places.get(parent) ?? placed(parent);
+        places.set(parent, text);
+        return text;
       },
       tip: (entry) => parentOf(entry.path) ?? '',
     };
@@ -168,8 +176,11 @@ function Folder({ pane, split }: { pane: Pane; split: boolean }) {
     return [...(largest ? [where] : []), { key: 'modified', label: label('modified'), width: 118, ...TEXT.modified }, size];
   }, [view.columns, scattered, base, split, survey, largest, counted, whole]);
 
-  const resize = (key: SortKey, width: number) =>
-    changeView(root, { columns: view.columns.map((column) => (column.key === key ? { ...column, width } : column)) });
+  const resize = (widths: Widths) => {
+    const next = withWidths(view.columns, widths, useCore.getState().defaults.defaultView.columns);
+    const same = next.length === view.columns.length && next.every(({ width }, i) => width === view.columns[i]!.width);
+    if (!same) changeView(root, { columns: next });
+  };
   const showEmpty = shown.length === 0 && ready;
 
   const lost = useLost(path, dir);
@@ -189,9 +200,10 @@ function Folder({ pane, split }: { pane: Pane; split: boolean }) {
               banner={survey !== undefined}
               onSort={split ? undefined : (key) => sortBy(pane.id, key)}
               onResize={survey ? undefined : resize}
+              ownName={scattered || survey ? undefined : view.columns.find((column) => column.key === 'name')?.width}
               onOpen={(entries) => void act.openEntries(pane.id, entries)}
               onMenu={(at) => void openListMenu(pane.id, at)}
-              onHeaderMenu={survey ? undefined : (at) => openMenu(at, menu(...view.columns.map((column) => ({
+              onHeaderMenu={survey ? undefined : (at) => openMenu(at, menu(...view.columns.filter((column) => column.key !== 'name').map((column) => ({
                 label: label(column.key), checked: column.visible,
                 run: () => changeView(root, {
                   columns: view.columns.map((other) => (other === column ? { ...other, visible: !other.visible } : other)),

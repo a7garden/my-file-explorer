@@ -416,7 +416,7 @@ const viewItems = (pane: Pane, path: string, view: FolderView): MenuItem => ({
     { label: '간단히 보기', checked: core().settings.compact, run: () => changeSettings({ compact: !core().settings.compact }) },
     (view.mode === 'details' || view.mode === 'tree') && !tabs.surveyOf(pane) && {
       label: '열 추가',
-      items: view.columns.map((column): MenuItem => ({
+      items: view.columns.filter((column) => column.key !== 'name').map((column): MenuItem => ({
         label: SORT_KEYS.find(([key]) => key === column.key)![1], checked: column.visible,
         run: () => changeView(path, {
           columns: view.columns.map((other) => (other.key === column.key ? { ...other, visible: !other.visible } : other)),

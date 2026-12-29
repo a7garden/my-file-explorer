@@ -7,6 +7,7 @@ import * as act from '../actions';
 import type { Entry, FolderView, SortKey, ViewMode } from '../bindings/core';
 import { wasDrag, watchDrag } from '../drag';
 import type { Sight } from '../lib/anchor';
+import type { Widths } from '../lib/columns';
 import { drift, glide } from '../lib/glide';
 import { kindOf } from '../lib/kinds';
 import { boxOf, EDGE, frameOf, inArea, layOut, stepFrom, stripOf, stripSize, type Box, type Layout, type Strip } from '../lib/layout';
@@ -29,6 +30,7 @@ import { ColumnHeader } from './ColumnHeader';
 import { useDockRoom } from './Dock';
 import { FileRow, type LabelFit, type ListColumn } from './FileRow';
 import { takeLeft, useAnchor, type Pointed } from './useAnchor';
+import { useColumns } from './useColumns';
 import { useCurtain } from './useCurtain';
 import { scrollToSee, useInView, type Long, type Look } from './useInView';
 import { useRoom } from './useSize';
@@ -53,38 +55,12 @@ export interface FileListProps {
   banner?: boolean;
   /** 열 제목. 나란히 본 좁은 칸에서는 없다. */
   onSort?: (key: SortKey) => void;
-  onResize?: (key: SortKey, width: number) => void;
+  onResize?: (widths: Widths) => void;
+  /** 손수 정해 둔 이름 칸의 너비. 없으면 가장 긴 이름에 맞춘다. */
+  ownName?: number;
   onOpen: (entries: Entry[]) => void;
   onMenu: (at: At) => void;
   onHeaderMenu?: (at: At) => void;
-}
-
-/** 자리가 모자라면 종류부터 숨기고 이름, 날짜, 크기를 남긴다. 그래도 모자라면 날짜를 좁힌다. */
-function fitColumns(columns: ListColumn[], room: number, scale: number): ListColumn[] {
-  const nameWidth = (list: ListColumn[]) => room - 48 - list.reduce((sum, column) => sum + column.width * scale, 0);
-  let list = columns;
-  for (const [key, wanted] of [['kind', 240], ['where', 240], ['created', 240]] as const) {
-    if (nameWidth(list) < wanted * scale) list = list.filter((column) => column.key !== key);
-  }
-  if (nameWidth(list) < 220 * scale) {
-    list = list.map((column) => (column.width > 100 ? { ...column, width: 100 } : column));
-  }
-  for (const key of ['size', 'modified', 'created', 'where'] as const) {
-    if (nameWidth(list) < 120 * scale) list = list.filter((column) => column.key !== key || column.share);
-  }
-  // 용량을 볼 때는 크기를 끝까지 남긴다. 막대부터 뺀다.
-  if (nameWidth(list) < 120 * scale) list = list.map((column) => (column.share ? { ...column, width: 72, share: undefined } : column));
-  return list;
-}
-
-/** 너비가 바뀌는 동안에도 열이 그대로면 앞의 것을 준다. 새것을 주면 줄마다 다시 그린다. */
-function useFitted(columns: ListColumn[], room: number, scale: number): ListColumn[] {
-  const last = useRef(columns);
-  const now = useMemo(() => fitColumns(columns, room, scale), [columns, room, scale]);
-  const same = last.current.length === now.length
-    && now.every((one, i) => (['key', 'label', 'width', 'text', 'share'] as const).every((part) => one[part] === last.current[i]![part]));
-  if (!same) last.current = now;
-  return last.current;
 }
 
 /**
@@ -179,7 +155,9 @@ export function FileList(props: FileListProps) {
   const frame = frameOf(view.mode, groups, { width, height: height - bar - 20, scale, compact });
   const layout = useMemo(() => layOut(frame, groups), [groups, ...Object.values(frame)]);
   // 트리에서는 몇 단계 밀려도 이름이 들어갈 자리를 남긴다. 펼칠 때마다 열이 나왔다 들어갔다 하지 않게 늘 같은 만큼 뺀다.
-  const shownColumns = useFitted(columns, width - (tree ? 84 * scale : 0), scale);
+  const { columns: shownColumns, ...nameRoom } = useColumns({
+    mode: view.mode, columns, groups: props.groups, nodes: tree?.nodes, own: props.ownName, room: width - (tree ? 84 * scale : 0), scale, checkbox: checkboxes,
+  });
   const cell = ['medium', 'large', 'extraLarge'].includes(view.mode) ? Math.floor((width - layout.edge * 2) / layout.cols) : 0;
   const labelFit = useLabelFit(cell, `${view.mode} ${layout.cols} ${scale}`, scale);
   const rows = useRef<HTMLDivElement>(null);
@@ -469,7 +447,8 @@ export function FileList(props: FileListProps) {
   const click = (event: MouseEvent) => {
     const index = rowAt(event);
     const entry = entries[index];
-    if (event.detail === 1) firstPressed.current = pressed.current;
+    // 열 제목을 두 번 누른 것은 앞서 누른 파일을 두 번 누른 것이 아니다.
+    if (event.detail === 1) firstPressed.current = (event.target as Element).closest('.columns') ? null : pressed.current;
     if (wasDrag() || (event.target as Element).closest('[data-check], [data-twist], input')) return;
     const held = event.ctrlKey || event.shiftKey;
     // 위에 붙어 있는 줄을 누르면 그 폴더가 시작하는 곳으로 돌아간다. 누른 줄은 움직이지 않는다.
@@ -581,7 +560,9 @@ export function FileList(props: FileListProps) {
   // ── 그리기 ───────────────────────────────────────────────────
 
   const widths = shownColumns.map((column) => `${column.width / 10}rem`).join(' ');
-  const style = { '--row': `${layout.row}px`, '--values': widths || undefined, '--deepest': tree?.deepest || undefined } as CSSProperties;
+  const style = {
+    '--row': `${layout.row}px`, '--name': `${nameRoom.name / 10}rem`, '--values': widths || undefined, '--deepest': tree?.deepest || undefined,
+  } as CSSProperties;
 
   return (
     <div
@@ -629,7 +610,7 @@ export function FileList(props: FileListProps) {
       >
         {header && (
           <ColumnHeader
-            view={view} columns={shownColumns} onSort={props.onSort!} onResize={props.onResize}
+            view={view} columns={shownColumns} {...nameRoom} onSort={props.onSort!} onResize={props.onResize}
             folds={tree && { any: unfolded(pane).length > 0, toggle: () => act.toggleAll(pane.id) }}
           />
         )}

@@ -119,8 +119,9 @@ test('목록이 길어져 막대가 생기거나 짧아져 없어져도 날짜�
   await fit(page, '.pane .scroller', 940, -40);
   await app.row('폴더').click();
   await app.settled();
+  // 줄마다 적힌 날짜와, 그 위의 제목
   const press = async (key: string) => kinds((await film(
-    page, () => [...document.querySelectorAll('.pane :is(.values, .columns)')].map((one) => Math.round(one.getBoundingClientRect().right)),
+    page, () => [...document.querySelectorAll('.pane :is(.values, .columns > :nth-child(2))')].map((one) => Math.round(one.getBoundingClientRect().left)),
     () => page.keyboard.press(key),
   )).flatMap(({ seen }) => seen));
   expect(await barred(page, '.pane .scroller'), '접혀 있으면 막대가 없다').toBe(false);
@@ -129,7 +130,7 @@ test('목록이 길어져 막대가 생기거나 짧아져 없어져도 날짜�
   expect(await barred(page, '.pane .scroller'), '펼치면 막대가 생긴다').toBe(true);
   const shut = await press('ArrowLeft');
   expect(await barred(page, '.pane .scroller')).toBe(false);
-  expect([open.length, shut.length], `오른쪽 끝: ${open.join()} / ${shut.join()}`).toEqual([1, 1]);
+  expect([open.length, shut.length], `왼쪽 끝: ${open.join()} / ${shut.join()}`).toEqual([1, 1]);
 });
 
 test('큰 미리보기를 여닫는 동안, 떠 있는 진행 막대와 알림은 한 번에 뛰지 않는다', async ({ page }) => {

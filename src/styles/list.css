@@ -28,12 +28,14 @@
 
 /* ── 열 제목 ─────────────────────────────────────────────── */
 
+/* 이름 칸은 가장 긴 이름에 맞추고(`--name`) 나머지 열을 바로 옆에 붙인다. 남는 자리는 오른쪽에 모인다. components/useColumns.ts */
+
 .columns {
   position: sticky;
   z-index: 5;
   top: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--values,);
+  grid-template-columns: minmax(0, var(--name)) var(--values,);
   height: calc(var(--h-control) + 8px);
   margin: 0 calc(16px - var(--w-bar)) 0 16px;
   padding: 8px 8px 0;
@@ -49,6 +51,7 @@
 .column .icon-button { height: auto; }
 .column svg[data-down] { rotate: 180deg; }
 .column-grip { position: absolute; z-index: 1; top: 4px; bottom: 4px; left: -10px; width: 9px; cursor: col-resize; }
+.column-grip[data-last] { left: auto; right: -5px; }
 .column-grip::after { content: ""; position: absolute; inset: 4px 4px 4px auto; width: 1px; background: var(--border); opacity: 0; transition: opacity var(--t-hover); }
 .columns:hover .column-grip::after { opacity: 1; }
 
@@ -60,8 +63,8 @@
 .group[aria-expanded="false"] > svg { rotate: 0deg; }
 .group > small { flex: none; margin-left: 4px; color: var(--text-tertiary); font-size: var(--f-11); }
 .group:hover > :is(svg, .cut) { color: var(--text-primary); }
-/* 제목을 누르려다 잘못 누르지 않게 줄 끝에 둔다. */
-.group > button { flex: none; margin-left: auto; padding: 0 4px; border-radius: var(--radius-xs); font-size: var(--f-11); white-space: nowrap; opacity: 0; transition: opacity var(--t-hover); }
+/* 제목을 누르려다 잘못 누르지 않게 조금 떼어 둔다. */
+.group > button { flex: none; margin-left: var(--s-24); padding: 0 4px; border-radius: var(--radius-xs); font-size: var(--f-11); white-space: nowrap; opacity: 0; transition: opacity var(--t-hover); }
 .group:hover > button { opacity: 1; }
 .group > button:hover { background: var(--bg-hover); color: var(--text-primary); }
 
@@ -106,7 +109,7 @@
   height: var(--row);
   padding: 0 0 0 8px;
 }
-.list:is([data-mode="details"], [data-mode="tree"]) .first { flex: 1 1 0; }
+.list:is([data-mode="details"], [data-mode="tree"]) .first { flex: 0 1 var(--name); }
 .first { display: flex; align-items: center; gap: var(--s-8); min-width: 0; padding-right: var(--s-12); }
 /* 이름 옆의 열을 한데 묶은 것. 패널이 오갈 때 줄마다 하나씩만 움직이면 된다. */
 .values { display: grid; flex: none; grid-template-columns: var(--values); align-items: center; align-self: stretch; padding-right: 8px; }
@@ -185,10 +188,11 @@
   padding: 0 8px;
 }
 .lines { display: grid; flex: 1; min-width: 0; line-height: 1.4; }
+.list[data-mode="content"] .lines:not(.aside) { flex: 0 1 var(--name); }
 .lines .cell { padding: 0; }
 /* 이름의 글자만 잡힌다. 그 옆의 빈 곳에서는 끌어서 여러 개를 고른다. */
 .lines > .grip:not(:has(> .rename)) { justify-self: start; max-width: 100%; }
-.list[data-mode="content"] .aside { flex: none; text-align: right; }
+.list[data-mode="content"] .aside { flex: none; }
 .list[data-mode="content"] .strip + .strip { border: 0; }
 
 .list:is([data-mode="medium"], [data-mode="large"], [data-mode="extraLarge"]) .row {

@@ -126,7 +126,8 @@ const seen = (page: Page): Promise<Seen> => page.evaluate(() => {
 });
 
 test('오른쪽 패널이 오가는 동안 목록은 한 번만 다시 놓이고, 나머지는 그려 둔 것을 옮기기만 한다', async ({ app }) => {
-  app.files(FILES);
+  // 이름이 길어서 패널이 나오면 이름 칸을 줄여야 한다.
+  app.files({ ...FILES, [`A/31 ${'거래처와 나눈 이야기를 적은 '.repeat(3)}회의록.txt`]: '' });
   await app.start();
   const { page } = app;
   await app.go(app.path('A'));
@@ -144,6 +145,21 @@ test('오른쪽 패널이 오가는 동안 목록은 한 번만 다시 놓이고
   expect(spots.length, '값이 적힌 칸은 그 사이를 미끄러진다').toBeGreaterThan(5);
   expect(moved.filter((name) => !['transform', 'opacity', 'translate'].includes(name)), '다시 놓거나 칠해야 하는 것은 움직이지 않는다').toEqual([]);
   await expect(page.locator('.shell[data-moving], .leftovers')).toHaveCount(0);
+});
+
+test('이름이 짧으면 오른쪽 패널이 오가도 목록은 꼼짝하지 않는다', async ({ app }) => {
+  app.files(FILES);
+  await app.start();
+  const { page } = app;
+  await app.go(app.path('A'));
+  await app.row('02 회의록.txt').waitFor();
+  await app.settled();
+  await watch(page);
+  await app.row('02 회의록.txt').click();
+  await expect(page.locator('.shell[data-panel]')).toHaveCount(1);
+  await app.settled();
+  const { widths, spots } = await seen(page);
+  expect([widths.length, spots.length], `너비 ${widths.join()}, 자리 ${spots.join()}`).toEqual([1, 1]);
 });
 
 test('패널을 연달아 여닫아도 마지막에 누른 대로 끝나고, 움직이던 것이 남지 않는다', async ({ app }) => {

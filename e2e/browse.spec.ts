@@ -245,22 +245,75 @@ test('같은 폴더도 탭마다 다르게 정렬해 보고, 다시 켜도 그�
   await expect.poll(() => app.names()).toEqual(['나.txt', '가.txt']);
 });
 
-test('열 너비를 끌어 바꾸고 열을 숨긴다', async ({ app }) => {
-  app.files({ 'A/가.txt': '' });
+test('열 사이의 경계를 끌면 포인터를 따라가고, 놓아도 되돌아가지 않는다', async ({ app }) => {
+  app.files({ 'A/가.txt': '', 'B/나.txt': '' });
   await app.start();
   const { page } = app;
   await app.go(app.path('A'));
-  const kind = page.locator('.column', { hasText: '종류' });
-  const before = (await kind.boundingBox())!;
-  await page.mouse.move(before.x - 4, before.y + 14);
-  await page.mouse.down();
-  await page.mouse.move(before.x - 64, before.y + 14, { steps: 5 });
-  await page.mouse.up();
-  await expect.poll(async () => Math.round((await kind.boundingBox())!.width - before.width)).toBe(60);
+  const left = async (title: string) => Math.round((await page.locator('.column', { hasText: title }).boundingBox())!.x);
+  const all = async () => [await left('수정한 날짜'), await left('종류'), await left('크기')];
+  const [day, kind, size] = (await all()) as [number, number, number];
+  const y = (await page.locator('.columns').boundingBox())!.y + 24;
+  const pull = async (from: number, by: number) => {
+    await page.mouse.move(from - 4, y);
+    await page.mouse.down();
+    await page.mouse.move(from - 4 + by, y, { steps: 5 });
+    const during = await all();
+    await page.mouse.up();
+    await expect.poll(all, '놓은 자리 그대로다').toEqual(during);
+  };
+  // 왼쪽 열이 바뀌고, 오른쪽 열은 너비 그대로 따라온다.
+  await pull(kind, -60);
+  expect(await all()).toEqual([day, kind - 60, size - 60]);
+  await pull(day, 100);
+  expect(await all()).toEqual([day + 100, kind + 40, size + 40]);
+  await app.go(app.path('B'));
+  await app.go(app.path('A'));
+  await expect.poll(all, '이 폴더에 다시 와도 그대로다').toEqual([day + 100, kind + 40, size + 40]);
+  // 두 번 누르면 처음 너비로 돌아간다.
+  await page.mouse.dblclick(day + 96, y);
+  await expect.poll(all).toEqual([day, kind - 60, size - 60]);
+  await page.mouse.dblclick(kind - 64, y);
+  await expect.poll(all).toEqual([day, kind, size]);
 
   await page.locator('.columns').click({ button: 'right' });
   await app.menu('만든 날짜').click();
   await expect(page.locator('.column', { hasText: '만든 날짜' })).toBeVisible();
+});
+
+test('열 제목이나 경계를 두 번 눌러도 골라 둔 것이 열리지 않는다', async ({ app }) => {
+  app.files({ 'A/안/가.txt': '', 'A/나.txt': '' });
+  await app.start();
+  const { page } = app;
+  await app.go(app.path('A'));
+  await app.row('안').click();
+  await page.locator('.column', { hasText: '종류' }).getByRole('button').dblclick();
+  const day = (await page.locator('.column', { hasText: '수정한 날짜' }).boundingBox())!;
+  await page.mouse.dblclick(day.x - 4, day.y + 14);
+  await page.waitForTimeout(300);
+  expect((await app.names()).sort()).toEqual(['나.txt', '안']);
+});
+
+test('이름 바로 옆에 날짜가 붙고, 긴 이름이 있는 만큼만 벌어진다', async ({ app }) => {
+  const long = `${'분기별 고객 만족도 조사 결과 '.repeat(2)}정리본.xlsx`;
+  app.files({ '짧은 이름/가.txt': '', '긴 이름/가.txt': '', [`긴 이름/${long}`]: '', '아주 긴 이름/가.txt': '', [`아주 긴 이름/${'가나다라마바사아자차'.repeat(8)}.txt`]: '' });
+  await app.start();
+  const { page } = app;
+  await page.setViewportSize({ width: 1900, height: 900 });
+  const gap = async (folder: string, name: string) => {
+    await app.go(app.path(folder));
+    const row = app.row(name);
+    const [text, day] = [(await row.locator('.grip').boundingBox())!, (await row.locator('.values').boundingBox())!];
+    return Math.round(day.x - text.x - text.width);
+  };
+  expect(await gap('짧은 이름', '가.txt')).toBeLessThan(300);
+  // 가장 긴 이름까지 다 보이고, 그 옆에 바로 날짜가 온다.
+  const beside = await gap('긴 이름', long);
+  expect(beside).toBeGreaterThanOrEqual(12);
+  expect(beside).toBeLessThan(100);
+  expect(await app.row(long).locator('.name-head').evaluate((head) => head.scrollWidth - head.clientWidth)).toBeLessThanOrEqual(1);
+  // 유난히 긴 이름 하나 때문에 다른 줄까지 벌어지지는 않는다.
+  expect(await gap('아주 긴 이름', '가.txt')).toBeLessThan(620);
 });
 
 test('숨긴 항목과 확장자, 확인란을 켜고 끈다', async ({ app }) => {
