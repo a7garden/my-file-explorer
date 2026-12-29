@@ -6,6 +6,7 @@ import { leaveOut, mergeFolder, nameFile, nameFolder, sendTo, suggestAgain } fro
 import type { Style } from './names';
 import { FIRST_WISH, NO_HAND, plan, type Hand, type Plan, type Wish } from './plan';
 import { rowsOf } from './rows';
+import { suits, WAY_KEYS, wayOf, withWay, type WayKey } from './ways';
 
 /** 핵심이 하는 차례대로 해 본다. 덮어쓰거나 없는 것을 옮기면 시험이 실패한다. */
 function apply(before: Tree, steps: TidyPlan): Tree {
@@ -197,9 +198,31 @@ const stamp = (time: number) => {
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}${two(date.getMinutes())}${two(date.getSeconds())}`;
 };
 
+test('이름만으로 모르는 문서는 안에 적힌 것을 보고 이름과 폴더를 정한다', () => {
+  const holds = (lead: string, modified = new Date(2026, 10, 5, 9).getTime()): Made => ({ modified, detail: { title: lead.split('\n')[0]!, lead } });
+  expect(tidied([
+    ['스캔0001.pdf', holds('공급자 하루 상사\n세 금 계 산 서\n작성일자 2026-11-02')], ['스캔0002.pdf', holds('거래명세서(공급받는자 보관용)\n하루 상사')],
+    ['20261103_142233.pdf', holds('1 / 1\n【영수증】')], ['문서1.docx', holds('하루 상사\n견적서')], ['자료 최종.docx', holds('자료\n표준근로계약서')],
+    ['asdf.pdf', holds('봄맞이 대청소 안내\n모두 함께해요')], ['스캔0003.pdf', holds('아무 뜻 없는 글\n다음 줄')],
+  ], { style: { shape: 'dash' } })).toEqual([
+    '계약과 견적/자료 최종.docx', '계약과 견적/하루 상사 견적서.docx', '문서/2026-11-05 090000 스캔.pdf', '문서/봄맞이 대청소 안내.pdf',
+    '영수증과 청구서/2026-11-02 세금계산서.pdf', '영수증과 청구서/2026-11-03 영수증.pdf', '영수증과 청구서/2026-11-05 거래명세서.pdf',
+  ].sort());
+  // 이름을 그대로 두라고 했어도 어느 폴더에 넣을지는 안을 보고 정한다.
+  expect(tidied([['문서1.docx', holds('견적서')], ['문서2.docx', holds('계약서')], '사진.png', '노래.mp3', '그림.png'], { off: ['title'] }))
+    .toEqual(['계약과 견적/문서1.docx', '계약과 견적/문서2.docx', '노래.mp3', '이미지/그림.png', '이미지/사진.png']);
+});
+
 test('자막과 만든 곳에서 지은 이름은 따로 바꾸지 않는다', () => {
   expect(renamed(['여행_영상.mp4', '여행_영상.srt', 'node_v20.1.0_x64.msi', 'My_Font_Regular.ttf', 'Artist_Song (1).mp3', 'data_backup.zip', '영%EC%88%98%EC%A6%9D.zip'], { style: { gap: ' ' } }))
     .toEqual(['Artist_Song.mp3', 'My_Font_Regular.ttf', 'data_backup.zip', 'node_v20.1.0_x64.msi', '여행 영상.mp4', '여행 영상.srt', '영수증.zip'].sort());
+});
+
+test('나눈 압축 파일의 조각은 이름을 바꾸지 않고 함께 옮긴다', () => {
+  const parts = ['여행_사진.zip.001', '여행_사진.zip.002', '백업_최종.z01', '백업_최종.zip', '영상 (1).part1.rar', '영상 (1).part2.rar'];
+  // 내용이 똑같은 조각이 있어도 버리지 않는다.
+  const list = parts.map((name, n): [string, Made] => [name, { size: n < 2 ? 700 : 800 + n, modified: START + n * 40 * DAY }]);
+  expect(tidied(list, { split: 'month', stamp: true })).toEqual(['2026-11/여행_사진.zip.001', '2026-11/여행_사진.zip.002', '2027-01/백업_최종.z01', '2027-01/백업_최종.zip', '2027-04/영상 (1).part1.rar', '2027-04/영상 (1).part2.rar'].sort());
 });
 
 test('있던 폴더를 먼저 쓴다', () => {
@@ -272,6 +295,190 @@ test('뜻 없는 폴더와 빈 폴더, 겹친 폴더를 정리한다', () => {
   expect(tidied([`${'사진첩'.normalize('NFD')}/a.jpg`])).toEqual(['사진첩/a.jpg']);
 });
 
+test('이름이 같은 뜻인 폴더는 하나로 합친다', () => {
+  expect(tidied([
+    ['사진/a.jpg', { size: 1 }], ['사진/b.jpg', { size: 2 }], ['사진/2025/x.jpg', { size: 3 }], ['사진 (2)/b.jpg', { size: 4 }], ['사진 (2)/똑같은 것.jpg', { size: 1 }], ['사진 (2)/2025/y.jpg', { size: 5 }],
+    ['사진 (2)/desktop.ini', { size: 6, hidden: true }], '카페 하루/메뉴.pdf', '카페하루/로고.png', '카페 하루 - 복사본/간판.png',
+  ])).toEqual(['사진/2025/x.jpg', '사진/2025/y.jpg', '사진/a.jpg', '사진/b 2.jpg', '사진/b.jpg', '카페 하루/간판.png', '카페 하루/로고.png', '카페 하루/메뉴.pdf']);
+  // 앞의 것에 없는 폴더나 그대로 둘 파일이 들어 있으면 합치지 않는다. 뜻 없는 이름과, 번호로만 나눈 것도 합치지 않는다.
+  const apart = [
+    '사진/a.jpg', '사진 (2)/원본/b.jpg', '문서/a.hwp', '문서 (2)/실행.bat', '새 폴더/a.xyz', '새 폴더 (2)/b.xyz', '여행 (1)/a.jpg', '여행 (2)/b.jpg', '1.2/a.txt', '12/b.txt',
+  ];
+  expect(tidied(apart, { off: ['vague'] })).toEqual([...apart].sort());
+  const pair = ['사진/a.jpg', '사진 (2)/b.jpg'];
+  expect(tidied(pair, { off: ['merge'] })).toEqual([...pair].sort());
+  expect(tidied(pair, { hand: { ...NO_HAND, out: ['사진 (2)'] } })).toEqual([...pair].sort());
+  expect(tidied(pair, { hand: { ...NO_HAND, folders: { '사진 (2)': { name: '여름 사진' } } } }, undefined, false)).toEqual(['사진/a.jpg', '여름 사진/b.jpg']);
+  // 안쪽의 폴더가 비고 나서야 합칠 수 있는 것도 한 번에 한다.
+  expect(tidied(['영수증/a 영수증.pdf', '영수증 (2)/사진들/b.jpg', '영수증 (2)/c 영수증.pdf', '사진/d.jpg'], { scope: 'all' })).toEqual(['사진/b.jpg', '사진/d.jpg', '영수증/a 영수증.pdf', '영수증/c 영수증.pdf']);
+  const before = tree(['사진/a.jpg', '사진 (2)/b.jpg']);
+  const [facts, made] = [factsOf(before), plan(factsOf(before), wish())];
+  expect(made.counts).toEqual({ merge: 1 });
+  expect(rowsOf(facts, made, []).flatMap(({ title, rows }) => rows.map(({ path, name, note }) => [title, path, name, note]))).toEqual([
+    ['사진', '사진 (2)/b.jpg', 'b.jpg', ''], ['바뀌는 폴더', '사진 (2)', null, '‘사진’에 합침'],
+  ]);
+});
+
+test('달을 적은 폴더의 이름을 한 가지 모양으로 맞춘다', () => {
+  expect(tidied(['2026.09/a.jpg', '2026-10/b.jpg', '2026-11/c.jpg', '2026년 8월/d.jpg'])).toEqual(['2026-08/d.jpg', '2026-09/a.jpg', '2026-10/b.jpg', '2026-11/c.jpg']);
+  expect(tidied(['2026.09/a.jpg', '2026-10/b.jpg'], { off: ['date'] })).toEqual(['2026-10/b.jpg', '2026.09/a.jpg']);
+  expect(tidied(['2026-09/a.jpg', '2026-10/b.jpg'], { style: { shape: 'korean' } })).toEqual(['2026년 10월/b.jpg', '2026년 9월/a.jpg']);
+});
+
+test('사진은 많이 찍은 날끼리 모으고, 나머지는 달마다 나눈다', () => {
+  const shots = (day: string, count: number): [string, Made][] => Array.from({ length: count }, (_, i) => [`IMG_${day.replaceAll('-', '')}_1000${String(i).padStart(2, '0')}.jpg`, {}]);
+  const folders = (list: string[]) => [...new Set(list.map((path) => path.slice(0, path.indexOf('/'))))].map((dir) => `${dir} ${list.filter((path) => path.startsWith(`${dir}/`)).length}`);
+  const taken = [...shots('2026-08-11', 2), ...shots('2026-08-12', 20), ...shots('2026-08-14', 9), ...shots('2026-08-20', 3), ...shots('2026-09-05', 12), ...shots('2026-09-07', 1), ...shots('2026-09-09', 1)];
+  const dated = [...taken, '여행 일정.hwp', '여행 경비.xlsx'] as Parameters<typeof tree>[0];
+  for (const scope of ['here', 'all'] as const) expect(folders(tidied(dated, { split: 'event', scope }))).toEqual(['2026-08-11~14 31', '2026-08 3', '2026-09-05 12', '2026-09 2', '여행 2']);
+  expect(folders(tidied(dated, { split: 'event', scope: 'all', style: { shape: 'plain' } }))).toContain('20260811~14 31');
+  // 있던 폴더의 날에 드는 사진은 거기에 넣는다.
+  expect(tidied(['2026-08-10~15 제주/a.jpg', ...shots('2026-08-12', 1)], { split: 'event' })).toEqual(['2026-08-10~15 제주/2026-08-12 100000.jpg', '2026-08-10~15 제주/a.jpg']);
+  expect(tidied(taken, { asks: hear('사진은 따로 모아 줘')!.asks, split: 'event' }).every((path) => path.startsWith('사진/'))).toBe(true);
+});
+
+test('이전 판을 따로 모으면 가장 새 판만 남는다', () => {
+  const asks = hear('이전 판은 따로 모아 줘')!.asks;
+  const list: Parameters<typeof tree>[0] = ['보고서.hwp', '보고서 수정.hwp', '보고서 최종.hwp', '보고서 최종.pdf', '카페 하루 메뉴판 v1.pdf', '카페 하루 메뉴판 v2.pdf', '카페 하루 로고.png', '카페 하루 견적서.xlsx', '노래.mp3'];
+  for (const scope of ['here', 'all'] as const) {
+    expect(tidied(list, { asks, scope })).toEqual([
+      '노래.mp3', '문서/보고서 최종.hwp', '문서/보고서 최종.pdf', '문서/이전 판/보고서 v1.hwp', '문서/이전 판/보고서 v2.hwp',
+      '카페 하루/이전 판/카페 하루 메뉴판 v1.pdf', '카페 하루/카페 하루 견적서.xlsx', '카페 하루/카페 하루 로고.png', '카페 하루/카페 하루 메뉴판 v2.pdf',
+    ]);
+  }
+  // 나누지 않아도 되고, 있던 폴더가 있으면 거기에 넣는다. 새 판과 똑같은 것은 하나만 남긴다.
+  expect(tidied([['계획 v1.hwp', { size: 1 }], ['계획 v2.hwp', { size: 2 }], ['계획 v3.hwp', { size: 3 }], ['계획 v0.hwp', { size: 3 }], '이전 버전/x.hwp'], { asks, split: 'keep' }))
+    .toEqual(['계획 v3.hwp', '이전 버전/x.hwp', '이전 버전/계획 v1.hwp', '이전 버전/계획 v2.hwp']);
+});
+
+test('오래된 것과 큰 것을 골라 모은다', () => {
+  const now = Date.now();
+  const list: Parameters<typeof tree>[0] = [['옛 계획.hwp', { modified: now - 400 * DAY }], ['새 계획.hwp', { modified: now - 10 * DAY }], ['옛 사진.jpg', { modified: now - 500 * DAY }], ['큰 영상.mp4', { size: 3 * 2 ** 30, modified: now }]];
+  const asked = (text: string) => tidied(list, { split: 'keep', asks: hear(text)!.asks });
+  expect(asked('1년 넘은 것은 보관 폴더로')).toEqual(['보관/옛 계획.hwp', '보관/옛 사진.jpg', '새 계획.hwp', '큰 영상.mp4']);
+  expect(asked('1년 넘은 사진은 보관 폴더로')).toEqual(['보관/옛 사진.jpg', '새 계획.hwp', '옛 계획.hwp', '큰 영상.mp4']);
+  expect(asked('1GB 넘는 파일은 따로 모아 줘')).toEqual(['새 계획.hwp', '옛 계획.hwp', '옛 사진.jpg', '큰 파일/큰 영상.mp4']);
+});
+
+test('고른 것만 정리하면 나머지는 그대로다', () => {
+  const list: Parameters<typeof tree>[0] = ['a 영수증 (1).pdf', 'b 영수증.pdf', 'c 영수증 (1).pdf', '새 폴더/d (1).pdf', '새 폴더/e (1).pdf', '빈 폴더/', '사진/a.jpg', '사진 (2)/b.jpg'];
+  expect(tidied(list, { only: ['a 영수증 (1).pdf', 'b 영수증.pdf'] })).toEqual(['c 영수증 (1).pdf', '빈 폴더/', '사진 (2)/b.jpg', '사진/a.jpg', '새 폴더/d (1).pdf', '새 폴더/e (1).pdf', '영수증/a 영수증.pdf', '영수증/b 영수증.pdf']);
+  expect(tidied(list, { only: ['새 폴더'], scope: 'names', off: ['vague'] })).toEqual(['a 영수증 (1).pdf', 'b 영수증.pdf', 'c 영수증 (1).pdf', '빈 폴더/', '사진 (2)/b.jpg', '사진/a.jpg', '새 폴더/d.pdf', '새 폴더/e.pdf']);
+  const before = tree(list);
+  const [facts, only] = [factsOf(before), ['a 영수증 (1).pdf', 'b 영수증.pdf']];
+  expect(rowsOf(facts, plan(facts, wish({ only })), []).flatMap(({ rows }) => rows.map(({ path }) => path))).toEqual(only);
+});
+
+const way = (key: WayKey, more: Partial<Wish> = {}) => withWay(wish(more), key);
+
+test('업무 문서 정리법은 날짜, 거래처, 문서 종류, 판의 차례로 짓는다', () => {
+  expect(tidied([
+    '견적서_카페하루_최종.xlsx', '카페 하루 견적서.xlsx', '계약서(카페 하루).pdf', '견적서 요청 메일.eml', '20261103 회의록 - 카페 하루.hwp', '회의록 봄 행사 2026.11.05.hwp', '봄 행사 제안서.pptx', '봄 행사 예산.xlsx',
+  ], way('work'))).toEqual([
+    '봄 행사/2026-11-05 봄 행사 회의록.hwp', '봄 행사/2026-11-06 봄 행사 제안서.pptx', '봄 행사/2026-11-07 봄 행사 예산.xlsx',
+    '카페 하루/2026-11-02 카페 하루 견적서 v1.xlsx', '카페 하루/2026-11-03 카페 하루 견적서 v2.xlsx', '카페 하루/2026-11-03 카페 하루 계약서.pdf', '카페 하루/2026-11-03 카페 하루 회의록.hwp',
+    '2026-11-04 견적서 요청 메일.eml',
+  ].sort());
+});
+
+test('사업별 정리법은 사업마다 모으고 이름을 사업 이름으로 시작하게 한다', () => {
+  const list = [
+    'AI_서비스 기획안.pptx', 'AI 챗봇 견적서 최종.xlsx', '[AI] 로드맵.xlsx', '서비스 소개 AI.pptx', '교육_강사 명단.xlsx', '교육 일정표.hwp', '교육-만족도 조사.docx', '교육 AI 활용안.hwp', '사무실 임대 계약서.pdf', '메모.txt',
+  ];
+  const after = [
+    'AI/AI_로드맵.xlsx', 'AI/AI_서비스_기획안.pptx', 'AI/AI_서비스_소개.pptx', 'AI/AI_챗봇_견적서_최종.xlsx', '교육/교육_AI_활용안.hwp', '교육/교육_강사_명단.xlsx', '교육/교육_일정표.hwp', '교육/교육_만족도_조사.docx',
+    '문서/메모.txt', '문서/사무실_임대_계약서.pdf',
+  ].sort();
+  expect(tidied(list, way('section'))).toEqual(after);
+  // 이미 있는 폴더를 먼저 쓴다. 하나뿐이어도 그 사업의 폴더로 간다.
+  expect(tidied(['01_AI사업/킥오프 회의록.hwp', '02_교육사업/강의안.pptx', 'AI_제안서.pptx', '강사 계약 교육사업.hwp', '컨설팅 AI 1차.pdf'], way('section', { scope: 'names' }))).toEqual([
+    '01_AI사업/AI_제안서.pptx', '01_AI사업/AI_컨설팅_1차.pdf', '01_AI사업/AI_킥오프_회의록.hwp', '02_교육사업/교육_강의안.pptx', '02_교육사업/교육사업_강사_계약.hwp',
+  ]);
+  // 말해 준 사업은 하나뿐이어도 폴더를 만든다.
+  expect(tidied(['컨설팅 제안서.pptx', 'AI 제안서.pptx', '로고.ai', '메모.txt'], grant(wish(), hear('사업은 AI, 컨설팅')!, FIRST_WISH))).toEqual(['AI/AI_제안서.pptx', '로고.ai', '메모.txt', '컨설팅/컨설팅_제안서.pptx']);
+});
+
+test('사업 폴더에 많이 모이면 달마다 나누고, 쓰던 방법이 있으면 그대로 따른다', () => {
+  const at = (name: string, month: number, day: number): [string, Made] => [name, { size: month * 100 + day, modified: new Date(2026, month - 1, day, 9).getTime() }];
+  const many = Array.from({ length: 12 }, (_, n) => at(`AI_${'가나다라마바사아자차카타'[n]}안.hwp`, 1 + (n % 3), 1 + n));
+  const others = [at('교육_명단.xlsx', 1, 20), at('교육_일정.hwp', 2, 21), at('교육_교재.pdf', 3, 22)];
+  const dirs = (paths: string[]) => [...new Set(paths.map((path) => path.slice(0, Math.max(0, path.lastIndexOf('/')))))].sort();
+  expect(dirs(tidied([...many, ...others], way('section')))).toEqual(['AI/2026-01', 'AI/2026-02', 'AI/2026-03', '교육']);
+  // 사업 하나의 폴더를 정리하면 바로 달마다 나눈다.
+  const inside = tidied([...many, at('회의록.hwp', 2, 25)], way('section'), 'AI사업');
+  expect(dirs(inside)).toEqual(['2026-01', '2026-02', '2026-03']);
+  expect(inside).toContain('2026-02/AI_회의록.hwp');
+  // 하루마다 폴더를 만들어 왔으면 새것도 그렇게 한다.
+  expect(tidied([at('AI사업/20260105/AI_가안.hwp', 1, 5), at('AI사업/20260112/AI_나안.hwp', 1, 12), ['AI_다안 2026-01-12.hwp', { size: 7 }], at('AI_라안.hwp', 1, 19)], way('section'))).toEqual([
+    'AI사업/20260105/AI_가안.hwp', 'AI사업/20260112/AI_나안.hwp', 'AI사업/20260112/AI_다안_2026-01-12.hwp', 'AI사업/20260119/AI_라안.hwp',
+  ]);
+});
+
+test('사진 정리법은 행사 폴더의 이름과 번호로 짓고, 나중에 넣은 사진은 그다음 번호를 받는다', () => {
+  const shot = (n: number, day = 12): [string, Made] => [`IMG_${1000 + n}.JPG`, { size: 5000 + n, detail: { taken: `2026-08-${day}T1${n % 10}:00:00` } }];
+  const list = [...Array.from({ length: 8 }, (_, n) => shot(n)), ['수아 생일 케이크.jpg', { size: 77, modified: new Date(2026, 7, 12, 9).getTime() }] as [string, Made]];
+  const after = tidied(list, way('photo'), '제주 여행 2026');
+  expect(after.slice(0, 2)).toEqual(['2026-08-12/2026-08-12 제주 여행 001.jpg', '2026-08-12/2026-08-12 제주 여행 002.jpg']);
+  expect(after).toContain('2026-08-12/수아 생일 케이크.jpg');
+  const more = tidied([...after.map((path, n): [string, Made] => [path, { size: 100 + n }]), shot(30)], way('photo'), '제주 여행 2026');
+  expect(more).toContain('2026-08-12/2026-08-12 제주 여행 009.jpg');
+  // 폴더의 이름이 날짜나 ‘사진’뿐이면 찍은 때로 짓는다.
+  expect(tidied(list, way('photo'), '카메라')).toContain('2026-08-12/2026-08-12 100000.jpg');
+  // 있던 폴더가 무엇에 관한 것이면 그 이름을 쓴다.
+  expect(tidied(['가족 모임/IMG_2001.JPG', '가족 모임/IMG_2002.JPG'], way('photo', { scope: 'names' })).map((path) => path.slice(6))).toEqual(['2026-11-02 가족 모임 001.jpg', '2026-11-03 가족 모임 002.jpg']);
+});
+
+test('수업 자료 정리법은 차례를 두 자리로 맞춘다', () => {
+  expect(tidied(['선형대수 3주차 과제.hwp', '과제 선형대수 12주차.hwp', '선형대수 10주차 강의.pdf', '알고리즘 week 4 lecture.pdf', '알고리즘 필기.txt', '알고리즘 실습.zip'], way('study'))).toEqual([
+    '선형대수/선형대수 03주차 과제.hwp', '선형대수/선형대수 10주차 강의.pdf', '선형대수/선형대수 12주차 과제.hwp', '알고리즘/알고리즘 week 04 lecture.pdf', '알고리즘/알고리즘 실습.zip', '알고리즘/알고리즘 필기.txt',
+  ]);
+});
+
+test('한 거래처의 것이 대부분이어도 따로 모으고, 그 안에서 문서의 종류로 또 나눈다', () => {
+  const names = [
+    '견적서_카페하루 20261103.xlsx', '카페 하루 계약서.pdf', '카페 하루 견적서 최종.xlsx', '카페 하루 메뉴판.hwp', '카페 하루 로고.png', '카페 하루 간판 시안.png', '카페 하루 매장 사진.jpg', '회의록 카페 하루 11월 20일.hwp',
+    '카페 하루 회의록 2026.12.01.hwp', '카페하루 회의록 1202.hwp', '봄 이벤트 기획안.pptx', '봄 이벤트 예산.xlsx', '봄 이벤트 보고서.docx', '세금계산서 2026-11.pdf',
+  ];
+  const { steps } = plan(factsOf(tree(names)), way('work'));
+  expect(steps.folders.toSorted()).toEqual(['봄 이벤트', '카페 하루', '카페 하루/계약과 견적', '카페 하루/이미지', '카페 하루/회의록']);
+});
+
+test('한 폴더에 많이 모이면 그 안에서 또 나눈다', () => {
+  const all = (name: string, count: number, ext: string) => Array.from({ length: count }, (_, n) => `${name} ${'가나다라마바사아자차카타'[n]}동${ext}`);
+  const list = [...all('카페 하루 견적서', 5, '.xlsx'), ...all('카페 하루 회의록', 4, '.hwp'), '카페 하루 메뉴판.pdf', ...all('봄 행사 포스터', 6, '.png'), '메모.txt'];
+  const after = tidied(list, way('work', { scope: 'all' }));
+  const foldersIn = (paths: string[]) => [...new Set(paths.map((path) => path.slice(0, Math.max(0, path.lastIndexOf('/')))))].sort();
+  expect(foldersIn(after)).toEqual(['', '봄 행사 포스터', '카페 하루', '카페 하루/견적서', '카페 하루/회의록']);
+  // 안에 맞는 폴더가 있으면 하나뿐이어도 거기에 넣는다.
+  const more = tidied([...after.map((path, n): [string, Made] => [path, { size: 100 + n }]), '카페 하루 견적서 새로.xlsx', '카페 하루 일정.txt'], way('work'));
+  expect(more.filter((path) => /새로|일정/.test(path)).map((path) => path.slice(0, path.lastIndexOf('/'))).sort()).toEqual(['카페 하루', '카페 하루/견적서']);
+  expect(foldersIn(tidied(list, way('work', { deep: false })))).toEqual(['', '봄 행사 포스터', '카페 하루']);
+  // 여러 해의 영수증은 해마다, 그 안에서 달마다 나눈다. 한 달 것뿐인 해는 더 나누지 않는다.
+  const bills = [[2024, 5], [2025, 1], [2025, 2], [2025, 3], [2025, 4], [2025, 8], [2026, 1], [2026, 2]].map(([year, month], n): [string, Made] => [`상점${n} 영수증.pdf`, { modified: new Date(year!, month! - 1, 9).getTime(), size: 10 + n }]);
+  expect(foldersIn(tidied(bills, way('proof', { scope: 'all' })))).toEqual(['2024', ...[1, 2, 3, 4, 8].map((n) => `2025/2025-0${n}`), '2026/2026-01', '2026/2026-02']);
+  expect(foldersIn(tidied(bills.slice(6), way('proof')))).toEqual(['2026-01', '2026-02']);
+  // 끝난 일은 해마다 나누고 그 안에서 무엇에 관한 것인지로 나눈다.
+  const past = [...all('카페 하루 견적서', 5, '.xlsx'), ...all('봄 행사 포스터', 6, '.png')].map((name, n): [string, Made] => [name, { modified: new Date(2025, n % 5, 3).getTime(), size: 10 + n }]);
+  expect(foldersIn(tidied(past, way('past', { scope: 'all' })))).toEqual(['2025/봄 행사 포스터', '2025/카페 하루']);
+});
+
+test('정리법을 알아보고, 든 것에 맞는 것을 권한다', () => {
+  for (const key of WAY_KEYS) expect(wayOf(way(key))).toBe(key);
+  expect(wayOf(FIRST_WISH)).toBe('auto');
+  expect(wayOf(wish({ stamp: true }))).toBeNull();
+  const asks = hear('엑셀은 그대로 둬')!.asks;
+  // 따로 부탁한 것은 정리법을 바꿔도 남는다.
+  expect(withWay(withWay(wish({ asks }), 'past'), 'work').asks).toEqual(asks);
+  expect(wayOf(grant(wish(), hear('업무 문서 정리법으로')!, FIRST_WISH))).toBe('work');
+  const suited = (list: string[]) => suits(plan(factsOf(tree(list)), wish()).items);
+  expect(suited(['IMG_1.JPG', 'IMG_2.JPG', 'IMG_3.JPG', 'IMG_4.MOV', '메모.txt'])).toBe('photo');
+  expect(suited(['카페 영수증.pdf', '10월 영수증.pdf', '세금계산서 11월.pdf', '급여명세서.pdf', '메모.txt'])).toBe('proof');
+  expect(suited(['카페 견적서.pdf', '회의록 1.hwp', '봄 제안서.pptx', '메모.txt', 'a.png'])).toBe('work');
+  expect(suited(['AI_견적서.pdf', 'AI_회의록.hwp', 'AI_로드맵.pptx', '교육_명단.xlsx', '교육_일정.hwp', '교육_계약서.pdf', '메모.txt'])).toBe('section');
+  expect(suited(['setup.exe', 'tool.msi', 'a.png', '메모.txt', 'b.zip', '음악.mp3'])).toBe('got');
+  expect(suited(['a.txt', 'IMG_1.JPG'])).toBe('auto');
+});
+
 test('처음에는 흩어진 파일만 다루고, 고르면 하위 폴더까지 다룬다', () => {
   const list = ['모음/20261103_회의록.hwp', '모음/IMG_20261104_101010.jpg', '새 폴더/강아지.jpg', '새 폴더/쿠팡 영수증.pdf', '카페 하루/메뉴/a_b.pdf', '사진/바다.jpg', '사진/일정표.hwp', '이마트 영수증.pdf', '고양이.jpg'];
   expect(tidied(list)).toEqual(['모음/20261103_회의록.hwp', '모음/IMG_20261104_101010.jpg', '사진/고양이.jpg', '사진/바다.jpg', '사진/일정표.hwp', '새 폴더/강아지.jpg', '새 폴더/쿠팡 영수증.pdf', '이마트 영수증.pdf', '카페 하루/메뉴/a_b.pdf']);
@@ -342,11 +549,12 @@ function dice(seed: number) {
 const SUBJECTS = ['카페 하루', '카페하루', '봄_이벤트', '마케팅 계획', '제주 여행', '우리집', 'Project Alpha', '3학년 2반', '이준호', 'summer-camp', '2026 예산'];
 const THINGS = ['영수증', '견적서', '계약서', '회의록', '메뉴판', '로고', '일정표', '보고서', 'invoice', '사진', '발표자료', '정산', '매뉴얼', '출석부', '안내문'];
 const ENDS = ['', '', '', ' 최종', '_최종', ' 진짜최종', '_수정', ' v2', '_v3', ' (1)', ' (2)', ' - 복사본', '_final', ' 수정본 (1)', '최종최종', ' ver.2', '_초안'];
+const LEADS = [null, null, '영수증', '하루 상사\n견 적 서\n작성일 2026-11-03', '표준근로계약서', '회의록(1차)', '모두 함께해요\n다음 줄'];
 const EXTS = ['.hwp', '.pdf', '.docx', '.xlsx', '.pptx', '.jpg', '.PNG', '.txt', '.zip', '.mp4', '.psd', '.JPG', '.heic', '.mp3', '.exe', '.xyz'];
-const FOLDERS = ['사진', '이미지', '문서', '새 폴더', '새 폴더 (2)', '카페 하루', '영수증', '2026-10', '2026-11', '기타', 'ㅇㅇ', '01_기획', '02 디자인', 'Photos', '카페 하루 (1)', '제주 여행', 'backup'];
+const FOLDERS = ['사진', '이미지', '문서', '새 폴더', '새 폴더 (2)', '카페 하루', '영수증', '2026-10', '2026-11', '기타', 'ㅇㅇ', '01_기획', '02 디자인', 'Photos', '카페 하루 (1)', '제주 여행', 'backup', '사진 (2)', '카페하루', '2026.10', '2026-10 (2)', '문서 - 복사본', '2026-11-01~05', '이전 판'];
 
 /** 사람이 어질러 놓은 것처럼 이름을 짓는다. */
-function messyName({ one, chance, upTo }: ReturnType<typeof dice>): string {
+function messyName({ one, chance, upTo }: ReturnType<typeof dice>, mixed: boolean): string {
   const two = (n: number) => String(n).padStart(2, '0');
   const [month, day] = [two(9 + upTo(2)), two(1 + upTo(27))];
   const clock = `${two(upTo(23))}${two(upTo(59))}${two(upTo(3))}`;
@@ -359,12 +567,13 @@ function messyName({ one, chance, upTo }: ReturnType<typeof dice>): string {
     ]);
   }
   const date = one([`2026${month}${day}`, `2026-${month}-${day}`, `26${month}${day}`, `2026.${month}.${day}`, `2026년 ${+month}월 ${+day}일`, `${+month}월${+day}일`, `(2026.${month}.${day})`, `2026-${month}`]);
-  const [gap, body] = [one([' ', '_', '-', ' ']), `${one(SUBJECTS)}${one([' ', '_', '', ' - '])}${one(THINGS)}`];
+  const [gap, sep, subject, thing] = [one([' ', '_', '-', ' ']), one([' ', '_', '', ' - ']), one(SUBJECTS), one(THINGS)];
+  const body = !mixed || chance(0.4) ? `${subject}${sep}${thing}` : one([`${thing}${sep}${subject}`, `${thing}(${subject})`, `[${thing}] ${subject} 1차`, `${subject} ${1 + upTo(14)}주차 ${thing}`, `${thing} ${upTo(12)}강 ${subject}`, `${thing} 요청 ${subject}`]);
   const name = chance(0.45) ? (chance(0.5) ? `${date}${gap}${body}` : `${body}${gap}${date}`) : body;
   return `${chance(0.1) ? `${upTo(12)}. ` : ''}${name}${one(ENDS)}${one(EXTS)}`;
 }
 
-function messy(seed: number): Tree {
+function messy(seed: number, mixed = false): Tree {
   const roll = dice(seed);
   const all: Tree = new Map();
   const dirs = [''];
@@ -376,13 +585,13 @@ function messy(seed: number): Tree {
   const seen = new Set<string>();
   for (let n = 3 + roll.upTo(60); n > 0; n -= 1) {
     const dir = roll.chance(0.6) ? '' : roll.one(dirs);
-    const path = `${dir}${dir && '/'}${messyName(roll)}`;
+    const path = `${dir}${dir && '/'}${messyName(roll, mixed)}`;
     if (seen.has(path.toLowerCase()) || dirs.some((one) => one.toLowerCase() === path.toLowerCase())) continue;
     seen.add(path.toLowerCase());
     const taken = roll.chance(0.3) ? `2026-1${roll.upTo(1)}-0${1 + roll.upTo(8)}T0${roll.upTo(9)}:0${roll.upTo(2)}:00` : null;
     all.set(path, {
       size: 1 + roll.upTo(300), modified: START - roll.upTo(40) * DAY + roll.upTo(3) * 3_600_000,
-      detail: { taken: /\.(jpe?g|heic)$/i.test(path) ? taken : null, title: roll.chance(0.6) ? `${roll.one(SUBJECTS)} ${roll.one(THINGS)}` : null },
+      detail: { taken: /\.(jpe?g|heic)$/i.test(path) ? taken : null, title: roll.chance(0.6) ? `${roll.one(SUBJECTS)} ${roll.one(THINGS)}` : null, lead: /\.(hwp|pdf|docx|xlsx|txt)$/.test(path) ? roll.one(LEADS) : null },
     });
   }
   return all;
@@ -393,15 +602,22 @@ const drawn = (all: Tree) => [...all.keys()].sort().join('\n');
 
 const filesIn = (all: Tree) => [...all.keys()].filter((path) => !path.endsWith('/') && !path.endsWith('desktop.ini')).length;
 
+const OLDER = hear('이전 판은 따로 모아 줘')!.asks;
+
 test('어떤 폴더를 정리해도 덮어쓰거나 잃는 파일이 없고, 두 번 정리하면 바꿀 것이 없다', () => {
   const wishes: Partial<Wish>[] = [
     {}, { scope: 'names' }, { scope: 'all' }, { split: 'kind' }, { split: 'date' }, { split: 'keep', scope: 'names' }, { split: 'kind', scope: 'all' }, { split: 'date', scope: 'all' },
     { style: { shape: 'plain', place: 'back', gap: '_' } }, { style: { shape: 'korean', gap: '-' }, scope: 'names' }, { style: { shape: 'short', place: 'back' }, scope: 'all' }, { stamp: true }, { off: ['same', 'gap', 'title'], scope: 'all' },
-    { off: ['date', 'camera', 'vague'], scope: 'names' }, { off: ['copy', 'version', 'empty', 'nested'] },
+    { off: ['date', 'camera', 'vague'], scope: 'names' }, { off: ['copy', 'version', 'empty', 'nested'] }, { off: ['merge', 'empty'] },
+    { split: 'event' }, { split: 'event', scope: 'all' }, { split: 'event', scope: 'all', style: { shape: 'plain' } }, { asks: OLDER }, { asks: OLDER, scope: 'all' }, { asks: OLDER, split: 'kind', scope: 'all' }, { asks: OLDER, split: 'keep' },
+    { asks: hear('사진은 행사별로 나눠 줘')!.asks, scope: 'all' }, { asks: hear('한 달 넘은 것은 보관 폴더로')!.asks, scope: 'all' },
   ];
-  for (let seed = 1; seed <= 900; seed += 1) {
-    const more = wishes[seed % wishes.length]!;
-    const before = messy(seed);
+  /** 정리법마다 다른 짜임은 낱말의 차례가 뒤섞인 이름으로 본다. */
+  const ways = [...(['section', 'work', 'proof', 'photo', 'study', 'past'] as const).flatMap((key) => (['here', 'names', 'all'] as const).map((scope) => way(key, { scope }))), way('work', { off: ['gap', 'copy'] }), way('photo', { off: ['camera'], scope: 'all' })];
+  for (let seed = 1; seed <= 1600; seed += 1) {
+    const mixed = seed > 1000;
+    const more = mixed ? ways[seed % ways.length]! : wishes[seed % wishes.length]!;
+    const before = messy(seed, mixed);
     const where = () => `${seed} ${JSON.stringify(more)}\n${drawn(before)}`;
     const first = plan(factsOf(before), wish(more));
     let after: Tree;

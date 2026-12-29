@@ -16,6 +16,7 @@ import { checkFolder, FolderPicker } from './FolderPicker';
 import { LoginDialog } from './LoginDialog';
 import { Notices } from './Notices';
 import { RenameMany } from './RenameMany';
+import { AskServer, AskUpload } from './ServerDialogs';
 import { SettingsDialog } from './SettingsDialog';
 import { PackDialog, Unlock } from './ZipDialogs';
 import { Installing } from '../Update';
@@ -25,6 +26,9 @@ import { Button } from '../parts';
 export function Dialogs() {
   const dialog = useUi((state) => state.dialog);
   const question = useUi((state) => state.question);
+  const serverAsks = useUi((state) => state.serverAsks);
+  // 다른 것을 묻는 동안에는 기다린다.
+  const edited = useUi((state) => (state.question || state.serverAsks ? undefined : state.edited[0]));
   const clash = useCore((state) => state.jobs.find((job) => job.phase === 'needsDecision' && job.window === state.window));
   const installing = useCore((state) => state.update.phase === 'installing');
   return (
@@ -32,10 +36,12 @@ export function Dialogs() {
       {(clash || dialog) && <Scrim />}
       {clash && <Conflicts key={clash.id} job={clash} />}
       {dialog && <One dialog={dialog} />}
-      {(question || installing) && <Scrim top />}
+      {(question || serverAsks || edited || installing) && <Scrim top />}
       {question?.kind === 'login' && <LoginDialog key={question.connection.id} {...question} />}
       {question?.kind === 'allow' && <Allow answer={question.answer} />}
       {question?.kind === 'unlock' && <Unlock key={question.path} {...question} />}
+      {serverAsks && <AskServer key={`${serverAsks.task} ${serverAsks.question.kind}`} {...serverAsks} />}
+      {edited && <AskUpload key={edited.id} {...edited} />}
       {installing && <Installing />}
     </>
   );

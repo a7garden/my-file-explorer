@@ -1,11 +1,12 @@
 /** 폴더에서 찾은 것을 정리하기 좋게 미리 읽어 둔다. 한 번 읽은 것은 규칙을 바꿀 때마다 다시 쓴다. */
 
-import type { TidyFile, TidyLook } from '../../bindings/core';
+import type { TidyDetail, TidyFile, TidyLook } from '../../bindings/core';
 import { kindOf } from '../kinds';
 import { extOf, splitName } from '../paths';
-import { dayOf, findDay, type Day, type Found } from './dates';
-import { mend, readName, type Name } from './names';
-import { groupOf, groupOfFolder, isUnnamed, isVague, keyOf, speaksOf, spellOf, useOf, useOfFolder, type Group, type Named, type Spell } from './topics';
+import { dayOf, findDay, spanIn, writeDay, type Day, type Found } from './dates';
+import type { Form } from './forms';
+import { mend, readName, withoutCopy, type Name } from './names';
+import { groupOf, groupOfFolder, headIn, isCommon, isUnnamed, isVague, keyOf, speaksOf, spellOf, useOf, useOfFolder, type Group, type Named, type Spell } from './topics';
 
 /** 파일을 그대로 두는 까닭 */
 export type Left = 'shortcut' | 'code' | 'partial' | 'hidden';
@@ -23,6 +24,10 @@ export interface Item extends Named {
   lead: Item | null;
   /** 뜻 없는 이름이라 문서의 첫 줄에서 이름을 가져왔는지 */
   titled: boolean;
+  /** `자료.zip.001`처럼 나눈 압축 파일의 조각인지. 이름이 하나라도 달라지거나 흩어지면 풀 수 없다. */
+  part: boolean;
+  /** 고른 짜임대로 낱말을 다시 놓았으면 그 짜임 */
+  forms: readonly Form[];
 }
 
 /** 열쇠가 같은 것끼리 모은다. */
@@ -68,6 +73,24 @@ function paperOf({ words, day, tail }: Name, at: number, group: Group | null): s
   return words.length ? `${keyOf(words.join(''))}|${day ? `${day.year}-${day.month}-${day.day ?? ''}` : ''}|${number}` : String(at);
 }
 
+const PIECE = /\.(?:part\d+\.rar|r\d\d|z\d\d|\d{3})$/i;
+
+/** 나눈 압축 파일의 조각은 첫 조각을 따라다니게 한다. */
+function joinParts(items: Item[]) {
+  const setOf = ({ file }: Item) => `${file.folder}/${file.name.replace(PIECE, '').replace(/\.(?:zip|rar)$/i, '').toLowerCase()}`;
+  const isPiece = ({ file, group }: Item) => PIECE.test(file.name) && (group === 'archive' || /\.(?:part\d+\.rar|r\d\d|z\d\d)$/i.test(file.name));
+  const sets = new Map<string, Item[]>();
+  for (const item of items) if (isPiece(item)) gather(sets, setOf(item), item);
+  if (!sets.size) return;
+  // `자료.z01`의 마지막 조각은 그냥 `자료.zip`이다.
+  for (const item of items) if (!isPiece(item) && /\.(?:zip|rar)$/i.test(item.file.name)) sets.get(setOf(item))?.push(item);
+  for (const [key, list] of sets) {
+    const [first, ...rest] = list;
+    for (const item of list) Object.assign(item, { part: true, unit: key });
+    for (const item of rest) item.lead = first!;
+  }
+}
+
 const readItems = new WeakMap<TidyLook, Item[]>();
 
 export function itemsOf(look: TidyLook): Item[] {
@@ -83,13 +106,14 @@ export function itemsOf(look: TidyLook): Item[] {
     // 뜻 없는 이름이 우연히 같은 것은 서로 다른 문서다.
     const unit = `${file.folder}/${splitName(file.name, false)[0].toLowerCase()}${name.blank ? extOf(file.name) : ''}`;
     const item: Item = {
-      at, file, name, words, unit, use: name.made || name.blank ? null : useOf(words), left: leftOf(file, programs.has(file.folder)), lead: null, titled: false,
+      at, file, name, words, unit, use: name.made || name.blank ? null : useOf(words), left: leftOf(file, programs.has(file.folder)), lead: null, titled: false, part: false, forms: [],
       group: captured && (kind === 'image' || kind === 'video') ? 'capture' : kind, paper: paperOf(name, at, kind),
     };
     gather(units, unit, item);
     return item;
   });
   for (const unit of units.values()) if (unit.length > 1) for (const item of unit) item.lead = leadOf(item, unit);
+  joinParts(items);
   readItems.set(look, items);
   return items;
 }
@@ -105,18 +129,53 @@ export function titleFrom(line: string): string {
   return (cut.includes(' ', 10) ? cut.slice(0, cut.lastIndexOf(' ')) : cut.slice(0, TITLE)).replace(/[\s\-–—,.:;([]+$/, '');
 }
 
-/** 뜻 없는 이름의 문서를 첫 줄의 이름을 가진 것처럼 본다. 첫 줄에도 쓸 말이 없으면 그대로다. */
-export function titled(item: Item, line: string | null | undefined): Item {
-  if (!line || !item.name.blank) return item;
-  const title = titleFrom(line);
-  if (title.length < 2 || !/[a-z가-힣]{2}/i.test(title)) return item;
+/** 이름만 보고는 무슨 문서인지 알 수 없는 것. ‘스캔0001’, ‘문서1’, ‘자료 최종’ */
+export const isMute = ({ group, use, words, name }: Item) => group === 'document' && !use && (name.blank || name.made !== null || words.every(isCommon));
+
+/** 이런 말이 든 줄의 날짜는 문서를 만든 날이다. */
+const DATED = /작성|발행|발급|거래|계약|일자|날짜|date/i;
+
+/** 문서에 적힌, 만든 날. 기간이나 납부 마감일일 수도 있어서 무슨 날짜인지 적혀 있을 때만 믿는다. */
+function dayInside(lead: string, near: number): Day | null {
+  for (const line of lead.split('\n').slice(0, 30)) {
+    const found = DATED.test(line) ? findDay(line, near) : null;
+    if (found && found !== 'many' && found.day && /(?:19|20)\d\d/.test(line.slice(found.from, found.to))) return found;
+  }
+  return null;
+}
+
+/** 이름에는 없고 안에 적힌 것을 이름에 적힌 것처럼 본다. 안에도 쓸 말이 없으면 그대로다. */
+export function titled(item: Item, detail: TidyDetail | undefined, renames: boolean): Item {
+  if (!detail || !(isMute(item) || item.name.blank)) return item;
+  const head = item.group === 'document' ? headIn(detail.lead ?? '') : null;
   const { name: old, file } = item;
-  // 원래 이름에 날짜만 적혀 있었으면 그 날짜는 남긴다.
-  const day = old.day && !findDay(title, file.modified) ? `${old.text.slice(old.day.from, old.day.to)} ` : '';
-  const name = readName(`${day}${title}${old.ext}`, file.modified);
-  if (name.blank || name.made) return item;
+  const first = old.blank && detail.title ? titleFrom(detail.title) : '';
+  const isLine = first.length > 1 && /[a-z가-힣]{2}/i.test(first);
+  const known = useOf((head ?? '').toLowerCase().split(' '));
+  // 폴더는 쓰임을 보고 정한다. 쓰임이 새 이름에 없으면 다음에 정리할 때 다른 폴더로 간다.
+  const speaks = isLine && extOf(file.name) !== 'pdf' ? (!known || useOf(first.toLowerCase().split(/[\s_]+/)) ? first : `${first} ${head}`) : (head ?? (isLine ? first : ''));
+  // 이름이 같아도 안에 적힌 것이 다르면 다른 문서다.
+  const informed = item.use || !known ? item : { ...item, use: known, paper: `${old.blank ? item.at : item.paper}|${known.name}` };
+  if (!renames || !(old.blank || (old.made && head)) || !speaks || speaks.length > TITLE * 2) return informed;
+  // 원래 이름에 적힌 날짜는 남긴다. 스캔한 문서는 문서에 적힌 날을, 없으면 스캔한 날을 적는다.
+  const inside = head && !old.day ? dayInside(detail.lead!, file.modified) : null;
+  const when = old.day ? (old.made ? writeDay({ year: old.day.year, month: old.day.month, ...(old.day.day ? { day: old.day.day } : {}) }, 'dash') : old.text.slice(old.day.from, old.day.to))
+    : inside || old.made ? writeDay(inside ?? dayOf(old.epoch ?? file.modified), 'dash') : '';
+  const name = readName(`${when && !findDay(speaks, file.modified) ? `${when} ` : ''}${speaks}${old.ext}`, file.modified);
+  if (name.blank || name.made) return informed;
   const words = name.words.map((word) => word.toLowerCase());
   return { ...item, name: { ...name, mended: false }, words, use: useOf(words), titled: true, paper: paperOf(name, item.at, item.group) };
+}
+
+/** 낱말의 자리만 바꾼 이름으로 다시 읽는다. 갈 폴더와 판의 번호도 바꾼 이름을 보고 정해야 두 번 정리할 일이 없다. */
+export function reworded(item: Item, text: string, form?: Form): Item {
+  const name = readName(`${text}${item.name.ext}`, item.file.modified);
+  const words = name.words.map((word) => word.toLowerCase());
+  const [before, after] = [paperOf(item.name, item.at, item.group), paperOf(name, item.at, item.group)];
+  return {
+    ...item, name: { ...name, mended: item.name.mended }, words, use: useOf(words) ?? item.use, forms: form ? [...item.forms, form] : item.forms,
+    paper: item.paper.startsWith(before) ? after + item.paper.slice(before.length) : after,
+  };
 }
 
 /** 사람이 말로 지은 이름인지 */
@@ -135,8 +194,11 @@ export function respelled(items: Item[], folders: Spot[]): { items: Item[]; spel
     const words = now.split(' ');
     return { ...item, words, use: useOf(words) };
   });
-  return { items: changed.map((item) => (item.lead && changed[item.lead.at] !== item.lead ? { ...item, lead: changed[item.lead.at]! } : item)), spell };
+  return { items: relead(changed), spell };
 }
+
+/** 하나씩 고쳐 읽은 다음에, 앞장서는 파일도 고쳐 읽은 것을 가리키게 한다. */
+export const relead = (items: Item[]) => items.map((item) => (item.lead && items[item.lead.at] !== item.lead ? { ...item, lead: items[item.lead.at]! } : item));
 
 /** 사람들이 부르는 말로 확장자를 찾는다. */
 const CALLED: [string, string][] = [
@@ -149,12 +211,43 @@ const BY_CALL = new Map(CALLED.flatMap(([names, exts]) => names.split(' ').map((
 const extsOf = (key: string) => BY_CALL.get(key) ?? BY_CALL.get(key.replace(/파일$/, '')) ?? null;
 const groupCalled = (what: string) => groupOfFolder(what) ?? groupOfFolder(what.replace(/\s*파일$/, ''));
 
+// ── 오래된 것과 큰 것 ─────────────────────────────────────────
+
+const COUNTS: Record<string, number> = { 한: 1, 두: 2, 세: 3, 네: 4 };
+const THING = '(?: ?(?:것|거|파일)(?:들)?)?(?: (.+))?$';
+const OLD = new RegExp(`^(\\d+|한|두|세|네) ?(년|달|개월|주일|주|일)(?:이|간)? ?(?:넘은|넘게 지난|지난|이상 ?(?:된|지난))${THING}`);
+const BIG = new RegExp(`^(\\d+(?:\\.\\d+)?) ?(kb|mb|gb|킬로|메가|기가)(?:바이트)?(?:가|이|를|보다|이상)? ?(넘는|넘은|큰|이상인|인|작은|안 되는|이하인|미만인)${THING}`, 'i');
+const UNITS: Record<string, number> = { kb: 1 << 10, 킬로: 1 << 10, mb: 1 << 20, 메가: 1 << 20, gb: 1 << 30, 기가: 1 << 30 };
+
+/** ‘1년 넘은 것’, ‘100MB 넘는 동영상’처럼 고친 때나 크기로 부른 것이면 그것만 고르는 법. 오늘부터 거꾸로 센다. */
+function measured(what: string): { by: 'age' | 'size'; test: (item: Item) => boolean } | null {
+  const [old, count, unit, some] = OLD.exec(what.trim()) ?? [];
+  if (old) {
+    const [n, at] = [COUNTS[count!] ?? Number(count), new Date()];
+    if (unit === '년') at.setFullYear(at.getFullYear() - n);
+    else if (unit === '달' || unit === '개월') at.setMonth(at.getMonth() - n);
+    else at.setDate(at.getDate() - n * (unit === '일' ? 1 : 7));
+    const [before, matches] = [at.getTime(), some ? matcherOf(some) : () => true];
+    return { by: 'age', test: (item) => item.file.modified < before && matches(item) };
+  }
+  const [big, size, scale, side, more] = BIG.exec(what.trim()) ?? [];
+  if (!big) return null;
+  const [edge, matches] = [Number(size) * UNITS[scale!.toLowerCase()]!, more ? matcherOf(more) : () => true];
+  const isUnder = /작은|안|이하|미만/.test(side!);
+  return { by: 'size', test: (item) => (isUnder ? item.file.size < edge : item.file.size >= edge) && matches(item) };
+}
+
+/** 고친 때나 크기로 부른 것이면 어느 쪽인지. 모을 폴더의 이름을 지을 때 쓴다. */
+export const measureOf = (what: string) => measured(what)?.by ?? null;
+
 /** 이름에 든 말이 아니라 파일의 종류나 쓰임을 부르는 말인지 */
 export const isKnownKind = (what: string) =>
-  extsOf(keyOf(what)) !== null || groupCalled(what) !== null || /^[a-z\d]{2,5}$/i.test(what) || useOf([what])?.word === what;
+  measureOf(what) !== null || extsOf(keyOf(what)) !== null || groupCalled(what) !== null || /^[a-z\d]{2,5}$/i.test(what) || useOf([what])?.word === what;
 
 /** ‘영수증’, ‘엑셀’, ‘사진’, ‘pdf’, ‘2025년 10월’처럼 부른 말에 맞는 파일인지. 부탁을 들을 때 쓴다. */
 export function matcherOf(what: string): (item: Item) => boolean {
+  const measure = measured(what);
+  if (measure) return measure.test;
   const key = keyOf(what);
   const parts = mend(what).toLowerCase().trim().split(/\s+/);
   const exts = extsOf(key) ?? [key.replace(/파일$/, '')];
@@ -189,12 +282,18 @@ export interface Spot {
   use: string | null;
   /** 이름이 통째로 날짜일 때만 있다. 연도만 있으면 달이 0이다. */
   day: (Day & { shape: Found['shape'] | 'year' }) | null;
+  /** 이름이 하루나 이어진 며칠로 시작하면 그 첫날과 끝날의 번호 */
+  span: { from: number; to: number } | null;
+  /** ‘사진 (2)’처럼 복사본 표시가 붙었는지 */
+  copied: boolean;
+  /** 이 열쇠가 같은 폴더는 이름만 다르게 적은 같은 폴더다. 뜻 없는 이름이면 빈 글자다. */
+  twin: string;
   vague: boolean;
   unnamed: boolean;
 }
 
 /** `01_기획`의 번호. `03_2026-09`처럼 날짜 앞에 붙이기도 한다. */
-const NUMBER = /^(\d{1,3})(?:([._)\-\s]+)(?=\D)|([._)\s]+)(?=20\d\d(?!\d)))/;
+const NUMBER = /^(\d{1,3})(?:([._)\-\s]+)(?=\D)|([._)\s]+)(?=20\d\d(?!\d)|\d{6}(?:\d\d)?(?!\d)))/;
 
 /** 이름이 `2026`, `2026년`, `2026-12`, `2026년 12월`인 폴더 */
 function dayOfFolder(name: string): Spot['day'] {
@@ -209,11 +308,17 @@ export function readSpot(path: string, name: string): Spot {
   const text = mend(name).trim();
   const [all, digits, before, beforeDay] = NUMBER.exec(text) ?? [];
   const label = all ? text.slice(all.length) : text;
+  // ‘사진 (2)’도 사진을 모아 둔 곳이다.
+  const plain = withoutCopy(label);
   const { words } = readName(label, Date.now());
   const small = words.map((word) => word.toLowerCase());
+  const [day, vague] = [dayOfFolder(plain), isVague(text)];
+  // ‘1.2’와 ‘12’는 다르다. 글자 사이의 칸만 가리지 않는다.
+  const same = day ? `${day.year}-${day.month}` : plain.toLowerCase().replace(/(?<=\p{L})[\s_-]+(?=\p{L})/gu, '');
   return {
-    path, name, label, words: small, key: keyOf(label), number: digits ? { value: +digits, width: digits.length, gap: (before ?? beforeDay)! } : null,
-    group: groupOfFolder(label), use: useOfFolder(small), day: dayOfFolder(label), vague: isVague(text), unnamed: isUnnamed(text),
+    path, name, label, words: small, key: keyOf(plain), number: digits ? { value: +digits, width: digits.length, gap: (before ?? beforeDay)! } : null,
+    group: groupOfFolder(plain), use: useOfFolder(small), day, span: day ? null : spanIn(plain), copied: plain !== label, twin: vague ? '' : `${digits ? +digits : ''}|${same}`,
+    vague, unnamed: isUnnamed(text),
   };
 }
 
@@ -224,4 +329,17 @@ export function spotsOf(look: TidyLook): Spot[] {
   let spots = readSpots.get(look);
   if (!spots) readSpots.set(look, (spots = look.folders.map(({ path }) => readSpot(path, path.slice(path.lastIndexOf('/') + 1)))));
   return spots;
+}
+
+/** 곁에 이름이 같은 뜻인 폴더가 있어서 하나로 합칠지도 모르는 폴더와, 그 안의 폴더 */
+export function doublesIn(look: TidyLook): Set<number> {
+  const spots = spotsOf(look);
+  const twins = new Map<string, number[]>();
+  const placeOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+  spots.forEach(({ path, twin }, index) => index && twin && gather(twins, `${placeOf(path)}/${twin}`, index));
+  const paths = new Set([...twins.values()].flatMap((list) => (list.length > 1 ? list.map((index) => spots[index]!.path) : [])));
+  if (!paths.size) return new Set();
+  // 바깥 폴더가 먼저 온다.
+  spots.forEach(({ path }) => paths.has(placeOf(path)) && path && paths.add(path));
+  return new Set(spots.flatMap(({ path }, index) => (path && paths.has(path) ? [index] : [])));
 }

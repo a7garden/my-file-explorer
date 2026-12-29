@@ -1,16 +1,17 @@
 //! 옮기기 전에 할 일을 모두 적어 둔다. 같은 이름은 이때 찾아서 한 번에 묻는다.
 
-use super::engine::Volumes;
+use super::{
+    engine::Volumes,
+    look::{near_name, About, Eyes, What},
+};
 use crate::{
-    error::{AppError, At, ErrorCode, Result},
-    listing::millis,
-    model::{Conflict, ConflictChoice, Decision, FileBrief},
+    error::{AppError, ErrorCode, Result},
+    model::{Conflict, ConflictChoice, Decision},
     paths,
 };
 use serde::Deserialize;
 use std::{
     collections::{HashMap, HashSet},
-    fs::{self, Metadata},
     path::{Path, PathBuf},
 };
 use ts_rs::TS;
@@ -29,6 +30,8 @@ pub enum Target {
     Into(PathBuf),
     /// 정확히 이 경로로
     Exactly(PathBuf),
+    /// 정확히 이 경로로. 거기에 있는 것을 바꾸기로 이미 정했다
+    Over(PathBuf),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -67,6 +70,8 @@ pub struct Item {
     pub to: PathBuf,
     /// 다른 디스크로 옮기므로 복사한 뒤 원본을 지워야 한다
     pub across: bool,
+    /// 어느 한쪽이라도 서버에 있다
+    pub far: bool,
     pub nodes: Vec<Node>,
 }
 
@@ -75,12 +80,15 @@ pub struct Plan {
     pub items: Vec<Item>,
     pub conflicts: Vec<Conflict>,
     pub failures: Vec<(Pair, AppError)>,
+    /// 폴더를 가리키는 링크라서 두고 온 것
+    pub links: u32,
 }
 
 pub struct Planner<'a> {
-    pub mode: Mode,
-    pub volumes: &'a dyn Volumes,
-    pub cancelled: &'a dyn Fn() -> bool,
+    mode: Mode,
+    volumes: &'a dyn Volumes,
+    cancelled: &'a dyn Fn() -> bool,
+    eyes: &'a Eyes<'a>,
     plan: Plan,
     /// 이번 작업에서 이미 쓰기로 한 자리
     taken: HashSet<String>,
@@ -89,18 +97,38 @@ pub struct Planner<'a> {
 impl Pair {
     pub fn target(&self) -> PathBuf {
         match &self.to {
+            // 서버에는 Windows에서 쓸 수 없는 이름도 있다.
+            Target::Into(dir) if paths::is_remote(&self.from) && !paths::is_remote(dir) => {
+                dir.join(near_name(&paths::file_name(&self.from)))
+            }
             Target::Into(dir) => dir.join(self.from.file_name().unwrap_or_default()),
-            Target::Exactly(to) => to.clone(),
+            Target::Exactly(to) | Target::Over(to) => to.clone(),
         }
+    }
+
+    /// 담길 폴더
+    pub fn dir(&self) -> &Path {
+        match &self.to {
+            Target::Into(dir) => dir,
+            Target::Exactly(to) | Target::Over(to) => to.parent().unwrap_or(to),
+        }
+    }
+
+    pub fn is_far(&self) -> bool {
+        paths::is_remote(&self.from) || paths::is_remote(self.dir())
     }
 }
 
 impl<'a> Planner<'a> {
-    pub fn new(mode: Mode, volumes: &'a dyn Volumes, cancelled: &'a dyn Fn() -> bool) -> Self {
-        Self { mode, volumes, cancelled, plan: Plan::default(), taken: HashSet::new() }
+    pub fn new(mode: Mode, volumes: &'a dyn Volumes, cancelled: &'a dyn Fn() -> bool, eyes: &'a Eyes<'a>) -> Self {
+        Self { mode, volumes, cancelled, eyes, plan: Plan::default(), taken: HashSet::new() }
     }
 
     pub fn build(mut self, pairs: &[Pair]) -> Result<Plan> {
+        // 서버에 있는 것을 여럿 골랐으면 하나씩 묻지 않고 폴더를 한 번에 읽는다.
+        if let Some(pair) = pairs.iter().filter(|pair| paths::is_remote(&pair.from)).nth(2) {
+            let _ = self.eyes.there(&pair.from);
+        }
         for pair in pairs {
             match self.item(pair) {
                 Ok(Some(item)) => self.plan.items.push(item),
@@ -114,52 +142,78 @@ impl<'a> Planner<'a> {
 
     fn item(&mut self, pair: &Pair) -> Result<Option<Item>> {
         let from = &pair.from;
-        let meta = from.symlink_metadata().at(from)?;
+        if paths::is_remote(from) && paths::is_root(from) {
+            return Err(AppError::unsupported("서버 전체는 옮기거나 복사할 수 없습니다").at(from));
+        }
+        let mut about = self.eyes.about(from)?;
         if paths::is_root(from) {
             return Err(AppError::unsupported("디스크 전체는 옮기거나 복사할 수 없습니다").at(from));
         }
-        let (mut to, is_dir) = (pair.target(), meta.is_dir());
+        let far = pair.is_far();
+        let mut to = pair.target();
         let dir = to.parent().unwrap_or(&to).to_path_buf();
-        if is_dir && paths::is_inside(&dir, from) {
+        if about.looks_dir() && paths::is_inside(&dir, from) {
             return Err(AppError::new(ErrorCode::IntoItself, "폴더를 그 폴더 안에 넣을 수 없습니다").at(from));
         }
         if pair.finish {
             let mut nodes = Vec::new();
-            finish(from, &to, &meta, &mut nodes)?;
-            return Ok(Some(Item { from: from.clone(), to, across: true, nodes }));
+            self.finish(from, &to, &about, &mut nodes)?;
+            return Ok(Some(Item { from: from.clone(), to, across: true, far, nodes }));
         }
+        let across = self.mode == Mode::Move && self.volumes.of(from) != self.volumes.of(&dir);
+        if far && (across || self.mode == Mode::Copy) {
+            about = self.eyes.follow(from, about);
+            if about.what == What::DirLink {
+                if across {
+                    let why = "다른 폴더로 이어진 링크는 서버로 옮기거나 서버에서 가져올 수 없습니다";
+                    return Err(AppError::unsupported(why).at(from));
+                }
+                // 링크를 골라 복사하면 그것이 가리키는 폴더를 복사한다.
+                about.what = What::Dir;
+            }
+        }
+        let is_dir = about.looks_dir();
         let name = paths::file_name(&to);
         if paths::same(from, &to) {
             if self.mode == Mode::Move {
                 return Ok(None);
             }
             // 같은 폴더에 붙여넣으면 복사본을 만든다.
-            let taken = &self.taken;
-            to = paths::copy_name(&dir, &name, is_dir, &|p| taken.contains(&paths::key(p)));
+            self.eyes.there(&to)?;
+            to = paths::copy_name(&dir, &name, is_dir, &|p| self.is_taken(p));
         } else if self.taken.contains(&paths::key(&to)) {
             // 이름이 같은 항목을 서로 다른 폴더에서 함께 골랐다. 둘 다 남긴다.
-            let taken = &self.taken;
-            to = paths::free_name(&dir, &name, is_dir, &|p| taken.contains(&paths::key(p)));
+            to = paths::free_name(&dir, &name, is_dir, &|p| self.is_taken(p));
         }
         self.taken.insert(paths::key(&to));
 
-        let across = self.mode == Mode::Move && self.volumes.of(from) != self.volumes.of(&dir);
-        let mut nodes = Vec::new();
+        let (asked, mut nodes) = (self.plan.conflicts.len(), Vec::new());
         if self.mode == Mode::Move && !across {
-            self.rename(from, &to, &meta, &mut nodes)?;
+            self.rename(from, &to, &about, &mut nodes)?;
         } else {
-            self.transfer(from, &to, &meta, &mut nodes)?;
+            self.transfer(from, &to, &about, far, &mut nodes)?;
         }
-        Ok(Some(Item { from: from.clone(), to, across, nodes }))
+        if matches!(pair.to, Target::Over(_)) {
+            // 바꾸기로 하고 시킨 일이라 다시 묻지 않는다.
+            for node in &mut nodes {
+                node.replace = node.conflict.take().is_some_and(|id| self.plan.conflicts[id as usize].can_replace);
+            }
+            self.plan.conflicts.truncate(asked);
+        }
+        Ok(Some(Item { from: from.clone(), to, across, far, nodes }))
+    }
+
+    fn is_taken(&self, path: &Path) -> bool {
+        self.taken.contains(&paths::key(path)) || self.eyes.is_there(path)
     }
 
     /// 같은 디스크 안의 이동. 이름이 겹치는 폴더만 안으로 들어가 하나씩 옮긴다.
-    fn rename(&mut self, from: &Path, to: &Path, meta: &Metadata, nodes: &mut Vec<Node>) -> Result<()> {
+    fn rename(&mut self, from: &Path, to: &Path, about: &About, nodes: &mut Vec<Node>) -> Result<()> {
         self.check()?;
-        let there = to.symlink_metadata().ok();
-        let merge = meta.is_dir() && there.as_ref().is_some_and(Metadata::is_dir);
+        let there = self.eyes.there(to)?;
+        let merge = about.is_dir() && there.as_ref().is_some_and(About::is_dir);
         if !merge {
-            let conflict = there.map(|there| self.conflict(from, meta, to, &there));
+            let conflict = there.map(|there| self.conflict(from, about, to, &there));
             nodes.push(Node {
                 from: from.into(),
                 to: to.into(),
@@ -178,42 +232,62 @@ impl<'a> Planner<'a> {
             replace: false,
             conflict: None,
         });
-        for (path, meta) in children(from)? {
-            let to = to.join(path.file_name().unwrap_or_default());
-            self.rename(&path, &to, &meta, nodes)?;
+        for (path, to, about) in self.eyes.inside(from, to)? {
+            self.rename(&path, &to, &about, nodes)?;
         }
         Ok(())
     }
 
-    fn transfer(&mut self, from: &Path, to: &Path, meta: &Metadata, nodes: &mut Vec<Node>) -> Result<()> {
+    fn transfer(&mut self, from: &Path, to: &Path, about: &About, far: bool, nodes: &mut Vec<Node>) -> Result<()> {
         self.check()?;
-        let there = to.symlink_metadata().ok();
-        let kind = match meta {
-            m if m.is_symlink() => NodeKind::Link,
-            m if m.is_dir() => NodeKind::Dir,
-            _ => NodeKind::File,
+        let there = self.eyes.there(to)?;
+        let kind = match about.what {
+            What::Dir => NodeKind::Dir,
+            What::File => NodeKind::File,
+            // 서버와는 링크를 주고받을 수 없어 가리키는 파일의 내용을 옮긴다.
+            What::Link if far => NodeKind::File,
+            What::Link | What::DirLink => NodeKind::Link,
         };
-        let merge = kind == NodeKind::Dir && there.as_ref().is_some_and(Metadata::is_dir);
-        let conflict = there.filter(|_| !merge).map(|there| self.conflict(from, meta, to, &there));
-        let size = if kind == NodeKind::File { meta.len() } else { 0 };
+        let merge = kind == NodeKind::Dir && there.as_ref().is_some_and(About::is_dir);
+        let conflict = there.filter(|_| !merge).map(|there| self.conflict(from, about, to, &there));
+        let size = if kind == NodeKind::File { about.size } else { 0 };
         nodes.push(Node { from: from.into(), to: to.into(), kind, size, replace: false, conflict });
         if kind == NodeKind::Dir {
             // 폴더를 자기 자신 옆에 복사할 때 방금 만든 것을 다시 읽지 않도록 목록을 먼저 읽는다.
-            for (path, meta) in children(from)? {
-                let to = to.join(path.file_name().unwrap_or_default());
-                self.transfer(&path, &to, &meta, nodes)?;
+            for (path, to, mut about) in self.eyes.inside(from, to)? {
+                if far {
+                    about = self.eyes.follow(&path, about);
+                }
+                // 링크를 따라가면 엉뚱한 폴더를 통째로 옮기거나 끝없이 돌 수 있다.
+                if about.what == What::DirLink {
+                    self.plan.links += 1;
+                    continue;
+                }
+                self.transfer(&path, &to, &about, far, nodes)?;
             }
         }
         Ok(())
     }
 
-    fn conflict(&mut self, from: &Path, meta: &Metadata, to: &Path, there: &Metadata) -> u32 {
+    /// 이미 복사해 둔 것을 확인하고 원본을 지우는 일
+    fn finish(&self, from: &Path, to: &Path, about: &About, nodes: &mut Vec<Node>) -> Result<()> {
+        let (kind, size) = if about.is_dir() { (NodeKind::Dir, 0) } else { (NodeKind::Finish, about.size) };
+        nodes.push(Node { from: from.into(), to: to.into(), kind, size, replace: false, conflict: None });
+        if about.is_dir() {
+            for (path, to, about) in self.eyes.inside(from, to)? {
+                self.finish(&path, &to, &about, nodes)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn conflict(&mut self, from: &Path, about: &About, to: &Path, there: &About) -> u32 {
         let id = self.plan.conflicts.len() as u32;
         self.plan.conflicts.push(Conflict {
             id,
-            source: brief(from, meta),
-            target: brief(to, there),
-            can_replace: !meta.is_dir() && !there.is_dir(),
+            source: about.brief(from),
+            target: there.brief(to),
+            can_replace: !about.looks_dir() && !there.looks_dir(),
         });
         id
     }
@@ -227,42 +301,9 @@ impl<'a> Planner<'a> {
     }
 }
 
-/// 이미 복사해 둔 것을 확인하고 원본을 지우는 일
-fn finish(from: &Path, to: &Path, meta: &Metadata, nodes: &mut Vec<Node>) -> Result<()> {
-    let (kind, size) = if meta.is_dir() { (NodeKind::Dir, 0) } else { (NodeKind::Finish, meta.len()) };
-    nodes.push(Node { from: from.into(), to: to.into(), kind, size, replace: false, conflict: None });
-    if meta.is_dir() {
-        for (path, meta) in children(from)? {
-            finish(&path, &to.join(path.file_name().unwrap_or_default()), &meta, nodes)?;
-        }
-    }
-    Ok(())
-}
-
-/// 이름순. 같은 이름을 물을 때도 이 차례로 나온다.
-fn children(dir: &Path) -> Result<Vec<(PathBuf, Metadata)>> {
-    let mut out = Vec::new();
-    for item in fs::read_dir(dir).at(dir)? {
-        let item = item.at(dir)?;
-        out.push((item.path(), item.metadata().at(item.path())?));
-    }
-    out.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(out)
-}
-
-pub fn brief(path: &Path, meta: &Metadata) -> FileBrief {
-    FileBrief {
-        path: paths::display(path),
-        name: paths::file_name(path),
-        is_dir: meta.is_dir(),
-        size: if meta.is_dir() { 0 } else { meta.len() },
-        modified: millis(meta.modified()),
-    }
-}
-
 impl Plan {
     /// 사용자의 답을 반영한다. 답이 없는 것은 건너뛴다. 조용히 덮어쓰는 길은 없다.
-    pub fn decide(&mut self, decisions: &[Decision]) {
+    pub fn decide(&mut self, decisions: &[Decision], eyes: &Eyes) {
         let choices: HashMap<u32, ConflictChoice> = decisions.iter().map(|d| (d.id, d.choice)).collect();
         let mut taken: HashSet<String> = self.items.iter().flat_map(|i| &i.nodes).map(|n| paths::key(&n.to)).collect();
         for item in &mut self.items {
@@ -278,14 +319,14 @@ impl Plan {
                     node.to = to.join(node.from.strip_prefix(from).unwrap_or(&node.from));
                 }
                 if let Some(id) = node.conflict.take() {
-                    let can_replace = self.conflicts[id as usize].can_replace;
+                    let Conflict { can_replace, source, .. } = &self.conflicts[id as usize];
                     match choices.get(&id).copied().unwrap_or(ConflictChoice::Skip) {
-                        ConflictChoice::Replace if can_replace => node.replace = true,
+                        ConflictChoice::Replace if *can_replace => node.replace = true,
                         ConflictChoice::KeepBoth => {
                             let dir = node.to.parent().unwrap_or(&node.to).to_path_buf();
-                            let is_dir = node.from.symlink_metadata().is_ok_and(|m| m.is_dir());
                             let name = paths::file_name(&node.to);
-                            node.to = paths::free_name(&dir, &name, is_dir, &|p| taken.contains(&paths::key(p)));
+                            let is_taken = |p: &Path| taken.contains(&paths::key(p)) || eyes.is_there(p);
+                            node.to = paths::free_name(&dir, &name, source.is_dir, &is_taken);
                             taken.insert(paths::key(&node.to));
                             if node.kind == NodeKind::Dir {
                                 moved.push((node.from.clone(), node.to.clone()));

@@ -101,6 +101,23 @@ export function useName(uses: Use[]): string {
   return word && most / uses.length >= 0.7 ? word : uses[0]!.name;
 }
 
+/** 문서의 맨 위에 제목으로 적는 말. ‘회의’나 ‘여행’은 본문에도 흔해서 빼고, 무엇인지 분명한 것만 남긴다. */
+const HEADS = new RegExp(`(?:${USES.flatMap(([, words]) => words.split(' ')).filter((word) => /^[가-힣]{3,}$/.test(word) && /(?:서|증|표|록|본|원|내역|대장|권|리포트)$/.test(word)).sort((a, b) => b.length - a.length).join('|')})$`);
+const ENGLISH = /^(?:tax |commercial |proforma )?(?:invoice|receipt|quotation|contract|agreement|certificate|resume)$/i;
+/** 이만큼 안에 제목이 없으면 본문이다. */
+const [TOP, LONG] = [15, 24];
+
+/** 문서의 앞부분에서 무슨 문서인지 적은 줄. ‘견 적 서’처럼 벌려 쓴 것도 알아본다. */
+export function headIn(lead: string): string | null {
+  for (const line of lead.split('\n').slice(0, TOP)) {
+    // ‘거래명세서(공급받는자 보관용)’, ‘[ 영수증 ]’
+    const bare = line.replace(/\(주\)|㈜/g, ' ').replace(/^[\s([{<【『「*#-]+/, '').replace(/[([{<【『「)\]}>】』」].*$/, '').replace(/\s+/g, ' ').trim();
+    const text = /^(?:[가-힣] )+[가-힣]$/.test(bare) ? bare.replaceAll(' ', '') : bare;
+    if (text.length <= LONG && (HEADS.test(text) || ENGLISH.test(text))) return text;
+  }
+  return null;
+}
+
 /** 폴더 이름에서 뜻을 더하지 않는 말 */
 const FILLER = new Set('모음 자료 파일 파일들 관련 서류 목록 및 과 와 보관 보관함 정리 폴더 files file and the of my 내 나의 우리'.split(' '));
 
@@ -170,7 +187,7 @@ export interface Topic<T> {
 const EVENTS = new Set(['여행']);
 
 /** ‘하루카페견적서’에서 문서의 쓰임을 뗀 ‘하루카페’ */
-function subjectOf(word: string): string {
+export function subjectOf(word: string): string {
   const use = useOf([word]);
   return use ? word.slice(0, use.word ? word.lastIndexOf(use.word) : 0) : word;
 }
@@ -341,8 +358,9 @@ function papersOf<T extends Named>(items: T[], own: Set<string>): Paper<T>[] {
 /**
  * 되풀이되는 말과 쓰임으로 모은다. 많이 되풀이되고 뜻이 또렷한 것부터 하나씩 고르고, 고른 파일은 빼고 다시 센다.
  * 거의 모두가 가진 말은 이 폴더 자체의 이야기라 나누는 데 쓰지 않는다. `others`는 함께 나누는 다른 파일의 수, `own`은 폴더 이름에 든 말이다.
+ * `about`이면 되풀이되는 말을 다 고른 다음에 쓰임을 본다.
  */
-export function topicsOf<T extends Named>(items: T[], others: number, own: Set<string>, most: number): Topic<T>[] {
+export function topicsOf<T extends Named>(items: T[], others: number, own: Set<string>, most: number, about = false, { within = null, least = 2 }: { within?: string | null; least?: number } = {}): Topic<T>[] {
   const rest = new Set(papersOf(items, own));
   const all = rest.size + others;
   const counts = new Map<string, number>();
@@ -353,22 +371,24 @@ export function topicsOf<T extends Named>(items: T[], others: number, own: Set<s
       counts.set(key, (counts.get(key) ?? 0) + by);
       if (parts) whole.add(key);
     }
-    if (use) uses.set(use.name, (uses.get(use.name) ?? 0) + by);
+    if (use && use.name !== within) uses.set(use.name, (uses.get(use.name) ?? 0) + by);
   };
   for (const paper of rest) add(paper, 1);
 
+  // 주제마다 나눌 때는 한 거래처의 것이 많아도, 다른 것이 섞여 있으면 따로 모은다.
+  const cap = about ? Math.max(all * SHARE, Math.min(all * 0.9, all - 3)) : all * SHARE;
   const topics: Topic<T>[] = [];
   while (topics.length < most) {
     let [best, score, use] = ['', 0, false];
     for (const [key, count] of counts) {
-      if (count < 3 || count > all * SHARE) continue;
+      if (count < 3 || count > cap) continue;
       // 두 글자로 자른 앞부분은 우연히 같을 때가 많다. 어디선가 낱말로 쓰인 것만 믿는다.
       if (!whole.has(key) && key.length < 3) continue;
       // 같은 수면 문서의 쓰임보다 무엇에 관한 것인지로 모은다.
       const value = count * (whole.has(key) ? 1.1 : 1);
       if (value > score || (value === score && key.length > best.length)) [best, score, use] = [key, value, false];
     }
-    for (const [name, count] of uses) if (count >= 2 && count <= all * SHARE && count > score) [best, score, use] = [name, count, true];
+    if (!about || !score) for (const [name, count] of uses) if (count >= least && count <= all * SHARE && count > score) [best, score, use] = [name, count, true];
     if (!score) break;
     // 거의 늘 함께 나오는 말이 있으면 이어서 쓴다. ‘카페’보다 ‘카페 하루’가 또렷하다.
     for (let longer: string | null = use ? null : best; longer; longer && (best = longer)) {

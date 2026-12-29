@@ -24,11 +24,14 @@ struct Partial(Option<PathBuf>);
 
 impl Drop for Partial {
     fn drop(&mut self) {
-        if let Some(path) = self.0.take() {
-            LEFTOVERS.lock().push(path);
-            sweep();
-        }
+        self.0.take().iter().for_each(|path| throw(path));
     }
+}
+
+/// 쓰다 만 파일을 지운다. 지금 지울 수 없으면 적어 두었다가 지운다.
+pub fn throw(path: &Path) {
+    LEFTOVERS.lock().push(path.to_path_buf());
+    sweep();
 }
 
 /// 디스크가 빠져 지우지 못한 임시 파일
@@ -194,6 +197,9 @@ pub fn trash_exactly(path: &Path) -> Result<Action> {
 
 fn put_in(path: &Path, exactly: bool) -> Result<Action> {
     let at_secs = now_ms() / 1000;
+    if paths::is_remote(path) {
+        return Err(AppError::new(ErrorCode::NoRecycleBin, "서버에는 휴지통이 없습니다").at(path));
+    }
     if paths::is_root(path) {
         return Err(AppError::unsupported("디스크는 지울 수 없습니다").at(path));
     }

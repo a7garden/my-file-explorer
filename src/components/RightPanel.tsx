@@ -6,7 +6,7 @@ import { useCurrentFolder } from './Sidebar';
 import { count, diskSize, fileSize, fullDate, toward, when } from '../lib/format';
 import { diskIcon, isProgram, isArchive, kindOf } from '../lib/kinds';
 import { useSoftChange } from '../lib/motion';
-import { extOf, nameOf, parentOf, samePath } from '../lib/paths';
+import { extOf, nameOf, onServer, parentOf, samePath } from '../lib/paths';
 import { openConnectionMenu, openDiskMenu, openPanelMenu } from '../menus';
 import { canClean } from '../state/clean';
 import { connectionOf, placeName, shownName, useCore } from '../state/core';
@@ -162,7 +162,7 @@ function Info({ entry, here }: { entry: Entry; here: string | null }) {
           )}
         </dl>
         <div className="info-does">
-          {!entry.isDir && isArchive(entry.name) && <Button kind="primary" onClick={() => void unpack([entry.path])}>압축 풀기</Button>}
+          {!entry.isDir && isArchive(entry.name) && !onServer(entry.path) && <Button kind="primary" onClick={() => void unpack([entry.path])}>압축 풀기</Button>}
           <Button onClick={() => void act.openEntry(activePane().id, entry)}>
             {program && !entry.isDir && !isProgram(entry.name) && !isOwnArchive(entry.name, program) ? `${toward(program.name)} 열기` : '열기'}
           </Button>

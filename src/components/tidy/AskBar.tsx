@@ -5,11 +5,11 @@ import { useMemo, useRef, useState } from 'react';
 import { count, object, quoted } from '../../lib/format';
 import { EXAMPLES, grant, hear, sayAsk, sayHeard, type Ask } from '../../lib/tidy/ask';
 import { matcherOf } from '../../lib/tidy/items';
-import { FIRST_WISH } from '../../lib/tidy/plan';
+import { editionsOf } from '../../lib/tidy/older';
 import { swapped } from '../../lib/tidy/rename';
 import { keyOf } from '../../lib/tidy/topics';
 import { endTidy, type Pane } from '../../state/tabs';
-import { redoWish, undoWish, wishFor, type Tidying } from '../../state/tidy';
+import { forgetTidy, redoWish, undoWish, wishFor, type Tidying } from '../../state/tidy';
 import type { Sheet } from '../../tidy';
 import { Fold } from '../Fold';
 import { IconButton } from '../parts';
@@ -21,13 +21,19 @@ function reachOf(ask: Ask, { plan }: Sheet): string {
   const say = (found: number) => (found ? `파일 ${count(found)}개` : '맞는 파일이 없습니다');
   switch (ask.kind) {
     case 'swap': return say(files.filter(({ file }) => swapped(file.name.normalize('NFC'), [ask]) !== file.name.normalize('NFC')).length);
+    case 'older': return say(editionsOf(files).reduce((sum, { older }) => sum + older.length, 0));
     case 'folder': return plan.places.some(({ name }) => keyOf(name) === keyOf(ask.from)) ? '' : '그런 폴더가 없습니다';
     default: return say(files.filter(matcherOf(ask.what)).length);
   }
 }
 
+/** 부탁한 것 하나. 누르면 거둔다. */
+const Chip = ({ says, onDrop }: { says: string; onDrop: () => void }) => (
+  <button type="button" aria-label={`${quoted(says, object)} 거두기`} data-tip={says} onClick={onDrop}><span className="cut">{says}</span><X size={14} strokeWidth={1.5} /></button>
+);
+
 export function AskBar({ pane, tidying, sheet }: { pane: Pane; tidying: Tidying; sheet: Sheet | null }) {
-  const { root, wish, past, future } = tidying;
+  const { root, wish, first, recalled, past, future } = tidying;
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -38,7 +44,7 @@ export function AskBar({ pane, tidying, sheet }: { pane: Pane; tidying: Tidying;
 
   const send = () => {
     if (!heard) return setOpen(true);
-    wishFor(root, (now) => grant(now, heard, FIRST_WISH));
+    wishFor(root, (now) => grant(now, heard, first));
     setText('');
     setOpen(false);
   };
@@ -96,15 +102,12 @@ export function AskBar({ pane, tidying, sheet }: { pane: Pane; tidying: Tidying;
           <IconButton icon={X} label="폴더 정리 그만두기" onClick={() => endTidy(pane.id)} />
         </div>
       </div>
-      <Fold open={wish.asks.length > 0}>
+      <Fold open={wish.asks.length > 0 || wish.only !== null || recalled}>
         <div className="tidy-asks" role="group" aria-label="부탁한 것">
+          {wish.only && <Chip says={`고른 ${count(wish.only.length)}개만`} onDrop={() => wishFor(root, (now) => ({ ...now, only: null }))} />}
+          {recalled && <Chip says="지난번처럼" onDrop={() => forgetTidy(root)} />}
           {wish.asks.map((ask, i) => (
-            <button
-              key={`${i} ${sayAsk(ask)}`} type="button" aria-label={`${quoted(sayAsk(ask), object)} 거두기`} data-tip={sayAsk(ask)}
-              onClick={() => wishFor(root, (now) => ({ ...now, asks: now.asks.filter((one) => one !== ask) }))}
-            >
-              <span className="cut">{sayAsk(ask)}</span><X size={14} strokeWidth={1.5} />
-            </button>
+            <Chip key={`${i} ${sayAsk(ask)}`} says={sayAsk(ask)} onDrop={() => wishFor(root, (now) => ({ ...now, asks: now.asks.filter((one) => one !== ask) }))} />
           ))}
         </div>
       </Fold>

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { flatten } from './archive';
 import { duration } from './format';
+import { isArchive, kindOf } from './kinds';
 import { resolveRelative, setWindowsPaths } from './paths';
 import { findLabel, hasPreview, isTooBig, nextZoom, viewerOf } from './preview';
 
@@ -13,8 +14,8 @@ describe('미리보기', () => {
     expect(['메모.txt', 'main.rs', 'Dockerfile', '.gitignore', '기록.처음보는것'].map(viewerOf)).toEqual(Array(5).fill('text'));
     expect(['계획.hwp', '계획.HWPX', '기획안.docx', '기획안.doc', '발표.pptx', '발표.ppt', '매출.xlsx', '매출.xls', '매출.xlsb'].map(viewerOf))
       .toEqual(['hwp', 'hwp', 'word', 'word', 'slides', 'slides', 'sheets', 'sheets', 'sheets']);
-    expect(['편지.rtf', '묶음.tar', '설치.exe'].map(viewerOf)).toEqual(Array(3).fill('none'));
-    expect(['묶음.7z', '묶음.rar', '묶음.alz', '묶음.egg'].map(viewerOf)).toEqual(Array(4).fill('archive'));
+    expect(['편지.rtf', '디스크.iso', '설치.exe'].map(viewerOf)).toEqual(Array(3).fill('none'));
+    expect(['묶음.7z', '묶음.rar', '묶음.alz', '묶음.egg', '묶음.tar', '묶음.TAR.GZ', '묶음.txz', '기록.log.bz2'].map(viewerOf)).toEqual(Array(8).fill('archive'));
     expect(hasPreview({ name: '자료.pdf', isDir: true })).toBe(false);
     expect(hasPreview({ name: '계산기.lnk', isDir: false })).toBe(false);
     expect(hasPreview({ name: '메모.txt', isDir: false })).toBe(true);
@@ -22,13 +23,24 @@ describe('미리보기', () => {
   });
 
   it('크면 묻는다. 다른 컴퓨터에 있는 것은 더 작아도 묻는다', () => {
-    for (const kind of ['pdf', 'hwp', 'word', 'slides', 'sheets'] as const) {
-      expect([isTooBig(kind, 100 * MB, false), isTooBig(kind, 100 * MB + 1, false), isTooBig(kind, 21 * MB, true)], kind).toEqual([false, true, true]);
+    const asks = (name: string, size: number, remote: boolean) => isTooBig({ name, size: size * MB }, remote);
+    for (const name of ['글.pdf', '글.hwp', '글.docx', '글.pptx', '글.xlsx']) {
+      expect([asks(name, 100, false), asks(name, 101, false), asks(name, 21, true)], name).toEqual([false, true, true]);
     }
-    expect([isTooBig('picture', 51 * MB, false), isTooBig('text', 6 * MB, false), isTooBig('table', 90 * MB, false)]).toEqual([true, true, false]);
-    expect([isTooBig('video', 4000 * MB, false), isTooBig('video', 21 * MB, true), isTooBig('picture', 19 * MB, true)]).toEqual([false, true, false]);
-    // 끝에 있는 목록만 읽거나, 아예 읽지 않는다.
-    expect([isTooBig('archive', 4000 * MB, true), isTooBig('none', 4000 * MB, true)]).toEqual([false, false]);
+    expect([asks('산.png', 51, false), asks('글.txt', 6, false), asks('표.csv', 90, false)]).toEqual([true, true, false]);
+    expect([asks('산책.mp4', 4000, false), asks('산책.mp4', 21, true), asks('산.png', 19, true)]).toEqual([false, true, false]);
+    // 목록만 읽거나, 아예 읽지 않는다. 눌러 둔 tar는 다 풀어 보아야 목록을 안다.
+    expect([asks('일.zip', 4000, true), asks('일.tar', 4000, false), asks('일.7z.001', 4000, true), asks('일.exe', 4000, true)]).toEqual(Array(4).fill(false));
+    // 서버의 것은 통째로 받아야 목록이라도 본다.
+    expect([21, 19].map((size) => isTooBig({ name: '일.zip', size: size * MB }, true, true))).toEqual([true, false]);
+    expect([asks('일.tar.gz', 49, false), asks('일.tar.gz', 51, false), asks('일.tgz', 21, true), asks('일.txt.xz.001', 51, false)]).toEqual([false, true, true, true]);
+  });
+
+  it('나눈 압축 파일도 이름으로 알아본다', () => {
+    const names = ['일.zip', '일.tar', '일.tar.gz', '일.tbz2', '일.sql.gz', '일.z01', '일.Z100', '일.zip.001', '일.7z.012', '일.tar.xz.003', 'C:\\자료\\일.zip'];
+    expect(names.filter(isArchive)).toEqual(names);
+    expect(['.zip', 'C:\\자료\\.gz', '일', '일.001', '일.txt.001', '일.rar.001', '일.zip.01', '일.z1', '일.zoo'].filter(isArchive)).toEqual([]);
+    expect(new Set(['일.zip.001', '일.z01', '일.tgz'].map((name) => kindOf({ name, isDir: false }).label))).toEqual(new Set(['압축 파일']));
   });
 
   it('배율은 정해 둔 단계로 움직이고 끝에서 멈춘다', () => {

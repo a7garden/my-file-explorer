@@ -40,7 +40,7 @@ const TABLE: [string, Kind][] = [
   ['psd ai eps indd fig sketch', kind('디자인 파일', icons.DesignIcon, 'image')],
   ['mp4 mov webm mkv avi wmv m4v mpg mpeg', kind('동영상', icons.VideoIcon, 'media')],
   ['mp3 wav m4a m4b flac aac ogg oga opus wma', kind('음악', icons.MusicIcon, 'media')],
-  ['zip 7z rar tar gz tgz bz2 xz egg alz', kind('압축 파일', icons.ArchiveIcon)],
+  ['zip 7z rar tar gz tgz tbz tbz2 txz bz2 xz egg alz', kind('압축 파일', icons.ArchiveIcon)],
   ['iso img vhd vhdx', kind('디스크 이미지', icons.DiscIcon)],
   ['exe msi msix appx', kind('실행 파일', icons.ProgramIcon)],
   ['apk aab', kind('Android 앱', icons.AppIcon)],
@@ -106,7 +106,8 @@ export const folderKind = (path: string, isLink = false): PlaceKind =>
 
 export function kindOf(entry: Pick<Entry, 'name' | 'isDir'> & { path?: string; isLink?: boolean }): Kind {
   if (entry.isDir) return folderKind(entry.path ?? '', entry.isLink);
-  const ext = extOf(entry.name);
+  // 나눈 압축 파일은 `자료.zip.001`처럼 확장자만으로는 알 수 없다.
+  const ext = isArchive(entry.name) ? 'zip' : extOf(entry.name);
   return BY_EXT.get(ext) ?? kind(ext ? `${ext.toUpperCase()} 파일` : '파일', icons.FileIcon);
 }
 
@@ -115,8 +116,15 @@ export const hasOwnIcon = (name: string) => ['exe', 'lnk', 'msi', 'url'].include
 
 export const isShortcut = (name: string) => extOf(name) === 'lnk';
 export const isProgram = (name: string) => ['exe', 'msi', 'bat', 'cmd'].includes(extOf(name));
-/** 이 앱이 풀 수 있는 압축 파일 */
-export const isArchive = (name: string) => ['zip', '7z', 'rar', 'alz', 'egg'].includes(extOf(name));
+/** 끝까지 풀어 보아야 무엇이 들었는지 아는 것의 확장자 */
+const PRESSED = 'tgz|tbz2?|txz|gz|bz2|xz';
+/** 이 앱이 풀 수 있는 압축 파일의 확장자. 핵심의 `archive/names.rs`와 같아야 한다. 끝의 둘은 여러 개로 나눈 것이다. */
+export const ARCHIVES = `\\.(?:zip|7z|rar|alz|egg|tar|${PRESSED}|z\\d{2,}|(?:zip|7z|tar|${PRESSED})\\.\\d{3,6})`;
+const ARCHIVE = new RegExp(`[^\\\\/]${ARCHIVES}$`, 'i');
+const PRESSED_ONE = new RegExp(`\\.(?:${PRESSED})(?:\\.\\d{3,6})?$`, 'i');
+
+export const isArchive = (name: string) => ARCHIVE.test(name);
+export const isPressed = (name: string) => PRESSED_ONE.test(name);
 
 /** 다른 형식으로 바꿀 수 있는 사진. 움직이는 그림과 선으로 그린 그림은 바꾸면 잃는 것이 있다. */
 export const isPhoto = (name: string) => ['jpg', 'jpeg', 'jfif', 'png', 'webp', 'avif', 'bmp', 'heic', 'heif', 'tif', 'tiff'].includes(extOf(name));

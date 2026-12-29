@@ -291,17 +291,23 @@ body:has(.ghost) { background: none; }
 :is(.problem, .note) { margin-top: 4px; color: var(--text-secondary); font-size: var(--f-12); word-break: keep-all; overflow-wrap: anywhere; }
 .problem { color: var(--danger); }
 
+/* 서버의 지문은 한 글자씩 견주어 보게 넓은 글꼴로 끊어 적는다. */
+.fingerprint { padding: var(--s-8) var(--s-12); border-radius: var(--radius-sm); background: var(--bg-hover); font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: var(--f-12); overflow-wrap: anywhere; user-select: text; }
+.dialog-body > .address { color: var(--text-secondary); font-size: var(--f-12); }
+
 /* 이름이 위에 붙은 입력칸 */
 .entry { min-width: 0; }
 .entry > label { display: block; margin-bottom: 4px; color: var(--text-secondary); font-size: var(--f-12); }
 .entry > div:not(.fold) { position: relative; }
-.entry [data-secret] > .field { padding-right: 36px; }
+.entry [data-button] > .field { padding-right: 36px; }
 .entry .icon-button { position: absolute; top: calc(50% - 12px); right: 6px; }
 .entry:not(:first-child), .entry-pair { margin-top: var(--s-16); }
 /* 켜면 나오는 칸. 앞머리를 켠 것의 이름에 맞춘다. */
 .under { padding: var(--s-4) 0 0 calc(16px + var(--s-12)); }
 .entry-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--s-16) var(--s-12); }
 .entry-pair > .entry { margin-top: 0; }
+.dialog-body .link { margin-top: var(--s-8); color: var(--accent); font-size: var(--f-12); }
+.dialog-body .link:hover { text-decoration: underline; }
 .checks { margin-top: var(--s-12); }
 .checks > .setting { width: 100%; min-height: 28px; }
 .checks > .setting > .check { margin-top: calc(1rem - 8px); }

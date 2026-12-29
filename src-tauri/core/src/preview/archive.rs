@@ -1,8 +1,8 @@
-//! 압축 파일에 무엇이 들었는지 본다. 풀지 않고, zip은 맨 뒤에 적힌 목록만 읽는다.
+//! 압축 파일에 무엇이 들었는지 본다. zip은 맨 뒤에 적힌 목록만 읽는다.
 
 use super::text::bytes;
 use crate::{
-    archive::{is_other, names::Charset, Package},
+    archive::{is_plain_zip, names::Charset, Package},
     error::{AppError, At, ErrorCode, Result},
     model::{Archive, ArchiveEntry},
     platform,
@@ -25,17 +25,18 @@ fn int(data: &[u8], at: usize, bytes: usize) -> Option<u64> {
     Some(data.get(at..at.checked_add(bytes)?)?.iter().rev().fold(0, |sum, b| sum << 8 | u64::from(*b)))
 }
 
-/// 안에 든 것. 이름까지 잠근 것은 `secrets`에 맞는 비밀번호가 있어야 보인다.
-pub fn list(path: &Path, secrets: &[Secret]) -> Result<Archive> {
-    if is_other(path)? {
-        list_other(path, secrets)
-    } else {
+/// 안에 든 것. 이름까지 잠근 것은 `secrets`에 맞는 비밀번호가 있어야 보인다. 눌러 둔 tar는 다 풀어 보아야 해서, `quit`가 참이면
+/// 그만둔다.
+pub fn list(path: &Path, secrets: &[Secret], quit: &dyn Fn() -> bool) -> Result<Archive> {
+    if is_plain_zip(path)? {
         list_zip(path)
+    } else {
+        list_other(path, secrets, quit)
     }
 }
 
-fn list_other(path: &Path, secrets: &[Secret]) -> Result<Archive> {
-    let (_, contents) = Package::open(path, secrets)?;
+fn list_other(path: &Path, secrets: &[Secret], quit: &dyn Fn() -> bool) -> Result<Archive> {
+    let (_, contents) = Package::open_until(path, secrets, quit)?;
     let time = |[year, month, day, hour, minute, second]: [u16; 6]| {
         format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}")
     };
@@ -235,7 +236,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("묶음.zip");
         fs::write(&path, bytes).unwrap();
-        list(&path, &[])
+        list(&path, &[], &|| false)
     }
 
     #[test]

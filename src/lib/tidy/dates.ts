@@ -54,6 +54,44 @@ export function dayIn(text: string): (Required<Day> & { time: string }) | null {
 const stamp = ({ year, month, day = 15 }: Day) => new Date(year, month - 1, day).getTime();
 const DAY = 86_400_000;
 
+/** 하루마다 하나씩 늘어나는 번호. 며칠 사이인지 셀 때 쓴다. */
+export const dayNumber = ({ year, month, day = 1 }: Day) => Math.round(Date.UTC(year, month - 1, day) / DAY);
+export function dayAtNumber(number: number): Required<Day> {
+  const at = new Date(number * DAY);
+  return { year: at.getUTCFullYear(), month: at.getUTCMonth() + 1, day: at.getUTCDate() };
+}
+
+const BETWEEN: Record<DateShape, string> = { dash: '-', dot: '.', plain: '', short: '', korean: '' };
+
+/** `2026-08-12~15`, `2026-08-30~09-02`, `2026년 8월 12일~15일`. 하루뿐이면 그날만 적는다. */
+export function writeSpan(from: Required<Day>, to: Required<Day>, shape: DateShape): string {
+  const start = writeDay(from, shape);
+  if (dayNumber(from) === dayNumber(to)) return start;
+  if (from.year !== to.year) return `${start}~${writeDay(to, shape)}`;
+  if (shape === 'korean') return `${start}~${from.month === to.month ? '' : `${to.month}월 `}${to.day}일`;
+  return `${start}~${from.month === to.month ? '' : two(to.month) + BETWEEN[shape]}${two(to.day)}`;
+}
+
+/** `~`의 뒤. 앞과 같은 연도와 달은 줄여 적는다. */
+const ENDS: Record<DateShape, RegExp> = {
+  dash: /^(?:(?:(\d{4})-)?(\d\d)-)?(\d\d)(?=$|[\s_])/, dot: /^(?:(?:(\d{4})\.)?(\d\d)\.)?(\d\d)(?=$|[\s_])/, plain: /^(?:(\d{4})?(\d\d))?(\d\d)(?=$|[\s_])/,
+  short: /^(?:(\d\d)?(\d\d))?(\d\d)(?=$|[\s_])/, korean: /^(?:(?:(\d{4})년 ?)?(\d{1,2})월 ?)?(\d{1,2})일(?=$|[\s_])/,
+};
+
+/** 이름이 하루나 이어진 며칠로 시작하면 그 첫날과 끝날의 번호. ‘2026-08-12~15 제주’도 알아본다. 연도가 없으면 언제인지 알 수 없다. */
+export function spanIn(name: string): { from: number; to: number } | null {
+  const [head, end] = [name.split('~', 1)[0]!, name.indexOf('~')];
+  const found = findDay(head, Date.now());
+  if (!found || found === 'many' || found.from !== 0 || !found.shape || !found.day || found.time) return null;
+  const from = dayNumber(found);
+  if (end < 0) return /^(?:$|[\s_])/.test(head.slice(found.to)) ? { from, to: from } : null;
+  const [all, year, month, day] = (!head.slice(found.to).trim() && ENDS[found.shape].exec(name.slice(end + 1).trimStart())) || [];
+  if (all === undefined) return null;
+  const last = { year: year ? Number(year) + (year.length === 2 ? 2000 : 0) : found.year, month: month ? +month : found.month, day: +day! };
+  const to = dayNumber(last);
+  return isDay(last) && to >= from ? { from, to } : null;
+}
+
 const lastDay = (year: number, month: number) => new Date(year, month, 0).getDate();
 const isDay = ({ year, month, day }: Day) =>
   month >= 1 && month <= 12 && (day === undefined || (day >= 1 && day <= lastDay(year, month)));
@@ -130,8 +168,8 @@ const RULES: Rule[] = [
   { re: /(?<!\d)(\d{1,2})월(?!호|\s*[~-]?\s*\d)/, read: (m, near) => nearest(+m[1]!, undefined, near) },
 ];
 
-/** 날짜 바로 뒤에 이어지는 시각. `_142233`, ` at 14.22.33`, ` 오후 2.22.33` */
-const TIME = /^(?:[ _T-]| at |\s*-\s*)?([01]\d|2[0-3])[-._:]?([0-5]\d)[-._:]?([0-5]\d)(?:[-._]?\d{3})?(?:-(\d{1,2}))?(?!\d)/;
+/** 날짜 바로 뒤에 이어지는 시각. `_142233`, ` at 14.22.33`, ` 오후 2.22.33`. 사이에 쓴 것이 서로 다르면 시각이 아니다. */
+const TIME = /^(?:[ _T-]| at |\s*-\s*)?([01]\d|2[0-3])([-._:]?)([0-5]\d)\2([0-5]\d)(?:[-._]?\d{3})?(?:-(\d{1,2}))?(?!\d)/;
 const HALF_DAY = /^[ _]?(오전|오후|AM|PM) ?(\d{1,2})[-.:_]([0-5]\d)[-.:_]([0-5]\d)(?!\d)/i;
 /** 영어로는 시각 뒤에 적는다. ` at 2.22.33 PM` */
 const HALF_DAY_AFTER = /^(?: at)?[ _](\d{1,2})[-.:_]([0-5]\d)[-.:_]([0-5]\d)[ _]?(AM|PM)(?![a-z])/i;
@@ -145,7 +183,7 @@ function timeAfter(rest: string): { time: string; turn?: number; size: number } 
     const late = /오후|pm/i.test(name!);
     return { time: two((+hour! % 12) + (late ? 12 : 0)) + minute! + second!, size: half.length };
   }
-  const [all, h, m, s, turn] = TIME.exec(rest) ?? [];
+  const [all, h, , m, s, turn] = TIME.exec(rest) ?? [];
   return all === undefined ? null : { time: h! + m! + s!, ...(turn && { turn: +turn }), size: all.length };
 }
 

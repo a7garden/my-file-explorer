@@ -166,6 +166,17 @@ fn open_text(xml: &str) -> String {
     out
 }
 
+/// PDF의 첫 쪽에 적힌 글. 스캔해서 그림뿐이거나 `most`보다 큰 파일이면 없다.
+pub fn first_page(path: &Path, most: u64) -> Option<String> {
+    if path.metadata().ok()?.len() > most {
+        return None;
+    }
+    let file = lopdf::Document::load(path).ok()?;
+    let page = file.get_pages().into_keys().next()?;
+    let text: String = file.extract_text_chunks_with_limit(&[page], MOST_PAGE).into_iter().flatten().collect();
+    Some(text).filter(|text| !text.trim().is_empty())
+}
+
 fn pdf(path: &Path, wanted: &Needle, cancelled: Cancelled) -> Option<bool> {
     if path.metadata().ok()?.len() > MOST_PDF {
         return None;

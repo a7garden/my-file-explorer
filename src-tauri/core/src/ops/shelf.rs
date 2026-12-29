@@ -46,7 +46,8 @@ impl Held {
     /// `dir` 자신이거나 그 안에 있는지. `dir`도 `paths::key`다.
     fn is_inside(&self, dir: &str) -> bool {
         let rest = self.key.strip_prefix(dir);
-        rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(std::path::MAIN_SEPARATOR))
+        // 서버의 주소는 늘 `/`로 적는다.
+        rest.is_some_and(|rest| rest.is_empty() || rest.starts_with([std::path::MAIN_SEPARATOR, '/']))
     }
 
     fn is_covered(&self, by: &HashSet<String>) -> bool {
@@ -178,7 +179,7 @@ impl Shelf {
     /// 가져가지 못한 `left`나 그것이 든 폴더는 다시 담는다. 그사이에 사라진 것은 담지 않는다.
     pub fn settle(&self, taken: &[Held], left: &[PathBuf]) {
         let left = holders(left);
-        let is_there = |path: &Path| paths::exists(path) || !platform::is_connected(path);
+        let is_there = |path: &Path| paths::is_remote(path) || paths::exists(path) || !platform::is_connected(path);
         let back = taken.iter().filter(|item| left.contains(&item.key) && is_there(item.path()));
         let back: Vec<Held> = back.cloned().collect();
         let mut state = self.0.lock();

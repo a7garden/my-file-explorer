@@ -4,7 +4,7 @@
 
 use super::{found, measure, Measure, Search, What, DAY};
 use crate::{
-    archive::EXTS,
+    archive::names,
     listing::millis,
     model::{CleanItem, CleanKind, KeptFolder, KnownFolder},
     paths,
@@ -232,7 +232,7 @@ impl<'a> Walk<'a> {
         let idle = self.now - platform::last_used(meta);
         let kind = if is_setup {
             (idle >= INSTALLED).then_some(CleanKind::Installer)
-        } else if EXTS.contains(&ext) && !is_part(name) && size >= MB && is_unpacked(&path) {
+        } else if is_listed(name) && size >= MB && !is_part(name, &path) && is_unpacked(&path) {
             Some(CleanKind::Archive)
         } else if zone.messenger && idle >= UNUSED {
             Some(CleanKind::Received)
@@ -332,8 +332,20 @@ fn is_copy_name(name: &str) -> bool {
         || stem.ends_with("copy")
 }
 
+/// 풀지 않고 목록만 읽을 수 있는 압축 파일인지. 눌러 둔 tar는 다 풀어 보아야 해서, 찾는 동안에는 열어 보지 않는다.
+fn is_listed(name: &str) -> bool {
+    names::is_archive(name)
+        && !names::is_pressed(name)
+        && names::numbered(name).is_none()
+        && names::spanned(name).is_none()
+}
+
 /// 여러 개로 나눈 압축 파일 가운데 하나인지. 하나만 지우면 나머지도 쓸 수 없게 된다.
-fn is_part(name: &str) -> bool {
+fn is_part(name: &str, path: &Path) -> bool {
+    // 나눈 zip은 마지막 것만 이름이 zip이다.
+    if name.ends_with(".zip") && path.with_extension("z01").exists() {
+        return true;
+    }
     let number = name.rsplit_once(".part").and_then(|(_, rest)| rest.split_once('.'));
     number.is_some_and(|(number, _)| !number.is_empty() && number.chars().all(|digit| digit.is_ascii_digit()))
 }
@@ -379,7 +391,7 @@ fn print(one: &Seen, ends: bool) -> Option<u64> {
 /// 안에 든 것이 모두 바로 옆에 같은 크기로 풀려 있는지
 pub fn is_unpacked(path: &Path) -> bool {
     let (Some(dir), Some(stem)) = (path.parent(), path.file_stem()) else { return false };
-    let Ok(archive) = archive::list(path, &[]) else { return false };
+    let Ok(archive) = archive::list(path, &[], &|| false) else { return false };
     let files: Vec<_> = archive.entries.iter().filter(|entry| !entry.is_dir).collect();
     // 너무 많으면 앞쪽의 목록만 온다. 그러면 다 풀렸는지 알 수 없다.
     if files.is_empty() || files.len() != archive.files as usize {

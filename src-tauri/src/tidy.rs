@@ -47,3 +47,14 @@ pub fn tidy<R: Runtime>(window: WebviewWindow<R>, app: Shared, root: String, pla
     app.engine.tidy(window.label(), steps);
     Ok(())
 }
+
+/// 지난번에 이 폴더에 쓴 정리법
+#[tauri::command]
+pub fn tidy_wish(app: Shared, root: String) -> Result<Option<String>> {
+    app.store.tidy_wish(&reach(&app, &root)?)
+}
+
+#[tauri::command]
+pub fn set_tidy_wish(app: Shared, root: String, wish: Option<String>) -> Result<()> {
+    app.store.set_tidy_wish(&reach(&app, &root)?, wish.as_deref())
+}

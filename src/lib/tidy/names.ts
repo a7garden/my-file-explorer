@@ -37,6 +37,8 @@ export interface Name {
   blank: boolean;
   /** 날짜, 판, 복사본 표시를 뺀 낱말들 */
   words: string[];
+  /** 낱말마다의 자리 */
+  spans: Span[];
 }
 
 // ── 깨진 글자 ─────────────────────────────────────────────────
@@ -116,6 +118,12 @@ function tailOf(text: string): Name['tail'] {
   return number ? { from, to: text.length, number } : null;
 }
 
+/** 폴더 이름에서 ‘ (2)’나 ‘ - 복사본’을 뗀 것 */
+export function withoutCopy(text: string): string {
+  const tail = tailOf(text);
+  return tail ? text.slice(0, tail.from) : text;
+}
+
 const VERSION = /(?<![a-z\d])(?:version|ver|rev|v|버전)[ ._]?(\d{1,3})((?:\.\d{1,3})+)?(?![a-z\d]|\.\d)/i;
 
 const STRONG = '(?:진짜|찐|진|최|정말|완전|really|real|true|very)';
@@ -140,10 +148,30 @@ const JOINED = new RegExp(`^(.*?[가-힣]{2})(${STRONG}*(?:최종)*?(?:최종|�
 
 const WORD = /[^\s_\-.,()[\]{}（）【】「」『』~+&]+/g;
 
+/** ‘하루카페invoice’, ‘summer사진’처럼 한글과 영문이 붙은 자리 */
+const SEAM = /(?<=[가-힣]{2})(?=[a-z]{2})|(?<=[a-z]{2})(?=[가-힣]{2})(?!에서|으로|까지|부터|에게|이나|하고)/gi;
+
 /** 낱말과 자리. 날짜와 복사본 표시처럼 따로 읽은 자리는 건너뛴다. */
 function wordsIn(text: string, taken: Span[]): (Span & { word: string })[] {
-  return [...text.matchAll(WORD)].map((match) => ({ word: match[0], from: match.index, to: match.index + match[0].length }))
+  return [...text.matchAll(WORD)].flatMap((match) => {
+    let at = match.index;
+    return match[0].split(SEAM).map((word) => ({ word, from: at, to: (at += word.length) }));
+  })
     .filter(({ from, to }) => !taken.some((span) => from < span.to && to > span.from));
+}
+
+/** 앞에 적은 문서의 종류를 맨 뒤로 옮긴다. ‘견적서_카페하루 v2’를 ‘카페하루_견적서 v2’로. 옮길 것이 없으면 null */
+export function kindLast({ text, words, spans }: Name, kind: string): string | null {
+  const [first, last] = [spans[0], spans.at(-1)];
+  if (!first || !last || first === last || words[0] !== kind) return null;
+  const after = text.slice(first.to);
+  const gap = /^_/.test(after) ? '_' : /^-/.test(after) ? '-' : ' ';
+  // ‘견적서(카페하루)’처럼 나머지를 통째로 묶었으면 괄호도 뗀다.
+  const [open, close] = [/^\s*[([{（【]/.exec(after)?.[0].length ?? 0, /^[)\]}）】]+/.exec(text.slice(last.to))?.[0].length ?? 0];
+  const wraps = open > 0 && close === 1 && !/[([{（【)\]}）】]/.test(text.slice(first.to + open, last.to));
+  const [end, rest] = [text.slice(0, wraps ? last.to : last.to + close), text.slice(last.to + close)];
+  // ‘영수증 카페하루최종’처럼 뒤에 붙여 쓴 것과 이어지지 않게 띄운다.
+  return without(`${end}${gap}${kind}${/^[\p{L}\p{N}]/u.test(rest) ? gap : ''}${rest}`, [{ from: first.from, to: first.to + (wraps ? open : 0) }], gap);
 }
 
 // ── 기계가 지은 이름 ──────────────────────────────────────────
@@ -233,6 +261,7 @@ export function readName(name: string, near: number): Name & { epoch: number | n
 
   const marks: Name['marks'] = [];
   const words: string[] = [];
+  const spans: Span[] = [];
   for (const { word, from, to } of wordsIn(text, taken)) {
     const rank = rankOf(word);
     const [, head, end] = rank === null ? (JOINED.exec(word) ?? []) : [];
@@ -240,12 +269,16 @@ export function readName(name: string, near: number): Name & { epoch: number | n
     else if (head !== undefined && rankOf(end!) !== null) {
       marks.push({ from: from + head.length, to, rank: rankOf(end!)! });
       words.push(head);
-    } else words.push(word);
+      spans.push({ from, to: from + head.length });
+    } else {
+      words.push(word);
+      spans.push({ from, to });
+    }
   }
   const rest = without(body, day ? [day] : [], ' ');
   const made = madeBy(rest, day?.time !== undefined);
   return {
-    text, ext, day, version, marks, tail: tail ?? (front ? { from: 0, to: front, number: 1 } : null), made, words,
+    text, ext, day, version, marks, tail: tail ?? (front ? { from: 0, to: front, number: 1 } : null), made, words, spans,
     mended: text !== stem.normalize('NFC') || stem !== stem.normalize('NFC'),
     blank: !made && !version && isBlank(rest), epoch: made || isBlank(rest) ? sinceEpoch(rest) : null,
   };

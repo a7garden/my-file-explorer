@@ -19,10 +19,11 @@ use unicode_normalization::UnicodeNormalization;
 use zip::{result::ZipError, write::SimpleFileOptions, AesMode, CompressionMethod, DateTime, System, ZipWriter};
 
 /// 더 줄지 않는 파일. 누르느라 시간을 쓰지 않고 그대로 넣는다.
-const SQUEEZED: [&str; 38] = [
+const SQUEEZED: [&str; 41] = [
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".heic", ".mp4", ".mov", ".mkv", ".webm", ".avi", ".wmv",
     ".mp3", ".m4a", ".aac", ".ogg", ".flac", ".zip", ".7z", ".rar", ".alz", ".egg", ".gz", ".tgz", ".bz2", ".xz",
-    ".zst", ".jar", ".aar", ".apk", ".aab", ".woff", ".woff2", ".docx", ".xlsx", ".pptx", ".hwpx",
+    ".tbz", ".tbz2", ".txz", ".zst", ".jar", ".aar", ".apk", ".aab", ".woff", ".woff2", ".docx", ".xlsx", ".pptx",
+    ".hwpx",
 ];
 
 /// zip에 넣을 파일이나 폴더 하나

@@ -25,11 +25,13 @@ const SITE = `${HOME}\\Projects\\홈페이지 리뉴얼`;
 const PHONE = `${HOME}\\CrossDevice\\민지의 S24`;
 const NAS = '\\\\192.168.0.10\\자료';
 const PHOTOS = `${NAS}\\가족 사진`;
+/** SSH로 들어가는 서버의 폴더 */
+export const SERVER = 'sftp://192.168.0.20:2222/home/minji';
 /** 사진이 많은 폴더 */
 export const PICTURES = `${HOME}\\Pictures`;
 
 const file = (dir: string, name: string, size: number, modified: number, more: Partial<Entry> = {}): Entry => ({
-  name, path: `${dir}\\${name}`, isDir: false, size, modified, created: day(1, 17, 8), hidden: false, system: false,
+  name, path: dir.includes('://') ? `${dir}/${name}` : `${dir}\\${name}`, isDir: false, size, modified, created: day(1, 17, 8), hidden: false, system: false,
   readOnly: false, isLink: false, ...more,
 });
 const dir = (parent: string, name: string, modified: number, more: Partial<Entry> = {}) => file(parent, name, 0, modified, { isDir: true, ...more });
@@ -90,6 +92,11 @@ const FILES: Record<string, Entry[]> = {
     file(PHOTOS, '돌잔치 초대장.hwp', 207 * KB, new Date(2026, 7, 24, 11).getTime()), file(PHOTOS, '사진 목록.xlsx', 57 * KB, new Date(2026, 11, 10, 11).getTime()),
     file(PHOTOS, '증조할머니 앨범.pdf', 44.1 * MB, new Date(2026, 5, 2, 11).getTime()), file(PHOTOS, '할머니 생신.jpg', 6.1 * MB, new Date(2026, 10, 21, 11).getTime()),
   ],
+  [SERVER]: [
+    dir(SERVER, '사진', day(12)), dir(SERVER, 'Website', day(2)), file(SERVER, '백업.tar.gz', 812 * MB, day(1)), file(SERVER, '사용 설명서.pdf', 44 * MB, day(30)),
+    file(SERVER, '일기.txt', 3 * KB, day(1)), file(SERVER, `${LONG}.hwp`, 2 * MB, day(3)),
+  ],
+  [`${SERVER}/사진`]: [],
   // 네트워크 전체, 컴퓨터, 공유 폴더
   '': [dir('\\', 'NAS', 0), dir('\\', 'LIVINGROOM-PC', 0)],
   '\\\\NAS': [dir('\\\\NAS', '백업', 0), dir('\\\\NAS', '가족 사진', 0)],
@@ -220,13 +227,16 @@ const LOCATIONS: Location[] = [
 
 /** 이어진 것, 아직 누르지 않은 것, 끊긴 것 */
 const connection = (id: number, path: string, name: string, more: Partial<Connection> = {}): Connection => ({
-  id, path, name, renamed: true, user: 'minji', guest: false, saved: true, readOnly: true, live: false, broken: false, space: null, ...more,
+  id, path, name, renamed: true, user: 'minji', key: null, guest: false, saved: true, readOnly: true, live: false, broken: false, space: null, ...more,
 });
 export const CONNECTIONS: Connection[] = [
   connection(1, NAS, '집 NAS', { live: true, space: { total: 7.9e12, free: 2.61e12 } }),
   connection(2, '\\\\FILES\\공용', '회사 자료'),
   connection(3, '\\\\STUDIO\\스튜디오', '작업실 PC', { broken: true }),
 ];
+
+/** SSH 키로 들어가는 서버 */
+export const SERVED = connection(4, SERVER, '집 서버', { key: 'C:\\Users\\minji\\.ssh\\id_ed25519', live: true, readOnly: false });
 
 const KNOWN = [
   { path: `${HOME}\\Desktop`, name: '바탕화면' }, { path: `${HOME}\\Downloads`, name: '다운로드' }, { path: `${HOME}\\Documents`, name: '문서' },
@@ -390,8 +400,9 @@ export function sample(change: Partial<Boot> = {}, answers: Answers = {}): Core 
     read_address: ({ text }: { text: string }): Address | null => {
       const shared = /^\\\\([^\\]+)(?:\\([^\\]+))?/.exec(text);
       if (shared) return { kind: 'share', path: text, name: shared[2] ? `${shared[2]} (${shared[1]})` : shared[1]!, user: null };
-      const kind = /^(sftp|ftp|https?):\/\/./.exec(text)?.[1];
-      return kind ? { kind: kind === 'sftp' || kind === 'ftp' ? kind : 'website', path: text, name: text, user: null } : null;
+      const [, scheme, user = null, rest] = /^(sftp|ftps?|https?):\/\/(?:([^@/]+)@)?(.+)/.exec(text) ?? [];
+      const kind = scheme === 'sftp' ? 'sftp' : scheme?.startsWith('ftp') ? 'ftp' : 'website';
+      return scheme ? { kind, path: `${scheme}://${rest}`, name: rest!.split('/').at(-1)!, user } : null;
     },
     complete: ({ text }: { text: string }) => {
       const at = text.lastIndexOf('\\');
@@ -445,8 +456,10 @@ export function sample(change: Partial<Boot> = {}, answers: Answers = {}): Core 
     new_templates: () => [{ ext: '.txt', name: '텍스트 문서' }, { ext: '.hwp', name: '한글 문서' }, { ext: '.docx', name: 'Microsoft Word 문서' }],
     survey_look: ({ dir }: { dir: string }) => surveyOf(dir),
     tidy_look: () => untidyOf(),
-    tidy_details: ({ paths }: { paths: string[] }): TidyDetail[] => paths.map((path) => ({ taken: null, filmed: null, title: path === '문서1.docx' ? LONG : null })),
+    tidy_details: ({ paths }: { paths: string[] }): TidyDetail[] => paths.map((path) => ({ taken: null, filmed: null, title: path === '문서1.docx' ? LONG : null, lead: null })),
     tidy_same: () => [],
+    tidy_wish: () => null,
+    set_tidy_wish: () => null,
     clean_look: ({ since }: { since: number }) => cleanOf(since),
     excluded_folders: () => [`${HOME}\\Documents\\비공개`],
     shortcut_target: () => null,

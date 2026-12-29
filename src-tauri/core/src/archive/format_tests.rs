@@ -1,10 +1,14 @@
 //! zip이 아닌 압축 파일. 어느 형식이든 zip과 똑같이 보이고 똑같이 풀려야 한다.
 
 use super::{
-    samples::{alz, egg, every, rar, rar_parts, seven_z, time, How, Item},
-    tests::{names, read, Lab},
+    samples::{
+        alz, bz2, egg, every, gz, rar, rar_parts, sealed, seven_z, spanned, tar, tar_head, tar_item, time, xz, How,
+        Item,
+    },
+    tests::{names, raw, read, zip_of, Lab},
     *,
 };
+use unicode_normalization::UnicodeNormalization;
 
 const TREE: [Item; 7] = [
     ("자료/", b""),
@@ -185,7 +189,290 @@ fn a_rar_in_parts_opens_from_any_of_them() {
     // 가운데 하나가 없으면 풀기 전에 알린다.
     std::fs::remove_file(&paths[1]).unwrap();
     let error = Package::open(&paths[0], &[]).err().unwrap();
-    assert_eq!((error.code, error.path), (ErrorCode::NotFound, Some(crate::paths::display(&paths[0]))));
+    assert_eq!((error.message.as_str(), error.path), (MISSING, Some(paths::display(&paths[0]))));
+}
+
+const MISSING: &str = "나눈 압축 파일 가운데 없는 것이 있습니다";
+
+/// 이름과 내용
+type Part = (String, Vec<u8>);
+
+/// 나눈 것을 만들어 놓고, 어느 것으로 열어도 모두 나오는지 본다. 하나라도 없으면 풀기 전에 알려야 한다.
+fn check_parts(parts: &[Part], items: &[Item]) {
+    assert!(parts.len() > 2);
+    let lab = Lab::new();
+    let paths: Vec<_> = parts.iter().map(|(name, data)| lab.put(name, data)).collect();
+    for path in &paths {
+        let (mut package, contents) = Package::open(path, &[]).unwrap();
+        assert!(unpacked(&mut package, contents.entries.iter(), None) == texts(items), "{path:?}");
+        package.reopen().unwrap();
+        assert!(unpacked(&mut package, contents.entries.iter().rev(), None) == texts(items), "{path:?}");
+        assert_eq!(crate::preview::archive::list(path, &[], &|| false).unwrap().files as usize, items.len());
+    }
+    for (lost, (_, data)) in paths.iter().zip(parts) {
+        std::fs::remove_file(lost).unwrap();
+        for path in paths.iter().filter(|path| *path != lost) {
+            let error = Package::open(path, &[]).err().unwrap();
+            assert_eq!((error.message.as_str(), error.path), (MISSING, Some(paths::display(path))), "{lost:?}");
+        }
+        std::fs::write(lost, data).unwrap();
+    }
+}
+
+#[test]
+fn a_file_cut_into_pieces_opens_from_any_of_them() {
+    let noise = noise(60_000);
+    let items: [Item; 3] = [("일/앞.txt", b"1"), ("일/큰 것.bin", &noise), ("일/뒤.txt", b"2")];
+    let zip = zip_of(&items.map(|(name, data)| raw(name, data)));
+    for (name, bytes) in [
+        ("일.zip", zip),
+        ("일.7z", seven_z(&items, How { is_solid: true, ..How::default() })),
+        ("일.tar", tar(&items)),
+        ("일.tar.gz", gz(&tar(&items))),
+        ("일.txz", xz(&tar(&items))),
+    ] {
+        let of = |(at, part): (usize, &[u8])| (format!("{name}.{:03}", at + 1), part.to_vec());
+        check_parts(&bytes.chunks(25_000).enumerate().map(of).collect::<Vec<_>>(), &items);
+    }
+}
+
+#[test]
+fn a_zip_that_split_itself_opens_from_any_of_them() {
+    let noise = noise(60_000);
+    let items: [Item; 4] = [("일/앞.txt", b"1"), ("일/큰 것.bin", &noise), ("일/뒤.txt", b"2"), ("일/끝.txt", b"3")];
+    let zip = zip_of(&items.map(|(name, data)| raw(name, data)));
+    // 파일의 가운데, 앞머리의 바로 앞, 목록의 가운데에서 자른다.
+    let list = zip.windows(4).position(|part| part == b"PK\x01\x02").unwrap() + 4;
+    for cuts in [&[20_000, 40_000][..], &[30_000, list], &[10_000, list + 70], &[50, 100, 50_000, list - 10]] {
+        for is_wide in [false, true] {
+            let parts = spanned(&zip, cuts, is_wide);
+            let last = parts.len();
+            let of = |(at, part): (usize, Vec<u8>)| {
+                (if at + 1 == last { "일.zip".to_string() } else { format!("일.z{:02}", at + 1) }, part)
+            };
+            check_parts(&parts.into_iter().enumerate().map(of).collect::<Vec<_>>(), &items);
+        }
+    }
+}
+
+/// 나눈 zip의 목록은 손으로 고쳐 적으므로, 무엇이 적혀 있든 멈추거나 꺼지지 않아야 한다.
+#[test]
+fn a_damaged_list_of_a_split_zip_never_hangs_or_crashes() {
+    let lab = Lab::new();
+    let zip = zip_of(&[raw("a.txt", "one and one"), raw("b.txt", "two two two")]);
+    for is_wide in [false, true] {
+        let parts = spanned(&zip, &[60], is_wide);
+        lab.put("일.z01", &parts[0]);
+        for at in 0..parts[1].len() {
+            for value in [0, 1, 0x7F, 0xFF] {
+                let mut broken = parts[1].clone();
+                broken[at] = value;
+                let Ok((mut package, contents)) = Package::open(&lab.put("일.zip", &broken), &[]) else { continue };
+                for entry in &contents.entries {
+                    let mut out = Vec::new();
+                    let done = package.unpack(entry, None, &mut out, &mut |_| true);
+                    assert!(out.len() as u64 <= entry.size && (done.is_err() || out.len() as u64 == entry.size));
+                }
+            }
+        }
+    }
+}
+
+/// 앞머리에 적은 것과 내용으로 tar를 만든다.
+fn tar_of(items: &[([u8; 512], &[u8])]) -> Vec<u8> {
+    [items.iter().flat_map(|(head, data)| tar_item(*head, data)).collect(), vec![0; 1024]].concat()
+}
+
+/// pax가 적는 한 줄. 앞의 길이에는 길이를 적은 글자까지 들어간다.
+fn note(key: &str, value: &[u8]) -> Vec<u8> {
+    let rest = [b" ", key.as_bytes(), b"=", value, b"\n"].concat();
+    let length = (1..).find(|length: &usize| length.to_string().len() + rest.len() == *length).unwrap();
+    [length.to_string().as_bytes(), &rest].concat()
+}
+
+#[test]
+fn a_tar_tells_long_names_and_big_sizes_in_many_ways() {
+    let lab = Lab::new();
+    let long = format!("{}/긴 이름.txt", "아주 긴 폴더".repeat(12));
+    let mut old = tar_head("긴 이름.txt".as_bytes(), 1, b'0');
+    let above = "앞의 폴더/안".as_bytes();
+    old[345..345 + above.len()].copy_from_slice(above);
+    let pax = [note("mtime", b"1714713200.25"), note("path", long.as_bytes()), note("size", b"3")].concat();
+    let all = note("comment", b"0123456789");
+    let bytes = tar_of(&[
+        (tar_head(b"pax_global_header", all.len() as u64, b'g'), &all),
+        (sealed(old), b"1"),
+        (tar_head(b"././@LongLink", long.len() as u64 + 1, b'L'), &[long.as_bytes(), b"\0"].concat()),
+        (tar_head(b"cut", 2, b'0'), b"22"),
+        (tar_head(b"PaxHeaders/x", pax.len() as u64, b'x'), &pax),
+        (tar_head(b"cut", 0, b'0'), b"333"),
+        (tar_head(b"v7/", 0, 0), b""),
+        // 8GB가 넘으면 여덟 가지 숫자로는 다 적지 못한다. 여기서는 내용이 모자라서 이것만 풀리지 않는다.
+        (tar_head(b"big.mov", 9 << 30, b'0'), b"x"),
+    ]);
+    let (mut package, contents) = Package::open(&lab.put("일.tar", &bytes), &[]).unwrap();
+    assert_eq!(names(&contents), ["앞의 폴더/안/긴 이름.txt", &long, &long, "v7/", "big.mov"]);
+    let sizes: Vec<_> = contents.entries.iter().map(|entry| entry.size).collect();
+    assert_eq!(sizes, [1, 2, 3, 0, 9 << 30]);
+    let exact = SystemTime::UNIX_EPOCH + Duration::from_millis(1_714_713_200_250);
+    assert_eq!([1, 2].map(|at| contents.entries[at].modified), [Some(time()), Some(exact)]);
+    let read = |package: &mut Package, at: usize| read(package, &contents.entries[at], None);
+    assert_eq!([0, 1, 2].map(|at| read(&mut package, at).unwrap()), [&b"1"[..], b"22", b"333"]);
+    assert_eq!(read(&mut package, 4).unwrap_err().message, damaged().message);
+    assert_eq!(contents.refused.len(), 1);
+}
+
+#[test]
+fn names_in_a_tar_are_read_whoever_wrote_them() {
+    let lab = Lab::new();
+    let old = |name: &str| encoding_rs::EUC_KR.encode(name).0.into_owned();
+    let wanted = ["사진/바다.jpg", "똠방각하.hwp"];
+    let by_mac = wanted.map(|name| name.nfd().collect::<String>().into_bytes());
+    for (raws, wanted) in [
+        (wanted.map(old), wanted),
+        (by_mac, wanted),
+        (wanted.map(|name| name.as_bytes().to_vec()), wanted),
+        ([b"./a?.txt".to_vec(), b"C:\\con\\b.txt".to_vec()], ["a_.txt", "_con/b.txt"]),
+        (["Übersicht.pdf".into(), "a.txt".into()], ["Übersicht.pdf", "a.txt"]),
+    ] {
+        let heads = raws.each_ref().map(|name| (tar_head(name, 1, b'0'), &b"1"[..]));
+        let (_, contents) = Package::open(&lab.put("일.tgz", gz(&tar_of(&heads))), &[]).unwrap();
+        assert_eq!(names(&contents), wanted);
+    }
+}
+
+#[test]
+fn what_a_tar_only_points_at_is_left_out() {
+    let lab = Lab::new();
+    let sparse = note("GNU.sparse.major", b"1");
+    let mut old_sparse = tar_head("옛 빈 곳.img".as_bytes(), 2, b'S');
+    old_sparse[482] = 1;
+    let bytes = tar_of(&[
+        (tar_head(b"a.txt", 1, b'0'), b"1"),
+        (tar_head(b"link", 0, b'2'), b""),
+        // 내용이 없는데도 가리키는 파일의 크기를 적어 두었다.
+        (tar_head("같은 것.txt".as_bytes(), 700, b'1'), b""),
+        (tar_head(b"dev/null", 0, b'3'), b""),
+        (tar_head(b"label", 0, b'V'), b""),
+        (tar_head(b"x", sparse.len() as u64, b'x'), &sparse),
+        (tar_head("빈 곳.img".as_bytes(), 3, b'0'), b"123"),
+        // 뒤에 빈 곳을 적은 칸이 더 이어진다.
+        (sealed(old_sparse), &[&[0; 512][..], b"45"].concat()),
+        (tar_head(b"b.txt", 1, b'0'), b"2"),
+    ]);
+    for (name, bytes) in [("일.tar", bytes.clone()), ("일.tar.bz2", bz2(&bytes))] {
+        let (mut package, contents) = Package::open(&lab.put(name, bytes), &[]).unwrap();
+        assert_eq!((names(&contents), contents.links), (vec!["a.txt".to_string(), "b.txt".into()], 1), "{name}");
+        let refused: Vec<_> = contents.refused.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(refused, ["같은 것.txt", "dev/null", "빈 곳.img", "옛 빈 곳.img"], "{name}");
+        assert_eq!(read(&mut package, &contents.entries[1], None).unwrap(), b"2", "{name}");
+    }
+}
+
+#[test]
+fn one_pressed_file_becomes_that_file() {
+    let lab = Lab::new();
+    let text = "가나다라\n".repeat(50_000).into_bytes();
+    // 나누어 눌러 이어 붙인 것도, 테이프에 맞추느라 뒤를 채운 것도 하나다.
+    let (front, back) = text.split_at(70_001);
+    for (name, bytes, wanted) in [
+        ("기록.txt.gz", gz(&text), "기록.txt"),
+        ("기록.txt.gz", [gz(front), gz(back), vec![0; 700]].concat(), "기록.txt"),
+        ("기록.bz2", [bz2(front), bz2(back)].concat(), "기록"),
+        ("기록.SQL.XZ", [xz(front), xz(back)].concat(), "기록.SQL"),
+        // 이름과 달리 tar가 들어 있지 않다.
+        ("기록.tgz", gz(&text), "기록.tar"),
+    ] {
+        let (mut package, contents) = Package::open(&lab.put(name, bytes), &[]).unwrap();
+        assert_eq!(contents.top(), Some(Top::File(wanted)), "{name}");
+        assert_eq!(contents.size(), text.len() as u64, "{name}");
+        assert!(read(&mut package, &contents.entries[0], None).unwrap() == text, "{name}");
+    }
+    let empty = [("빈 것.txt.gz", gz(b""), 1), ("빈 것.tar.gz", gz(&tar(&[])), 0), ("빈 것.tar", tar(&[]), 0)];
+    for (name, bytes, count) in empty {
+        let (_, contents) = Package::open(&lab.put(name, bytes), &[]).unwrap();
+        assert_eq!((contents.entries.len(), contents.refused.len()), (count, 0), "{name}");
+    }
+}
+
+#[test]
+fn a_damaged_tar_gives_what_comes_before() {
+    let lab = Lab::new();
+    let noise = noise(90_000);
+    let items: [Item; 4] = [("일/앞.txt", b"1"), ("일/큰 것.bin", &noise), ("일/또.bin", &noise), ("일/뒤.txt", b"2")];
+    let whole = tar(&items);
+    let mut bad_head = whole.clone();
+    // 세 번째 것의 앞머리
+    bad_head[2 * 512 + 512 + 90_112 + 3] ^= 0x55;
+    let cut = |bytes: Vec<u8>, at: usize| bytes[..at].to_vec();
+    for (name, bytes, count) in [
+        ("일.tar", bad_head.clone(), 2),
+        ("일.tar.gz", gz(&bad_head), 2),
+        ("일.tar", cut(whole.clone(), 100_000), 3),
+        ("일.tar.gz", cut(gz(&whole), 100_000), 3),
+    ] {
+        let (mut package, contents) = Package::open(&lab.put(name, bytes), &[]).unwrap();
+        assert_eq!((contents.entries.len(), contents.refused.len()), (count, 1), "{name}");
+        assert_eq!(contents.refused[0].1.message, "여기부터 손상되어 읽을 수 없습니다", "{name}");
+        assert!(read(&mut package, &contents.entries[1], None).unwrap() == noise, "{name}");
+        if let Some(entry) = contents.entries.get(2) {
+            assert_eq!(read(&mut package, entry, None).unwrap_err().message, damaged().message, "{name}");
+        }
+    }
+    // 다 풀리지만 맞는지 견주어 볼 값이 다르다.
+    let mut odd = gz(&whole);
+    let at = odd.len() - 8;
+    odd[at] ^= 0x55;
+    let (_, contents) = Package::open(&lab.put("일.tgz", odd), &[]).unwrap();
+    assert_eq!((contents.entries.len(), contents.refused[0].0.as_str()), (4, "일.tgz"));
+    // 처음부터 읽을 수 없으면 열지 않는다. 하나만 누른 것도 그렇다.
+    for (name, bytes) in [("일.tar.gz", cut(gz(&whole), 30)), ("일.txt.gz", cut(gz(&noise), 50_000))] {
+        let error = Package::open(&lab.put(name, bytes), &[]).err().unwrap();
+        assert_eq!(error.message, damaged().message, "{name}");
+    }
+}
+
+/// 더한 값까지 맞게 꾸민 앞머리에 무엇이 적혀 있든 멈추거나 꺼지지 않는다.
+#[test]
+fn a_strange_tar_never_hangs_or_crashes() {
+    let lab = Lab::new();
+    // 이름, 크기, 날짜, 종류, 형식, 앞의 폴더, 이어진다는 표시
+    let spots = || [0, 99, 100].into_iter().chain(122..150).chain([156, 157, 257, 262, 263, 345, 482, 504]);
+    for kind in *b"0xLS" {
+        for at in spots() {
+            for value in [0, b'7', b' ', 0xFF] {
+                let mut head = tar_head("일/a.txt".as_bytes(), 11, kind);
+                head[at] = value;
+                let bytes = tar_of(&[(sealed(head), b"one and one"), (tar_head(b"b.txt", 1, b'0'), b"2")]);
+                let Ok((mut package, contents)) = Package::open(&lab.put("일.tar", bytes), &[]) else { continue };
+                for entry in &contents.entries {
+                    let mut out = Vec::new();
+                    let done = package.unpack(entry, None, &mut out, &mut |_| true);
+                    assert!(out.len() as u64 <= entry.size && (done.is_err() || out.len() as u64 == entry.size));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_pressed_tar_is_read_once_and_can_be_given_up() {
+    let lab = Lab::new();
+    let noise = noise(600_000);
+    let bytes = gz(&tar(&[("일/앞.txt", b"1"), ("일/큰 것.bin", &noise)]));
+    let path = lab.put("일.tar.gz", &bytes);
+    assert!(is_unread(&path));
+    let error = Package::open_until(&path, &[], &|| true).err().unwrap();
+    assert_eq!((error.code, is_unread(&path)), (ErrorCode::Cancelled, true));
+    let (_, contents) = Package::open(&path, &[]).unwrap();
+    // 이제는 기억해 둔 것이 있어 다시 풀어 보지 않는다.
+    assert!(!is_unread(&path));
+    let (mut package, again) = Package::open_until(&path, &[], &|| true).unwrap();
+    assert_eq!(names(&again), names(&contents));
+    assert!(read(&mut package, &again.entries[1], None).unwrap() == noise);
+    lab.put("일.tar.gz", gz(&tar(&[("다른 것.txt", b"1")])));
+    assert!(is_unread(&path));
+    assert!(!is_unread(&lab.put("일.tar", tar(&[("a.txt", b"1")]))));
 }
 
 #[test]
@@ -193,7 +480,13 @@ fn nothing_escapes_from_any_format() {
     let lab = Lab::new();
     let items: [Item; 3] = [("../밖.txt", b"x"), ("안/../../밖.txt", b"x"), ("안/a.txt", b"x")];
     // rar를 만드는 라이브러리는 이런 이름을 받지 않는다.
-    let samples = [("밖.7z", seven_z(&items, How::default())), ("밖.alz", alz(&items)), ("밖.egg", egg(&items, false))];
+    let samples = [
+        ("밖.7z", seven_z(&items, How::default())),
+        ("밖.alz", alz(&items)),
+        ("밖.egg", egg(&items, false)),
+        ("밖.tar", tar(&items)),
+        ("밖.tgz", gz(&tar(&items))),
+    ];
     for (name, bytes) in samples {
         let (_, contents) = Package::open(&lab.put(name, bytes), &[]).unwrap();
         assert_eq!(names(&contents), ["안/a.txt"], "{name}");
@@ -207,8 +500,16 @@ fn damaged_ones_never_hang_or_crash() {
     let lab = Lab::new();
     let items: [Item; 3] = [("일/a.txt", b"one and one"), ("일/b.txt", b"two two two"), ("일/", b"")];
     let solid = How { is_solid: true, ..How::default() };
-    let samples =
-        [seven_z(&items, solid), rar(&items, solid), rar(&items, How::default()), alz(&items), egg(&items, true)];
+    let samples = [
+        seven_z(&items, solid),
+        rar(&items, solid),
+        rar(&items, How::default()),
+        alz(&items),
+        egg(&items, true),
+        gz(&tar(&items)),
+        bz2(&tar(&items)),
+        xz(&tar(&items)),
+    ];
     let look = |name: String, bytes: &[u8]| {
         let Ok((mut package, contents)) = Package::open(&lab.put(&name, bytes), &[]) else { return };
         for entry in &contents.entries {

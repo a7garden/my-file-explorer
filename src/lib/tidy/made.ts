@@ -42,7 +42,7 @@ export function lookOf(all: Tree): { look: TidyLook; details: Map<number, TidyDe
   const items = (dir: string) => files.filter(([path]) => parentOf(path) === dir).length + folders.filter(([path]) => path && parentOf(path) === dir).length;
   const index = new Map(folders.map(([path], at) => [path, at]));
   const sorted = files.sort(([a], [b]) => index.get(parentOf(a))! - index.get(parentOf(b))! || (a < b ? -1 : 1));
-  const details = new Map(sorted.flatMap(([, value], at) => ((value as Made).detail ? [[at, { taken: null, filmed: null, title: null, ...(value as Made).detail }] as const] : [])));
+  const details = new Map(sorted.flatMap(([, value], at) => ((value as Made).detail ? [[at, { taken: null, filmed: null, title: null, lead: null, ...(value as Made).detail }] as const] : [])));
   return {
     paths: sorted.map(([path]) => path), details,
     look: {

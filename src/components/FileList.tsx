@@ -12,7 +12,7 @@ import { kindOf } from '../lib/kinds';
 import { boxOf, EDGE, frameOf, inArea, layOut, stepFrom, stripOf, stripSize, type Box, type Layout, type Strip } from '../lib/layout';
 import { fontOf } from '../lib/measure';
 import { MOVE, usePassing, useSoftChange } from '../lib/motion';
-import { outermost, pathKey } from '../lib/paths';
+import { onServer, outermost, pathKey } from '../lib/paths';
 import { count } from '../lib/format';
 import { shutGroups, type Group } from '../lib/sort';
 import { above, type Unfolded } from '../lib/unfold';
@@ -21,7 +21,7 @@ import { useCore } from '../state/core';
 import { grow, useScale } from '../state/scale';
 import { registerList, type ShownList } from '../state/shown';
 import {
-  focusPane, folder, go, isShown, listKind, openTab, rememberScroll, scrollOf, setSelection, setShut, shutIn, unfolded, unselect, useTabs,
+  focusPane, folder, folderOf, go, isShown, listKind, openTab, rememberScroll, scrollOf, setSelection, setShut, shutIn, unfolded, unselect, useTabs,
   type Pane,
 } from '../state/tabs';
 import { openMenu, useUi, type At } from '../state/ui';
@@ -520,7 +520,7 @@ export function FileList(props: FileListProps) {
     const title = titleAt(event);
     if (title !== undefined) return groupMenu(title, { x: event.clientX, y: event.clientY });
     if ((event.target as Element).closest('.columns')) return props.onHeaderMenu?.({ x: event.clientX, y: event.clientY });
-    if (event.shiftKey && !['trash', 'network'].includes(listKind(pane))) act.windowsMenu(now(), event.clientX, event.clientY);
+    if (event.shiftKey && !['trash', 'network'].includes(listKind(pane)) && !onServer(folderOf(pane) ?? '')) act.windowsMenu(now(), event.clientX, event.clientY);
     else onMenu({ x: event.clientX, y: event.clientY });
   };
 

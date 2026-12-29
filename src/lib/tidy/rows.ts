@@ -62,8 +62,8 @@ export function treeOf(plan: Plan): Place[] {
 }
 
 const WHY: Record<Exclude<Why, 'camera' | 'title' | 'date'>, string> = {
-  gap: '띄어쓰기', version: '판 번호로', copy: '복사본 표시를 뗌', mend: '깨진 글자', same: '똑같은 파일', empty: '비어 있음', nested: '겹친 폴더', vague: '뜻 없는 이름',
-  twin: '같은 이름이 여럿', swap: '부탁한 말로', hand: '직접 고침',
+  gap: '띄어쓰기', version: '판 번호로', copy: '복사본 표시를 뗌', mend: '깨진 글자', same: '똑같은 파일', empty: '비어 있음', nested: '겹친 폴더', merge: '이름이 같은 폴더', vague: '뜻 없는 이름',
+  kind: '문서 종류를 뒤로', pad: '차례를 두 자리로', serial: '폴더 이름과 번호로', lead: '사업 이름을 앞에', twin: '같은 이름이 여럿', swap: '부탁한 말로', hand: '직접 고침',
 };
 const MADE = { photo: '찍은 때로', chat: '받은 때로', capture: '캡처한 때로', record: '녹화한 때로', scan: '스캔한 때로' };
 
@@ -131,7 +131,8 @@ function listOf(facts: Facts, plan: Plan, outs: readonly string[]): Section[] {
   add({
     key: '#folders', place: null, title: '바뀌는 폴더',
     rows: places.flatMap(({ key, name, was, gone, reason }) => (was === null || (!gone && name === was) ? [] : [{
-      path: look.folders[first.get(key)!]!.path, isDir: true, at: null, was, from: '', name: gone ? null : name, note: gone ? '비어 있어서 없앰' : reason, out: false,
+      path: first.has(key) ? look.folders[first.get(key)!]!.path : key.slice(1), isDir: true, at: null, was, from: '', name: gone ? null : name,
+      note: gone && first.has(key) ? '비어 있어서 없앰' : reason, out: false,
     }])),
   });
   add({
@@ -143,7 +144,7 @@ function listOf(facts: Facts, plan: Plan, outs: readonly string[]): Section[] {
   const stays = (path: string, why: keyof typeof LEFT, index: number | null): Row => ({
     path, isDir: index === null, at: index, was: path.slice(path.lastIndexOf('/') + 1), from: '', name: null, note: LEFT[why], out: out.has(path),
   });
-  const inScope = ({ file }: Item) => file.folder === 0 || plan.scope !== 'here';
+  const inScope = ({ file, at }: Item) => (file.folder === 0 || plan.scope !== 'here') && !plan.unpicked.has(at);
   add({
     key: '#left', place: null, title: '그대로 두는 것',
     rows: [
@@ -173,6 +174,8 @@ export function sayPlan({ changes, places, steps }: Plan): string[] {
   if (moved || renamed) return [moved ? `파일 ${count(moved)}개 이동` : '', renamed ? `이름 ${count(renamed)}개 변경` : ''].filter(Boolean);
   const same = all.filter((change) => change.same).length;
   if (same) return [`똑같은 파일 ${count(same)}개를 휴지통으로`];
+  const merged = places.filter(({ key }) => key.startsWith('|')).length;
+  if (merged) return [`이름이 같은 폴더 ${count(merged)}개 합침`];
   const titled = places.filter(({ was, name, gone }) => was !== null && !gone && name !== was && !was.includes(' › ')).length;
   if (titled) return [`폴더 이름 ${count(titled)}개 변경`];
   const [lifted, emptied] = [steps.lifted.length, steps.emptied.length];

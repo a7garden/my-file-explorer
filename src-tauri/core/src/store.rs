@@ -74,6 +74,15 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE TABLE searched (text TEXT PRIMARY KEY, at INTEGER NOT NULL);
 ",
+    // 폴더마다 지난번에 쓴 정리법. 무엇이 적혀 있는지는 화면만 안다.
+    "
+    CREATE TABLE tidy_wishes (path_key TEXT PRIMARY KEY, wish TEXT NOT NULL);
+",
+    // 서버에 들어갈 때 쓰는 SSH 키 파일과, 그 서버를 알아보는 지문
+    "
+    ALTER TABLE connections ADD COLUMN key_file TEXT;
+    ALTER TABLE connections ADD COLUMN trust TEXT;
+",
 ];
 
 pub fn now_ms() -> i64 {
@@ -92,7 +101,7 @@ pub struct RemovedFavorite {
 }
 
 /// 등록한 주소에 대해 적어 두는 것
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Registered {
     pub id: i64,
     pub path: PathBuf,
@@ -102,6 +111,10 @@ pub struct Registered {
     /// 비밀번호를 맡겨 두었는지
     pub saved: bool,
     pub read_only: bool,
+    /// SSH 키 파일
+    pub key_file: Option<PathBuf>,
+    /// 믿기로 한 서버의 지문이나 인증서. 서버가 달라지면 다시 묻는다
+    pub trust: Option<String>,
 }
 
 pub struct Visit {
@@ -379,8 +392,9 @@ impl Store {
 
     pub fn connections(&self) -> Result<Vec<Registered>> {
         let db = self.0.lock();
-        let mut query =
-            db.prepare("SELECT id, path, label, user, guest, saved, read_only FROM connections ORDER BY position, id")?;
+        let query =
+            "SELECT id, path, label, user, guest, saved, read_only, key_file, trust FROM connections ORDER BY position, id";
+        let mut query = db.prepare(query)?;
         let rows = query.query_map([], |r| {
             Ok(Registered {
                 id: r.get(0)?,
@@ -390,6 +404,8 @@ impl Store {
                 guest: r.get(4)?,
                 saved: r.get(5)?,
                 read_only: r.get(6)?,
+                key_file: r.get::<_, Option<String>>(7)?.map(PathBuf::from),
+                trust: r.get(8)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -399,8 +415,8 @@ impl Store {
     pub fn add_connection(&self, new: &Registered) -> Result<i64> {
         let db = self.0.lock();
         db.execute(
-            "INSERT INTO connections (path_key, path, label, user, guest, saved, read_only, position)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT COALESCE(MAX(position), -1) + 1 FROM connections))",
+            "INSERT INTO connections (path_key, path, label, user, guest, saved, read_only, key_file, trust, position)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, (SELECT COALESCE(MAX(position), -1) + 1 FROM connections))",
             params![
                 paths::key(&new.path),
                 paths::display(&new.path),
@@ -408,7 +424,9 @@ impl Store {
                 new.user,
                 new.guest,
                 new.saved,
-                new.read_only
+                new.read_only,
+                new.key_file.as_deref().map(paths::display),
+                new.trust
             ],
         )?;
         Ok(db.last_insert_rowid())
@@ -417,8 +435,8 @@ impl Store {
     /// 차례만 두고 모두 새로 적는다.
     pub fn set_connection(&self, now: &Registered) -> Result<()> {
         self.0.lock().execute(
-            "UPDATE connections SET path_key = ?2, path = ?3, label = ?4, user = ?5, guest = ?6, saved = ?7, read_only = ?8
-             WHERE id = ?1",
+            "UPDATE connections SET path_key = ?2, path = ?3, label = ?4, user = ?5, guest = ?6, saved = ?7, read_only = ?8,
+                    key_file = ?9, trust = ?10 WHERE id = ?1",
             params![
                 now.id,
                 paths::key(&now.path),
@@ -427,7 +445,9 @@ impl Store {
                 now.user,
                 now.guest,
                 now.saved,
-                now.read_only
+                now.read_only,
+                now.key_file.as_deref().map(paths::display),
+                now.trust
             ],
         )?;
         Ok(())
@@ -620,6 +640,25 @@ impl Store {
 
     pub fn clear_folder_views(&self) -> Result<()> {
         self.0.lock().execute("DELETE FROM folder_views", [])?;
+        Ok(())
+    }
+
+    pub fn tidy_wish(&self, path: &Path) -> Result<Option<String>> {
+        let db = self.0.lock();
+        Ok(db
+            .query_row("SELECT wish FROM tidy_wishes WHERE path_key = ?1", [paths::key(path)], |r| r.get(0))
+            .optional()?)
+    }
+
+    /// `None`이면 잊는다.
+    pub fn set_tidy_wish(&self, path: &Path, wish: Option<&str>) -> Result<()> {
+        let db = self.0.lock();
+        match wish {
+            Some(wish) => {
+                db.execute("INSERT OR REPLACE INTO tidy_wishes VALUES (?1, ?2)", params![paths::key(path), wish])?
+            }
+            None => db.execute("DELETE FROM tidy_wishes WHERE path_key = ?1", [paths::key(path)])?,
+        };
         Ok(())
     }
 
@@ -882,6 +921,18 @@ mod tests {
         store.set("settings", r#"{"showHidden":true}"#).unwrap();
         assert!(store.settings().unwrap().show_hidden);
         assert!(store.settings().unwrap().show_extensions);
+    }
+
+    #[test]
+    fn a_folder_remembers_how_it_was_tidied() {
+        let store = Store::in_memory().unwrap();
+        assert_eq!(store.tidy_wish(&dir("가")).unwrap(), None);
+        store.set_tidy_wish(&dir("가"), Some("하나")).unwrap();
+        store.set_tidy_wish(&dir("가"), Some("둘")).unwrap();
+        assert_eq!(store.tidy_wish(&dir("가")).unwrap().as_deref(), Some("둘"));
+        assert_eq!(store.tidy_wish(&dir("나")).unwrap(), None);
+        store.set_tidy_wish(&dir("가"), None).unwrap();
+        assert_eq!(store.tidy_wish(&dir("가")).unwrap(), None);
     }
 
     #[test]

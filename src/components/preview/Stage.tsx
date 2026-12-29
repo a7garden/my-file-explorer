@@ -4,7 +4,7 @@ import * as act from '../../actions';
 import { fileSize } from '../../lib/format';
 import { forget } from '../../lib/held';
 import { host, nextId, toAppError } from '../../lib/host';
-import { nameOf } from '../../lib/paths';
+import { nameOf, onServer } from '../../lib/paths';
 import { isTooBig, viewerOf, type ViewerKind } from '../../lib/preview';
 import { connectionOf, core, isRemote } from '../../state/core';
 import { closePreview, lastStep, useViewer } from '../../state/preview';
@@ -74,13 +74,18 @@ export function Stage({ path, seen }: { path: string; seen: string }) {
   const open = async (id: number, again: boolean) => {
     for (let tries = 0; ; tries++) {
       try {
+        // 서버의 파일은 통째로 받아야 보이므로, 받기 전에 크기부터 본다. 로그인이 필요하면 받으면서 묻는다.
+        const ahead = onServer(path) && wanted.current !== path ? await host.entry(path).catch(() => null) : null;
+        if (now.current.id !== id) return;
+        if (ahead && viewerOf(ahead.name) === 'none') return change(id, { entry: ahead, trouble: UNSUPPORTED });
+        if (ahead && isTooBig(ahead, true, true)) return change(id, { entry: ahead, asks: true });
         const entry = await host.previewFile(path);
         if (now.current.id !== id) return;
         const viewer = viewerOf(entry.name);
         if (viewer === 'none') return change(id, { entry, trouble: UNSUPPORTED });
         await fetchViewer(viewer);
         if (now.current.id !== id) return;
-        return change(id, { entry, asks: wanted.current !== path && isTooBig(viewer, entry.size, isRemote(path)) });
+        return change(id, { entry, asks: wanted.current !== path && !onServer(path) && isTooBig(entry, isRemote(path)) });
       } catch (error) {
         if (now.current.id !== id) return;
         const { code } = toAppError(error);
@@ -156,7 +161,9 @@ export function Stage({ path, seen }: { path: string; seen: string }) {
           }}
           onLoad={() => {
             wanted.current = path;
-            change(take.id, { asks: false });
+            if (!onServer(path)) return change(take.id, { asks: false });
+            setTakes([]);
+            begin(true);
           }}
           onRetry={() => {
             setTakes([]);

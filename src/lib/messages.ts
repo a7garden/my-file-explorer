@@ -4,7 +4,7 @@ import type { AppError, Job } from '../bindings/core';
 import { doneText } from './clean';
 import { brief, count, quoted, toward, withAnd } from './format';
 import { isArchive } from './kinds';
-import { computerOf, isLinux, nameOf, serverOf } from './paths';
+import { computerOf, isLinux, nameOf, onServer, serverOf } from './paths';
 
 /** 파일을 옮기거나 고치다 생긴 문제 */
 export function explain(error: AppError): string {
@@ -64,9 +64,13 @@ export function explainPreview(error: AppError): string {
   }
 }
 
+/** SSH 키로 들어가지 못한 것인지. 키가 왜 안 되는지는 핵심이 알려 준다. */
+export const isAboutKey = ({ code, message }: AppError) => (code === 'wrongPassword' || code === 'loginNeeded') && message.includes('키');
+
 /** 주소에 연결하거나 로그인하지 못한 까닭. `path`는 연결하려던 주소다. */
 export function explainConnect(error: AppError, path: string): string {
   const computer = brief(computerOf(path) || nameOf(path));
+  if (isAboutKey(error)) return error.message;
   switch (error.code) {
     case 'wrongPassword':
       return '아이디나 비밀번호가 맞지 않습니다';
@@ -77,11 +81,14 @@ export function explainConnect(error: AppError, path: string): string {
     case 'loginConflict':
       return '다른 아이디로 맺은 연결을 먼저 끊어 주세요';
     case 'notFound':
-      return `${computer}에서 공유 폴더를 찾을 수 없습니다`;
+      return `${computer}에서 ${onServer(path) ? '폴더' : '공유 폴더'}를 찾을 수 없습니다`;
     case 'notConnected':
       return '아직 연결하지 않았습니다';
     case 'disconnected':
       return `${computer}에 연결할 수 없습니다`;
+    case 'unsupported':
+      // 보통 웹사이트다. WebDAV 서버만 폴더로 볼 수 있다.
+      return /^https?:/i.test(path) ? '이 주소는 파일 목록을 제공하지 않습니다' : error.message;
     default:
       return error.message || `${computer}에 연결할 수 없습니다`;
   }

@@ -2,7 +2,10 @@
 
 use crate::commands::{change_in, reach, reach_all, Shared};
 use explorer_core::{
-    archive::pack::{file_name, plan},
+    archive::{
+        names::set_of,
+        pack::{file_name, plan},
+    },
     error::{AppError, ErrorCode, Result},
     listing::to_path,
     model::PackPlan,
@@ -11,6 +14,7 @@ use explorer_core::{
     secret::Secret,
     store::now_ms,
 };
+use std::{collections::HashSet, path::Path};
 use tauri::{Runtime, WebviewWindow};
 
 /// 압축 파일을 저마다 제 옆에 푼다. `dest`를 골랐으면 모두 그 폴더에 푼다.
@@ -23,7 +27,9 @@ pub fn unpack<R: Runtime>(
     dest: Option<String>,
 ) -> Result<()> {
     let secrets = app.archives.secrets();
-    let list = paths.iter().map(|path| {
+    // 나눈 것은 어느 것으로 풀어도 다 풀린다. 모두 골랐어도 한 번만 푼다.
+    let mut sets = HashSet::new();
+    let list = paths.iter().filter(|path| sets.insert(set_of(&paths::key(Path::new(path))))).map(|path| {
         let zip = reach(&app, path)?;
         let dest = match &dest {
             Some(dest) => change_in(&app, dest)?,

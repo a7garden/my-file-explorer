@@ -3,10 +3,11 @@ import { useRef, useState } from 'react';
 import type { AppError, Connection } from '../../bindings/core';
 import { brief } from '../../lib/format';
 import { host, toAppError } from '../../lib/host';
-import { explainConnect } from '../../lib/messages';
+import { explainConnect, isAboutKey } from '../../lib/messages';
 import { Button, CheckRow } from '../parts';
 import { Dialog } from './Dialog';
-import { Field, useAttempt } from './Field';
+import { useAttempt } from './Field';
+import { LoginFields, type Typed } from './LoginFields';
 
 interface Props {
   connection: Connection;
@@ -19,48 +20,55 @@ interface Props {
 export function LoginDialog({ connection, error, answer }: Props) {
   const { path, name } = connection;
   const [typed, setTyped] = useState(false);
-  const [user, setUser] = useState(connection.user ?? '');
-  const [password, setPassword] = useState('');
+  const [login, setLogin] = useState<Typed>({ user: connection.user ?? '', password: '', key: connection.key });
   // 지난번에 저장하지 않기로 했으면 이번에도 그대로 둔다.
   const [save, setSave] = useState(connection.user === null || connection.saved);
-  const [problem, setProblem] = useState(error.code === 'loginNeeded' ? null : explainConnect(error, path));
+  const [problem, setProblem] = useState(error.code === 'loginNeeded' && !isAboutKey(error) ? null : explainConnect(error, path));
+  const isSftp = path.startsWith('sftp:');
   const { busy, run } = useAttempt();
-  const first = useRef<HTMLInputElement>(null);
-  const second = useRef<HTMLInputElement>(null);
+  const fields = { user: useRef<HTMLInputElement>(null), password: useRef<HTMLInputElement>(null), key: useRef<HTMLInputElement>(null) };
+  const user = login.user.trim();
 
   const enter = async (guest: boolean) => {
     if (busy) return;
-    if (!guest && !user.trim()) return first.current?.focus();
+    if (!guest && !user) return fields.user.current?.focus();
+    const key = login.key === null ? null : login.key.trim();
+    if (!guest && key === '') return fields.key.current?.focus();
+    const { password } = login;
     try {
-      await run((task) => host.logIn(task, path, guest ? { guest, user: '', password: null, save: false } : { guest, user: user.trim(), password, save }));
+      await run((task) => host.logIn(task, path, guest ? { guest, user: '', password: null, key: null, save: false } : { guest, user, password, key, save }));
       answer(true);
     } catch (failed) {
-      setProblem(explainConnect(toAppError(failed), path));
-      second.current?.focus();
-      second.current?.select();
+      const problem = toAppError(failed);
+      // 서버가 묻는 것에 답하지 않고 그만두었다.
+      if (problem.code === 'cancelled') return;
+      setProblem(explainConnect(problem, path));
+      fields.password.current?.focus();
+      fields.password.current?.select();
     }
-  };
-  const edit = (set: (value: string) => void) => (value: string) => {
-    set(value);
-    setTyped(true);
-    setProblem(null);
   };
 
   return (
     <Dialog
-      title={`${brief(name)}에 로그인`} body={path} icon={Network} start={user && error.code !== 'accessDenied' ? second : first} keep={typed || busy} top
+      title={`${brief(name)}에 로그인`} body={path} icon={Network} start={connection.user && error.code !== 'accessDenied' ? fields.password : fields.user} keep={typed || busy} top
       onClose={() => answer(false)} onSubmit={() => void enter(false)}
       footer={
         <>
-          <span data-start=""><Button kind="plain" disabled={busy} onClick={() => void enter(true)}>손님으로 접속</Button></span>
+          {!isSftp && <span data-start=""><Button kind="plain" disabled={busy} onClick={() => void enter(true)}>손님으로 접속</Button></span>}
           <Button onClick={() => answer(false)}>취소</Button>
           <Button type="submit" kind="primary" disabled={busy}>{busy ? '로그인 중' : '로그인'}</Button>
         </>
       }
     >
-      <Field ref={first} label="아이디" value={user} onChange={edit(setUser)} />
-      <Field ref={second} label="비밀번호" secret value={password} problem={problem} onChange={edit(setPassword)} />
-      <div className="checks"><CheckRow checked={save} label="비밀번호 저장" onChange={setSave} /></div>
+      <LoginFields
+        value={login} fields={fields} hasKey={isSftp} hints={{}} problem={problem}
+        onChange={(change) => {
+          setLogin((before) => ({ ...before, ...change }));
+          setTyped(true);
+          setProblem(null);
+        }}
+      />
+      <div className="checks"><CheckRow checked={save} label={login.key === null ? '비밀번호 저장' : '키의 암호 저장'} onChange={setSave} /></div>
     </Dialog>
   );
 }

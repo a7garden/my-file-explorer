@@ -123,7 +123,7 @@ pub fn fold(name: &str) -> String {
 /// 입력 중인 경로로 시작하는 폴더들. `look`은 디스크의 폴더가 아닌 곳의 목록을 준다.
 pub fn complete(text: &str, look: &dyn Fn(&Path) -> Option<Vec<Entry>>) -> Vec<String> {
     const MAX: usize = 12;
-    let typed = platform::expand(text);
+    let typed = paths::expand(text);
     let ends_with_separator = text.ends_with(['/', '\\']);
     let (dir, prefix) = if ends_with_separator {
         (typed.clone(), String::new())
@@ -133,7 +133,7 @@ pub fn complete(text: &str, look: &dyn Fn(&Path) -> Option<Vec<Entry>>) -> Vec<S
             _ => (typed.clone(), String::new()),
         }
     };
-    if !dir.is_absolute() {
+    if !paths::is_full(&dir) {
         return Vec::new();
     }
     let Ok(items) = fs::read_dir(&dir) else {
@@ -166,7 +166,7 @@ pub fn resolve(text: &str, base: Option<&Path>) -> Resolved {
     if lower.starts_with("http://") || lower.starts_with("https://") {
         return Resolved::Website { url: text.to_string() };
     }
-    let typed = platform::expand(text);
+    let typed = paths::expand(text);
     let path = match base {
         Some(base) if !typed.is_absolute() && paths::server(&typed).is_none() => paths::normalize(&base.join(text)),
         _ => typed,
@@ -215,8 +215,8 @@ pub fn folder_size(id: u64, dir: &Path, cancelled: &dyn Fn() -> bool, on_progres
 
 /// 화면에서 받은 글자를 경로로 바꾼다.
 pub fn to_path(text: &str) -> Result<PathBuf> {
-    let path = platform::expand(text);
-    if path.is_absolute() {
+    let path = paths::expand(text);
+    if paths::is_full(&path) {
         Ok(path)
     } else {
         Err(AppError::new(crate::error::ErrorCode::NotFound, "전체 경로가 아닙니다").at(&path))
@@ -225,7 +225,7 @@ pub fn to_path(text: &str) -> Result<PathBuf> {
 
 /// 폴더뿐 아니라 `\\서버`도 받는다. 보기만 하는 일에 쓴다.
 pub fn to_place(text: &str) -> Result<PathBuf> {
-    let place = platform::expand(text);
+    let place = paths::expand(text);
     if paths::server(&place).is_some() {
         Ok(place)
     } else {

@@ -473,6 +473,10 @@ pub fn choose_program(_path: &Path, _owner: isize) -> Result<()> {
     windows_only()
 }
 
+pub fn choose_file(_title: &str, _start: &Path, _owner: isize) -> Result<Option<PathBuf>> {
+    windows_only()
+}
+
 pub fn change_program(_path: &Path) -> Result<()> {
     windows_only()
 }

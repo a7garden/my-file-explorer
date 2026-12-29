@@ -1,16 +1,20 @@
-//! zip이 아닌 압축 파일. 7z, rar, 그리고 국내에서 많이 쓴 alz와 egg.
+//! zip이 아닌 압축 파일. 7z, rar, tar, 그리고 국내에서 많이 쓴 alz와 egg.
 //!
-//! 읽는 일은 저마다의 라이브러리가 하고, 여기서는 목록과 푼 것을 zip과 같은 모양으로 옮긴다.
+//! 읽는 일은 저마다의 라이브러리가 하고, 여기서는 목록과 푼 것을 zip과 같은 모양으로 옮긴다. tar는 `tar.rs`가 읽는다.
 
-use super::{names::Charset, stream::Pipe};
+use super::{
+    names::Charset,
+    split::Joined,
+    stream::Pipe,
+    tar::{self, Press},
+};
 use crate::error::{classify_code, AppError, ErrorCode, Result};
 use crate::secret::Secret;
 use parking_lot::Mutex;
 use std::{
     cell::Cell,
     collections::BTreeSet,
-    fs::File,
-    io::{self, Read, Write},
+    io::{self, Read, Seek, SeekFrom, Write},
     path::Path,
     time::{Duration, SystemTime},
 };
@@ -22,10 +26,13 @@ pub enum Kind {
     Rar,
     Alz,
     Egg,
+    Tar(Press),
+    /// 파일 하나만 누른 것
+    Single(Press),
 }
 
 /// 목록에 적힌 것 하나
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Listed {
     pub name: String,
     pub is_dir: bool,
@@ -48,27 +55,32 @@ pub enum Trouble {
 }
 
 impl Trouble {
-    fn unsupported() -> Self {
+    pub fn unsupported() -> Self {
         Self::Failed(AppError::unsupported("이 앱이 아직 풀지 못하는 방식으로 압축한 파일입니다"))
     }
 
     /// 디스크에서 읽지 못한 것과 내용이 잘못된 것을 나눈다.
-    fn io(error: &io::Error) -> Self {
+    pub fn io(error: &io::Error) -> Self {
         match error.raw_os_error() {
             Some(code) => Self::Failed(AppError::new(
                 classify_code(code).unwrap_or(ErrorCode::Other),
                 error.to_string().split(" (os error").next().unwrap_or_default().trim_end(),
             )),
-            None if error.kind() == io::ErrorKind::NotFound => Self::missing(),
-            None => Self::Damaged,
+            None => match error.kind() {
+                io::ErrorKind::NotFound => Self::missing(),
+                io::ErrorKind::OutOfMemory => Self::heavy(),
+                io::ErrorKind::Unsupported => Self::unsupported(),
+                _ => Self::Damaged,
+            },
         }
     }
 
-    fn missing() -> Self {
-        Self::Failed(AppError::new(ErrorCode::NotFound, "나눈 압축 파일 가운데 없는 것이 있습니다"))
+    /// `NotFound`로 알리면 고른 파일이 없다는 말이 된다.
+    pub fn missing() -> Self {
+        Self::Failed(AppError::other("나눈 압축 파일 가운데 없는 것이 있습니다"))
     }
 
-    fn heavy() -> Self {
+    pub fn heavy() -> Self {
         Self::Failed(AppError::other("메모리가 모자라 풀 수 없습니다"))
     }
 }
@@ -138,22 +150,34 @@ impl From<unegg::EggError> for Trouble {
 }
 
 /// 사전이 큰 7z와 rar는 메모리를 몇 GB씩 쓴다. 자리가 없는데 시작하면 앱이 꺼지므로, 지금 쓸 수 있는 만큼만 허락한다.
-fn memory() -> u64 {
+pub fn memory() -> u64 {
     let fits = |size: &u64| usize::try_from(*size).is_ok_and(|size| Vec::<u8>::new().try_reserve_exact(size).is_ok());
     (28..=32).rev().map(|bits| 1 << bits).find(fits).unwrap_or(128 << 20)
 }
 
 impl Kind {
-    pub fn of(path: &Path) -> io::Result<Option<Self>> {
+    /// zip이거나 모르는 것이면 `None`이다.
+    pub fn of(source: &mut Joined, name: &str) -> io::Result<Option<Self>> {
         let mut head = [0; 8];
-        let read = File::open(path)?.read(&mut head)?;
+        source.seek(SeekFrom::Start(0))?;
+        let read = source.read(&mut head)?;
         Ok(match &head[..read] {
+            [b'P', b'K', ..] => None,
             [b'7', b'z', 0xBC, 0xAF, 0x27, 0x1C, ..] => Some(Self::SevenZ),
             [b'R', b'a', b'r', b'!', 0x1A, 0x07, ..] | [b'R', b'E', 0x7E, 0x5E, ..] => Some(Self::Rar),
             [b'A', b'L', b'Z', 1, ..] => Some(Self::Alz),
             [b'E', b'G', b'G', b'A', ..] => Some(Self::Egg),
-            _ => None,
+            head => match Press::of(head) {
+                press if tar::holds_tar(source, press, name)? => Some(Self::Tar(press)),
+                Press::Plain => None,
+                press => Some(Self::Single(press)),
+            },
         })
+    }
+
+    /// 끝까지 풀어 보아야 무엇이 들었는지 아는 것인지
+    pub fn is_slow(self) -> bool {
+        matches!(self, Self::Single(_) | Self::Tar(Press::Gz | Press::Bz2 | Press::Xz))
     }
 
     /// 틀린 비밀번호로 풀어도 손상된 것처럼 보이는지. rar는 비밀번호가 틀린 것을 따로 알려 준다.
@@ -161,12 +185,15 @@ impl Kind {
         self != Self::Rar
     }
 
-    pub fn list(self, path: &Path, secret: Option<&Secret>) -> Result<Vec<Listed>, Trouble> {
+    /// 오래 걸리는 것은 `quit`가 참이면 그만둔다.
+    pub fn list(self, path: &Path, secret: Option<&Secret>, quit: &dyn Fn() -> bool) -> Result<Vec<Listed>, Trouble> {
         match self {
             Self::SevenZ => list_7z(path, secret),
             Self::Rar => list_rar(path, secret),
             Self::Alz => list_alz(path),
             Self::Egg => list_egg(path),
+            Self::Tar(press) => tar::list(path, press, quit),
+            Self::Single(press) => tar::list_single(path, press, quit),
         }
     }
 
@@ -183,6 +210,8 @@ impl Kind {
             Self::Rar => run_rar(path, secret, wanted, pipe),
             Self::Alz => run_alz(path, secret, wanted, pipe),
             Self::Egg => run_egg(path, secret, wanted, pipe),
+            Self::Tar(press) => tar::run(path, press, wanted, pipe),
+            Self::Single(press) => tar::run_single(path, press, pipe),
         }
     }
 }
@@ -192,9 +221,9 @@ impl Kind {
 fn open_7z(
     path: &Path,
     secret: Option<&Secret>,
-) -> Result<(File, sevenz_rust2::Archive, sevenz_rust2::Password), Trouble> {
+) -> Result<(Joined, sevenz_rust2::Archive, sevenz_rust2::Password), Trouble> {
     let password = secret.map_or_else(sevenz_rust2::Password::empty, |secret| secret.reveal().into());
-    let mut file = File::open(path).map_err(|error| Trouble::io(&error))?;
+    let mut file = Joined::open(path)?;
     let archive = sevenz_rust2::Archive::read_with_memory_limit(&mut file, &password, (memory() >> 10) as usize)?;
     Ok((file, archive, password))
 }

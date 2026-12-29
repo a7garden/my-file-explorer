@@ -3,10 +3,10 @@
 import type { Clipboard, Connection, Entry, SavedSearch, TransferMode } from './bindings/core';
 import { turnInside } from './lib/asked';
 import { brief, object, quoted } from './lib/format';
-import { host, toAppError } from './lib/host';
+import { host, nextId, toAppError } from './lib/host';
 import { isShortcut, isArchive } from './lib/kinds';
 import { explain, explainConnect } from './lib/messages';
-import { computerOf, isBin, isInside, isLinux, nameOf, outermost, parentOf, pathKey, samePath } from './lib/paths';
+import { computerOf, isBin, isInside, isLinux, nameOf, onServer, outermost, parentOf, pathKey, samePath } from './lib/paths';
 import { arrange, groupEntries, isVisible } from './lib/sort';
 import { archiveAt, archiveOf, isPackedIn } from './state/archives';
 import { askLogin, mayChange, needsLogin } from './state/connections';
@@ -43,8 +43,8 @@ export function undoAction(before: number) {
 
 type Named = Pick<Entry, 'path' | 'name' | 'isDir'>;
 
-/** 압축 파일을 여는 프로그램을 따로 정해 두지 않아서, 이 앱이 폴더처럼 열 것인지 */
-const opensHere = async ({ name, path, isDir }: Named) => !isDir && isArchive(name) && isOwnArchive(name, (await programsOf(path)).default);
+/** 압축 파일을 여는 프로그램을 따로 정해 두지 않아서, 이 앱이 폴더처럼 열 것인지. 서버에 있는 것은 통째로 받아야 해서 그러지 않는다. */
+const opensHere = async ({ name, path, isDir }: Named) => !isDir && isArchive(name) && !onServer(path) && isOwnArchive(name, (await programsOf(path)).default);
 
 /** 폴더는 이 자리에서, 파일은 기본 프로그램으로, 바로 가기는 가리키는 곳을 연다. 압축 파일은 폴더처럼 연다. */
 export async function openEntry(paneId: string, entry: Named) {
@@ -62,14 +62,28 @@ function stayer(paneId: string): () => boolean {
 /** 압축 파일도 기본 프로그램으로 연다. */
 export async function openOutside(paneId: string, entry: Named) {
   if (entry.isDir) return go(paneId, folder(entry.path), [], true);
-  if (isShortcut(entry.name)) {
+  if (isShortcut(entry.name) && !onServer(entry.path)) {
     const still = stayer(paneId);
     const target = await targetOf(entry.path);
     if (target === 'cancelled' || (target?.isDir && !still())) return;
     if (target?.isDir && target.exists) return go(paneId, folder(target.path));
     if (target && !target.exists) return missingTarget(entry.path, target.path);
   }
-  await host.open(entry.path).catch(report);
+  await fetching(entry.path, (id) => host.open(id, entry.path)).catch(report);
+}
+
+export const openWith = (path: string, program: string | null) => void fetching(path, (id) => host.openWith(id, path, program)).catch(report);
+
+/** 서버의 파일은 받아야 열 수 있다. 오래 걸리면 그렇다고 알리고, 그만둘 수 있게 한다. */
+async function fetching(path: string, work: (id: number) => Promise<void>) {
+  const id = nextId();
+  let hide = () => {};
+  const tell = () => void (hide = notify(`${quoted(brief(nameOf(path)), object)} 받는 중`, { label: '취소', run: () => void host.cancel(id) }, true));
+  const timer = onServer(path) ? setTimeout(tell, 500) : undefined;
+  await work(id).finally(() => {
+    clearTimeout(timer);
+    hide();
+  });
 }
 
 /** 바로 가기가 가리키는 곳. 연결한 주소를 가리켜 로그인을 물었는데 그만두었으면 `cancelled` */
@@ -124,7 +138,7 @@ export function revealIn(paneId: string, path: string) {
   if (parent) go(paneId, folder(parent), [path]);
 }
 
-/** 적은 것이 웹 주소이면 `url`도 있다. */
+/** 적은 것이 웹 주소이면 `url`도 있다. WebDAV인지는 접속해 보아야 안다. */
 export interface TypedProblem {
   text: string;
   url?: string;
@@ -149,13 +163,11 @@ export async function openTyped(paneId: string, text: string, wanted: () => bool
       openDialog({ kind: 'connect', address: await host.readAddress(found.address), pane: paneId });
       return null;
     case 'website':
-      return { text: NOT_A_FOLDER, url: found.url };
+      return { text: '인터넷 주소입니다', url: found.url };
     case 'missing':
       return { text: '폴더를 찾을 수 없습니다' };
   }
 }
-
-export const NOT_A_FOLDER = '이 주소는 파일 목록을 제공하지 않습니다';
 
 // ── 트리 ──────────────────────────────────────────────────────
 
@@ -621,6 +633,7 @@ export async function renameSelected(pane: Pane) {
   const entries = selectedEntries(pane);
   const paths = entries.map((entry) => entry.path);
   if (paths.length === 1) return startRename(pane.id, paths[0]!);
+  if (paths.length > 1 && paths.some(onServer)) return notify('서버에 있는 것은 하나씩 바꿀 수 있습니다');
   if (paths.length > 1 && (await mayChange(paths))) openDialog({ kind: 'renameMany', entries });
 }
 

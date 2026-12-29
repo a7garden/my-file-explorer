@@ -3,15 +3,15 @@
 import { create } from 'zustand';
 import type { SurveyView } from '../bindings/core';
 import { host, nextId } from '../lib/host';
-import { isInside, pathKey } from '../lib/paths';
+import { isInside, onServer, pathKey } from '../lib/paths';
 import { archiveAt } from './archives';
 import { core } from './core';
 import { reconcile } from './dirs';
 import { folderOf, leaveSurvey, surveyOf, useTabs, type Pane, type Visit } from './tabs';
 import { report } from './ui';
 
-/** 휴대폰은 이 컴퓨터의 자리를 차지하지 않는다. 압축 파일 안에 적힌 크기는 풀었을 때의 것이다. */
-export const canSurvey = (path: string) => archiveAt(path) === null && !core().locations.some((item) => item.kind === 'phone' && isInside(path, item.path));
+/** 휴대폰과 서버는 이 컴퓨터의 자리를 차지하지 않는다. 압축 파일 안에 적힌 크기는 풀었을 때의 것이다. */
+export const canSurvey = (path: string) => archiveAt(path) === null && !onServer(path) && !core().locations.some((item) => item.kind === 'phone' && isInside(path, item.path));
 
 /** 세는 동안 이만큼마다 새로 가져온다. 다 세면 바로 온다. */
 const PACE = 400;

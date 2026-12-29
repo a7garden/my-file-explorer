@@ -6,7 +6,7 @@ import type { Untidy } from '../../bindings/core';
 import { count } from '../../lib/format';
 import type { MenuEntry } from '../../lib/menu';
 import { explainFolder } from '../../lib/messages';
-import { SCOPE_SAYS, SPLIT_SAYS } from '../../lib/tidy/ask';
+import { DEEP_SAYS, SCOPE_SAYS, SPLIT_SAYS } from '../../lib/tidy/ask';
 import type { Scope } from '../../lib/tidy/plan';
 import type { Split } from '../../lib/tidy/place';
 import { isIdle, sayPlan } from '../../lib/tidy/rows';
@@ -24,6 +24,7 @@ import { useRoom, useSize } from '../useSize';
 import { AskBar } from './AskBar';
 import { Changes, type ChangeList } from './Changes';
 import { NameRules } from './NameRules';
+import { WayPicker } from './WayPicker';
 
 const REFUSED: Record<Untidy, string> = {
   system: 'Windows가 쓰는 폴더라 정리하지 않습니다', program: '프로그램이 쓰는 폴더라 정리하지 않습니다',
@@ -105,7 +106,10 @@ function View({ ref, pane, tidying, sheet, width }: { ref: Ref<ChangeList>; pane
     (Object.entries(says) as [T, string][]).map(([value, label]) => ({ label, checked: value === now, run: () => change(value) }));
 
   const splits = (
-    <Drop pane={pane} label="폴더 나누는 방법" onOpen={(at) => openMenu(at, choices<Split>(SPLIT_SAYS, wish.split, (split) => wishFor(root, (now) => ({ ...now, split }))))}>
+    <Drop pane={pane} label="폴더 나누는 방법" onOpen={(at) => openMenu(at, [
+      ...choices<Split>(SPLIT_SAYS, wish.split, (split) => wishFor(root, (now) => ({ ...now, split }))), '-',
+      { label: DEEP_SAYS, checked: wish.deep, run: () => wishFor(root, (now) => ({ ...now, deep: !now.deep })) },
+    ])}>
       {SPLIT_SAYS[wish.split]}
     </Drop>
   );
@@ -120,7 +124,7 @@ function View({ ref, pane, tidying, sheet, width }: { ref: Ref<ChangeList>; pane
   return (
     <>
       <header className="tidy-tools">
-        {splits}{scopes}<NameRules tidying={tidying} plan={plan} />
+        <WayPicker tidying={tidying} />{splits}{scopes}<NameRules tidying={tidying} plan={plan} />
         {folds.length > 1 && !pane.query.trim() && (
           <IconButton icon={open ? ChevronsDownUp : ChevronsUpDown} label={open ? '모두 접기' : '모두 펼치기'} onClick={() => turnAll(root, sheet, turned, open)} />
         )}

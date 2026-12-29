@@ -231,6 +231,23 @@ pub fn choose_program(path: &Path, owner: isize) -> Result<()> {
     })
 }
 
+/// 파일 하나를 고르는 Windows의 창. `start`는 처음에 보여 줄 폴더다. 고르지 않고 닫으면 `None`
+pub fn choose_file(title: &str, start: &Path, owner: isize) -> Result<Option<PathBuf>> {
+    com(|| unsafe {
+        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+        dialog.SetOptions(dialog.GetOptions()? | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_FORCESHOWHIDDEN)?;
+        dialog.SetTitle(&HSTRING::from(title))?;
+        if start.is_dir() {
+            dialog.SetFolder(&item(start)?)?;
+        }
+        match dialog.Show(Some(window(owner))) {
+            Err(e) if e.code() == ERROR_CANCELLED.to_hresult() => return Ok(None),
+            shown => shown?,
+        }
+        Ok(Some(take_text(dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?).into()))
+    })
+}
+
 /// 원래 탐색기의 ‘연결 프로그램’ 창. 여기에서 ‘항상’을 누르면 기본 프로그램이 바뀐다.
 pub fn change_program(path: &Path) -> Result<()> {
     execute(w!("openas"), &shell_item_path(path)?, "", Some(folder_of(path)), false).map_err(|e| e.at(path))

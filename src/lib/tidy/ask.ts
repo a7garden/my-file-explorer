@@ -4,26 +4,33 @@
  */
 
 import { finalSound, object, quoted, topic, toward } from '../format';
-import { isKnownKind } from './items';
+import { isKnownKind, measureOf } from './items';
 import type { Style } from './names';
 import type { Split } from './place';
 import type { Scope, Wish } from './plan';
 import type { Rule } from './rename';
+import { WAYS, withWay, type WayKey } from './ways';
 
 /** 줄로 남아 하나씩 거둘 수 있는 부탁 */
 export type Ask =
   /** ‘회의’를 ‘미팅’으로. `to`가 비었으면 그 말을 뺀다. */
   | { kind: 'swap'; from: string; to: string }
   /** `what`에 맞는 파일을 `folder`로 모은다. `by`가 있으면 그 안에서 달이나 해로 나눈다. */
-  | { kind: 'collect'; what: string; folder: string; by?: 'month' | 'year' }
+  | { kind: 'collect'; what: string; folder: string; by?: 'month' | 'year' | 'event' }
+  /** 같은 문서의 이전 판을 `folder`에 따로 둔다. */
+  | { kind: 'older'; folder: string }
   | { kind: 'leave'; what: string }
+  /** `what`은 사업의 이름이다. 그 이름이 든 파일을 그 사업의 폴더로 모은다. */
+  | { kind: 'section'; what: string }
   /** 폴더 이름을 바꾸거나 다른 폴더에 합친다. `to`가 비었으면 그 폴더를 만들지 않는다. */
   | { kind: 'folder'; from: string; to: string };
 
 /** 화면에 있는 칸을 바꾸는 부탁 */
 interface Setting {
+  way?: WayKey;
   split?: Split;
   scope?: Scope;
+  deep?: boolean;
   stamp?: boolean;
   style?: Partial<Style>;
   on?: Rule[];
@@ -117,7 +124,7 @@ const DO = '정리(?:해|하기)?|고쳐|고치기|바꿔|바꾸기|맞춰|맞�
 const CHANGE = '바꿔|바꾸어|바꾸기|바꾸자|변경(?:해|하기)?|고쳐|고치기|수정(?:해|하기)?|통일(?:해|하기|시켜)?|맞춰|맞추기|적어|적기|써|쓰기|표시(?:해|하기)?|표기(?:해|하기)?|해|하기';
 const DROP = '빼|빼기|빼자|빼 ?버려|지워|지우기|없애|없애기|제거(?:해|하기)?|삭제(?:해|하기)?|떼|떼기|떼어';
 const REST = '(?: ?(?:(?:다|전부|모두|나머지(?:만|는|를)?) ?)?(?:정리(?:해)?|나눠|해)?)?';
-const LEAVE = `그대로(?: ?(?:둬|두기|놔 ?둬|해))?|(?:건드리|건들|바꾸|옮기|정리하|지우|없애|떼|고치|맞추|붙이|만들|나누|하)지 ?(?:마(?:라|세)?|말고${REST})|놔 ?둬|내버려 ?둬|냅둬|제외(?:해|하고|하기)?${REST}|(?:빼|말|빼놓|제외하)고${REST}`;
+const LEAVE = `그대로(?: ?(?:둬|두기|놔 ?둬|해))?|(?:건드리|건들|바꾸|옮기|정리하|지우|없애|떼|고치|맞추|붙이|만들|나누|합치|모으|묶|하)지 ?(?:마(?:라|세)?|말고${REST})|놔 ?둬|내버려 ?둬|냅둬|제외(?:해|하고|하기)?${REST}|(?:빼|말|빼놓|제외하)고${REST}`;
 
 /** ‘영수증이랑 계약서’를 둘로 나누고, 뜻을 더하지 않는 말을 뗀다. */
 function things(text: string): string[] {
@@ -145,7 +152,9 @@ const quoting = (text: string) => text.replace(/^(.+?)(?:이라는|라는) ?(?:�
 
 const found = (more: Partial<Heard>): Heard => ({ asks: [], set: {}, reset: false, ...more });
 const asked = (asks: Ask[]) => (asks.length && asks.every((ask) => Object.values(ask).every((value) => value.length <= 40)) ? found({ asks }) : null);
-const collected = (what: string, folder?: string) => (isName(what) ? asked(things(what).map((one) => ({ kind: 'collect', what: one, folder: folder ?? one }))) : null);
+/** 모을 폴더의 이름을 말하지 않았으면 부른 말로 짓는다. */
+const folderOf = (what: string) => ({ age: '오래된 파일', size: '큰 파일' })[measureOf(what)!] ?? what;
+const collected = (what: string, folder?: string) => (isName(what) ? asked(things(what).map((one) => ({ kind: 'collect', what: one, folder: folder ?? folderOf(one) }))) : null);
 
 // ── 하나씩 ────────────────────────────────────────────────────
 
@@ -159,10 +168,26 @@ function scoped(text: string): Heard | null {
     .test(text) ? found({ set: { scope: 'names' } }) : null;
 }
 
+const LAYERED = [
+  /^(?:폴더|그) ?(?:안|속)에(?:서|다)? ?(?:폴더(?:를|도)? ?)?(?:또|다시|한 ?번 ?더|더)(?: ?폴더(?:를|도)?)? ?(?:나눠|나누어|만들어|분류(?:해)?)$/,
+  /^폴더 ?(?:안|속)에 ?폴더(?:를|도)?(?: ?(?:또|더|다시))? ?(?:나눠|만들어)$/, /^(?:더 ?)?(?:잘게|세세하게|촘촘하게|꼼꼼하게) ?(?:나눠|분류(?:해)?|정리(?:해)?)$/,
+  /^(?:많으면|많이 ?모이면) ?(?:그 ?안에서? ?)?(?:또|더|다시) ?(?:나눠|만들어)$/,
+];
+const FLAT = [
+  /^(?:폴더(?:는|를)? ?)?한 ?(?:겹|단계|층)(?:으로)?만(?: ?(?:나눠|만들어|해))?$/, /^(?:폴더 ?안에(?:서|는)? ?)?(?:폴더(?:를|는)? ?)?(?:또|더|다시) ?(?:폴더(?:를|는)? ?)?(?:만들지|나누지) ?(?:마|말아|말고|않게 ?해)$/,
+  /^폴더 ?안에(?:는)? ?폴더(?:를|는)? ?(?:만들지|두지) ?(?:마|말아|말고|않게 ?해)$/,
+];
+
+/** ‘폴더 안에 또 나눠 줘’, ‘한 겹으로만 나눠 줘’ */
+function layered(text: string): Heard | null {
+  const deep = LAYERED.some((re) => re.test(text));
+  return deep || FLAT.some((re) => re.test(text)) ? found({ set: { deep } }) : null;
+}
+
 /** 이름을 고치는 규칙 모두 */
 const NAMING: Rule[] = ['date', 'gap', 'version', 'copy', 'camera', 'title', 'mend'];
 const CALLED: [string, Rule[]][] = [
-  ['(?:똑같은|같은|중복된?|중복) ?(?:파일|것|거)?', ['same']], ['빈 ?폴더', ['empty']], ['겹친 ?폴더', ['nested']], ['(?:뜻|의미) ?없는 ?폴더(?: ?이름)?|(?:새 ?)?폴더 ?이름', ['vague']],
+  ['(?:이름이? ?)?(?:똑같은|같은|중복된?|나뉜|겹치는) ?(?:이름의? ?)?폴더', ['merge']], ['(?:똑같은|같은|중복된?|중복) ?(?:파일|것|거)?', ['same']], ['빈 ?폴더', ['empty']], ['겹친 ?폴더', ['nested']], ['(?:뜻|의미) ?없는 ?폴더(?: ?이름)?|(?:새 ?)?폴더 ?이름', ['vague']],
   ['복사본 ?표시', ['copy']], ['복사본', ['copy', 'same']], ['(?:판|버전)(?: ?(?:번호|표시|이름))?|고친 ?차례|(?:최종|수정)(?:본|판)?을 ?(?:v ?\\d*|번호|버전)(?:으)?로', ['version']], ['(?:사진|카메라) ?이름|찍은 ?(?:때|날짜)', ['camera']], ['깨진 ?(?:글자|이름)', ['mend']],
   ['문서 ?첫 ?줄|첫 ?줄', ['title']], ['날짜(?: ?(?:모양|형식))?', ['date']], ['띄어쓰기', ['gap']], ['(?:파일 ?)?이름', NAMING],
 ];
@@ -228,7 +253,8 @@ function gapped(text: string): Heard | null {
 
 const SPLITS: [RegExp, Split][] = [
   [/(?:파일 ?)?(?:종류|확장자|형식|유형|타입)(?:별|대로|마다|끼리|에 ?따라)(?:로|으로)?/, 'kind'], [/(?:월|달|개월)(?:별|마다)(?:로)?|매월|매달/, 'month'], [/(?:연도|년도|년|해|연)(?:별|마다)(?:로)?|매년/, 'year'],
-  [/(?:날짜|일자|시기|시간)(?:별|순|대로|마다|에 ?따라)(?:로|으로)?/, 'date'], [/알아서|추천(?:대로|해)?|(?:주제|내용|프로젝트|일|이름)별(?:로)?|비슷한 ?것끼리/, 'auto'],
+  [/(?:행사|이벤트|여행|사건)(?:별|마다)(?:로)?|(?:이어서|같은 ?날) ?찍은 ?(?:것|날)?끼리/, 'event'],
+  [/(?:날짜|일자|시기|시간)(?:별|순|대로|마다|에 ?따라)(?:로|으로)?/, 'date'], [/(?:주제|내용|프로젝트|거래처|과목|일)(?:별|마다)(?:로)?/, 'topic'], [/알아서|추천(?:대로|해)?|이름별(?:로)?|비슷한 ?것끼리/, 'auto'],
 ];
 
 function divided(text: string): Heard | null {
@@ -239,16 +265,30 @@ function divided(text: string): Heard | null {
     if (!match) continue;
     const [head, tail] = [text.slice(0, match.index).trim(), text.slice(match.index + match[0].length).trim()];
     if (!isFiller(tail.replace(new RegExp(`(?:${SPLIT})$`), '').trim())) return null;
-    if (isFiller(head)) return found({ set: { split } });
+    // 행사마다 나누는 것은 사진뿐이다.
+    if (isFiller(head) || (split === 'event' && /^(?:사진|동영상|영상|사진(?:이랑|과|하고) ?(?:동)?영상)(?:들)?(?:은|는|을|를)?$/.test(head))) return found({ set: { split } });
     // ‘사진은 월별로 나눠 줘’
     const what = strip(head, OBJECT) ?? head;
-    return isName(what) && (split === 'month' || split === 'year') ? asked(things(what).map((one) => ({ kind: 'collect', what: one, folder: one, by: split }))) : null;
+    return isName(what) && (split === 'month' || split === 'year' || split === 'event') ? asked(things(what).map((one) => ({ kind: 'collect', what: one, folder: one, by: split }))) : null;
   }
   return null;
 }
 
 /** ‘보관’, ‘보관 폴더’, ‘보관 폴더 안’ */
 const folderIn = (text: string) => bare(text.replace(/\s?폴더(?: ?안)?$/, ''));
+
+const OLDER = '이전 판';
+/** ‘이전 판은 따로 모아 줘’, ‘최신 판만 남겨 줘’ */
+function older(text: string): Heard | null {
+  const [, rest] = /^(?:문서의? ?)?(?:(?:이전|옛날?|예전|지난|구) ?(?:판|버전|버젼)|최종 ?(?:아닌|말고) ?것)(?:들)?(?:은|는|을|를|만)? (.+)$/.exec(text) ?? [];
+  if (rest) {
+    if (new RegExp(`^따로(?: ?(?:${GATHER}))?$|^(?:모아|모으기|한 ?곳에 ?모아)$`).test(rest)) return asked([{ kind: 'older', folder: OLDER }]);
+    const target = strip(before(rest, PUT) ?? rest, TO);
+    return target && / ?폴더$|^[^ ]+$/.test(target) && isName(target.replace(/\s?폴더$/, '')) ? asked([{ kind: 'older', folder: folderIn(target) }]) : null;
+  }
+  return /^(?:가장 ?)?(?:최신|마지막|새|최종|최근) ?(?:판|버전|버젼|본|것|거)?만 ?(?:남겨|남기기|남기자|두기|둬|남기고 ?(?:나머지는? ?)?(?:따로(?: ?(?:모아|둬|빼|정리해))?|정리해))$/.test(text)
+    ? asked([{ kind: 'older', folder: OLDER }]) : null;
+}
 
 function foldered(text: string): Heard | null {
   const at = /^(.+?)\s?폴더(?:들)?(?:의)?(?: ?이름)?(이랑|랑|하고|와|을|를|은|는|에|로)?(?: (.*))?$/.exec(text);
@@ -308,6 +348,8 @@ function dropped(text: string): Heard | null {
   if (word !== rest) return asked(things(what).map((from) => ({ kind: 'swap', from, to: '' })));
   const topical = strip(rest, ['은', '는']);
   const list = things(what);
+  // 파일은 지우지 않는다. ‘영수증은 지워 줘’를 그대로 두라는 말로 알아듣지도 않는다.
+  if (!inName && !/(?:빼|빼기|빼자|제거해?|제거하기)$/.test(text) && list.every(isKnownKind)) return null;
   // ‘사진은 빼 줘’는 사진을 그대로 두라는 말이고, ‘최종을 빼 줘’는 이름에서 그 말을 빼라는 말이다.
   return asked(list.map((one) => (!inName && (topical || isKnownKind(one)) ? { kind: 'leave', what: one } : { kind: 'swap', from: one, to: '' })));
 }
@@ -331,7 +373,32 @@ function gathered(text: string): Heard | null {
   return collected(all, isOne ? list.join(', ') : undefined);
 }
 
-const HEAR = [scoped, ruled, dated, gapped, divided, foldered, moved, left, gathered, swapped, dropped];
+const CALLED_WAYS: [string, WayKey][] = [
+  ['(?:사업|섹션|부서|팀|분야)(?:별)?', 'section'],
+  ['(?:업무|회사)(?: ?(?:문서|자료|서류|파일))?', 'work'], ['(?:영수증(?:과|이랑|하고) ?)?증빙(?: ?(?:자료|서류))?|영수증', 'proof'], ['사진(?:첩|과 ?(?:동)?영상|이랑 ?(?:동)?영상)?', 'photo'],
+  ['(?:수업|강의|학교|과제)(?: ?(?:자료|파일))?', 'study'], ['(?:내려받은|다운로드|받은) ?(?:것|파일|폴더)?', 'got'], ['(?:끝난 ?일 ?)?보관', 'past'],
+];
+const SECTION = '(?:사업|섹션|부문|부서|팀|분야)';
+/** ‘사업별로 나눠 줘’, ‘사업은 AI, 교육, 컨설팅’ */
+function sectioned(text: string): Heard | null {
+  if (new RegExp(`^(?:(?:폴더|파일)(?:들)?(?:를|을|은|는)? ?)?${SECTION}(?:별|마다)(?:로|대로)?(?: ?폴더(?:를|로)?)?(?: ?(?:${SPLIT}))?$`).test(text)) return found({ set: { way: 'section' } });
+  const [, names] = new RegExp(`^(?:우리 ?)?${SECTION} ?(?:이름)?(?:은|는|이|이름은) (.+?)(?:(?:이 ?|가 ?)?있어|이야|야|이다|이고)?$`).exec(before(text, SPLIT) ?? text) ?? [];
+  if (!names) return null;
+  const list = things(names);
+  // 맨 끝에만 ‘컨설팅으로’처럼 조사가 붙는다.
+  const last = list.at(-1);
+  if (last) list[list.length - 1] = strip(last, ['으로', '로']) ?? last;
+  return list.length && list.every((one) => isName(one) && one.length <= 16) ? { ...asked(list.map((what) => ({ kind: 'section', what })))!, set: { way: 'section' } } : null;
+}
+
+/** ‘업무 문서 정리법으로’, ‘사진 정리법으로 바꿔 줘’ */
+function wayed(text: string): Heard | null {
+  const [, name] = new RegExp(`^(.+?) ?(?:정리법|정리 ?방법|정리 ?방식)(?:으로|로)?(?: ?(?:${DO}|해))?$`).exec(text) ?? [];
+  const way = name && CALLED_WAYS.find(([called]) => new RegExp(`^(?:${called})용?$`).test(name))?.[1];
+  return way ? found({ set: { way } }) : null;
+}
+
+const HEAR = [wayed, sectioned, layered, scoped, older, ruled, dated, gapped, divided, foldered, moved, left, gathered, swapped, dropped];
 
 function clause(text: string): Heard | null {
   const plain = plainly(text);
@@ -349,6 +416,14 @@ function clause(text: string): Heard | null {
 /** 이어서 부탁한 말. ‘영수증은 따로 모으고 사진은 월별로 나눠 줘’ */
 const JOINTS: [RegExp, string][] = [[/모으고|모아 ?주고/, '모아'], [/나누고|나눠 ?주고/, '나눠'], [/바꾸고|바꿔 ?주고/, '바꿔'], [/넣고|넣어 ?주고/, '넣어'], [/옮기고|옮겨 ?주고/, '옮겨'], [/그대로 두고/, '그대로 둬'], [/붙이고|붙여 ?주고/, '붙여'], [/하고(?= )/, '해']];
 
+const AMOUNT = '(?:\\d+|한|두|세|네) ?(?:년|달|개월|주일|주|일)(?:이|간)? ?(?:넘은|넘게 지난|지난|이상 ?(?:된|지난))|\\d+(?:\\.\\d+)? ?(?:kb|mb|gb|킬로|메가|기가)(?:바이트)?(?:가|이|를|보다|이상)? ?(?:넘는|넘은|큰|이상인|인|작은|안 되는|이하인|미만인)';
+const MEASURED = new RegExp(`(${AMOUNT}|오래된|큰)(?: ?(?:(것|거|파일)(?:들)?|([가-힣a-z]+?)))(?=(?:은|는|을|를|만|도) )`, 'gi');
+/** ‘1년 넘은 사진은 보관 폴더로’에서 ‘1년 넘은 사진’을 하나의 이름처럼 묶는다. ‘오래된 것’은 한 해가 넘은 것, ‘큰 파일’은 100MB가 넘는 것이다. */
+const measuring = (text: string) => text.replace(MEASURED, (_, amount: string, thing: string | undefined, what: string | undefined) =>
+  `‘${amount === '오래된' ? '1년 넘은' : amount === '큰' ? '100MB 넘는' : amount} ${thing ? '것' : what}’`);
+
+const DATED_INSIDE = new RegExp(`(${SECTION}(?:별|마다)(?:로)?)(?: ?(?:폴더를? )?(?:나누고|나눠서?|나눈 ?(?:다음|뒤)에?|정리하고|정리해서|만들고|하고))?,? ?(?:그|각|각각|폴더)? ?(?:안|속)(?:에서?|에는|에다|은)? ?(?:또|다시)? ?(?:날짜|일자|월|달)(?:별|마다)(?:로)?(?: ?폴더(?:를|도)?)?(?: ?(?:또|다시))?`);
+
 /** 적은 말에서 부탁을 알아듣는다. 하나라도 모르는 말이 있으면 null */
 export function hear(text: string, now = new Date()): Heard | null {
   const year = now.getFullYear();
@@ -358,7 +433,10 @@ export function hear(text: string, now = new Date()): Heard | null {
       const month = new Date(year, now.getMonth() - 1, 1);
       return `${month.getFullYear()}년 ${month.getMonth() + 1}월`;
     }).replace(/이번 ?달/g, `${year}년 ${now.getMonth() + 1}월`);
-  let parts = said;
+  // 사업별로 나누면 그 안은 늘 날짜로 나눈다.
+  const dated = said.replace(DATED_INSIDE, '$1');
+  const known = dated.search(QUOTED) < 0 ? measuring(dated) : dated;
+  let parts = known;
   for (const [re, to] of JOINTS) parts = parts.replace(new RegExp(`(?:${re.source}),?(?=\\s*\\S)`, 'g'), `${to}\n`);
   // 쉼표는 ‘영수증, 계약서’처럼 이름을 잇기도 한다. 나눈 것이 모두 부탁일 때만 나눈다.
   for (const mark of [/\n|;|,/, /\n|;/]) {
@@ -374,28 +452,33 @@ export function hear(text: string, now = new Date()): Heard | null {
       });
     }
   }
-  return clause(said);
+  return clause(known);
 }
 
 // ── 알아들은 뜻을 적기 ────────────────────────────────────────
+
+const BY_SAYS = { month: '달', year: '해', event: '행사' };
 
 /** 부탁 하나를 짧게. 줄로 남을 때도 이렇게 적는다. */
 export function sayAsk(ask: Ask): string {
   switch (ask.kind) {
     case 'swap': return ask.to ? `${quoted(ask.from, object)} ${quoted(ask.to, toward)}` : `이름에서 ‘${ask.from}’ 빼기`;
-    case 'collect': return `${quoted(ask.what, topic)} ‘${ask.folder}’ 폴더로${ask.by ? `, ${ask.by === 'month' ? '달' : '해'}마다 나눠` : ''}`;
+    case 'collect': return `${quoted(ask.what, topic)} ‘${ask.folder}’ 폴더로${ask.by ? `, ${BY_SAYS[ask.by]}마다 나눠` : ''}`;
+    case 'older': return `새 판만 두고 나머지는 ‘${ask.folder}’ 폴더로`;
     case 'leave': return `${quoted(ask.what, topic)} 그대로`;
+    case 'section': return `‘${ask.what}’ 사업`;
     case 'folder': return ask.to ? `‘${ask.from}’ 폴더를 ${quoted(ask.to, toward)}` : `‘${ask.from}’ 폴더는 만들지 않기`;
   }
 }
 
-export const SPLIT_SAYS: Record<Split, string> = { auto: '추천대로 나누기', kind: '종류별로 나누기', date: '날짜별로 나누기', month: '달마다 나누기', year: '해마다 나누기', keep: '폴더로 나누지 않기' };
+export const SPLIT_SAYS: Record<Split, string> = { auto: '추천대로 나누기', section: '사업마다 나누기', topic: '주제마다 나누기', kind: '종류별로 나누기', event: '사진은 행사마다 나누기', date: '날짜별로 나누기', month: '달마다 나누기', year: '해마다 나누기', keep: '폴더로 나누지 않기' };
 export const SCOPE_SAYS: Record<Scope, string> = { here: '흩어진 파일만', names: '하위 폴더에 든 파일의 이름까지', all: '하위 폴더에 든 것도 꺼내서 다시 나누기' };
+export const DEEP_SAYS = '많이 모이면 그 안에서 또 나누기';
 export const SHAPE_SAYS: Record<Style['shape'], string> = { dash: '2026-12-03', plain: '20261203', short: '261203', dot: '2026.12.03', korean: '2026년 12월 3일' };
 const GAP_SAYS: Record<Style['gap'], string> = { ' ': '띄어쓰기로', _: '밑줄(_)로', '-': '붙임표(-)로' };
 /** 규칙마다 무엇을 고치는지. 하나씩 끄는 곳에 적는다. */
 export const RULE_SAYS: Record<Rule, string> = {
-  date: '날짜 모양', gap: '띄어쓰기', version: '최종과 수정본', copy: '복사본 표시', camera: '사진과 캡처 이름', title: '뜻 없는 이름', mend: '깨진 글자', same: '똑같은 파일', empty: '빈 폴더', nested: '겹친 폴더', vague: '뜻 없는 폴더 이름',
+  date: '날짜 모양', gap: '띄어쓰기', version: '최종과 수정본', copy: '복사본 표시', camera: '사진과 캡처 이름', title: '뜻 없는 이름', mend: '깨진 글자', same: '똑같은 파일', empty: '빈 폴더', nested: '겹친 폴더', merge: '이름이 같은 폴더', vague: '뜻 없는 폴더 이름',
 };
 
 /** 알아들은 뜻. 치는 동안 보여 준다. */
@@ -403,7 +486,8 @@ export function sayHeard({ asks, set, reset }: Heard): string[] {
   const rules = (list: Rule[], what: string) => `${list.length === NAMING.length ? '파일 이름' : list.map((rule) => `‘${RULE_SAYS[rule]}’`).join(', ')} ${what}`;
   return [
     ...(reset ? ['고친 것을 모두 거두고 처음 추천으로'] : []), ...asks.map(sayAsk),
-    ...(set.split ? [SPLIT_SAYS[set.split]] : []), ...(set.scope ? [SCOPE_SAYS[set.scope]] : []),
+    ...(set.way ? [`‘${WAYS[set.way].label}’ 정리법으로`] : []), ...(set.split ? [SPLIT_SAYS[set.split]] : []), ...(set.scope ? [SCOPE_SAYS[set.scope]] : []),
+    ...(set.deep === undefined ? [] : [set.deep ? DEEP_SAYS : '폴더 안에서는 더 나누지 않기']),
     ...(set.style?.shape ? [`날짜는 ${quoted(SHAPE_SAYS[set.style.shape], toward)}`] : []), ...(set.style?.place ? [`날짜는 이름 ${set.style.place === 'front' ? '앞' : '뒤'}에`] : []),
     ...(set.style?.gap ? [`낱말 사이는 ${GAP_SAYS[set.style.gap]}`] : []), ...(set.stamp === undefined ? [] : [set.stamp ? '날짜가 없는 이름에도 날짜 붙이기' : '날짜가 없는 이름은 그대로']),
     ...(set.off ? [rules(set.off, '그대로 두기')] : []), ...(set.on ? [rules(set.on, '고치기')] : []),
@@ -414,15 +498,17 @@ const same = (a: Ask, b: Ask) => JSON.stringify(a) === JSON.stringify(b);
 
 /** 알아들은 것을 바라는 것에 더한다. 같은 것을 두고 다르게 부탁하면 나중 것을 따른다. */
 export function grant(wish: Wish, { asks, set, reset }: Heard, first: Wish): Wish {
-  const from = reset ? first : wish;
-  const subjectOf = (ask: Ask) => (ask.kind === 'swap' || ask.kind === 'folder' ? `${ask.kind} ${ask.from}` : ask.what);
+  // 고른 것만 정리하고 있었으면 처음으로 돌아가도 그것만 본다.
+  const start = reset ? { ...first, only: wish.only } : wish;
+  const from = set.way ? withWay(start, set.way) : start;
+  const subjectOf = (ask: Ask) => (ask.kind === 'swap' || ask.kind === 'folder' ? `${ask.kind} ${ask.from}` : ask.kind === 'older' ? ask.kind : ask.kind === 'section' ? `${ask.kind} ${ask.what}` : ask.what);
   const kept = from.asks.filter((old) => !asks.some((ask) => same(ask, old) || subjectOf(ask) === subjectOf(old)));
   const off = new Set([...from.off, ...(set.off ?? [])]);
   for (const rule of set.on ?? []) off.delete(rule);
   return {
-    ...from, asks: [...kept, ...asks], off: [...off], split: set.split ?? from.split, scope: set.scope ?? from.scope, stamp: set.stamp ?? from.stamp, style: { ...from.style, ...set.style },
+    ...from, asks: [...kept, ...asks], off: [...off], split: set.split ?? from.split, scope: set.scope ?? from.scope, deep: set.deep ?? from.deep, stamp: set.stamp ?? from.stamp, style: { ...from.style, ...set.style },
   };
 }
 
 /** 할 수 있는 말의 본보기 */
-export const EXAMPLES = ['영수증은 따로 모아 줘', '월별로 나눠 줘', '회의를 미팅으로 바꿔 줘', '엑셀은 그대로 둬', '날짜는 뒤에 붙여 줘', '밑줄 말고 띄어쓰기로', '하위 폴더까지 맞춰 줘'];
+export const EXAMPLES = ['사업별로 나눠 줘', '영수증은 따로 모아 줘', '월별로 나눠 줘', '폴더 안에 또 나눠 줘', '이전 판은 따로 모아 줘', '1년 넘은 것은 보관 폴더로', '회의를 미팅으로 바꿔 줘', '엑셀은 그대로 둬', '날짜는 뒤에 붙여 줘', '하위 폴더까지 맞춰 줘'];

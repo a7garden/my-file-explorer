@@ -90,6 +90,7 @@
 }
 .suggest > button[aria-selected="true"], .suggest > button:hover { background: var(--bg-hover); }
 .suggest-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px var(--s-8); min-height: var(--h-control); padding-left: 8px; }
+.suggest-note > div { display: flex; flex-wrap: wrap; gap: var(--s-4); }
 .suggest-note > p { margin: 0; font-size: var(--f-12); word-break: keep-all; }
 
 .search { position: relative; flex: none; width: calc(32px + 16rem); margin-right: 4px; }

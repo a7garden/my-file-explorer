@@ -5,7 +5,7 @@
  */
 export type Address = { kind: AddressKind, 
 /**
- * 앱이 여는 경로. 공유 폴더가 아니면 입력한 그대로다
+ * 앱이 여는 경로
  */
 path: string, 
 /**
@@ -17,7 +17,7 @@ name: string,
  */
 user: string | null, };
 
-export type AddressKind = "share" | "sftp" | "ftp" | "website";
+export type AddressKind = "share" | "sftp" | "ftp" | "dav" | "website";
 
 /**
  * 파일 수와 크기의 합
@@ -332,6 +332,10 @@ path: string,
  */
 name: string, renamed: boolean, user: string | null, guest: boolean, 
 /**
+ * 들어갈 때 쓰는 SSH 키 파일
+ */
+key: string | null, 
+/**
  * 비밀번호를 Windows 자격 증명 관리자에 맡겨 두었는지
  */
 saved: boolean, readOnly: boolean, 
@@ -360,7 +364,7 @@ name: string, login: LoginDraft, readOnly: boolean, };
 /**
  * 핵심에서 모든 창으로 보내는 알림
  */
-export type CoreEvent = { "type": "jobs", "data": Array<Job> } | { "type": "history", "data": HistoryState } | { "type": "dirs", "data": Array<string> } | { "type": "moved", "data": Array<[string, string]> } | { "type": "favorites", "data": Array<Favorite> } | { "type": "searches", "data": Searches } | { "type": "connections", "data": Array<Connection> } | { "type": "disks", "data": Array<Disk> } | { "type": "locations", "data": Array<Location> } | { "type": "settings", "data": Settings } | { "type": "folderViews", "data": { [key in string]: ViewChange } } | { "type": "clipboard", "data": Clipboard } | { "type": "shelf", "data": Array<Entry> } | { "type": "recent" } | { "type": "trash" } | { "type": "textScale", "data": number } | { "type": "update", "data": UpdateState } | { "type": "listing", "data": ListingPart } | { "type": "folderSize", "data": FolderSize } | { "type": "closing" } | { "type": "asked" } | { "type": "tabOver", "data": number | null } | { "type": "tabDrop", "data": TabDrop } | { "type": "ghost", "data": string } | { "type": "maxButton", "data": MaxButton };
+export type CoreEvent = { "type": "jobs", "data": Array<Job> } | { "type": "history", "data": HistoryState } | { "type": "dirs", "data": Array<string> } | { "type": "moved", "data": Array<[string, string]> } | { "type": "favorites", "data": Array<Favorite> } | { "type": "searches", "data": Searches } | { "type": "connections", "data": Array<Connection> } | { "type": "disks", "data": Array<Disk> } | { "type": "locations", "data": Array<Location> } | { "type": "settings", "data": Settings } | { "type": "folderViews", "data": { [key in string]: ViewChange } } | { "type": "clipboard", "data": Clipboard } | { "type": "shelf", "data": Array<Entry> } | { "type": "recent" } | { "type": "trash" } | { "type": "textScale", "data": number } | { "type": "update", "data": UpdateState } | { "type": "listing", "data": ListingPart } | { "type": "folderSize", "data": FolderSize } | { "type": "serverAsks", "data": ServerAsks } | { "type": "edited", "data": EditedFile } | { "type": "closing" } | { "type": "asked" } | { "type": "tabOver", "data": number | null } | { "type": "tabDrop", "data": TabDrop } | { "type": "ghost", "data": string } | { "type": "maxButton", "data": MaxButton };
 
 export type Decision = { id: number, choice: ConflictChoice, };
 
@@ -384,6 +388,15 @@ name: string, kind: DiskKind, total: number, free: number,
 ready: boolean, };
 
 export type DiskKind = "fixed" | "removable" | "network" | "optical";
+
+/**
+ * 서버에서 받아 다른 프로그램으로 연 파일을 고쳤음. `send_edited`로 올리거나 `leave_edited`로 그냥 둔다
+ */
+export type EditedFile = { id: string, 
+/**
+ * 서버에서의 자리
+ */
+path: string, name: string, };
 
 /**
  * 글자를 적은 방식
@@ -502,7 +515,7 @@ export type LocationKind = "phone" | "cloud" | "network" | "linux";
 
 export type LoginDraft = { guest: boolean, 
 /**
- * 비어 있으면 지금 Windows에 로그인한 사람으로 접속한다
+ * 비어 있으면 지금 Windows에 로그인한 사람으로 접속한다. 서버에는 아이디 없이 들어가 본다
  */
 user: string, 
 /**
@@ -512,7 +525,11 @@ password: string | null,
 /**
  * 비밀번호를 저장할지
  */
-save: boolean, };
+save: boolean, 
+/**
+ * SSH 키 파일. 적었으면 `password`는 키의 암호다
+ */
+key: string | null, };
 
 /**
  * 최대화 버튼과 마우스. Windows가 알아보게 덮어 둔 동안에는 화면에 마우스가 오지 않는다
@@ -601,6 +618,11 @@ goals: Array<BuildGoal>, unbuildable: Unbuildable | null, };
  */
 export type ProjectKind = "flutter" | "reactNative" | "android" | "unity" | "rust" | "dotnet" | "java" | "go" | "php" | "ruby" | "python" | "web" | "cpp" | "git";
 
+/**
+ * 접속하는 동안 서버 때문에 사용자에게 묻는 것
+ */
+export type Question = { "kind": "newServer", fingerprint: string, } | { "kind": "changedServer", fingerprint: string, } | { "kind": "unknownCertificate", fingerprint: string, } | { "kind": "code", prompt: string, echo: boolean, } | { "kind": "plain", canEncrypt: boolean, };
+
 export type RecentItem = { path: string, name: string, folder: string, time: number, size: number, };
 
 /**
@@ -641,6 +663,11 @@ export type Searches = { saved: Array<SavedSearch>,
  * 최근에 찾은 말. 나중 것부터
  */
 recent: Array<string>, };
+
+/**
+ * 접속하는 일 `task`가 묻는 것. `answer_server`로 답한다
+ */
+export type ServerAsks = { task: number, question: Question, };
 
 export type Settings = { theme: Theme, showHidden: boolean, showProtected: boolean, showExtensions: boolean, showCheckboxes: boolean, singleClick: boolean, compact: boolean, 
 /**
@@ -841,7 +868,11 @@ filmed: number | null,
 /**
  * 문서의 첫 줄
  */
-title: string | null, };
+title: string | null, 
+/**
+ * 문서의 앞부분. 이름만으로는 무슨 문서인지 모를 때 본다
+ */
+lead: string | null, };
 
 export type TidyFile = { 
 /**

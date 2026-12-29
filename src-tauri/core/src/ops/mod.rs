@@ -6,7 +6,9 @@ mod convert;
 mod engine;
 mod history;
 pub mod inside;
+mod look;
 mod plan;
+mod remote;
 mod rename;
 mod shelf;
 mod tidy;
@@ -18,7 +20,9 @@ mod tests;
 pub use archive::{Pack, Unpack};
 pub use convert::{Convert, Merge};
 pub use engine::{Engine, SystemVolumes, Volume, Volumes};
+pub(crate) use inside::{clear, RUNS};
 pub use inside::{Archives, Care};
+pub(crate) use look::near_name;
 pub use plan::Mode;
 pub use rename::new_names;
 pub use transfer::sweep;
@@ -54,7 +58,7 @@ fn partial_path(dir: &Path) -> PathBuf {
 /// Windows는 안의 파일이 열려 있는 폴더를 옮기려 하면 ‘권한 없음’이라고만 알린다.
 fn who_uses(path: &Path, mut error: AppError) -> AppError {
     const MAX_FILES: usize = 500;
-    if !matches!(error.code, ErrorCode::InUse | ErrorCode::AccessDenied) {
+    if !matches!(error.code, ErrorCode::InUse | ErrorCode::AccessDenied) || paths::is_remote(path) {
         return error;
     }
     let mut files = Vec::new();

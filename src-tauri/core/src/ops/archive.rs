@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     archive::{
-        names,
+        is_unread, names,
         pack::{Parcel, Progress},
         Contents, Entry, Key, Package, Top,
     },
@@ -101,17 +101,22 @@ impl Unpack {
 
     /// 안에 든 것 가운데 `only`만 꺼낸다. 고른 것이 저마다 `dest`에 바로 놓인다.
     pub fn some(zip: PathBuf, only: Vec<Vec<String>>, dest: PathBuf, secrets: &[Secret]) -> Result<Self> {
-        let looked = Package::open(&zip, secrets).and_then(|(mut opened, mut contents)| {
+        let secrets = secrets.to_vec();
+        // 눌러 둔 tar는 다 풀어 보아야 무엇이 들었는지 안다. 잠긴 것이 없으니, 기다리게 하지 않고 풀 차례에 센다.
+        if is_unread(&zip) {
+            return Ok(Self { zip, dest, only, secrets, key: None, files: 0, size: 0, rest: None });
+        }
+        let looked = Package::open(&zip, &secrets).and_then(|(mut opened, mut contents)| {
             if !only.is_empty() {
                 pick(&mut contents, &only);
             }
-            Ok((opened.unlock(&contents, secrets)?, contents))
+            Ok((opened.unlock(&contents, &secrets)?, contents))
         });
         let (key, contents) = match looked {
             Err(error) if error.code == ErrorCode::Locked => return Err(error),
             looked => looked.unwrap_or_default(),
         };
-        let (files, size, secrets) = (contents.files(), contents.size(), secrets.to_vec());
+        let (files, size) = (contents.files(), contents.size());
         Ok(Self { zip, dest, only, secrets, key, files, size, rest: None })
     }
 
@@ -128,6 +133,16 @@ impl Unpack {
 
     pub fn size(&self) -> u64 {
         self.size
+    }
+
+    /// 풀 것만 남긴다.
+    fn narrow(&self, contents: &mut Contents) {
+        if !self.only.is_empty() {
+            pick(contents, &self.only);
+        }
+        if let Some(Rest { left, .. }) = &self.rest {
+            contents.entries.retain(|entry| left.contains(&entry.parts));
+        }
     }
 
     /// 다 풀지 않고 고른 것만 꺼내는지
@@ -147,7 +162,7 @@ impl Unpack {
 
     /// 진행을 알리지 않고 바로 푼다. 하나라도 풀지 못하면 그때까지 푼 것을 치운다. 풀어서 생긴 것을 돌려준다.
     pub(super) fn now(&self, quit: &dyn Fn() -> bool) -> Result<Vec<PathBuf>> {
-        let (mut zip, mut contents) = Package::open(&self.zip, &self.secrets)?;
+        let (mut zip, mut contents) = Package::open_until(&self.zip, &self.secrets, quit)?;
         pick(&mut contents, &self.only);
         if platform::space(&self.dest).is_some_and(|space| space.free < contents.size()) {
             return Err(AppError::new(ErrorCode::DiskFull, "풀 자리가 모자랍니다").at(&self.dest));
@@ -230,7 +245,7 @@ impl Place {
                 place.skip = 1;
                 name.to_string()
             }
-            Some(Top::Several) => paths::usable_name(paths::split_name(&zip_name, false).0),
+            Some(Top::Several) => paths::usable_name(names::stem(&zip_name)),
         };
         place.base = new_folder(&order.dest, &name)?;
         place.root = Some(place.base.clone());
@@ -405,10 +420,27 @@ impl Engine {
     }
 
     pub(super) fn run_unpack(&self, job: &Arc<Job>, list: &[Unpack], actions: &mut Vec<Action>) -> Result<(), Flow> {
-        let total =
-            list.iter().fold(0, |sum: u64, one| sum.saturating_add(one.files * PER_FILE).saturating_add(one.size));
-        self.expect(job, list.iter().map(|one| one.files).sum(), total);
+        let mut sizes: Vec<_> = list.iter().map(|one| (one.files, one.size)).collect();
+        let expect = |sizes: &[(u64, u64)]| {
+            let sum = |sum: u64, (files, size): &(u64, u64)| sum.saturating_add(files * PER_FILE).saturating_add(*size);
+            self.expect(job, sizes.iter().map(|(files, _)| files).sum(), sizes.iter().fold(0, sum));
+        };
+        expect(&sizes);
         self.wait_turn(job)?;
+        // 끝까지 읽어 보아야 하는 것은 앞선 일이 끝난 다음에 센다.
+        let mut is_counted = false;
+        for (order, size) in list.iter().zip(&mut sizes).filter(|(order, _)| is_unread(&order.zip)) {
+            // 열지 못한 까닭은 풀 차례에 알린다.
+            if let Ok((_, mut contents)) = Package::open_until(&order.zip, &[], &|| self.checkpoint(job).is_err()) {
+                order.narrow(&mut contents);
+                *size = (contents.files(), contents.size());
+            }
+            self.checkpoint(job)?;
+            is_counted = true;
+        }
+        if is_counted {
+            expect(&sizes);
+        }
         let (mut again, mut places) = (Vec::new(), Vec::new());
         for order in list {
             match self.unpack_one(job, order, &mut places) {
@@ -430,13 +462,10 @@ impl Engine {
 
     /// 압축 파일 하나를 푼다. 푼 자리는 `places`의 끝에 넣고, 풀지 못한 것이 있으면 다시 할 것을 돌려준다.
     fn unpack_one(&self, job: &Job, order: &Unpack, places: &mut Vec<Place>) -> Result<Option<Unpack>, Flow> {
-        let (mut zip, mut contents) = self.persist(job, || Package::open(&order.zip, &order.secrets))?;
-        if !order.only.is_empty() {
-            pick(&mut contents, &order.only);
-        }
-        if let Some(Rest { left, .. }) = &order.rest {
-            contents.entries.retain(|entry| left.contains(&entry.parts));
-        } else {
+        let quit = || self.checkpoint(job).is_err();
+        let (mut zip, mut contents) = self.persist(job, || Package::open_until(&order.zip, &order.secrets, &quit))?;
+        order.narrow(&mut contents);
+        if order.rest.is_none() {
             if contents.entries.is_empty() && contents.links == 0 && contents.refused.is_empty() {
                 self.fail(job, &order.zip, AppError::other("비어 있는 압축 파일입니다"));
             }

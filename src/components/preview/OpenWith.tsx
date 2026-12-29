@@ -2,14 +2,13 @@ import { ChevronDown } from 'lucide-react';
 import { useEffect } from 'react';
 import * as act from '../../actions';
 import { toward } from '../../lib/format';
-import { host } from '../../lib/host';
 import { isProgram, isShortcut, isArchive } from '../../lib/kinds';
-import { extOf, nameOf } from '../../lib/paths';
+import { extOf, nameOf, onServer } from '../../lib/paths';
 import { programChoices } from '../../menus';
 import { useCore } from '../../state/core';
 import { isOwnArchive, programsOf, useProgramNames } from '../../state/places';
 import { activePane } from '../../state/tabs';
-import { openMenuWith, report, under } from '../../state/ui';
+import { openMenuWith, under } from '../../state/ui';
 
 /** ‘엑셀로 열기’. 옆의 화살표를 누르면 다른 프로그램이 나온다. 미리보기의 주요 버튼인데, 압축 파일에서는 바로 아래의 ‘압축 풀기’가 그렇다. */
 export function OpenWith({ path }: { path: string }) {
@@ -23,9 +22,9 @@ export function OpenWith({ path }: { path: string }) {
 
   const kind = isArchive(name) ? undefined : 'primary';
   // 압축 파일을 여는 프로그램을 따로 정해 두지 않았으면 이 앱에서 폴더처럼 연다.
-  const here = found !== undefined && isOwnArchive(name, found.default);
+  const here = found !== undefined && isOwnArchive(name, found.default) && !onServer(path);
   const none = onWindows && !own && !here && found?.default === null;
-  const open = () => (none ? void host.openWith(path, null).catch(report) : void act.openEntry(activePane().id, { path, name, isDir: false }));
+  const open = () => (none ? act.openWith(path, null) : void act.openEntry(activePane().id, { path, name, isDir: false }));
   return (
     <div className="open-with">
       <button type="button" className="button" data-kind={kind} onClick={open}>

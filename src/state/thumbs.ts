@@ -3,7 +3,7 @@
 import type { Entry } from '../bindings/core';
 import { host } from '../lib/host';
 import { hasOwnIcon } from '../lib/kinds';
-import { extOf, pathKey } from '../lib/paths';
+import { extOf, onServer, pathKey } from '../lib/paths';
 import { drawFirst, isPaper } from '../lib/papers';
 import { isTooBig, viewerOf } from '../lib/preview';
 import { inline, readPng, ThumbShelf, type Thumb } from '../lib/thumbs';
@@ -16,8 +16,8 @@ const DRAWN = 10 * 1024 * 1024;
 
 const keyOf = (entry: Entry, side: number) => `${pathKey(entry.path)}|${entry.modified}|${entry.size}|${side}`;
 
-/** 프로그램과 바로 가기는 그 프로그램의 아이콘이 곧 그림이다. */
-export const mayHaveThumb = (entry: Entry) => !entry.isDir && entry.size > 0 && !hasOwnIcon(entry.name);
+/** 프로그램과 바로 가기는 그 프로그램의 아이콘이 곧 그림이다. 서버의 것은 보이는 대로 모두 받을 수 없어 아이콘으로 둔다. */
+export const mayHaveThumb = (entry: Entry) => !entry.isDir && entry.size > 0 && !hasOwnIcon(entry.name) && !onServer(entry.path);
 
 /** 만들어 둔 것. 새것을 만드는 동안에는 앞의 것이고, 없으면 `thumb`도 없다. `known`이 거짓이면 아직 모른다. */
 export function thumbOf(entry: Entry, side: number): { thumb: Thumb | undefined; known: boolean } {
@@ -41,7 +41,7 @@ async function make(entry: Entry, side: number): Promise<Thumb | null> {
   }
   // Windows가 만들지 못하는 것은 미리보기와 같은 방법으로 직접 그린다.
   const kind = viewerOf(entry.name);
-  if (isTooBig(kind, entry.size, isRemote(entry.path))) return null;
+  if (isTooBig(entry, isRemote(entry.path))) return null;
   if (isPaper(kind)) return drawn((signal) => drawFirst(kind, entry, (width, height) => side / Math.max(width, height), signal, true));
   if (kind === 'sheets') {
     const corner = { width: side, height: Math.round(side * 0.72), scale: side / 480, dense: 1 };

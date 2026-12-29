@@ -7,7 +7,9 @@ use explorer_core::{
     model::{CoreEvent, KnownFolder, SearchProgress},
     ops::{Archives, Engine},
     paths, platform,
+    remote::Holds,
     search::Finds,
+    secret::Secret,
     store::{now_ms, Store},
     watch::{DirWatcher, Wanted},
 };
@@ -18,6 +20,7 @@ use std::{
     path::Path,
     sync::{
         atomic::{AtomicBool, Ordering},
+        mpsc::Sender,
         Arc,
     },
 };
@@ -28,6 +31,8 @@ pub struct App {
     pub store: Arc<Store>,
     pub connections: Arc<Connections>,
     pub archives: Archives,
+    /// 서버에서 잠깐 받아 둔 파일
+    pub holds: Holds,
     pub windows: Windows,
     pub system: System,
     pub updates: Updates,
@@ -37,6 +42,10 @@ pub struct App {
     pub finds: Mutex<HashMap<(String, u64), Arc<Finds>>>,
     /// 창마다 미리보기로 펼쳐 둔 표. (창, 번호)
     pub tables: Mutex<HashMap<(String, u64), Arc<OpenTable>>>,
+    /// 창마다 서버에 접속하면서 물어보고 답을 기다리는 것. (창, 번호)
+    pub asks: Mutex<HashMap<(String, u64), Sender<Option<Secret>>>>,
+    /// 창마다 마지막으로 미리 보려고 한 차례
+    glances: Mutex<HashMap<String, u64>>,
 }
 
 /// 화면이 그만두라고 할 수 있는 일
@@ -54,12 +63,16 @@ impl Task {
 
 impl Drop for Task {
     fn drop(&mut self) {
-        self.app.tasks.lock().remove(&self.key);
+        // 같은 번호로 새로 시킨 일이 있으면 그것은 둔다.
+        let mut tasks = self.app.tasks.lock();
+        if tasks.get(&self.key).is_some_and(|now| Arc::ptr_eq(now, &self.cancelled)) {
+            tasks.remove(&self.key);
+        }
     }
 }
 
 impl App {
-    /// `taken`은 압축 파일에서 꺼낸 것을 잠깐 두는 폴더다.
+    /// `taken`은 압축 파일에서 꺼낸 것과 서버에서 받은 것을 잠깐 두는 폴더다.
     pub fn start<R: Runtime>(handle: &AppHandle<R>, data_dir: &Path, taken: &Path) -> Result<()> {
         fs::create_dir_all(data_dir)?;
         let store = Arc::new(Store::open(&data_dir.join("explorer.db"))?);
@@ -95,19 +108,24 @@ impl App {
         );
         let (windows, system) = (Windows::default(), System::default());
         let (tasks, finds, tables) = (Mutex::default(), Mutex::default(), Mutex::default());
-        let archives = Archives::new(taken.to_path_buf());
+        let archives = Archives::new(taken.join("taken-out"));
+        let holds = Holds::new(taken.join("from-servers"));
         handle.manage(Arc::new(App {
             engine,
             store,
             connections,
             archives,
+            holds,
             windows,
             system,
             updates,
             tasks,
             finds,
             tables,
+            asks: Mutex::default(),
+            glances: Mutex::default(),
         }));
+        crate::server::watch(handle.clone());
         crate::system::watch(handle.clone());
         crate::system::tidy(handle.clone());
         crate::update::watch(handle.clone());
@@ -121,12 +139,26 @@ impl App {
         Task { app: self.clone(), key, cancelled }
     }
 
+    /// 이 창에서 다른 파일을 미리 보려고 하면 참을 돌려주는 것. 서버에서 받는 것을 그만둘 때 쓴다.
+    pub fn glance(self: &Arc<Self>, window: &str) -> impl Fn() -> bool {
+        let (app, window) = (self.clone(), window.to_string());
+        let mine = {
+            let mut glances = app.glances.lock();
+            let turn = glances.entry(window.clone()).or_default();
+            *turn += 1;
+            *turn
+        };
+        move || app.glances.lock().get(&window) != Some(&mine)
+    }
+
     pub fn cancel(&self, window: &str, id: u64) {
         let key = (window.to_string(), id);
         if let Some(cancelled) = self.tasks.lock().get(&key) {
             cancelled.store(true, Ordering::Relaxed);
         }
         self.finds.lock().remove(&key);
+        // 답을 기다리던 것도 그만둔다.
+        self.asks.lock().remove(&key);
     }
 
     /// 새로 찾은 것을 넘긴다. 이미 다 넘겼거나 그만둔 것이면 끝났다고만 한다.
@@ -145,6 +177,8 @@ impl App {
         self.tasks.lock().iter().filter(|(key, _)| key.0 == window).for_each(|(_, c)| c.store(true, Ordering::Relaxed));
         self.finds.lock().retain(|key, _| key.0 != window);
         self.tables.lock().retain(|key, _| key.0 != window);
+        self.asks.lock().retain(|key, _| key.0 != window);
+        self.glances.lock().remove(window);
         self.engine.surveys.forget_window(window);
         self.engine.scans.forget_window(window);
         self.engine.watcher().set(window, Wanted::default());

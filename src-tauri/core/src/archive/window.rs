@@ -1,40 +1,35 @@
 //! 자리를 옮겨도 읽어 둔 것을 버리지 않는 읽기.
 
-use std::{
-    fs::File,
-    io::{self, Read, Seek, SeekFrom},
-};
+use super::split::Joined;
+use std::io::{self, Read, Seek, SeekFrom};
 
 const HELD: usize = 256 << 10;
 
 /// zip은 파일마다 앞머리로 자리를 옮겨 가며 읽는다. 표준 라이브러리의 버퍼는 그때마다 읽어 둔 것을 버려서,
 /// 작은 파일이 많으면 같은 곳을 거듭 읽는다.
 pub struct Window {
-    file: File,
-    size: u64,
+    file: Joined,
     /// 다음에 읽을 자리
     at: u64,
     held: Box<[u8]>,
     /// 읽어 둔 것이 파일의 어디부터인지, 얼마만큼인지
     from: u64,
     filled: usize,
-    /// 파일이 실제로 가 있는 자리. 모르면 없다
-    place: Option<u64>,
 }
 
 impl Window {
-    pub fn new(file: File) -> io::Result<Self> {
-        let size = file.metadata()?.len();
-        Ok(Self { file, size, at: 0, held: vec![0; HELD].into(), from: 0, filled: 0, place: None })
+    pub fn new(file: Joined) -> Self {
+        Self { file, at: 0, held: vec![0; HELD].into(), from: 0, filled: 0 }
+    }
+
+    pub fn size(&self) -> u64 {
+        self.file.size()
     }
 
     fn fill(&mut self) -> io::Result<()> {
         (self.from, self.filled) = (self.at, 0);
-        if self.place.take() != Some(self.at) {
-            self.file.seek(SeekFrom::Start(self.at))?;
-        }
+        self.file.seek(SeekFrom::Start(self.at))?;
         self.filled = self.file.read(&mut self.held)?;
-        self.place = Some(self.at + self.filled as u64);
         Ok(())
     }
 }
@@ -56,7 +51,7 @@ impl Seek for Window {
     fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
         let at = match to {
             SeekFrom::Start(at) => Some(at),
-            SeekFrom::End(by) => self.size.checked_add_signed(by),
+            SeekFrom::End(by) => self.size().checked_add_signed(by),
             SeekFrom::Current(by) => self.at.checked_add_signed(by),
         };
         self.at = at.ok_or(io::ErrorKind::InvalidInput)?;
@@ -74,7 +69,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("자료");
         std::fs::write(&path, &bytes).unwrap();
-        let mut window = Window::new(File::open(&path).unwrap()).unwrap();
+        let mut window = Window::new(Joined::open(&path).unwrap());
         let mut at = 0;
         for step in 0..4000usize {
             at = (at * 31 + step * 7919) % (bytes.len() + 10);

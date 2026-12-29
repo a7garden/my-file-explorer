@@ -7,10 +7,16 @@ use super::*;
 fn the_kind_is_read_from_the_address() {
     let read = |text: &str| read_address(text, true).map(|a| (a.kind, a.name, a.user));
     let is = |kind, name: &str, user: Option<&str>| Some((kind, name.to_string(), user.map(String::from)));
-    assert_eq!(read("sftp://192.168.0.20/home"), is(AddressKind::Sftp, "192.168.0.20", None));
-    assert_eq!(read(" ftp://minji@example.com:21/a "), is(AddressKind::Ftp, "example.com", Some("minji")));
+    assert_eq!(read("sftp://192.168.0.20/home"), is(AddressKind::Sftp, "home (192.168.0.20)", None));
+    assert_eq!(read(" ftp://minji@example.com:21/a "), is(AddressKind::Ftp, "a (example.com)", Some("minji")));
     assert_eq!(read("FTPS://example.com"), is(AddressKind::Ftp, "example.com", None));
-    assert_eq!(read("https://example.com/dav"), is(AddressKind::Website, "example.com", None));
+    assert_eq!(read("https://example.com/dav"), is(AddressKind::Website, "dav (example.com)", None));
+    assert_eq!(read("davs://minji@example.com/dav"), is(AddressKind::Dav, "dav (example.com)", Some("minji")));
+    let path = |text: &str| read_address(text, true).unwrap().path;
+    assert_eq!(path("SFTP://Minji@NAS:22/home/a%20b/"), "sftp://nas/home/a b");
+    assert_eq!(path("dav://nas:5005/"), "http://nas:5005");
+    assert_eq!(path("https://example.com/a?b=c"), "https://example.com/a?b=c");
+    assert_eq!(address_path("https://example.com/dav/자료?b=c").unwrap(), Path::new("https://example.com/dav/자료"));
     for other in ["", "   ", r"C:\Users", "ftp://", "mailto://a", r"\\"] {
         assert_eq!(read(other), None, "{other}");
     }
@@ -108,15 +114,15 @@ mod with_pretend_shares {
         }
 
         fn add(&self, draft: ConnectionDraft) -> Result<Connection> {
-            self.connections.add(draft, &|| false)
+            self.connections.add(draft, &Silent)
         }
 
         fn edit(&self, id: i64, draft: ConnectionDraft) -> Result<Connection> {
-            self.connections.edit(id, draft, &|| false)
+            self.connections.edit(id, draft, &Silent)
         }
 
         fn log_in(&self, path: &Path, draft: LoginDraft) -> Result<()> {
-            self.connections.log_in(path, draft, &|| false)
+            self.connections.log_in(path, draft, &Silent)
         }
     }
 
@@ -128,7 +134,7 @@ mod with_pretend_shares {
 
     fn login(user: &str, password: &str, save: bool) -> LoginDraft {
         let password = Some(password).filter(|p| !p.is_empty()).map(crate::secret::Secret::new);
-        LoginDraft { guest: false, user: user.into(), password, save }
+        LoginDraft { guest: false, user: user.into(), password, save, key: None }
     }
 
     fn draft(address: &str, login: LoginDraft) -> ConnectionDraft {
@@ -166,19 +172,19 @@ mod with_pretend_shares {
         let lab = Lab::new("cancel");
         let share = lab.share("cancel-자료", "minji pw");
         let key = paths::key(Path::new(&share));
-        let given_up = lab.connections.add(draft(&share, login("minji", "pw", true)), &|| true);
+        let given_up = lab.connections.add(draft(&share, login("minji", "pw", true)), &Until(&|| true));
         assert_eq!(code(given_up), ErrorCode::Cancelled);
         assert_eq!(lab.log().last().unwrap(), "disconnect cancel-자료");
         assert!(lab.connections.list().is_empty() && platform::saved_password(&key).is_none());
 
         let id = lab.add(draft(&share, login("minji", "pw", false))).unwrap().id;
         lab.connections.disconnect(id, &|_| false).unwrap();
-        let given_up = lab.connections.log_in(Path::new(&share), login("minji", "pw", true), &|| true);
+        let given_up = lab.connections.log_in(Path::new(&share), login("minji", "pw", true), &Until(&|| true));
         assert_eq!(code(given_up), ErrorCode::Cancelled);
         let now = lab.only();
         assert_eq!((now.live, now.saved), (false, false));
         assert!(platform::saved_password(&key).is_none());
-        let given_up = lab.connections.edit(id, draft(&share, login("minji", "pw", true)), &|| true);
+        let given_up = lab.connections.edit(id, draft(&share, login("minji", "pw", true)), &Until(&|| true));
         assert_eq!((code(given_up), lab.only().saved), (ErrorCode::Cancelled, false));
     }
 
@@ -430,5 +436,129 @@ mod with_pretend_shares {
         assert!(lab.only().broken);
         fs::rename(&away, &lab.dir).unwrap();
         assert!(lab.connections.alive(&volume));
+    }
+}
+
+/// 시험 서버에 정말로 접속해 본다.
+pub mod with_servers {
+    use super::*;
+    use crate::remote::samples::{Host, Kind, Yes, PASSWORD, USER};
+    use std::sync::atomic::Ordering;
+
+    fn lab(idle: Duration) -> (Arc<Store>, Connections) {
+        let store = Arc::new(Store::in_memory().unwrap());
+        let watcher = Arc::new(DirWatcher::new(|_| {}));
+        (store.clone(), Connections::with(store, watcher, |_| {}, idle).unwrap())
+    }
+
+    fn login(password: &str) -> LoginDraft {
+        let password = Some(crate::secret::Secret::new(password));
+        LoginDraft { guest: false, user: USER.into(), password, save: false, key: None }
+    }
+
+    fn draft(address: &str) -> ConnectionDraft {
+        ConnectionDraft { address: address.into(), name: "집".into(), login: login(PASSWORD), read_only: false }
+    }
+
+    /// 시험 서버 하나를 등록해 둔 것
+    pub fn added(kind: Kind) -> (Host, Connections, PathBuf) {
+        let host = Host::new(kind);
+        let connections = lab(IDLE).1;
+        let root = connections.add(draft(&host.address), &Yes::default()).unwrap().path;
+        (host, connections, root.into())
+    }
+
+    fn names(connections: &Connections, path: &Path) -> Vec<String> {
+        let list = connections.on_server(path, |server, dir| server.list(dir, &|| false)).unwrap();
+        let mut names: Vec<_> = list.into_iter().map(|item| item.name).collect();
+        names.sort();
+        names
+    }
+
+    fn code<T>(result: Result<T>) -> ErrorCode {
+        result.map(drop).unwrap_err().code
+    }
+
+    #[test]
+    fn a_server_is_registered_with_the_folder_it_opens() {
+        let host = Host::new(Kind::Sftp);
+        host.put("사진/바다.jpg", "1234");
+        let (store, connections) = lab(IDLE);
+        assert_eq!(code(connections.add(draft(&host.address), &Silent)), ErrorCode::LoginNeeded);
+        assert!(store.connections().unwrap().is_empty());
+
+        let talk = Yes::default();
+        let added = connections.add(draft(&host.address), &talk).unwrap();
+        assert_eq!((added.live, added.user.as_deref(), added.path.as_str()), (true, Some(USER), host.address.as_str()));
+        let row = &store.connections().unwrap()[0];
+        assert!(row.trust.is_some());
+        assert_eq!(code(connections.add(draft(&host.address), &talk)), ErrorCode::AlreadyExists);
+
+        let root = Path::new(&added.path).to_path_buf();
+        assert_eq!(names(&connections, &root.join("사진")), ["바다.jpg"]);
+        assert_eq!(connections.peek(&root.join("사진")), Peek::Now);
+        assert_eq!(connections.glance(&root.join("사진")), Peek::Asleep);
+        assert_eq!(connections.peek(Path::new("sftp://other/a")), Peek::Stranger);
+        assert_eq!(code(connections.server(Path::new("sftp://other/a"))), ErrorCode::NotFound);
+        let missing = connections.on_server(&root.join("없는 것"), |server, path| server.stat(path)).unwrap_err();
+        assert_eq!((missing.code, missing.path), (ErrorCode::NotFound, Some(paths::display(&root.join("없는 것")))));
+    }
+
+    #[test]
+    fn a_dropped_line_is_picked_up_without_asking_again() {
+        let host = Host::new(Kind::Sftp);
+        host.put("a.txt", "1");
+        let (_, connections) = lab(IDLE);
+        let added = connections.add(draft(&host.address), &Yes::default()).unwrap();
+        let root = Path::new(&added.path);
+        // 쉬는 동안 서버가 연결을 닫았다.
+        connections.server(root).unwrap().0.close();
+        assert_eq!(names(&connections, root), ["a.txt"]);
+
+        host.ways.is_down.store(true, Ordering::SeqCst);
+        connections.server(root).unwrap().0.close();
+        let lost = connections.on_server(root, |server, path| server.stat(path));
+        assert_eq!(code(lost), ErrorCode::Disconnected);
+        assert!(connections.list()[0].broken);
+        let volume = connections.of(&root.join("깊은/곳"));
+        assert!(!connections.alive(&volume));
+        host.ways.is_down.store(false, Ordering::SeqCst);
+        assert!(connections.alive(&volume));
+        assert_eq!(names(&connections, root), ["a.txt"]);
+
+        // 끊어 달라고 했으면 로그인도 잊는다.
+        connections.disconnect(added.id, &|_| false).unwrap();
+        assert_eq!(code(connections.server(root)), ErrorCode::LoginNeeded);
+        connections.log_in(root, login(PASSWORD), &Silent).unwrap();
+        assert_eq!(names(&connections, root), ["a.txt"]);
+        connections.disconnect(added.id, &|_| false).unwrap();
+        assert_eq!(code(connections.log_in(root, login("틀림"), &Silent)), ErrorCode::WrongPassword);
+        assert_eq!(code(connections.server(root)), ErrorCode::LoginNeeded);
+    }
+
+    #[test]
+    fn an_idle_server_is_let_go_unless_files_are_moving() {
+        let host = Host::new(Kind::Dav);
+        let (_, connections) = lab(Duration::ZERO);
+        let added = connections.add(draft(&host.address), &Yes::default()).unwrap();
+        connections.tidy(&|_| true);
+        assert!(connections.list()[0].live);
+        connections.tidy(&|_| false);
+        assert!(!connections.list()[0].live);
+        assert_eq!(code(connections.server(Path::new(&added.path))), ErrorCode::LoginNeeded);
+    }
+
+    #[test]
+    fn a_plain_server_that_can_encrypt_is_registered_as_encrypted() {
+        let host = Host::new(Kind::Ftps);
+        host.put("문서/a.txt", "1");
+        let plain = host.address.replacen("ftps://", "ftp://", 1);
+        let (_, connections) = lab(IDLE);
+        let talk = Yes { encrypts: true.into(), ..Yes::default() };
+        let added = connections.add(draft(&format!("{plain}/문서")), &talk).unwrap();
+        assert!(added.path.starts_with("ftps://"), "{}", added.path);
+        assert_eq!(names(&connections, Path::new(&added.path)), ["a.txt"]);
+        // 등록한 폴더의 위로도 올라갈 수 있다.
+        assert_eq!(names(&connections, Path::new(&added.path).parent().unwrap()), ["문서"]);
     }
 }

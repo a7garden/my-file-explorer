@@ -26,6 +26,8 @@ pub enum Action {
     },
     FavoriteRemoved(RemovedFavorite),
     FavoriteAdded(PathBuf),
+    /// 서버와 주고받아 여기에 있음. 되돌릴 수 없다
+    Fixed(PathBuf),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -73,9 +75,10 @@ impl History {
         self.redo.last()
     }
 
-    /// 되돌릴 일을 시킨 차례. 없으면 0이다.
+    /// 되돌릴 일을 시킨 차례. 없거나, 서버와 주고받기만 해서 되돌릴 수 없으면 0이다.
     pub fn last(&self) -> u64 {
-        self.undo.last().map_or(0, |step| step.id)
+        let is_fixed = |step: &Step| step.actions.iter().all(|action| matches!(action, Action::Fixed(_)));
+        self.undo.last().filter(|step| !is_fixed(step)).map_or(0, |step| step.id)
     }
 
     pub fn state(&self) -> HistoryState {

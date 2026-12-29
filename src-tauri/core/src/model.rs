@@ -81,6 +81,8 @@ pub struct Connection {
     pub renamed: bool,
     pub user: Option<String>,
     pub guest: bool,
+    /// 들어갈 때 쓰는 SSH 키 파일
+    pub key: Option<String>,
     /// 비밀번호를 Windows 자격 증명 관리자에 맡겨 두었는지
     pub saved: bool,
     pub read_only: bool,
@@ -109,13 +111,53 @@ pub struct ConnectionDraft {
 #[ts(export, export_to = "core.ts")]
 pub struct LoginDraft {
     pub guest: bool,
-    /// 비어 있으면 지금 Windows에 로그인한 사람으로 접속한다
+    /// 비어 있으면 지금 Windows에 로그인한 사람으로 접속한다. 서버에는 아이디 없이 들어가 본다
     pub user: String,
     /// 없으면 저장해 둔 비밀번호를 쓴다
     #[ts(type = "string | null")]
     pub password: Option<Secret>,
     /// 비밀번호를 저장할지
     pub save: bool,
+    /// SSH 키 파일. 적었으면 `password`는 키의 암호다
+    pub key: Option<String>,
+}
+
+/// 접속하는 동안 서버 때문에 사용자에게 묻는 것
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+#[ts(export, export_to = "core.ts")]
+pub enum Question {
+    /// 처음 보는 SFTP 서버
+    NewServer { fingerprint: String },
+    /// 전에 믿기로 한 서버와 다름
+    ChangedServer { fingerprint: String },
+    /// Windows가 믿지 않는 인증서
+    UnknownCertificate { fingerprint: String },
+    /// 추가 인증. 서버가 묻는 말을 그대로 보여 준다
+    Code { prompt: String, echo: bool },
+    /// 비밀번호와 파일을 남이 볼 수 있음
+    #[serde(rename_all = "camelCase")]
+    Plain { can_encrypt: bool },
+}
+
+/// 서버에서 받아 다른 프로그램으로 연 파일을 고쳤음. `send_edited`로 올리거나 `leave_edited`로 그냥 둔다
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "core.ts")]
+pub struct EditedFile {
+    pub id: String,
+    /// 서버에서의 자리
+    pub path: String,
+    pub name: String,
+}
+
+/// 접속하는 일 `task`가 묻는 것. `answer_server`로 답한다
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "core.ts")]
+pub struct ServerAsks {
+    pub task: u64,
+    pub question: Question,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -126,7 +168,9 @@ pub enum AddressKind {
     Share,
     Sftp,
     Ftp,
-    /// 인터넷 주소. 파일 목록을 보여 줄 수 없다
+    /// 폴더를 보여 주는 웹 주소(WebDAV)
+    Dav,
+    /// 인터넷 주소. WebDAV인지는 접속해 봐야 안다
     Website,
 }
 
@@ -136,7 +180,7 @@ pub enum AddressKind {
 #[ts(export, export_to = "core.ts")]
 pub struct Address {
     pub kind: AddressKind,
-    /// 앱이 여는 경로. 공유 폴더가 아니면 입력한 그대로다
+    /// 앱이 여는 경로
     pub path: String,
     /// 표시 이름을 정하지 않았을 때 쓰는 이름
     pub name: String,
@@ -1040,7 +1084,7 @@ pub enum Resolved {
         path: String,
         folder: String,
     },
-    /// 인터넷 주소. 파일 목록을 보여 줄 수 없다
+    /// 인터넷 주소. 브라우저로 열거나, WebDAV로 등록해야 볼 수 있다
     Website {
         url: String,
     },
@@ -1412,6 +1456,8 @@ pub enum CoreEvent {
     // 여기부터는 부탁한 창에만 보낸다.
     Listing(ListingPart),
     FolderSize(FolderSize),
+    ServerAsks(ServerAsks),
+    Edited(EditedFile),
     /// 옮기는 중에 마지막 창을 닫으려 함
     Closing,
     /// 바탕화면이나 다른 프로그램에서 폴더를 열었음. `asked_folders`로 가져간다
@@ -1504,6 +1550,8 @@ pub struct TidyDetail {
     pub filmed: Option<i64>,
     /// 문서의 첫 줄
     pub title: Option<String>,
+    /// 문서의 앞부분. 이름만으로는 무슨 문서인지 모를 때 본다
+    pub lead: Option<String>,
 }
 
 /// 자리는 모두 정리하는 폴더에서부터, 정리하기 전의 폴더 이름으로 적는다.

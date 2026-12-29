@@ -1,7 +1,9 @@
 /** 이 창 위에 잠깐 뜨는 것들. 메뉴, 알림, 입력 창 */
 
 import { create } from 'zustand';
-import type { Address, AppError, BuildGoal, BuildPlan, BundleExtras, BundlePlan, Connection, Entry, MaxButton, PackPlan, Project } from '../bindings/core';
+import type {
+  Address, AppError, BuildGoal, BuildPlan, BundleExtras, BundlePlan, Connection, EditedFile, Entry, MaxButton, PackPlan, Project, ServerAsks,
+} from '../bindings/core';
 import type { MenuEntry } from '../lib/menu';
 import { explain } from '../lib/messages';
 import type { Obstacle } from '../lib/projects';
@@ -12,6 +14,8 @@ export interface Toast {
   text: string;
   /** `undoes`는 이 버튼이 되돌릴 일의 번호. 아직 모르면 null이다 */
   action?: { label: string; run: () => void; undoes?: number | null };
+  /** 저절로 사라지지 않고, 띄운 쪽이 거둘 때까지 있는 것 */
+  stays?: boolean;
 }
 
 /** 메뉴가 붙을 자리. 누른 점이면 너비와 높이가 없고, 버튼이면 버튼의 네모다. */
@@ -80,6 +84,10 @@ interface Ui {
   dialog: Dialog | null;
   /** 다른 입력 창이 떠 있어도 그 위에 나온다. */
   question: (Asking & { answer: (yes: boolean) => void }) | null;
+  /** 접속하는 동안 서버 때문에 묻는 것. 로그인 창이나 주소를 적는 창 위에 나온다. */
+  serverAsks: ServerAsks | null;
+  /** 서버에서 받아 연 뒤에 고친 파일. 올릴지 하나씩 묻는다. */
+  edited: EditedFile[];
   /** 창이 좁아 접혀 있던 오른쪽 패널을 잠깐 연 것 */
   panelOver: boolean;
   /** 여러 작업을 펼쳐 보는지 */
@@ -99,7 +107,7 @@ interface Ui {
 }
 
 export const useUi = create<Ui>()(() => ({
-  toast: null, menu: null, dialog: null, question: null, panelOver: false, jobsOpen: false, renaming: null, typingPath: null, searching: null, viewing: null,
+  toast: null, menu: null, dialog: null, question: null, serverAsks: null, edited: [], panelOver: false, jobsOpen: false, renaming: null, typingPath: null, searching: null, viewing: null,
   jumping: false, maxButton: 'away',
 }));
 
@@ -107,8 +115,8 @@ const set = useUi.setState;
 let last = 0;
 
 /** 아래쪽에 잠깐 나오는 말. 돌려주는 것을 부르면, 아직 떠 있을 때 거둔다. */
-export function notify(text: string, action?: Toast['action']): () => void {
-  const toast: Toast = { id: ++last, text, action };
+export function notify(text: string, action?: Toast['action'], stays = false): () => void {
+  const toast: Toast = { id: ++last, text, action, stays };
   set({ toast });
   return () => set((state) => (state.toast === toast ? { toast: null } : state));
 }

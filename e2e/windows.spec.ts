@@ -25,7 +25,7 @@ test('누른 곳에 맞는 우클릭 메뉴가 나온다', async ({ page }) => {
   await row(page, '일정.xlsx').click({ modifiers: ['Control'] });
   await row(page, '일정.xlsx').click({ button: 'right' });
   await expectMenu(page, [
-    '모두 열기', '고른 것으로 새 폴더', ['다른 폴더로', ['이동', '복사', '모아 두기']], '압축하기', '경로 복사', '속성', 'Windows 메뉴',
+    '모두 열기', '고른 것으로 새 폴더', '고른 것만 정리', ['다른 폴더로', ['이동', '복사', '모아 두기']], '압축하기', '경로 복사', '속성', 'Windows 메뉴',
   ], ['잘라내기', '복사', '이름 한꺼번에 변경', '휴지통으로 이동']);
   await page.locator('.scroller').click({ button: 'right', position: { x: 300, y: 520 } });
   const here = ['새 폴더', '붙여넣기', '실행 취소', '새로 고침'];

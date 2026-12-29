@@ -3,7 +3,7 @@
 //! 컴퓨터 전체에서 찾거나 문서 안의 글을 찾을 때는 Windows가 만들어 둔 검색 색인에 먼저 물어 바로 보여 주고,
 //! 색인에 없는 것을 직접 뒤져서 채운다.
 
-mod inside;
+pub(crate) mod inside;
 #[cfg(any(windows, test))]
 mod sql;
 
@@ -11,7 +11,8 @@ use self::inside::Needle;
 #[cfg(windows)]
 pub use self::sql::question;
 use crate::{
-    listing::{entry_from, fold},
+    hangul::Wanted,
+    listing::entry_from,
     model::{Asked, DiskKind, Entry, SearchProgress},
     ops::is_partial_name,
     paths,
@@ -76,15 +77,28 @@ pub struct Query<'a> {
 }
 
 /// 이미 아는 목록에서 찾는다. 압축 파일 안에서 찾을 때 쓴다.
-pub fn among(entries: Vec<Entry>, asked: Option<&Asked>, finds: &Finds) {
+pub fn among(mut entries: Vec<Entry>, asked: Option<&Asked>, finds: &Finds) {
+    fed(asked, &|| false, finds, &mut |take| _ = take(std::mem::take(&mut entries)));
+}
+
+/// 다른 곳에서 읽어 주는 목록에서 찾는다. 폴더를 읽을 때마다 `take`에 넘기고, 거짓을 돌려주면 그만 읽는다.
+pub fn fed(
+    asked: Option<&Asked>,
+    cancelled: &(dyn Fn() -> bool + Sync),
+    finds: &Finds,
+    feed: &mut dyn FnMut(&dyn Fn(Vec<Entry>) -> bool),
+) {
     let _over = Over(finds);
     let query = Query { places: Places::default(), asked, include_hidden: true };
-    let hunt = Hunt::new(&query, MAX_FILES, &|| false, finds);
-    for entry in entries {
-        if (hunt.name.is_empty() || fold(&entry.name).contains(&hunt.name)) && hunt.fits(&entry) {
-            hunt.add(entry);
-        }
-    }
+    let hunt = Hunt::new(&query, MAX_FILES, cancelled, finds);
+    feed(&|entries| {
+        finds.held.lock().scanned += entries.len() as u64;
+        entries
+            .into_iter()
+            .filter(|entry| hunt.names(&entry.name) && hunt.fits(entry))
+            .for_each(|entry| hunt.add(entry));
+        !hunt.stopped()
+    });
 }
 
 /// 찾은 것을 화면이 가져갈 때까지 담아 두는 곳.
@@ -147,7 +161,7 @@ pub fn run(query: &Query, cancelled: &(dyn Fn() -> bool + Sync), finds: &Finds) 
 /// 이름과 조건, 찾는 글을 견주기 좋게 바꾸어 둔 것
 struct Hunt<'a> {
     query: &'a Query<'a>,
-    name: String,
+    name: Wanted,
     inside: Option<Needle>,
     most: usize,
     cancelled: &'a (dyn Fn() -> bool + Sync),
@@ -192,7 +206,7 @@ impl<'a> Hunt<'a> {
         let text = |of: fn(&Asked) -> &String| query.asked.map_or("", |asked| of(asked).trim());
         Self {
             query,
-            name: fold(text(|asked| &asked.name)),
+            name: Wanted::new(text(|asked| &asked.name)),
             inside: Needle::new(text(|asked| &asked.inside)),
             most,
             cancelled,
@@ -205,6 +219,10 @@ impl<'a> Hunt<'a> {
 
     fn stopped(&self) -> bool {
         (self.cancelled)() || self.full.load(Ordering::Relaxed)
+    }
+
+    fn names(&self, name: &str) -> bool {
+        self.name.is_empty() || self.name.is_in(name)
     }
 
     /// 이름을 뺀 조건이 맞는지
@@ -233,10 +251,13 @@ impl<'a> Hunt<'a> {
     /// Windows의 검색 색인이 아는 것을 먼저 보여 준다. 그사이에 지웠거나 바꾼 것은 빼려고 하나씩 다시 본다.
     fn ask_index(&mut self) {
         let Some(asked) = self.query.asked else { return };
-        // 폴더 하나에서 이름으로 찾을 때는 직접 뒤지는 것도 빠르고 빠짐이 없다.
-        if self.inside.is_none() && !self.query.places.everywhere {
+        // 폴더 하나에서 이름으로 찾을 때는 직접 뒤지는 것도 빠르고 빠짐이 없다. 색인은 초성으로 찾을 줄 모른다.
+        if self.inside.is_none() && (!self.query.places.everywhere || self.name.has_initials()) {
             return;
         }
+        // 색인에 든 문서는 다시 읽지 않으므로, 덜 친 글자나 초성에 맞는 이름까지 빠짐없이 받아서 여기서 고른다.
+        let unnamed = Asked { name: String::new(), ..asked.clone() };
+        let asked = if self.inside.is_some() && !self.name.is_plain() { &unnamed } else { asked };
         let root = self.query.places.first.first().filter(|_| !self.query.places.everywhere);
         let mut known = HashSet::new();
         let mut tucked = HashMap::new();
@@ -247,8 +268,7 @@ impl<'a> Hunt<'a> {
                 && (platform::flags(&name, &meta).hidden
                     || path.parent().is_some_and(|dir| self.is_tucked(dir, &mut tucked)));
             let entry = entry_from(&path, name, &meta);
-            let named = self.name.is_empty() || fold(&entry.name).contains(&self.name);
-            if !hidden && named && self.fits(&entry) && known.insert(paths::key(&path)) {
+            if !hidden && self.names(&entry.name) && self.fits(&entry) && known.insert(paths::key(&path)) {
                 self.add(entry);
             }
             !self.stopped()
@@ -315,7 +335,7 @@ impl<'a> Hunt<'a> {
                     if meta.is_dir() && (!everywhere || !put_off.contains(&paths::key(&path))) {
                         pending.push_back(path.clone());
                     }
-                    if !self.name.is_empty() && !fold(&name).contains(&self.name) {
+                    if !self.names(&name) {
                         continue;
                     }
                     let entry = entry_from(&path, name, &meta);
@@ -389,7 +409,7 @@ mod tests {
 
     /// 찾는 말이 비어 있으면 모두 모은다.
     fn search(root: &Path, text: &str, include_hidden: bool) -> Vec<String> {
-        names_of(inside(root), Some(&named(text)).filter(|_| !text.is_empty()), include_hidden)
+        names_of(inside(root), (!text.is_empty()).then_some(&named(text)), include_hidden)
     }
 
     #[test]
@@ -400,6 +420,19 @@ mod tests {
         fs::write(tmp.path().join("a/Report.TXT"), b"").unwrap();
         assert_eq!(search(tmp.path(), "보고서", false), ["보고서 모음", "분기 보고서.docx"]);
         assert_eq!(search(tmp.path(), "report", false), ["Report.TXT"]);
+    }
+
+    #[test]
+    fn finds_names_by_their_initials() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::create_dir_all(tmp.path().join("받은 것/카페 하루")).unwrap();
+        fs::write(tmp.path().join("받은 것/카페 하루/견적서 최종.txt"), "금액").unwrap();
+        fs::write(tmp.path().join("받은 것/회의록.txt"), "금액").unwrap();
+        assert_eq!(search(tmp.path(), "ㄱㅈㅅ", false), ["견적서 최종.txt"]);
+        assert_eq!(search(tmp.path(), "ㅋㅍㅎㄹ", false), ["카페 하루"]);
+        assert_eq!(search(tmp.path(), "회의ㄹ", false), ["회의록.txt"]);
+        let asked = Asked { inside: "금액".into(), ..named("ㅎㅇㄹ") };
+        assert_eq!(names_of(inside(tmp.path()), Some(&asked), false), ["회의록.txt"]);
     }
 
     #[test]

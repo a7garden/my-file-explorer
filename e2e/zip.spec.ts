@@ -77,9 +77,9 @@ test('zip과 그 밖의 것은 메뉴가 다르다', async ({ app }) => {
   await expectMenu(page, ['열기', '미리보기', SENDS, '압축하기', '경로 복사'], top);
   await open('묶음.zip', '사진.zip');
   const many = ['잘라내기', '복사', '이름 한꺼번에 변경', '휴지통으로 이동'];
-  await expectMenu(page, ['모두 열기', '압축 풀기', '고른 것으로 새 폴더', ['다른 폴더로', ['이동', '복사', '압축 풀기', '모아 두기']], '압축하기', '경로 복사'], many);
+  await expectMenu(page, ['모두 열기', '압축 풀기', '고른 것으로 새 폴더', '고른 것만 정리', ['다른 폴더로', ['이동', '복사', '압축 풀기', '모아 두기']], '압축하기', '경로 복사'], many);
   await open('묶음.zip', '메모.txt');
-  await expectMenu(page, ['모두 열기', '고른 것으로 새 폴더', ['다른 폴더로', ['이동', '복사', '모아 두기']], '압축하기', '경로 복사'], many);
+  await expectMenu(page, ['모두 열기', '고른 것으로 새 폴더', '고른 것만 정리', ['다른 폴더로', ['이동', '복사', '모아 두기']], '압축하기', '경로 복사'], many);
 });
 
 test('다른 폴더를 골라 풀고, 거기로 데려다준다', async ({ app }) => {
@@ -403,6 +403,6 @@ test('Windows에서 정해 둔 압축 프로그램이 있으면 두 번 눌러 �
   await expect(page.locator('.menu')).toContainText('미리보기');
   await page.keyboard.press('Escape');
   await target.dblclick();
-  await expect.poll(() => calls(page, 'open')).toEqual([{ path: ZIP }]);
+  await expect.poll(() => calls(page, 'open')).toMatchObject([{ path: ZIP }]);
   await expect(page.locator('.preview')).toHaveCount(0);
 });

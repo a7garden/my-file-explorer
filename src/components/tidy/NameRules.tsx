@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { count } from '../../lib/format';
 import { RULE_SAYS, SHAPE_SAYS } from '../../lib/tidy/ask';
 import { writeName, type Style } from '../../lib/tidy/names';
+import { FORM_SAYS, type Form } from '../../lib/tidy/forms';
 import type { Plan } from '../../lib/tidy/plan';
 import type { Rule } from '../../lib/tidy/rename';
 import { wishFor, type Tidying } from '../../state/tidy';
@@ -19,6 +20,7 @@ const sampleOf = (style: Style) => writeName({ title: `회의${style.gap}기록`
 
 const SHAPES = Object.entries(SHAPE_SAYS) as [Style['shape'], string][];
 const RULES = Object.entries(RULE_SAYS) as [Rule, string][];
+const FORMS = Object.entries(FORM_SAYS) as [Form, (typeof FORM_SAYS)[Form]][];
 
 export function NameRules({ tidying, plan }: { tidying: Tidying; plan: Plan }) {
   const [open, setOpen] = useState(false);
@@ -48,6 +50,12 @@ function Rules({ tidying: { root, wish }, plan: { style, counts }, shut }: { tid
         label="날짜가 없는 이름에도 붙이기" hint="파일을 고친 날을 붙입니다" checked={wish.stamp}
         onChange={(stamp) => wishFor(root, (now) => ({ ...now, stamp }))}
       />
+      {FORMS.map(([form, [says, sample]]) => (
+        <CheckRow
+          key={form} label={says} hint={sample} checked={wish.forms.includes(form)}
+          onChange={(on) => wishFor(root, (now) => ({ ...now, forms: on ? [...now.forms, form] : now.forms.filter((one) => one !== form) }))}
+        />
+      ))}
       {rules.length > 0 && (
         <section className="tidy-rules" aria-label="고치는 것">
           <header><h4>고치는 것</h4></header>

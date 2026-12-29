@@ -6,17 +6,24 @@ export function setWindowsPaths(value: boolean) {
   onWindows = value;
 }
 
-const separator = () => (onWindows ? '\\' : '/');
+/** SFTP, FTP, WebDAV 서버의 주소. `sftp://서버:번호` */
+const SERVER = /^(?:sftp|ftps?|https?):[\\/]+(\[[^\]]*\]|[^\\/:]+)(?::\d*)?/i;
+
+/** 서버에 있는 것인지. 디스크처럼 바로 읽을 수 없어서, 이 앱이 받아다 보여 주고 올린다. */
+export const onServer = (path: string) => SERVER.test(path);
+
+/** 서버의 주소는 Windows에서도 `/`로 잇는다. */
+export const separator = (path: string) => (onWindows && !onServer(path) ? '\\' : '/');
 
 function trimEnd(path: string): string {
   const trimmed = path.replace(/[\\/]+$/, '');
   return trimmed === '' ? '/' : trimmed;
 }
 
-/** 같은 경로인지 비교할 때 쓰는 값. Windows는 대소문자를 가리지 않는다. */
+/** 같은 경로인지 비교할 때 쓰는 값. Windows는 대소문자를 가리지 않고, 서버는 대부분 가린다. */
 export function pathKey(path: string): string {
   const base = trimEnd(path);
-  return onWindows ? base.replaceAll('/', '\\').toLowerCase() : base;
+  return onWindows && !onServer(base) ? base.replaceAll('/', '\\').toLowerCase() : base;
 }
 
 export const samePath = (a: string, b: string) => pathKey(a) === pathKey(b);
@@ -24,7 +31,7 @@ export const samePath = (a: string, b: string) => pathKey(a) === pathKey(b);
 /** `child`가 `parent` 자신이거나 그 안에 있는지 */
 export function isInside(child: string, parent: string): boolean {
   const [a, b] = [pathKey(child), pathKey(parent)];
-  return a === b || a.startsWith(b.endsWith(separator()) ? b : b + separator());
+  return a === b || a.startsWith(b.endsWith(separator(b)) ? b : b + separator(b));
 }
 
 /**
@@ -37,10 +44,10 @@ export function follower(moved: [string, string][]): (path: string) => string {
     const key = pathKey(from);
     turns.set(key, [...(turns.get(key) ?? []), turn]);
   });
-  const sep = separator();
   return (path) => {
     let at = path;
     for (let done = -1; ;) {
+      const sep = separator(at);
       let [next, length] = [Infinity, 0];
       for (let end = at.length; end > 0; end = at.lastIndexOf(sep, end - 1)) {
         const turn = turns.get(pathKey(at.slice(0, end)))?.find((one) => one > done) ?? Infinity;
@@ -57,7 +64,7 @@ export function follower(moved: [string, string][]): (path: string) => string {
 export function outermost(paths: string[]): string[] {
   const keys = paths.map(pathKey);
   const chosen = new Set(keys);
-  const up = (key: string) => key.slice(0, Math.max(key.lastIndexOf(separator()), 0));
+  const up = (key: string) => key.slice(0, Math.max(key.lastIndexOf(separator(key)), 0));
   // 같은 폴더에 든 것이 대부분이라, 폴더마다 한 번만 알아본다.
   const known = new Map<string, boolean>([['', false]]);
   const covered = (key: string): boolean => {
@@ -76,8 +83,9 @@ const NETWORK = '\\\\';
 /** 내 컴퓨터에 설치한 Linux가 모여 있는 곳. 주소만 다른 컴퓨터처럼 생겼다. */
 export const isLinux = (server: string) => /^wsl(\.localhost|\$)$/i.test(server);
 
+const SHARED = /^\\\\([^\\/]*)/;
 /** 다른 컴퓨터에 있는 곳이면 그 컴퓨터의 이름. 네트워크 전체면 빈 글자다. */
-export const computerOf = (path: string): string | null => (onWindows ? (/^\\\\([^\\/]*)/.exec(path)?.[1] ?? null) : null);
+export const computerOf = (path: string): string | null => ((onWindows && SHARED.exec(path)) || SERVER.exec(path))?.[1] ?? null;
 
 /**
  * `\\서버`에서 서버의 이름. 네트워크 전체면 빈 글자, 폴더면 null.
@@ -103,7 +111,13 @@ export interface Crumb {
 
 /** 맨 위부터 이 폴더까지. 다른 컴퓨터의 폴더는 네트워크에서, Linux의 폴더는 Linux에서 시작한다. */
 export function crumbs(path: string): Crumb[] {
-  const sep = separator();
+  const host = SERVER.exec(path)?.[0];
+  if (host !== undefined) {
+    const list = [{ name: host.replace(/^[a-z]+:[\\/]+/i, ''), path: host }];
+    for (const name of path.slice(host.length).split('/').filter(Boolean)) list.push({ name, path: `${list.at(-1)!.path}/${name}` });
+    return list;
+  }
+  const sep = separator(path);
   const server = computerOf(path);
   if (server !== null) {
     const top = NETWORK + server;
@@ -131,7 +145,7 @@ export const parentOf = (path: string): string | null => crumbs(path).at(-2)?.pa
 export const nameOf = (path: string): string => crumbs(path).at(-1)?.name ?? path;
 
 export function join(dir: string, name: string): string {
-  return /[\\/]$/.test(dir) ? dir + name : dir + separator() + name;
+  return /[\\/]$/.test(dir) ? dir + name : dir + separator(dir) + name;
 }
 
 /**

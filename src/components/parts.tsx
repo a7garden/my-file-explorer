@@ -8,6 +8,7 @@ import { splitMiddle } from '../lib/format';
 import { iconUrl } from '../lib/host';
 import { hasOwnIcon, kindOf } from '../lib/kinds';
 import { useMark } from '../lib/motion';
+import { onServer } from '../lib/paths';
 import { core, shownName, useCore } from '../state/core';
 import { report } from '../state/ui';
 
@@ -124,7 +125,7 @@ type IconEntry = Pick<Entry, 'name' | 'isDir' | 'path'> & { modified?: number; i
 /** 종류를 나타내는 아이콘. 실행 파일과 바로 가기는 그 프로그램의 아이콘을 쓴다. */
 export function FileIcon({ entry, size = 16 }: { entry: IconEntry; size?: number }) {
   const [broken, setBroken] = useState(false);
-  if (!broken && !entry.isDir && hasOwnIcon(entry.name) && core().onWindows) {
+  if (!broken && !entry.isDir && hasOwnIcon(entry.name) && core().onWindows && !onServer(entry.path)) {
     return (
       <img src={iconUrl(entry.path, entry.modified ?? 0)} width={size} height={size} alt="" draggable={false} onError={() => setBroken(true)} />
     );

@@ -3,9 +3,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
-import type { AppError, Boot, BuildProgress, Conflict, Job } from '../src/bindings/core';
+import type { AppError, Boot, BuildProgress, Conflict, CoreEvent, Job, Question } from '../src/bindings/core';
 import {
-  APP, cleanOf, CONNECTIONS, entriesOf, HOME, INSIDE_ZIP, KINDS, LONG, LONG_APP, LONGS, NEWER, NOW, PDFS, PHOTOS, PICTURES, planOf, projectAt, SETTINGS, SITE, surveyOf, untidyOf,
+  APP, cleanOf, CONNECTIONS, entriesOf, HOME, INSIDE_ZIP, KINDS, LONG, LONG_APP, LONGS, NEWER, NOW, PDFS, PHOTOS, PICTURES, planOf, projectAt, SERVED, SERVER, SETTINGS, SITE, surveyOf, untidyOf,
 } from './sample';
 import { item, pick } from './menus';
 import { problem, row } from './windows';
@@ -62,7 +62,7 @@ const setting = async (page: Page, tab?: string) => {
   if (tab) await page.getByRole('tab', { name: tab }).click();
 };
 const OFFICE = '\\\\FILES\\공용';
-const fail = (code: AppError['code'], path = OFFICE) => () => Promise.reject(problem(code, path));
+const fail = (code: AppError['code'], path = OFFICE, message = '') => () => Promise.reject(problem(code, path, message));
 /** 두 번째 것은 이름이 아주 길고 끊겨 있다. */
 const wordy = CONNECTIONS.map((item) => (item.path === OFFICE ? { ...item, name: `${LONG} 공용 저장소`, broken: true } : item));
 const fillConnect = async (page: Page) => {
@@ -70,6 +70,15 @@ const fillConnect = async (page: Page) => {
   await page.getByLabel('주소', { exact: true }).fill('\\\\아주-긴-이름을-가진-사무실-공용-저장소-2026\\고객 만족도 조사');
   await expect(page.getByText('공유 폴더(SMB)로 연결합니다')).toBeVisible();
 };
+/** 서버에 접속하는 동안 핵심이 보내는 것 */
+const send = (page: Page, event: CoreEvent) =>
+  page.evaluate((data) => (window as never as { __emit: (name: string, data: unknown) => void }).__emit('core', data), event as unknown);
+const asking = (question: Question) => async (page: Page) => {
+  await send(page, { type: 'serverAsks', data: { task: 1, question } });
+  await expect(page.getByRole('dialog')).toBeVisible();
+};
+const PRINT = 'SHA256:uNiVztksCsDhcc0u9e8BgrJXVGDCYf4gR9qGqVx6Z1k';
+const serving = [...CONNECTIONS, { ...SERVED, name: `${LONG} 서버` }];
 /** 이름으로 가기를 열고 적는다. 긴 이름의 파일을 골라 두어, 명령에도 그 이름이 나온다. */
 const jump = (text: string, first?: string): Scene => ({
   boot: open(`${HOME}\\Documents`),
@@ -362,6 +371,25 @@ export const SCENES: Record<string, Scene> = {
   '정리해 달라고 적는 중': tidy(say(`영수증은 따로 모으고 ${LONG}을 보고서로 바꿔 줘`)),
   '정리해 달라는 말을 모름': tidy(say(LONG)),
   '부탁한 대로 한 정리': tidy(say(`영수증은 ${LONG.slice(0, 40)} 폴더로 모으고 회의를 미팅으로 바꾸고 엑셀은 그대로 둬`, true)),
+  '정리법을 고르는 중': tidy(async (page) => {
+    await tidied(page);
+    await page.getByRole('button', { name: /^정리법/ }).click();
+    await page.getByRole('radio', { name: /^사진과 동영상/ }).click();
+    await expect(page.getByRole('radio', { name: /^사진과 동영상/ })).toBeChecked();
+  }),
+  '지난번처럼 한 정리': tidy(async (page) => {
+    await tidied(page);
+    await expect(page.getByRole('button', { name: '‘지난번처럼’을 거두기' })).toBeVisible();
+  }, { answers: { tidy_wish: () => JSON.stringify({ split: 'year', scope: 'all', style: { shape: 'dash' }, off: [], stamp: true, forms: ['kind'], deep: true, asks: [{ kind: 'older', folder: '이전 판' }] }) } }),
+  '고른 것만 정리': {
+    boot: open(`${HOME}\\Downloads`),
+    act: async (page) => {
+      await page.keyboard.press('Control+a');
+      await page.locator('.row').first().click({ button: 'right' });
+      await pick(page, '고른 것만 정리');
+      await expect(page.locator('.tidy-asks button')).toContainText('고른');
+    },
+  },
   '정리하는 이름 규칙': tidy(async (page) => {
     await tidied(page);
     await page.getByRole('button', { name: '이름 규칙' }).click();
@@ -483,6 +511,43 @@ export const SCENES: Record<string, Scene> = {
     await page.getByLabel('아이디').fill('minji');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('alert')).toBeVisible();
+  } },
+  '서버에 SSH 키로 연결': { answers: { add_connection: fail('wrongPassword', SERVER, '키의 암호가 맞지 않거나, SSH 키 파일이 아닙니다') }, act: async (page) => {
+    await page.getByRole('button', { name: '주소 연결' }).click();
+    await page.getByLabel('주소', { exact: true }).fill(`${SERVER}/${LONG}/사진`);
+    await page.getByRole('button', { name: 'SSH 키로 로그인' }).click();
+    await page.getByLabel('아이디').fill('minji');
+    await page.getByLabel('SSH 키 파일').fill(`${HOME}\\.ssh\\${LONG}`);
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('alert')).toBeVisible();
+  } },
+  '웹 주소 연결': { act: async (page) => {
+    await page.getByRole('button', { name: '주소 연결' }).click();
+    await page.getByLabel('주소', { exact: true }).fill(`https://nas.example/${LONG}/사진`);
+    await expect(page.getByRole('button', { name: '브라우저에서 열기' })).toBeVisible();
+  } },
+  '처음 연결하는 서버': { boot: { ...open(SERVER), connections: serving }, act: asking({ kind: 'newServer', fingerprint: PRINT }) },
+  '전과 다른 서버': { boot: { ...open(SERVER), connections: serving }, act: async (page) => {
+    await asking({ kind: 'changedServer', fingerprint: PRINT })(page);
+    await page.getByRole('button', { name: '새 지문 확인' }).click();
+    await expect(page.locator('.fingerprint')).toBeVisible();
+  } },
+  '확인할 수 없는 인증서': { act: asking({ kind: 'unknownCertificate', fingerprint: PRINT }) },
+  '서버가 묻는 확인 번호': { act: asking({ kind: 'code', prompt: 'Enter the 6-digit code from your authenticator app: ', echo: false }) },
+  '암호화하지 않는 연결': { act: asking({ kind: 'plain', canEncrypt: true }) },
+  '서버의 폴더': { boot: { ...open(SERVER), connections: serving }, act: async (page) => {
+    await row(page, '백업.tar.gz').click({ button: 'right' });
+    await expect(page.locator('.menu')).toBeVisible();
+  } },
+  '서버의 큰 파일': { boot: { ...open(SERVER), connections: serving }, act: async (page) => {
+    await row(page, '사용 설명서.pdf').click();
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('button', { name: '미리보기 불러오기' }).first()).toBeVisible();
+  } },
+  '서버의 파일을 고침': { boot: { ...open(SERVER), connections: serving }, answers: { send_edited: fail('changed') }, act: async (page) => {
+    await send(page, { type: 'edited', data: { id: 'a', name: `${LONG}.hwp`, path: `${SERVER}/${LONG}.hwp` } });
+    await page.getByRole('button', { name: '올리기', exact: true }).click();
+    await expect(page.getByRole('dialog')).toContainText('그사이');
   } },
   '주소 편집': { act: async (page) => {
     await page.locator('.side-item', { hasText: '집 NAS' }).click({ button: 'right' });

@@ -133,6 +133,9 @@ export const host = {
   /** 크기가 같은 파일 가운데 내용까지 똑같은 것끼리 */
   tidySame: (id: number, root: string, paths: string[]) => invoke<string[][]>('tidy_same', { id, root, paths }),
   tidy: (root: string, plan: TidyPlan) => ask<void>('tidy', { root, plan }),
+  /** 지난번에 이 폴더에 쓴 정리법. `packed`로 적은 글이고, 없으면 null */
+  tidyWish: (root: string) => invoke<string | null>('tidy_wish', { root }),
+  setTidyWish: (root: string, wish: string | null) => invoke<void>('set_tidy_wish', { root, wish }),
 
   // 디스크 정리. 지울 때는 찾아 준 것의 번호만 보낸다.
   cleanStart: (id: number, disk: string) => invoke<void>('clean_start', { id, disk }),
@@ -161,15 +164,17 @@ export const host = {
 
   // 미리보기. 첫 번째 것만 새로 접속하거나 로그인을 묻는다. `id`와 `task`는 그만둘 때 `cancel`에 넘기는 번호다.
   previewFile: (path: string) => ask<Entry>('preview_file', { path }),
+  /** 지나가다 보일 서버의 파일을 받아 둔다. 로그인을 묻지 않는다. */
+  fetchFile: (path: string) => invoke<Entry>('preview_file', { path }),
   previewText: (id: number, path: string, encoding: Encoding | null, from: number) =>
     invoke<TextPart>('preview_text', { id, path, encoding, from }),
   previewBytes: (path: string, from: number, to: number) => invoke<ArrayBuffer>('preview_bytes', { path, from, to }),
   pictureInfo: (path: string) => invoke<PictureInfo>('picture_info', { path }),
   /** 가장 긴 변이 `side`인 축소판(PNG). 만들 수 없는 파일이면 비어 있다. */
   thumbnail: (path: string, side: number) => invoke<ArrayBuffer>('thumbnail', { path, side }),
-  /** `quiet`이면 지나가다 보인 것이라 비밀번호를 묻지 않는다. */
-  listArchive: (path: string, quiet = false) =>
-    quiet ? invoke<Archive>('list_archive', { path }) : ask<Archive>('list_archive', { path }, true),
+  /** `quiet`이면 지나가다 보인 것이라 비밀번호를 묻지 않는다. `id`는 그만둘 때 `cancel`에 넘기는 번호다. */
+  listArchive: (id: number, path: string, quiet = false) =>
+    quiet ? invoke<Archive>('list_archive', { id, path }) : ask<Archive>('list_archive', { id, path }, true),
   /** 모양을 그릴 수 없는 워드와 PPT 문서에서 글만 */
   readWords: (path: string) => invoke<WordsPart[]>('read_words', { path }),
   /** 엑셀 파일의 시트. `id`는 그만둘 때 `cancel`에 넘기는 번호다. */
@@ -201,10 +206,14 @@ export const host = {
   moveFavorite: (id: number, to: number) => invoke<void>('move_favorite', { id, to }),
   relocateFavorite: (from: string, to: string) => ask<void>('relocate_favorite', { from, to }),
 
-  // 연결한 주소. `task`는 기다리다가 그만둘 때 `cancel`에 넘기는 번호다.
+  // 연결한 주소. `task`는 기다리다가 그만둘 때 `cancel`에 넘기는 번호이고, 서버가 묻는 것(`serverAsks`)에도 그 번호가 붙어 온다.
   readAddress: (text: string) => invoke<Address | null>('read_address', { text }),
   addConnection: (task: number, draft: ConnectionDraft) => invoke<Connection>('add_connection', { task, draft }),
   editConnection: (task: number, id: number, draft: ConnectionDraft) => invoke<Connection>('edit_connection', { task, id, draft }),
+  /** `answer`가 null이면 접속하지 않는다. */
+  answerServer: (task: number, answer: string | null) => invoke<void>('answer_server', { task, answer }),
+  /** 고르지 않고 닫으면 null */
+  chooseKey: () => invoke<string | null>('choose_key'),
   logIn: (task: number, path: string, draft: LoginDraft) => invoke<void>('log_in', { task, path, draft }),
   reconnect: (id: number) => invoke<void>('reconnect', { id }),
   disconnect: (id: number) => invoke<void>('disconnect', { id }),
@@ -287,9 +296,14 @@ export const host = {
   dragOut: (paths: string[]) => ask<void>('drag_out', { paths }),
   modifiers: () => invoke<Modifiers>('modifiers'),
 
-  // Windows 기능
-  open: (path: string) => ask<void>('open', { path }),
-  openWith: (path: string, program: string | null) => ask<void>('open_with', { path, program }),
+  // 서버에서 받아 다른 프로그램으로 연 뒤에 고친 파일
+  /** 그사이 서버의 파일도 바뀌었으면 `anyway`일 때만 올린다. */
+  sendEdited: (id: string, anyway: boolean) => ask<void>('send_edited', { id, anyway }),
+  leaveEdited: (id: string) => invoke<void>('leave_edited', { id }),
+
+  // Windows 기능. `id`는 서버의 파일을 받다가 그만둘 때 `cancel`에 넘기는 번호다.
+  open: (id: number, path: string) => ask<void>('open', { id, path }),
+  openWith: (id: number, path: string, program: string | null) => ask<void>('open_with', { id, path, program }),
   programs: (path: string) => invoke<Programs>('programs', { path }),
   /** 이 종류의 파일을 늘 어떤 프로그램으로 열지 Windows가 묻는다. */
   changeProgram: (path: string) => ask<void>('change_program', { path }),

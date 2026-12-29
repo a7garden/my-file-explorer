@@ -8,7 +8,7 @@ import { host } from '../lib/host';
 import { kindOf } from '../lib/kinds';
 import { menu } from '../lib/menu';
 import { explain, explainConnect, explainFolder } from '../lib/messages';
-import { computerOf, isInside, nameOf, parentOf, pathKey, samePath } from '../lib/paths';
+import { computerOf, isInside, nameOf, onServer, parentOf, pathKey, samePath } from '../lib/paths';
 import { countedIn, shareText } from '../lib/sizes';
 import { arrange, groupEntries } from '../lib/sort';
 import { unfoldGroups, type Inside } from '../lib/unfold';
@@ -331,7 +331,7 @@ function Closed({ pane, path, error }: { pane: Pane; path: string; error: AppErr
             <Button onClick={() => void act.removeFavorite(favorite.id)}>즐겨찾기 해제</Button>
           </>
         )}
-        {(login || error.code === 'accessDenied') && onWindows && (
+        {(login || error.code === 'accessDenied') && onWindows && !onServer(path) && (
           <Button onClick={inExplorer}>기본 탐색기로 열기</Button>
         )}
         {!remote && (error.code !== 'notFound' || !favorite) && <Button onClick={() => go(pane.id, HOME)}>홈으로</Button>}
@@ -357,7 +357,7 @@ export function Nothing({ pane, path, counted = false }: { pane: Pane; path: str
       </p>
       <div style={{ pointerEvents: 'auto' }}>
         {searching && !found && !flat && <Button onClick={() => searchDeep(pane.id)}>하위 폴더 찾기</Button>}
-        {found?.text && name && !inside && <Button onClick={() => act.searchInside(pane.id)}>문서 안에서 찾기</Button>}
+        {found?.text && name && !inside && !onServer(path ?? '') && <Button onClick={() => act.searchInside(pane.id)}>문서 안에서 찾기</Button>}
         {found?.text && !found.everywhere && <Button onClick={() => searchDeep(pane.id, true)}>컴퓨터 전체에서 찾기</Button>}
         {searching && <Button onClick={() => setQuery(pane.id, '')}>검색 지우기</Button>}
         {!searching && flat && <Button onClick={() => showFlat(pane.id, false)}>이 폴더만 보기</Button>}

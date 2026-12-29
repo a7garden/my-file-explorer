@@ -1,6 +1,7 @@
 import { Eye, EyeOff } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type Ref } from 'react';
+import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { host, nextId } from '../../lib/host';
+import { useUi } from '../../state/ui';
 import { Fold } from '../Fold';
 import { IconButton } from '../parts';
 
@@ -14,11 +15,13 @@ interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' |
   note?: string | null;
   /** 비밀번호처럼 가리고 적는 칸 */
   secret?: boolean;
+  /** 칸의 오른쪽 끝에 놓는 버튼 */
+  button?: ReactNode;
   ref?: Ref<HTMLInputElement>;
 }
 
 /** 이름이 위에 붙은 입력칸 하나 */
-export function Field({ label, value, onChange, problem = null, note = null, secret, ...rest }: Props) {
+export function Field({ label, value, onChange, problem = null, note = null, secret, button, ...rest }: Props) {
   const id = useId();
   const [seen, setSeen] = useState(false);
   const [capital, setCapital] = useState(false);
@@ -27,7 +30,7 @@ export function Field({ label, value, onChange, problem = null, note = null, sec
   return (
     <div className="entry">
       <label htmlFor={id}>{label}</label>
-      <div data-secret={secret ? '' : undefined}>
+      <div data-button={secret || button ? '' : undefined}>
         <input
           id={id} className="field" type={secret && !seen ? 'password' : 'text'} value={value} spellCheck={false} autoComplete="off"
           aria-invalid={problem !== null} aria-describedby={below === null ? undefined : `${id}-note`}
@@ -39,6 +42,7 @@ export function Field({ label, value, onChange, problem = null, note = null, sec
             onMouseDown={(event) => event.preventDefault()} onClick={() => setSeen(!seen)}
           />
         )}
+        {button}
       </div>
       <Fold open={below !== null}>
         <p id={`${id}-note`} className={problem === null ? 'note' : 'problem'} role={problem === null ? undefined : 'alert'}>{below}</p>
@@ -47,12 +51,16 @@ export function Field({ label, value, onChange, problem = null, note = null, sec
   );
 }
 
+/** 접속하는 일이 끝났으면, 그 일이 묻던 것도 거둔다. */
+const forgetAsked = (task: number) => useUi.setState((state) => (state.serverAsks?.task === task ? { serverAsks: null } : state));
+
 /** 주소에 접속해 보는 일. 답이 없는 서버는 오래 걸리므로 기다리다가 그만둘 수 있다. 창을 닫아도 그만둔 것이다. */
 export function useAttempt() {
   const [busy, setBusy] = useState(false);
   const task = useRef(0);
   const stop = () => {
     if (task.current) void host.cancel(task.current);
+    forgetAsked(task.current);
     task.current = 0;
   };
   useEffect(() => stop, []);
@@ -63,6 +71,7 @@ export function useAttempt() {
       return await work(mine);
     } finally {
       if (task.current === mine) task.current = 0;
+      forgetAsked(mine);
       setBusy(false);
     }
   };

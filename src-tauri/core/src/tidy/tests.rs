@@ -208,6 +208,11 @@ fn facts_for_names_are_read_from_inside_the_files() {
     assert_eq!(title("새 문서.hwpx").as_deref(), Some("제주 여행 계획"));
     assert_eq!(title("새 문서.hwp").as_deref(), Some("회의록"));
     assert_eq!(title("새 텍스트 문서.txt").as_deref(), Some("장보기 목록"));
+    // PDF는 첫 쪽만 본다.
+    crate::convert::pdf::tests::write_book(&root.join("scan_0001.pdf"), &["INVOICE", "CONTRACT"]);
+    let bill = read("scan_0001.pdf");
+    assert_eq!((bill.title.as_deref(), bill.lead.as_deref()), (Some("INVOICE"), Some("INVOICE")));
+    assert_eq!(read("새 텍스트 문서.txt").lead.as_deref().and_then(|lead| lead.lines().next()), Some("장보기 목록"));
     for name in ["빈 것.txt", "그림.jpg", "모르는 것.xyz", "없는 것.txt"] {
         assert_eq!(read(name), Default::default(), "{name}");
     }

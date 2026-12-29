@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Address, AppError, Connection } from '../../bindings/core';
-import { NOT_A_FOLDER } from '../../actions';
 import { host, toAppError } from '../../lib/host';
 import { explainConnect } from '../../lib/messages';
+import { onServer } from '../../lib/paths';
 import { activePane, folder, go } from '../../state/tabs';
 import { closeDialog, report } from '../../state/ui';
 import { Fold } from '../Fold';
 import { Button, CheckRow } from '../parts';
 import { Dialog } from './Dialog';
 import { Field, useAttempt } from './Field';
+import { LoginFields, type Typed } from './LoginFields';
 
 const EXAMPLE = '\\\\192.168.0.10\\자료';
 
@@ -17,8 +18,17 @@ const isAboutLogin = ({ code }: AppError) =>
   ['loginNeeded', 'wrongPassword', 'loginRefused', 'loginConflict', 'accessDenied'].includes(code);
 
 const NOTES: Record<Address['kind'], string> = {
-  share: '공유 폴더(SMB)로 연결합니다', sftp: 'SFTP 주소는 아직 연결할 수 없습니다', ftp: 'FTP 주소는 아직 연결할 수 없습니다', website: NOT_A_FOLDER,
+  share: '공유 폴더(SMB)로 연결합니다', sftp: 'SFTP로 연결합니다', ftp: 'FTP로 연결합니다', dav: 'WebDAV로 연결합니다',
+  website: 'WebDAV 주소면 폴더로 엽니다',
 };
+
+/** 아이디를 비워 두면 어떻게 들어가는지. SFTP는 비워 둘 수 없다. */
+const BLANK: Partial<Record<Address['kind'], string>> = {
+  share: '비우면 Windows 계정', ftp: '비우면 손님으로', dav: '비우면 손님으로', website: '비우면 손님으로',
+};
+
+/** 이미 등록한 주소의 종류 */
+const kindAt = (path: string): Address['kind'] => (path.startsWith('sftp:') ? 'sftp' : path.startsWith('ftp') ? 'ftp' : onServer(path) ? 'dav' : 'share');
 
 interface Props {
   /** 미리 적어 둘 주소 */
@@ -33,16 +43,15 @@ interface Props {
 export function ConnectDialog({ address, pane, connection }: Props) {
   const [typed, setTyped] = useState(false);
   const [text, setText] = useState(connection?.path ?? address?.path ?? '');
-  const [found, setFound] = useState<Address | null>(connection ? { kind: 'share', path: connection.path, name: '', user: null } : address);
-  const [user, setUser] = useState(connection?.user ?? address?.user ?? '');
-  const [password, setPassword] = useState('');
+  const [found, setFound] = useState<Address | null>(connection ? { kind: kindAt(connection.path), path: connection.path, name: '', user: null } : address);
+  const [login, setLogin] = useState<Typed>({ user: connection?.user ?? address?.user ?? '', password: '', key: connection?.key ?? null });
   const [name, setName] = useState(connection?.renamed ? connection.name : '');
   const [save, setSave] = useState(connection?.user ? connection.saved : true);
   const [readOnly, setReadOnly] = useState(connection?.readOnly ?? true);
   const [guestToo, setGuestToo] = useState(connection?.guest ?? false);
   const [problem, setProblem] = useState<{ about: 'address' | 'login'; text: string } | null>(null);
   const { busy, run } = useAttempt();
-  const fields = { address: useRef<HTMLInputElement>(null), user: useRef<HTMLInputElement>(null), password: useRef<HTMLInputElement>(null) };
+  const fields = { address: useRef<HTMLInputElement>(null), user: useRef<HTMLInputElement>(null), password: useRef<HTMLInputElement>(null), key: useRef<HTMLInputElement>(null) };
 
   // 적는 대로 어떤 주소인지 알아본다. 접속하지는 않는다.
   useEffect(() => {
@@ -51,7 +60,7 @@ export function ConnectDialog({ address, pane, connection }: Props) {
       const next = await host.readAddress(text).catch(() => null);
       if (!live) return;
       setFound(next);
-      if (next?.user) setUser((before) => before || next.user!);
+      if (next?.user) setLogin((before) => ({ ...before, user: before.user || next.user! }));
     }, 200);
     return () => {
       live = false;
@@ -59,27 +68,38 @@ export function ConnectDialog({ address, pane, connection }: Props) {
     };
   }, [text]);
 
-  const kept = connection?.user != null && user.trim() === connection.user && password === '';
+  // 인터넷 주소는 모두 웹사이트로 읽히는데, 등록해 둔 것이면 WebDAV다.
+  const kind = found?.kind === 'website' && connection ? 'dav' : found?.kind;
+  const isSftp = kind === 'sftp';
+  const key = isSftp && login.key !== null ? login.key.trim() : null;
+  const kept = connection?.user != null && login.user.trim() === connection.user && key === connection.key && login.password === '';
   const connect = async (guest: boolean) => {
     if (busy) return;
     const now = await host.readAddress(text).catch(() => null);
     setFound(now);
-    if (now?.kind !== 'share') {
-      if (!now) setProblem({ about: 'address', text: `${EXAMPLE}처럼 적어 주세요` });
+    if (!now) {
+      setProblem({ about: 'address', text: `${EXAMPLE}처럼 적어 주세요` });
       return fields.address.current?.focus();
     }
-    const login = { guest, user: guest ? '' : user.trim(), password: guest || kept ? null : password, save };
-    const draft = { address: text, name: name.trim(), login, readOnly };
+    const user = login.user.trim();
+    if (now.kind === 'sftp' && !user) return fields.user.current?.focus();
+    if (key === '') return fields.key.current?.focus();
+    const draft = {
+      address: text, name: name.trim(), readOnly,
+      login: guest ? { guest, user: '', password: null, key: null, save } : { guest, user, password: kept ? null : login.password, key, save },
+    };
     try {
       const made = await run((task) => (connection ? host.editConnection(task, connection.id, draft) : host.addConnection(task, draft)));
       closeDialog();
       if (!connection) go(pane ?? activePane().id, folder(made.path));
     } catch (failed) {
       const error = toAppError(failed);
+      // 서버가 묻는 것에 답하지 않고 그만두었다.
+      if (error.code === 'cancelled') return;
       const about = isAboutLogin(error) ? 'login' : 'address';
       setProblem({ about, text: explainConnect(error, now.path) });
       if (about === 'login') setGuestToo(true);
-      const wrong = about === 'address' ? fields.address : user.trim() ? fields.password : fields.user;
+      const wrong = about === 'address' ? fields.address : user ? fields.password : fields.user;
       wrong.current?.focus();
       wrong.current?.select();
     }
@@ -90,41 +110,39 @@ export function ConnectDialog({ address, pane, connection }: Props) {
     setProblem(null);
   };
 
-  const web = found?.kind === 'website';
+  const web = kind === 'website';
   return (
     <Dialog
       title={connection ? '주소 편집' : '주소 연결'} start={address && !connection ? fields.user : fields.address} keep={typed || busy}
-      onSubmit={() => void connect(connection?.guest === true && !user.trim())}
+      onSubmit={() => void connect(connection?.guest === true && !login.user.trim())}
       footer={
         <>
-          {guestToo && !web && (
+          {web && <span data-start=""><Button kind="plain" disabled={busy} onClick={() => void host.openWebsite(found!.path).then(closeDialog, report)}>브라우저에서 열기</Button></span>}
+          {guestToo && !web && !isSftp && (
             <span data-start=""><Button kind="plain" disabled={busy} onClick={() => void connect(true)}>손님으로 접속</Button></span>
           )}
           <Button onClick={closeDialog}>취소</Button>
-          {web ? <Button kind="primary" onClick={() => void host.openWebsite(found.path).then(closeDialog, report)}>브라우저에서 열기</Button> : (
-            <Button type="submit" kind="primary" disabled={busy || (found !== null && found.kind !== 'share')}>
-              {busy ? '연결하는 중' : connection ? '저장' : '연결'}
-            </Button>
-          )}
+          <Button type="submit" kind="primary" disabled={busy}>{busy ? '연결하는 중' : connection ? '저장' : '연결'}</Button>
         </>
       }
     >
       <Field
         ref={fields.address} label="주소" value={text} placeholder={EXAMPLE} onChange={edit(setText)}
-        problem={problem?.about === 'address' ? problem.text : null} note={found && NOTES[found.kind]}
+        problem={problem?.about === 'address' ? problem.text : null} note={kind ? NOTES[kind] : null}
       />
-      <Fold open={found?.kind === 'share'}>
-        <div className="entry-pair">
-          <Field ref={fields.user} label="아이디" value={user} placeholder="비우면 Windows 계정" onChange={edit(setUser)} aria-invalid={problem?.about === 'login'} />
-          <Field
-            ref={fields.password} label="비밀번호" secret value={password} placeholder={kept && connection?.saved ? '저장한 비밀번호' : undefined}
-            onChange={edit(setPassword)} aria-invalid={problem?.about === 'login'}
-          />
-        </div>
-        <Fold open={problem?.about === 'login'}><p className="problem" role="alert">{problem?.text}</p></Fold>
+      <Fold open={kind !== undefined}>
+        <LoginFields
+          value={login} fields={fields} hasKey={isSftp} problem={problem?.about === 'login' ? problem.text : null}
+          hints={{ user: kind && BLANK[kind], password: kept && connection?.saved ? '저장한 비밀번호' : undefined }}
+          onChange={(change) => {
+            setLogin((before) => ({ ...before, ...change }));
+            setTyped(true);
+            setProblem(null);
+          }}
+        />
         <Field label="표시 이름" value={name} placeholder={found?.name} onChange={edit(setName)} />
         <div className="checks">
-          <CheckRow checked={save} label="비밀번호 저장" onChange={setSave} />
+          <CheckRow checked={save} label={key === null ? '비밀번호 저장' : '키의 암호 저장'} onChange={setSave} />
           <CheckRow checked={readOnly} label="보기 전용" onChange={setReadOnly} />
         </div>
       </Fold>

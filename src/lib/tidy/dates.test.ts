@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { dayIn, findDay, writeDay, type Found } from './dates';
+import { dayAtNumber, dayIn, dayNumber, findDay, spanIn, writeDay, writeSpan, type DateShape, type Found } from './dates';
 
 const near = new Date(2026, 11, 20, 9, 30).getTime();
 const read = (name: string, at = near) => {
@@ -84,4 +84,20 @@ test('고른 모양으로 적고, 적은 것은 다시 그대로 읽힌다', () 
   }
   expect(dayIn('2024-05-03T14:13:20')).toEqual({ year: 2024, month: 5, day: 3, time: '141320' });
   expect(dayIn('')).toBe(null);
+});
+
+test('이어진 며칠은 같은 연도와 달을 줄여 적고, 그대로 다시 읽는다', () => {
+  const [start, near, far, next] = [{ year: 2026, month: 8, day: 30 }, { year: 2026, month: 8, day: 31 }, { year: 2026, month: 9, day: 2 }, { year: 2027, month: 1, day: 3 }];
+  expect(writeSpan(start, start, 'dash')).toBe('2026-08-30');
+  expect([near, far, next].map((to) => writeSpan(start, to, 'dash'))).toEqual(['2026-08-30~31', '2026-08-30~09-02', '2026-08-30~2027-01-03']);
+  expect([near, far].map((to) => writeSpan(start, to, 'korean'))).toEqual(['2026년 8월 30일~31일', '2026년 8월 30일~9월 2일']);
+  for (const shape of ['dash', 'dot', 'plain', 'short', 'korean'] satisfies DateShape[]) {
+    for (const to of [start, near, far, next]) {
+      const name = writeSpan(start, to, shape);
+      expect(spanIn(name), name).toEqual({ from: dayNumber(start), to: dayNumber(to) });
+      expect(spanIn(`${name} 제주 여행`), name).toEqual(spanIn(name));
+    }
+  }
+  expect(dayAtNumber(dayNumber(far))).toEqual(far);
+  for (const name of ['2026-08', '2026-08-30회의', '2026-08-30~', '2026-08-30~29', '2026-08-30~41', '회의 2026-08-30', '8월 30일']) expect(spanIn(name), name).toBe(null);
 });

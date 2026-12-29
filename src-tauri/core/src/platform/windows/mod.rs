@@ -32,7 +32,7 @@ pub use pictures::{decode_picture, jpeg, pixels, small_picture};
 pub use run::{from_local, is_downloaded, local_time, origin, set_origin, usual_places, vars_now, Group};
 pub use share::{connect, disconnect, forget_password, save_password, saved_password, share_of, space};
 pub use shell::{
-    change_program, choose_program, create_shortcut, elevated, empty_trash, forget_trashed, icon, open,
+    change_program, choose_file, choose_program, create_shortcut, elevated, empty_trash, forget_trashed, icon, open,
     open_drive_optimizer, open_in_explorer, open_storage_settings, open_terminal, open_website, open_with, programs,
     recent_files, run_as_admin, shortcut_target, show_menu, show_properties, take_out, thumbnail, trash, trash_info,
     trash_place,

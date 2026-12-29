@@ -5,7 +5,7 @@
 
 use super::archive::Unpack;
 use crate::{
-    archive::{stamp, Contents, Key, Package, Stamp, EXTS},
+    archive::{names::is_archive, stamp, Contents, Key, Package, Stamp},
     error::{AppError, At, ErrorCode, Result},
     listing::millis,
     model::Entry,
@@ -38,7 +38,7 @@ const ROOM: u64 = 2 << 30;
 const HANDED: u64 = 1 << 30;
 
 /// 두 번 누르면 실행되는 것. 옆에 있어야 할 것이 없는 채로 실행하지 않게, 먼저 풀게 한다.
-const RUNS: [&str; 18] = [
+pub(crate) const RUNS: [&str; 18] = [
     "exe", "msi", "msix", "appx", "bat", "cmd", "com", "scr", "ps1", "vbs", "vbe", "js", "jse", "wsf", "hta", "reg",
     "lnk", "url",
 ];
@@ -244,11 +244,6 @@ struct Spot {
     at: usize,
 }
 
-pub fn is_archive(name: &str) -> bool {
-    let ext = paths::split_name(name, false).1;
-    EXTS.iter().any(|known| ext.strip_prefix('.').is_some_and(|ext| ext.eq_ignore_ascii_case(known)))
-}
-
 /// 경로에 든 압축 파일과, 그 안에서의 자리. 이름만 `자료.zip`인 폴더는 압축 파일이 아니다.
 fn split(path: &Path) -> Option<(PathBuf, Vec<String>)> {
     let mut parts = Vec::new();
@@ -335,7 +330,7 @@ impl Archives {
         Ok(true)
     }
 
-    fn open(&self, file: &Path, shown: &Path) -> Result<Arc<Opened>> {
+    fn open(&self, file: &Path, shown: &Path, quit: &dyn Fn() -> bool) -> Result<Arc<Opened>> {
         let now = stamp(file).map_err(|error| error.at(shown))?;
         let key = paths::key(shown);
         let mut kept = self.opened.lock();
@@ -347,7 +342,7 @@ impl Archives {
             }
         }
         drop(kept);
-        let (package, contents) = Package::open(file, &self.secrets()).map_err(|error| error.at(shown))?;
+        let (package, contents) = Package::open_until(file, &self.secrets(), quit).map_err(|error| error.at(shown))?;
         let one = Arc::new(Opened {
             shown: shown.to_path_buf(),
             file: file.to_path_buf(),
@@ -368,9 +363,9 @@ impl Archives {
 
     /// 압축 파일 안의 자리를 찾는다. `path`가 압축 파일 안이 아니면 `None`이다.
     /// `goes_in`이면 `path`에 있는 압축 파일의 안으로 들어간다.
-    fn find(&self, path: &Path, goes_in: bool) -> Result<Option<Spot>> {
+    fn find(&self, path: &Path, goes_in: bool, quit: &dyn Fn() -> bool) -> Result<Option<Spot>> {
         let Some((zip, parts)) = split(path).filter(|(_, parts)| goes_in || !parts.is_empty()) else { return Ok(None) };
-        let mut spot = Spot { opened: self.open(&zip, &zip)?, at: 0 };
+        let mut spot = Spot { opened: self.open(&zip, &zip, quit)?, at: 0 };
         for (nth, name) in parts.iter().enumerate() {
             let Spot { opened, at } = &spot;
             let found = opened.nodes[*at].inside.get(&name.to_lowercase()).copied();
@@ -379,16 +374,16 @@ impl Archives {
             let enters = !node.is_dir && is_archive(&node.name) && (goes_in || nth + 1 < parts.len());
             spot = Spot { opened: opened.clone(), at };
             if enters {
-                let file = self.take(&spot, Care::Asked, &|| false)?;
-                spot = Spot { opened: self.open(&file, &spot.opened.path(at))?, at: 0 };
+                let file = self.take(&spot, Care::Asked, quit)?;
+                spot = Spot { opened: self.open(&file, &spot.opened.path(at), quit)?, at: 0 };
             }
         }
         Ok(Some(spot))
     }
 
     /// 압축 파일이나 그 안의 폴더에 든 것. 압축 파일과 상관없는 곳이면 `None`이다.
-    pub fn list(&self, dir: &Path) -> Result<Option<Vec<Entry>>> {
-        let Some(Spot { opened, at }) = self.find(dir, true)? else { return Ok(None) };
+    pub fn list(&self, dir: &Path, quit: &dyn Fn() -> bool) -> Result<Option<Vec<Entry>>> {
+        let Some(Spot { opened, at }) = self.find(dir, true, quit)? else { return Ok(None) };
         if !opened.nodes[at].is_dir {
             return Err(AppError::new(ErrorCode::NotFound, "폴더가 아닙니다").at(dir));
         }
@@ -399,18 +394,18 @@ impl Archives {
 
     /// 안에 든 것 하나. 압축 파일 자신은 보통 파일이라 `None`이다.
     pub fn entry(&self, path: &Path) -> Result<Option<Entry>> {
-        Ok(self.find(path, false)?.map(|Spot { opened, at }| opened.entry(at, &opened.path(at))))
+        Ok(self.find(path, false, &|| false)?.map(|Spot { opened, at }| opened.entry(at, &opened.path(at))))
     }
 
     /// 폴더 안에 든 것 모두. 그 안의 폴더에 든 것까지
     pub fn everything(&self, dir: &Path) -> Result<Option<Vec<Entry>>> {
-        let Some(Spot { opened, at }) = self.find(dir, true)? else { return Ok(None) };
+        let Some(Spot { opened, at }) = self.find(dir, true, &|| false)? else { return Ok(None) };
         Ok(Some(opened.within(at).skip(1).map(|at| opened.entry(at, &opened.path(at))).collect()))
     }
 
     /// 여러 파일을 읽을 수 있는 자리로 바꾼다. 압축 파일 안의 파일은 꺼내 두고 그 자리를 준다.
     pub fn real(&self, path: &Path, care: Care, quit: &dyn Fn() -> bool) -> Result<PathBuf> {
-        match self.find(path, false)? {
+        match self.find(path, false, quit)? {
             Some(spot) => self.take(&spot, care, quit),
             None => Ok(path.to_path_buf()),
         }
@@ -490,7 +485,7 @@ impl Archives {
     pub fn orders(&self, list: &[PathBuf], dest: &Path) -> Result<Vec<Unpack>> {
         let mut groups: Vec<(Arc<Opened>, Vec<usize>)> = Vec::new();
         for path in list {
-            let Some(Spot { opened, at }) = self.find(path, false)? else { continue };
+            let Some(Spot { opened, at }) = self.find(path, false, &|| false)? else { continue };
             match groups.iter_mut().find(|(one, _)| Arc::ptr_eq(one, &opened)) {
                 Some((_, picked)) => picked.push(at),
                 None => groups.push((opened, vec![at])),
@@ -540,7 +535,7 @@ fn wait<'a>(turn: &'a Mutex<()>, quit: &dyn Fn() -> bool) -> Result<MutexGuard<'
 }
 
 /// 폴더째 치운다. 다른 프로그램이 쓰고 있는 것은 남는다.
-fn clear(dir: &Path) {
+pub(crate) fn clear(dir: &Path) {
     for item in paths::items(dir) {
         match item.file_type() {
             Ok(kind) if kind.is_dir() => clear(&item.path()),
@@ -589,7 +584,7 @@ mod tests {
         }
 
         fn names(&self, dir: &str) -> Vec<String> {
-            let list = self.archives.list(&self.at(dir)).unwrap().unwrap();
+            let list = self.archives.list(&self.at(dir), &|| false).unwrap().unwrap();
             let mut names: Vec<_> = list
                 .into_iter()
                 .map(|entry| {
@@ -632,7 +627,7 @@ mod tests {
         assert_eq!(lab.real("보통.txt").unwrap(), lab.at("보통.txt"));
         assert_eq!(lab.real("묶음.zip").unwrap(), lab.at("묶음.zip"));
         assert!(lab.archives.entry(&lab.at("묶음.zip")).unwrap().is_none());
-        assert!(lab.archives.list(lab.tmp.path()).unwrap().is_none());
+        assert!(lab.archives.list(lab.tmp.path(), &|| false).unwrap().is_none());
     }
 
     #[test]
@@ -673,7 +668,7 @@ mod tests {
         assert_eq!(fs::read(after).unwrap(), "하나 둘".as_bytes());
         // 보고 있어도 압축 파일을 옮기거나 지울 수 있다.
         fs::rename(lab.at("일.zip"), lab.at("이.zip")).unwrap();
-        assert_eq!(lab.archives.list(&lab.at("일.zip")).unwrap(), None);
+        assert_eq!(lab.archives.list(&lab.at("일.zip"), &|| false).unwrap(), None);
     }
 
     #[test]
@@ -684,7 +679,7 @@ mod tests {
         lab.put("숨김.7z", seven_z(&TREE, How { hides_names: true, ..how }));
         assert_eq!(lab.names("보임.7z").len(), 3);
         for (code, path) in [
-            (lab.archives.list(&lab.at("숨김.7z")).map(|_| ()), "숨김.7z"),
+            (lab.archives.list(&lab.at("숨김.7z"), &|| false).map(|_| ()), "숨김.7z"),
             (lab.real("보임.7z/글.txt").map(|_| ()), "보임.7z"),
         ] {
             // 화면이 어느 압축 파일의 비밀번호를 물을지 알 수 있어야 한다.

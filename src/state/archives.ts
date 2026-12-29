@@ -5,20 +5,20 @@
 
 import type { Entry } from '../bindings/core';
 import { host } from '../lib/host';
-import { isArchive } from '../lib/kinds';
-import { isInside, nameOf, parentOf, pathKey } from '../lib/paths';
+import { ARCHIVES, isArchive } from '../lib/kinds';
+import { isInside, nameOf, onServer, parentOf, pathKey } from '../lib/paths';
 
 /** 이름만 `자료.zip`인 폴더. 드물어서, 보이는 대로 적어 두고 나머지는 압축 파일로 본다. */
 const folders = new Set<string>();
 
 /** 대부분의 경로는 여기서 끝난다. */
-const HINT = /\.(zip|7z|rar|alz|egg)([\\/]|$)/i;
+const HINT = new RegExp(`${ARCHIVES}([\\\\/]|$)`, 'i');
 
 const isPacked = (path: string) => isArchive(nameOf(path)) && !folders.has(pathKey(path));
 
-/** 이 폴더가 압축 파일이거나 그 안에 있으면 그 압축 파일. 압축 파일 안의 압축 파일이면 바깥의 것이다. */
+/** 이 폴더가 압축 파일이거나 그 안에 있으면 그 압축 파일. 압축 파일 안의 압축 파일이면 바깥의 것이다. 서버에 있는 것은 폴더처럼 열지 않는다. */
 export function archiveAt(dir: string): string | null {
-  if (!HINT.test(dir)) return null;
+  if (!HINT.test(dir) || onServer(dir)) return null;
   let found: string | null = null;
   for (let at: string | null = dir; at !== null; at = parentOf(at)) if (isPacked(at)) found = at;
   return found;
@@ -41,7 +41,7 @@ export function noteEntries(entries: Entry[]) {
 
 /** 목록에서 본 적이 없는 곳을 바로 열 때, 경로에 낀 이름이 압축 파일인지 폴더인지 물어본다. */
 export async function askArchive(dir: string): Promise<void> {
-  if (!HINT.test(dir)) return;
+  if (!HINT.test(dir) || onServer(dir)) return;
   const real = await host.archiveAbove(dir).catch(() => undefined);
   if (real === undefined) return;
   for (let at: string | null = dir; at !== null; at = parentOf(at)) {

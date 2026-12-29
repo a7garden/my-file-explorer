@@ -1,6 +1,10 @@
 //! 경로와 이름 규칙.
 
-use crate::error::{AppError, ErrorCode, Result};
+use crate::{
+    error::{AppError, ErrorCode, Result},
+    platform,
+    remote::Spot,
+};
 use std::{
     fs,
     path::{Component, Path, PathBuf},
@@ -9,6 +13,10 @@ use std::{
 /// 같은 경로인지 비교할 때 쓰는 값. Windows는 대소문자를 가리지 않는다.
 pub fn key(path: &Path) -> String {
     let text = display(path);
+    // 서버는 대부분 대소문자를 가린다.
+    if is_remote(path) {
+        return text;
+    }
     let trimmed = text.trim_end_matches(['/', '\\']);
     let base = if trimmed.is_empty() { "/" } else { trimmed };
     if cfg!(windows) {
@@ -24,14 +32,48 @@ pub fn real(path: &Path) -> PathBuf {
     dir.zip(path.file_name()).map_or_else(|| path.to_path_buf(), |(dir, name)| dir.join(name))
 }
 
+/// SFTP, FTP, WebDAV 서버 안의 자리인지. `sftp://서버/폴더`
+///
+/// 디스크가 아니라서 `std::fs`로는 아무것도 할 수 없다. 서버와는 `connections`를 거쳐서만 이야기한다.
+pub fn is_remote(path: &Path) -> bool {
+    Spot::of(path).is_some()
+}
+
+/// 어디에서 보아도 같은 곳을 가리키는 경로인지
+pub fn is_full(path: &Path) -> bool {
+    path.is_absolute() || is_remote(path)
+}
+
+/// 사용자가 적은 경로. `%`로 묶은 말과 `~`를 풀고, 서버의 주소는 한 가지 모양으로 적는다.
+pub fn expand(text: &str) -> PathBuf {
+    let typed = text.trim().trim_matches('"').trim();
+    Spot::read(typed).map_or_else(|| platform::expand(text), |spot| spot.text().into())
+}
+
+/// 경로 입력칸에 적은 것이 서버를 가리키면 그 자리. 서버를 보고 있었으면 `base` 안에서 찾고, `/`로 시작하면 그 서버의 맨 위에서 찾는다.
+pub fn typed_remote(text: &str, base: Option<&Path>) -> Option<PathBuf> {
+    let typed = text.trim().trim_matches('"').trim();
+    if let Some(spot) = Spot::read(typed) {
+        return Some(spot.text().into());
+    }
+    let base = base.and_then(Spot::of)?;
+    // `C:\자료`와 `\\서버\폴더`는 서버를 보고 있었어도 이 컴퓨터에서 본 것이다.
+    let is_near = [r"\\", "//", "~", "%"].iter().any(|start| typed.starts_with(start)) || typed.contains(':');
+    if typed.is_empty() || is_near {
+        return None;
+    }
+    let start = if typed.starts_with(['/', '\\']) { base.root() } else { base.text() };
+    Spot::read(&format!("{start}/{typed}")).map(|spot| spot.text().into())
+}
+
 pub fn same(a: &Path, b: &Path) -> bool {
     key(a) == key(b)
 }
 
 /// `child`가 `parent` 자신이거나 그 안에 있는지.
 pub fn is_inside(child: &Path, parent: &Path) -> bool {
+    let sep = if is_remote(parent) { '/' } else { std::path::MAIN_SEPARATOR };
     let (child, parent) = (key(child), key(parent));
-    let sep = std::path::MAIN_SEPARATOR;
     child == parent || child.starts_with(&format!("{}{sep}", parent.trim_end_matches(sep)))
 }
 
@@ -43,6 +85,10 @@ pub fn rebase(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
 
 /// 화면에 보이는 경로. 긴 경로용 접두사(`\\?\`)를 뗀다.
 pub fn display(path: &Path) -> String {
+    // Windows가 `\`로 이어 붙인 서버의 주소도 `/`로 적는다.
+    if let Some(spot) = Spot::of(path) {
+        return spot.text();
+    }
     let text = path.to_string_lossy();
     if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
         format!(r"\\{rest}")
@@ -53,9 +99,9 @@ pub fn display(path: &Path) -> String {
     }
 }
 
-/// 디스크의 맨 위(`C:\`, `/`)인지.
+/// 디스크나 서버의 맨 위(`C:\`, `/`, `sftp://서버`)인지.
 pub fn is_root(path: &Path) -> bool {
-    path.parent().is_none()
+    path.parent().is_none() || Spot::of(path).is_some_and(|spot| spot.path == "/")
 }
 
 pub fn file_name(path: &Path) -> String {
@@ -91,6 +137,12 @@ pub fn share(path: &Path) -> Option<PathBuf> {
 
 /// 주소를 짧게 부르는 이름. `\\서버\폴더\안쪽`이면 `안쪽 (서버)`
 pub fn address_name(path: &Path) -> String {
+    if let Some(spot) = Spot::of(path) {
+        return match spot.path.rsplit('/').next().filter(|name| !name.is_empty()) {
+            Some(name) => format!("{name} ({})", spot.address()),
+            None => spot.address().to_string(),
+        };
+    }
     let shown = display(path);
     let Some(rest) = shown.strip_prefix(r"\\") else { return file_name(path) };
     match rest.trim_end_matches('\\').split_once('\\') {
@@ -101,6 +153,9 @@ pub fn address_name(path: &Path) -> String {
 
 /// `..`과 `.`을 정리한다. 파일이 없어도 되고, 링크를 따라가지 않는다.
 pub fn normalize(path: &Path) -> PathBuf {
+    if let Some(spot) = Spot::of(path) {
+        return spot.text().into();
+    }
     let mut out = PathBuf::new();
     for part in path.components() {
         match part {
@@ -230,6 +285,21 @@ mod tests {
     }
 
     #[test]
+    fn what_is_typed_while_looking_at_a_server_stays_there() {
+        let at = |text: &str| typed_remote(text, Some(Path::new("sftp://nas/home/사진"))).map(|path| display(&path));
+        let is = |text: &str| Some(text.to_string());
+        assert_eq!(at("제주"), is("sftp://nas/home/사진/제주"));
+        assert_eq!(at("../문서/"), is("sftp://nas/home/문서"));
+        assert_eq!(at("/etc"), is("sftp://nas/etc"));
+        assert_eq!(at("ftp://other:2121/a"), is("ftp://other:2121/a"));
+        for near in [r"C:\자료", r"\\nas\자료", "//nas/자료", "%APPDATA%", "~", "  "] {
+            assert_eq!(at(near), None, "{near}");
+        }
+        assert_eq!(typed_remote("제주", Some(Path::new(r"C:\자료"))), None);
+        assert_eq!(typed_remote("\"SFTP://NAS/a\"", None).map(|path| display(&path)), is("sftp://nas/a"));
+    }
+
+    #[test]
     fn any_name_can_be_made_usable() {
         let long = |ext: &str| format!("{}{ext}", "가".repeat(300));
         for (from, to) in [
@@ -302,6 +372,26 @@ mod tests {
         assert_eq!(address_name(Path::new(r"\\nas\자료\사진")), "사진 (nas)");
         assert_eq!(address_name(Path::new(r"\\192.168.0.10\자료")), "자료 (192.168.0.10)");
         assert_eq!(address_name(Path::new(r"\\nas")), "nas");
+    }
+
+    #[test]
+    fn places_on_a_server_are_paths_too() {
+        let home = Path::new("sftp://Nas.example/home/Minji");
+        assert_eq!(display(&home.join("사진").join("a.jpg")), "sftp://nas.example/home/Minji/사진/a.jpg");
+        assert_eq!(display(home.parent().unwrap()), "sftp://nas.example/home");
+        assert_eq!(file_name(&home.join("사진")), "사진");
+        assert!(is_inside(&home.join("사진"), home) && is_inside(home, Path::new("sftp://nas.example")));
+        assert!(!is_inside(Path::new("sftp://nas.example/home/Minji2"), home));
+        assert!(!is_inside(Path::new("sftp://nas.example/home/minji"), home), "대소문자를 가린다");
+        assert!(!is_inside(Path::new("ftp://nas.example/home/Minji"), home));
+        assert_eq!(display(&normalize(&home.join("../가/./나"))), "sftp://nas.example/home/가/나");
+        assert!(is_root(Path::new("ftp://a:2121")) && !is_root(home));
+        assert_eq!(address_name(home), "Minji (nas.example)");
+        assert_eq!(address_name(Path::new("https://a.example:5006")), "a.example");
+        assert_eq!(display(&expand(" \"SFTP://NAS:22/a b/\" ")), "sftp://nas/a b");
+        let moved = rebase(&home.join("사진/a.jpg"), &home.join("사진"), Path::new("ftp://b/그림")).unwrap();
+        assert_eq!(display(&moved), "ftp://b/그림/a.jpg");
+        assert!(is_full(home) && !is_full(Path::new("home")));
     }
 
     #[test]

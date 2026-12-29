@@ -6,7 +6,7 @@ import { count } from '../../lib/format';
 import { host, nextId, previewUrl } from '../../lib/host';
 import { MOVE } from '../../lib/motion';
 import { LockedError } from '../../lib/paged';
-import { parentOf } from '../../lib/paths';
+import { onServer, parentOf } from '../../lib/paths';
 import { drawFirst, mayHaveWords, type PaperKind } from '../../lib/papers';
 import { isProse, isTooBig, viewerOf, type ViewerKind } from '../../lib/preview';
 import { decodeStart, firstRows } from '../../lib/start';
@@ -39,7 +39,8 @@ export function SmallPreview({ entry, shown, bare }: { entry: Entry; shown: bool
   const [takes, setTakes] = useState<Take[]>([]);
   const [wanted, setWanted] = useState<string | null>(null);
   const kind = entry.isDir ? 'none' : viewerOf(entry.name);
-  const asks = LARGE.includes(kind) && wanted !== id && isTooBig(kind, entry.size, isRemote(entry.path));
+  const far = onServer(entry.path);
+  const asks = (far || LARGE.includes(kind)) && wanted !== id && isTooBig(entry, isRemote(entry.path), far);
   const still = asks || bare || !shotOf(entry);
 
   const top = takes.at(-1);
@@ -98,13 +99,28 @@ interface ShotProps {
 }
 
 /** 통째로 읽어야 보여 줄 수 있는 것 */
-const LARGE: ViewerKind[] = ['picture', 'pdf', 'hwp', 'word', 'slides', 'sheets', 'video'];
+const LARGE: ViewerKind[] = ['picture', 'pdf', 'hwp', 'word', 'slides', 'sheets', 'video', 'archive'];
 const SHOTS: Partial<Record<ViewerKind, ComponentType<ShotProps>>> = {
   picture: PictureShot, video: VideoShot, pdf: PaperShot, hwp: PaperShot, word: PaperShot, slides: PaperShot, sheets: BookShot,
   text: TextShot, markdown: MarkdownShot, table: TableShot, archive: ArchiveShot,
 };
 
-const shotOf = (entry: Entry) => (entry.isDir ? FolderShot : SHOTS[viewerOf(entry.name)]);
+const shotOf = (entry: Entry) => {
+  const Shot = entry.isDir ? FolderShot : SHOTS[viewerOf(entry.name)];
+  return Shot && !entry.isDir && onServer(entry.path) ? FarShot : Shot;
+};
+
+/** 서버의 파일은 받아 둔 다음에 그린다. */
+function FarShot({ entry, done }: ShotProps) {
+  const [here, setHere] = useState(false);
+  useEffect(() => {
+    let live = true;
+    host.fetchFile(entry.path).then(() => live && setHere(true), () => live && done(false));
+    return () => void (live = false);
+  }, []);
+  const Shot = SHOTS[viewerOf(entry.name)]!;
+  return here && <Shot entry={entry} done={done} />;
+}
 
 /** 처음 한 번 읽는다. 그사이 다른 파일을 골랐으면 버린다. */
 function useOnce(work: (stop: AbortSignal) => Promise<boolean>, done: (ok: boolean) => void) {
@@ -113,6 +129,14 @@ function useOnce(work: (stop: AbortSignal) => Promise<boolean>, done: (ok: boole
     work(stop.signal).then((ok) => stop.signal.aborted || done(ok), () => stop.signal.aborted || done(false));
     return () => stop.abort();
   }, []);
+}
+
+/** 오래 걸릴 수 있는 것을 시킨다. 그사이 다른 파일을 골랐으면 핵심도 그만두게 한다. */
+function stoppable<T>(stop: AbortSignal, ask: (id: number) => Promise<T>): Promise<T> {
+  const id = nextId();
+  const leave = () => void host.cancel(id);
+  stop.addEventListener('abort', leave);
+  return ask(id).finally(() => stop.removeEventListener('abort', leave));
 }
 
 /** 크기에 맞춰 그리는 것. 패널을 넓히는 동안에는 그려 둔 것을 늘려 보여 주고, 다 넓히면 그 크기로 다시 그린다. */
@@ -265,10 +289,7 @@ function FolderShot({ entry, done }: ShotProps) {
   const [inside, setInside] = useState<Entry[]>([]);
   const { showExtensions } = useCore((state) => state.settings);
   useOnce(async (stop) => {
-    const id = nextId();
-    const leave = () => void host.cancel(id);
-    stop.addEventListener('abort', leave);
-    const found = await host.listDir(id, entry.path, false, true).finally(() => stop.removeEventListener('abort', leave));
+    const found = await stoppable(stop, (id) => host.listDir(id, entry.path, false, true));
     const view = viewOf(core(), entry.path);
     const shown = groupEntries(arrange(found, view, core().settings), view).flatMap((group) => group.entries);
     setInside(shown);
@@ -290,8 +311,9 @@ function FolderShot({ entry, done }: ShotProps) {
 
 function ArchiveShot({ entry, done }: ShotProps) {
   const [leaves, setLeaves] = useState<Leaf[]>([]);
-  useOnce(async () => {
-    const [{ entries }, { flatten }] = await Promise.all([host.listArchive(entry.path, true), import('../../lib/archive')]);
+  useOnce(async (stop) => {
+    const listed = stoppable(stop, (id) => host.listArchive(id, entry.path, true));
+    const [{ entries }, { flatten }] = await Promise.all([listed, import('../../lib/archive')]);
     setLeaves(flatten(entries).slice(0, 14));
     return entries.length > 0;
   }, done);

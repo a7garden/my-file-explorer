@@ -9,7 +9,7 @@ import { FolderIcon } from './lib/icons';
 import { menu, type MenuEntry } from './lib/menu';
 import { join, parentOf } from './lib/paths';
 import { clashIn, isTouched, leaveOut, mergeFolder, nameFile, nameFolder, sendTo, suggestAgain } from './lib/tidy/hand';
-import type { Facts, Place, Plan, Target } from './lib/tidy/plan';
+import { mergedKey, type Facts, type Place, type Plan, type Target } from './lib/tidy/plan';
 import { pathsOf } from './lib/tidy/read';
 import { rowsOf, sift, titleOf, treeOf, type Row, type Section } from './lib/tidy/rows';
 import { openPreview } from './state/preview';
@@ -90,6 +90,9 @@ const chosenRows = (pane: tabs.Pane, { rows, entries }: Sheet): Row[] => rows.fi
 /** 손댈 수 없는 것. 바로 가기와 코드도 직접 옮기거나 이름을 정할 수는 있다. */
 const isFixed = ({ facts }: Sheet, { at, path }: Row) => at === null && facts.look.folders.find((folder) => folder.path === path)!.kept !== null;
 
+/** 다른 폴더에 합쳐서 없어지는 폴더인지. 빼 둘 수는 있어도 이름을 정할 수는 없다. */
+const isMerged = (sheet: Sheet, { at, path }: Row) => at === null && placeAt(sheet, mergedKey(path)) !== undefined;
+
 const keyAt = ({ facts, plan }: Sheet, path: string) => plan.homes[facts.look.folders.findIndex((folder) => folder.path === path)]!;
 const placeAt = ({ plan }: Sheet, key: string) => plan.places.find((place) => place.key === key);
 const pathAt = ({ facts, plan }: Sheet, key: string) => facts.look.folders[plan.homes.indexOf(key)]?.path;
@@ -110,7 +113,7 @@ export function editRow(pane: tabs.Pane, path = pane.cursor) {
   const desk = deskOf(pane);
   const at = desk?.sheet.entries.findIndex((entry) => entry.path === path) ?? -1;
   const row = desk?.sheet.rows[at];
-  if (!desk || !row || isFixed(desk.sheet, row)) return;
+  if (!desk || !row || isFixed(desk.sheet, row) || isMerged(desk.sheet, row)) return;
   lookTidy(desk.tidying.root, { editing: { path: row.path } });
   shownList(pane.id)?.reveal(at);
 }
@@ -164,10 +167,10 @@ export function openRowMenu(pane: tabs.Pane, at: At) {
   const files = rows.filter((row) => row.at !== null);
   const paths = files.map(({ path }) => path);
   const renamed = files.filter(({ name, was }) => name !== null && name !== was);
-  const keys = rows.map((row) => (row.at === null ? keyAt(sheet, row.path) : row.path));
+  const keys = rows.map((row) => (row.at === null && !isMerged(sheet, row) ? keyAt(sheet, row.path) : row.path));
   const whole = wholePath(root, first.path);
   openMenu(at, menu(
-    rows.length === 1 && { label: '이름 고치기', icon: Pencil, keys: 'F2', run: () => editRow(pane, whole) },
+    rows.length === 1 && !isMerged(sheet, first) && { label: '이름 고치기', icon: Pencil, keys: 'F2', run: () => editRow(pane, whole) },
     renamed.length > 0 && {
       label: '원래 이름 그대로', icon: Undo2, run: () => wishFor(root, (now) => renamed.reduce((next, { path, was }) => nameFile(next, path, was), now)),
     },

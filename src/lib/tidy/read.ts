@@ -2,13 +2,13 @@
 
 import type { TidyLook } from '../../bindings/core';
 import { extOf } from '../paths';
-import { itemsOf, spotsOf, type Item } from './items';
+import { doublesIn, isMute, itemsOf, spotsOf, type Item } from './items';
 import type { Scope } from './plan';
 
 /** 핵심이 찍은 때를 읽을 수 있는 것 */
 const SHOT = new Set('jpg jpeg jfif heic heif avif tif tiff png webp dng cr2 nef arw orf rw2 raf mp4 m4v mov 3gp 3g2 m4a'.split(' '));
 /** 핵심이 첫 줄을 읽을 수 있는 것 */
-const PAPER = new Set('hwp hwpx doc docx docm ppt pptx pptm xls xlsx xlsm xlsb txt md markdown'.split(' '));
+const PAPER = new Set('pdf hwp hwpx doc docx docm ppt pptx pptm xls xlsx xlsm xlsb txt md markdown'.split(' '));
 
 const paths = new WeakMap<TidyLook, string[]>();
 
@@ -23,9 +23,10 @@ export function pathsOf(look: TidyLook): string[] {
 }
 
 /** 안을 읽어야 이름이나 날짜를 알 수 있는지 */
-function isDim({ name, file }: Item): boolean {
+function isDim(item: Item): boolean {
+  const { name, file } = item;
   const ext = extOf(file.name);
-  if (PAPER.has(ext)) return name.blank;
+  if (PAPER.has(ext)) return name.blank || isMute(item);
   return SHOT.has(ext) && name.epoch === null && !name.day?.time && (!name.day || name.made !== null || name.blank);
 }
 
@@ -43,6 +44,8 @@ export function dimIn(look: TidyLook, scope: Scope): number[] {
 /** 크기와 확장자가 같아서 똑같은 파일일지도 모르는 것끼리. 금방 비교할 수 있는 작은 것부터 온다. */
 export function alikeIn(look: TidyLook, scope: Scope): number[][] {
   const groups = new Map<string, Item[]>();
+  // 합칠 폴더에 든 것은 하위 폴더라도 옮기므로, 남길 폴더에 똑같은 것이 있는지 본다.
+  const doubles = doublesIn(look);
   for (const item of itemsOf(look)) {
     const { size, name } = item.file;
     if (!size || item.left === 'hidden' || item.left === 'partial') continue;
@@ -51,6 +54,6 @@ export function alikeIn(look: TidyLook, scope: Scope): number[][] {
     if (group) group.push(item);
     else groups.set(key, [item]);
   }
-  return [...groups.values()].filter((group) => group.length > 1 && group.some(({ left, file }) => !left && (file.folder === 0 || scope !== 'here')))
+  return [...groups.values()].filter((group) => group.length > 1 && group.some(({ left, file }) => !left && (file.folder === 0 || scope !== 'here' || doubles.has(file.folder))))
     .sort(([a], [b]) => a!.file.size - b!.file.size).map((group) => group.map(({ at }) => at));
 }

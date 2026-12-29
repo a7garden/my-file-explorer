@@ -39,12 +39,12 @@ test('사진과 PDF에만 바꾸고 합치는 일이 나온다', async ({ app })
   await menuOf(app, '하나.pdf');
   await expectMenu(app.page, ['열기', '미리보기', SENDS, '압축하기', '경로 복사'], one);
   await menuOf(app, '가.png', '나.jpg');
-  await expectMenu(app.page, ['모두 열기', '고른 것으로 새 폴더', sends, '사진 변환', '압축하기', '경로 복사'], many);
+  await expectMenu(app.page, ['모두 열기', '고른 것으로 새 폴더', '고른 것만 정리', sends, '사진 변환', '압축하기', '경로 복사'], many);
   await menuOf(app, '하나.pdf', '둘.pdf');
-  await expectMenu(app.page, ['모두 열기', '고른 것으로 새 폴더', sends, 'PDF 합치기', '압축하기', '경로 복사'], many);
+  await expectMenu(app.page, ['모두 열기', '고른 것으로 새 폴더', '고른 것만 정리', sends, 'PDF 합치기', '압축하기', '경로 복사'], many);
   for (const mixed of [['가.png', '메모.txt'], ['하나.pdf', '가.png'], ['가.png', '폴더.png']]) {
     await menuOf(app, ...mixed);
-    await expectMenu(app.page, ['모두 열기', '고른 것으로 새 폴더', sends, '압축하기', '경로 복사'], many);
+    await expectMenu(app.page, ['모두 열기', '고른 것으로 새 폴더', '고른 것만 정리', sends, '압축하기', '경로 복사'], many);
   }
 });
 

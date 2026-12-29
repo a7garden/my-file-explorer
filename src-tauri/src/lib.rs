@@ -7,6 +7,7 @@ mod commands;
 mod convert;
 mod preview;
 mod project;
+mod server;
 mod system;
 mod tidy;
 mod update;
@@ -18,7 +19,7 @@ pub use windows::{reopen, save as save_windows};
 
 use explorer_core::{
     connections::{percent_decode, Peek},
-    platform,
+    paths, platform,
 };
 use std::{
     path::{Path, PathBuf},
@@ -69,10 +70,10 @@ pub fn configure<R: Runtime>(builder: Builder<R>, data_dir: Option<PathBuf>, fol
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(commands::handler())
         .register_asynchronous_uri_scheme_protocol("icon", |context, request, responder| {
-            let path = platform::expand(&percent_decode(request.uri().path().trim_start_matches('/')));
+            let path = paths::expand(&percent_decode(request.uri().path().trim_start_matches('/')));
             let app = context.app_handle().state::<Arc<App>>().inner().clone();
             // 목록이 화면에 남아 있어도, 끊긴 곳의 아이콘을 읽으려고 다시 접속하지는 않는다.
-            let asleep = app.connections.peek(&path) == Peek::Asleep;
+            let asleep = app.connections.glance(&path) == Peek::Asleep;
             tauri::async_runtime::spawn_blocking(move || responder.respond(icon(&path, asleep)));
         })
         .register_asynchronous_uri_scheme_protocol("preview", |context, request, responder| {
@@ -84,12 +85,12 @@ pub fn configure<R: Runtime>(builder: Builder<R>, data_dir: Option<PathBuf>, fol
         })
         .setup(move |app| {
             platform::quiet();
-            // 압축 파일에서 잠깐 꺼내 두는 것은 다른 컴퓨터로 따라다니지 않는 폴더에 둔다.
+            // 압축 파일과 서버에서 잠깐 꺼내 두는 것은 다른 컴퓨터로 따라다니지 않는 폴더에 둔다.
             let (dir, taken) = match data_dir {
                 Some(dir) => (dir.clone(), dir),
                 None => (app.path().app_data_dir()?, app.path().app_local_data_dir()?),
             };
-            App::start(app.handle(), &dir, &taken.join("taken-out"))?;
+            App::start(app.handle(), &dir, &taken)?;
             windows::restore(app.handle(), folder.as_deref())?;
             #[cfg(windows)]
             windows::clear_old_browser(app.handle());
@@ -105,6 +106,7 @@ pub fn on_event<R: Runtime>(handle: &AppHandle<R>, event: &RunEvent) {
                 // 비밀번호를 저장하지 않은 곳이 앱을 닫은 뒤에도 열려 있지 않게 한다.
                 app.connections.close();
                 app.archives.close();
+                app.holds.close();
             });
         }
         _ => return,

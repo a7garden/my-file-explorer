@@ -2,7 +2,7 @@
 
 use crate::{
     app::Task,
-    commands::{asleep, entry_of, reach, Shared},
+    commands::{asleep, entry_of, reach_anywhere, Shared},
     App,
 };
 use explorer_core::{
@@ -14,7 +14,7 @@ use explorer_core::{
         TableRow, TableSum, TextPart, WordsPart,
     },
     ops::Care,
-    platform,
+    paths,
     preview::{archive, picture, serve, sheets, table::Table, text, thumb, words},
 };
 use std::{
@@ -33,18 +33,26 @@ pub struct OpenTable {
 }
 
 /// 이미 보고 있는 파일을 이어서 읽는다. 저절로 이어지는 일이라 이것 때문에 접속하지는 않는다.
-/// `work`는 읽을 수 있는 자리를 받는다. 압축 파일 안의 것이면 꺼내 둔 파일이다.
+/// `work`는 읽을 수 있는 자리를 받는다. 압축 파일 안의 것이면 꺼내 둔 파일이고, 서버의 것이면 받아 둔 파일이다.
 fn seen<T>(app: &App, path: &Path, mut work: impl FnMut(&Path) -> Result<T>) -> Result<T> {
+    if paths::is_remote(path) {
+        return app.holds.known(path).ok_or_else(|| asleep(path)).and_then(|file| work(&file));
+    }
     if app.connections.peek(path) == Peek::Asleep {
         return Err(asleep(path));
     }
     app.connections.with_login(path, || work(&app.archives.real(path, Care::Glance, &|| false)?))
 }
 
-/// 사용자가 미리 보려는 파일의 지금 모습. 연결한 곳이면 먼저 접속하고, 압축 파일 안의 것이면 꺼낸다.
+/// 사용자가 미리 보려는 파일의 지금 모습. 연결한 곳이면 먼저 접속하고, 압축 파일 안의 것이면 꺼내고, 서버의 것이면 받는다.
 #[tauri::command]
-pub fn preview_file(app: Shared, path: String) -> Result<Entry> {
-    let path = reach(&app, &path)?;
+pub fn preview_file<R: Runtime>(window: WebviewWindow<R>, app: Shared, path: String) -> Result<Entry> {
+    // 다른 파일로 넘어가면 앞의 것은 그만 받는다.
+    let passed = app.glance(window.label());
+    let path = reach_anywhere(&app, &path)?;
+    if paths::is_remote(&path) {
+        return app.holds.take(&app.connections, &path, &passed).map(|(entry, _)| entry);
+    }
     app.connections.with_login(&path, || {
         let entry = entry_of(&app, &path)?;
         app.archives.real(&path, Care::Asked, &|| false)?;
@@ -92,10 +100,12 @@ pub fn thumbnail(app: Shared, path: String, side: u32) -> Result<ipc::Response> 
     Ok(ipc::Response::new(made.unwrap_or_default()))
 }
 
+/// 압축 파일에 든 것. 눌러 둔 tar는 끝까지 풀어 보아야 해서 `id`로 그만둘 수 있다.
 #[tauri::command]
-pub fn list_archive(app: Shared, path: String) -> Result<Archive> {
-    let path = to_path(&path)?;
-    seen(&app, &path, |real| archive::list(real, &app.archives.secrets()).map_err(|error| error.at(&path)))
+pub fn list_archive<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64, path: String) -> Result<Archive> {
+    let (path, task) = (to_path(&path)?, app.task(window.label(), id));
+    let secrets = app.archives.secrets();
+    seen(&app, &path, |real| archive::list(real, &secrets, &|| task.cancelled()).map_err(|error| error.at(&path)))
 }
 
 // ── 표 ────────────────────────────────────────────────────────
@@ -221,7 +231,7 @@ pub fn close_table<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64) {
 
 /// 그림과 영상을 화면에 바로 내보내는 길. `path`는 화면이 주소에 적은 경로다.
 pub fn reply(app: &App, path: &str, range: Option<&str>) -> Response<Vec<u8>> {
-    let path = platform::expand(&percent_decode(path.trim_start_matches('/')));
+    let path = paths::expand(&percent_decode(path.trim_start_matches('/')));
     let reply = seen(app, &path, |real| serve::serve(real, range));
     let response = Response::builder().header(header::CACHE_CONTROL, "no-store");
     match reply {

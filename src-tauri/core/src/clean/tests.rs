@@ -260,6 +260,10 @@ fn files_worth_a_look_are_told_once_and_none_is_picked() {
         .put("Downloads/자료/보고서.pdf", MB, b'z')
         .put("Downloads/자료/그림/표.png", 10, b'z')
         .zip("Downloads/안 푼 것.zip", &[("보고서.pdf", MB + 1)])
+        // 나눈 것은 하나만 지우면 나머지도 쓸 수 없게 된다.
+        .zip("Downloads/나눈 것.zip", &[("설계.pdf", MB + 2)])
+        .put("Downloads/나눈 것.z01", 10, b'a')
+        .put("Downloads/나눈 것/설계.pdf", MB + 2, b'z')
         .age("", LONG_AGO);
     let scan = lab.scan();
     let list = items(&scan);

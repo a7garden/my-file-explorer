@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { Entry, Project } from '../bindings/core';
 import { host } from '../lib/host';
-import { pathKey, samePath } from '../lib/paths';
+import { onServer, pathKey, samePath } from '../lib/paths';
 import { core } from './core';
 import { useDirs } from './dirs';
 
@@ -42,7 +42,7 @@ export function useProject(path: string | null): Project | null {
   const answer = useAnswers((state) => state[key]);
   const asked = answer?.sign === sign;
   useEffect(() => {
-    if (path === null || !sign || asked) return;
+    if (path === null || !sign || asked || onServer(path)) return;
     let wanted = true;
     void host.projectAt(path).catch(() => null).then((project) => wanted && useAnswers.setState({ [key]: { sign, project } }));
     return () => void (wanted = false);
@@ -61,5 +61,5 @@ export const buildingIn = (path: string) =>
   core().jobs.find((job) => job.build && job.phase !== 'done' && job.phase !== 'cancelled' && samePath(job.build.project, path));
 
 /** 목록에서 가리킨 폴더가 프로젝트인지. 메뉴가 늦게 뜨지 않도록 답이 늦으면 아닌 것으로 친다. */
-export const findProject = (path: string): Promise<Project | null> =>
-  Promise.race([host.projectAt(path).catch(() => null), new Promise<null>((resolve) => setTimeout(resolve, 150, null))]);
+export const findProject = async (path: string): Promise<Project | null> =>
+  onServer(path) ? null : Promise.race([host.projectAt(path).catch(() => null), new Promise<null>((resolve) => setTimeout(resolve, 150, null))]);

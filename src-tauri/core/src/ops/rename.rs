@@ -1,6 +1,11 @@
 //! 이름 변경과 새로 만들기. 바로 끝나는 일이라 작업 목록에 올리지 않는다.
 
-use super::{history::Action, partial_path, transfer::create_file, who_uses, Engine};
+use super::{
+    history::Action,
+    partial_path,
+    transfer::{create_file, throw},
+    who_uses, Engine,
+};
 use crate::{
     error::{AppError, At, ErrorCode, Result},
     model::Renaming,
@@ -114,6 +119,11 @@ impl Engine {
         if to == path {
             return Ok(to);
         }
+        if paths::is_remote(path) {
+            self.far_rename(path, &to)?;
+            self.record("이름 변경", vec![Action::Moved { from: path.to_path_buf(), to: to.clone() }]);
+            return Ok(to);
+        }
         // 대소문자만 바꾸는 것은 같은 파일이므로 막지 않는다.
         if paths::exists(&to) && !paths::same(path, &to) {
             return Err(AppError::new(ErrorCode::AlreadyExists, "같은 이름이 이미 있습니다").at(&to));
@@ -183,8 +193,9 @@ impl Engine {
     }
 
     pub fn new_folder(&self, dir: &Path, admin: Option<isize>) -> Result<PathBuf> {
-        let path = paths::free_name(dir, "새 폴더", true, &|_| false);
+        let path = self.free_in(dir, "새 폴더", true)?;
         match admin {
+            _ if paths::is_remote(dir) => self.far_make_dir(&path)?,
             None => fs::create_dir(&path).at(&path)?,
             Some(owner) => platform::elevated(&Elevated::NewFolder(path.clone()), owner)?,
         }
@@ -197,7 +208,10 @@ impl Engine {
         if let Some(path) = list.iter().find(|path| paths::is_inside(dir, path)) {
             return Err(AppError::new(ErrorCode::IntoItself, "폴더를 그 폴더 안에 넣을 수 없습니다").at(path));
         }
-        let folder = paths::free_name(dir, "새 폴더", true, &|_| false);
+        let folder = self.free_in(dir, "새 폴더", true)?;
+        if paths::is_remote(dir) {
+            return self.far_group(list, folder);
+        }
         fs::create_dir(&folder).at(&folder)?;
         let mut done: Vec<(PathBuf, PathBuf)> = Vec::new();
         let result = list.iter().try_for_each(|from| {
@@ -221,22 +235,68 @@ impl Engine {
         Ok(folder)
     }
 
+    /// 서버에서는 같은 서버의 것끼리만 묶는다.
+    fn far_group(&self, list: &[PathBuf], folder: PathBuf) -> Result<PathBuf> {
+        let volume = self.volumes().of(&folder);
+        if let Some(path) = list.iter().find(|path| self.volumes().of(path) != volume) {
+            return Err(AppError::unsupported("다른 곳에 있는 것은 함께 묶을 수 없습니다").at(path));
+        }
+        self.far_make_dir(&folder)?;
+        let mut names = HashSet::new();
+        let mut done: Vec<(PathBuf, PathBuf)> = Vec::new();
+        let result = list.iter().try_for_each(|from| {
+            let name = paths::file_name(from);
+            let to = paths::free_name(&folder, &name, false, &|path| names.contains(&paths::file_name(path)));
+            names.insert(paths::file_name(&to));
+            self.far_rename(from, &to)?;
+            done.push((from.clone(), to));
+            Ok(())
+        });
+        if let Err(error) = result {
+            for (from, to) in done.iter().rev() {
+                let _ = self.far_rename(to, from);
+            }
+            let _ = self.far_remove_dir(&folder);
+            return Err(error);
+        }
+        let moved = done.into_iter().map(|(from, to)| Action::Moved { from, to });
+        self.record("새 폴더로 묶기", [Action::FolderMade(folder.clone())].into_iter().chain(moved).collect());
+        Ok(folder)
+    }
+
     /// `ext`는 `.txt`처럼 점까지 적는다.
     pub fn new_file(&self, dir: &Path, ext: &str) -> Result<PathBuf> {
         let template = platform::new_templates()
             .into_iter()
             .find(|t| t.ext.eq_ignore_ascii_case(ext))
             .ok_or_else(|| AppError::unsupported("만들 수 없는 종류입니다"))?;
-        let path = paths::free_name(dir, &format!("새 {}{}", template.name, template.ext), false, &|_| false);
+        let name = format!("새 {}{}", template.name, template.ext);
+        if paths::is_remote(dir) {
+            // 이 컴퓨터에서 만들어 올린다.
+            let made = partial_path(&std::env::temp_dir());
+            let content = platform::create_from_template(&template.ext, &made).and_then(|()| fs::read(&made).at(&made));
+            throw(&made);
+            return self.far_put(dir, "새로 만들기", &name, &content?);
+        }
+        let path = paths::free_name(dir, &name, false, &|_| false);
         platform::create_from_template(&template.ext, &path).map_err(|e| e.at(&path))?;
         self.record("새로 만들기", vec![Action::Created(path.clone())]);
         Ok(path)
+    }
+
+    fn far_put(&self, dir: &Path, label: &str, name: &str, content: &[u8]) -> Result<PathBuf> {
+        let made = self.far_new_file(dir, name, content)?;
+        self.record(label, vec![Action::Fixed(made.clone())]);
+        Ok(made)
     }
 
     /// 복사해 둔 글자나 그림을 새 파일로 적는다. 이름은 `그림 2026-12-25 021530.png`처럼 붙여넣은 때로 짓는다.
     pub fn new_file_with(&self, dir: &Path, kind: &str, ext: &str, content: &[u8]) -> Result<PathBuf> {
         let [year, month, day, hour, minute, second] = platform::local_time(SystemTime::now()).unwrap_or_default();
         let name = format!("{kind} {year}-{month:02}-{day:02} {hour:02}{minute:02}{second:02}{ext}");
+        if paths::is_remote(dir) {
+            return self.far_put(dir, "붙여넣기", &name, content);
+        }
         let made = create_file(dir, &name, |to| fs::write(to, content).at(dir).map(|()| true))?;
         let made = made.ok_or_else(AppError::cancelled)?;
         self.record("붙여넣기", vec![Action::Created(made.clone())]);

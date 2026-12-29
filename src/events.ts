@@ -1,7 +1,7 @@
 /** 핵심이 보내는 알림을 화면의 상태에 옮긴다. */
 
 import { onClipboard, selectWhenListed, showFolder, undo } from './actions';
-import type { CoreEvent, Job, MaxButton } from './bindings/core';
+import type { CoreEvent, EditedFile, Job, MaxButton } from './bindings/core';
 import { onBuilt, showResults, sinceNow, type Since } from './build';
 import { stripIndex, useDrag } from './drag';
 import { host, onCore, toAppError } from './lib/host';
@@ -150,6 +150,10 @@ function handle(event: CoreEvent) {
       return useCore.setState({ searches: event.data });
     case 'connections':
       return onConnections(event.data);
+    case 'serverAsks':
+      return useUi.setState({ serverAsks: event.data });
+    case 'edited':
+      return onEdited(event.data);
     case 'disks':
       return useCore.setState({ disks: event.data });
     case 'locations':
@@ -193,6 +197,10 @@ function handle(event: CoreEvent) {
       return;
   }
 }
+
+/** 서버에서 받아 연 파일을 고쳤다. 묻는 동안 또 고쳤으면 묻던 자리에서 한 번만 묻는다. */
+const onEdited = (file: EditedFile) =>
+  useUi.setState(({ edited }) => ({ edited: edited.some(({ id }) => id === file.id) ? edited : [...edited, file], menu: null }));
 
 /** 덮어 둔 최대화 버튼에서 일어난 일. 화면에는 마우스가 오지 않으므로 여기서 대신 누른다. */
 function onMaxButton(now: MaxButton) {

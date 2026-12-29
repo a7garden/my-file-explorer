@@ -1,6 +1,6 @@
 import { Dialog as Radix } from 'radix-ui';
 import type { LucideIcon } from 'lucide-react';
-import type { FormEvent, ReactNode, Ref, RefObject } from 'react';
+import { useRef, type FormEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { fadeAway, play, useLeave } from '../../lib/motion';
 import { returnFocus } from '../../state/shown';
@@ -30,6 +30,8 @@ const NUDGE = [{ scale: 1 }, { scale: 1.02 }, { scale: 1 }];
 
 export function Dialog({ title, body, icon: Icon, children, footer, onClose = closeDialog, onSubmit, start, keep, top, wide }: Props) {
   const box = useLeave<HTMLFormElement>();
+  /** 이 창이 뜨기 전에 쓰던 칸 */
+  const before = useRef(document.activeElement);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     // 겹쳐 뜬 창에서 누른 것이 아래 창까지 올라가지 않게 한다.
@@ -47,6 +49,11 @@ export function Dialog({ title, body, icon: Icon, children, footer, onClose = cl
             event.preventDefault();
             start.current.focus();
           }}
+          onEscapeKeyDown={(event) => {
+            // 위에 막 뜬 창을 닫으려던 것이면 아래 창까지 닫지 않는다.
+            const { question, serverAsks } = useUi.getState();
+            if (!top && (question || serverAsks)) event.preventDefault();
+          }}
           onPointerDownOutside={(event) => {
             const frame = (event.detail.originalEvent.target as Element).closest('.title-space, .window-buttons');
             if (!keep && !frame) return;
@@ -55,10 +62,12 @@ export function Dialog({ title, body, icon: Icon, children, footer, onClose = cl
             if (!frame) play(box.current, NUDGE);
           }}
           onCloseAutoFocus={(event) => {
-            // 아래에 창이 있으면 거기서 쓰던 칸으로 돌아간다.
-            if (top && useUi.getState().dialog) return;
             event.preventDefault();
-            returnFocus();
+            if (!top || !useUi.getState().dialog) return returnFocus();
+            // 아래에 창이 있으면 거기서 쓰던 칸으로 돌아간다.
+            const under = document.querySelector('.dialog:not([data-top])');
+            const last = under?.contains(before.current) ? before.current : under?.querySelector('input, button');
+            (last as HTMLElement | null | undefined)?.focus();
           }}
         >
           <form ref={box} className="dialog" data-top={top ? '' : undefined} data-wide={wide ? '' : undefined} onSubmit={submit}>

@@ -1380,7 +1380,7 @@ fn a_project_becomes_a_zip_that_can_be_undone() {
     let job = lab.done(id);
     assert_eq!(job.results, [paths::display(&lab.path("D/shop (2).zip"))]);
     assert_eq!(job.files_total, 2);
-    let listed = crate::preview::archive::list(&lab.path("D/shop (2).zip"), &[]).unwrap();
+    let listed = crate::preview::archive::list(&lab.path("D/shop (2).zip"), &[], &|| false).unwrap();
     assert_eq!(
         listed.entries.iter().map(|entry| entry.path.as_str()).collect::<Vec<_>>(),
         ["shop", "shop/package.json"]
@@ -1483,6 +1483,78 @@ fn what_cannot_be_unpacked_is_told_and_tried_again() {
     assert_eq!(job.results, [paths::display(&lab.path("D/맞는 것.txt"))]);
     assert_eq!(lab.tree("D"), ["맞는 것.txt", "일/", "일/안/", "일/안/둘.txt", "일/하나.txt"]);
     assert_eq!(lab.read("D/일/안/둘.txt").unwrap(), "다음 것");
+}
+
+#[test]
+fn tars_and_split_ones_go_into_folders_with_plain_names() {
+    let lab = Lab::new();
+    let put = |path: &str, bytes: &[u8]| {
+        lab.write(path, "");
+        fs::write(lab.path(path), bytes).unwrap();
+    };
+    let items: [samples::Item; 2] = [("a.txt", b"1"), ("b.txt", b"22")];
+    let zip = zip_of(&items.map(|(name, data)| raw(name, data)));
+    put("C/자료.tar.gz", &samples::gz(&samples::tar(&items)));
+    put("C/메모.txt.gz", &samples::gz("메모".as_bytes()));
+    put("C/자른 것.zip.001", &zip[..100]);
+    put("C/자른 것.zip.002", &zip[100..]);
+    let parts = samples::spanned(&zip, &[60], false);
+    put("C/나눈 것.z01", &parts[0]);
+    put("C/나눈 것.zip", &parts[1]);
+    let before = lab.tree("D");
+    let list = ["C/자료.tar.gz", "C/메모.txt.gz", "C/자른 것.zip.001", "C/나눈 것.z01"];
+    let job = lab.done(unpack(&lab, &list, "D"));
+    assert_eq!((job.results.len(), job.files_done, job.files_total, job.progress), (4, 7, 7, 1.0));
+    let made =
+        ["나눈 것", "자료", "자른 것"].map(|dir| [format!("{dir}/"), format!("{dir}/a.txt"), format!("{dir}/b.txt")]);
+    let mut wanted: Vec<_> = made.concat();
+    wanted.push("메모.txt".into());
+    wanted.sort();
+    let mut tree = lab.tree("D");
+    tree.sort();
+    assert_eq!(tree, wanted);
+    assert_eq!(lab.read("D/메모.txt").unwrap(), "메모");
+    lab.undo();
+    assert_eq!(lab.tree("D"), before);
+    // 하나가 없으면 그것만 알린다.
+    fs::remove_file(lab.path("C/나눈 것.zip")).unwrap();
+    let job = lab.engine.wait(unpack(&lab, &list, "D"));
+    assert_eq!((job.results.len(), job.failures.len()), (3, 1));
+    assert_eq!(job.failures[0].error.message, "나눈 압축 파일 가운데 없는 것이 있습니다");
+}
+
+#[test]
+fn a_cut_tar_gives_what_it_has_and_says_what_is_lost() {
+    let lab = Lab::new();
+    let items: [samples::Item; 3] = [("일/a.txt", b"1"), ("일/b.txt", &[b'2'; 3000]), ("일/c.txt", b"3")];
+    let whole = samples::tar(&items);
+    lab.write("C/일.tar.gz", "");
+    fs::write(lab.path("C/일.tar.gz"), samples::gz(&whole[..3000])).unwrap();
+    let job = lab.engine.wait(unpack(&lab, &["C/일.tar.gz"], "D"));
+    let failed: Vec<_> = job.failures.iter().map(|failure| failure.name.as_str()).collect();
+    assert_eq!(failed, ["뒷부분", "b.txt"]);
+    assert_eq!(lab.tree("D"), ["일/", "일/a.txt"]);
+    // 다시 받은 다음에 다시 하면 나머지가 채워진다.
+    fs::write(lab.path("C/일.tar.gz"), samples::gz(&whole)).unwrap();
+    lab.done(lab.engine.retry(job.id).unwrap());
+    assert_eq!(lab.tree("D"), ["일/", "일/a.txt", "일/b.txt"]);
+}
+
+/// 몇 바이트로 끝없이 풀리는 것도 있다. 무엇이 들었는지 세는 동안에도 그만둘 수 있어야 한다.
+#[test]
+fn counting_what_is_in_a_tar_can_be_given_up() {
+    let lab = Lab::new();
+    let head = samples::tar_head("일/끝없는 것.bin".as_bytes(), 1 << 40, b'0');
+    let empty = samples::bz2(&vec![0; 1 << 20]);
+    lab.write("C/일.tbz2", "");
+    fs::write(lab.path("C/일.tbz2"), [samples::bz2(&head), empty.repeat(50_000)].concat()).unwrap();
+    let id = unpack(&lab, &["C/일.tbz2"], "D");
+    lab.until(id, "세기", |j| j.phase == JobPhase::Running);
+    lab.engine.pause(id, true);
+    lab.until(id, "멈춤", |j| j.phase == JobPhase::Paused);
+    lab.engine.cancel(id);
+    assert_eq!(lab.engine.wait(id).phase, JobPhase::Cancelled);
+    assert!(lab.tree("D").is_empty());
 }
 
 /// 이어 붙여 누른 것은 가운데가 망가지면 그 뒤를 풀 수 없다. 앞의 것은 나오고, 하나하나 처음부터 다시 풀어 보지 않는다.

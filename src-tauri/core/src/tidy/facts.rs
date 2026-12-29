@@ -6,6 +6,7 @@ use crate::{
     model::TidyDetail,
     platform,
     preview::{picture, sheets, text, words},
+    search::inside::first_page,
     store::now_ms,
 };
 use std::{
@@ -21,6 +22,10 @@ type Cancelled<'a> = &'a dyn Fn() -> bool;
 
 /// 첫 줄을 읽으려고 이보다 큰 문서를 풀지는 않는다.
 const MOST_PAPER: u64 = 64 << 20;
+/// PDF는 통째로 읽어야 첫 쪽을 볼 수 있어서 더 작은 것만 연다.
+const MOST_PDF: u64 = 24 << 20;
+/// 문서의 앞부분에서 이만큼만 본다.
+const MOST_LEAD: usize = 800;
 
 pub fn details(root: &Path, list: &[String], cancelled: Cancelled) -> Result<Vec<TidyDetail>> {
     list.iter()
@@ -47,7 +52,10 @@ fn detail(path: &Path) -> TidyDetail {
         "jpg" | "jpeg" | "jfif" | "heic" | "heif" | "avif" | "tif" | "tiff" | "png" | "webp" | "dng" | "cr2"
         | "nef" | "arw" | "orf" | "rw2" | "raf" => TidyDetail { taken: picture::read(path).taken, ..nothing },
         "mp4" | "m4v" | "mov" | "3gp" | "3g2" | "m4a" => TidyDetail { filmed: filmed(path), ..nothing },
-        _ if meta.len() <= MOST_PAPER => TidyDetail { title: title(path, &ext), ..nothing },
+        _ if meta.len() <= MOST_PAPER => {
+            let lines = paper(path, &ext).unwrap_or_default();
+            TidyDetail { title: title(&lines), lead: lead(&lines), ..nothing }
+        }
         _ => nothing,
     }
 }
@@ -93,9 +101,9 @@ fn filmed(path: &Path) -> Option<i64> {
     (seconds >= YEAR_2000 && seconds <= now_ms() / 1000 + 86_400).then_some(seconds * 1000)
 }
 
-/// 문서에서 글이 있는 첫 줄
-fn title(path: &Path, ext: &str) -> Option<String> {
-    let lines = match ext {
+/// 문서에 적힌 줄들. 앞부분만 있어도 된다.
+fn paper(path: &Path, ext: &str) -> Option<Vec<String>> {
+    Some(match ext {
         "hwp" => {
             let mut bytes = Vec::new();
             cfb::open(path).ok()?.open_stream("PrvText").ok()?.read_to_end(&mut bytes).ok()?;
@@ -112,9 +120,27 @@ fn title(path: &Path, ext: &str) -> Option<String> {
         }
         "xls" | "xlsx" | "xlsm" | "xlsb" => sheets::first_text(path).ok()?.into_iter().collect(),
         "txt" | "md" | "markdown" => lines(&text::read(path, None, 0, &|| false).ok()?.text),
+        "pdf" => lines(&first_page(path, MOST_PDF)?),
         _ => return None,
-    };
+    })
+}
+
+/// 글이 있는 첫 줄
+fn title(lines: &[String]) -> Option<String> {
     lines.iter().map(|line| plain(line)).find(|line| line.chars().filter(|letter| letter.is_alphanumeric()).count() > 1)
+}
+
+/// 앞부분을 칸마다 한 줄씩. 무슨 문서인지는 첫 줄이 아니라 표의 가운데 칸에 적혀 있기도 하다.
+fn lead(lines: &[String]) -> Option<String> {
+    let mut out = String::new();
+    for cell in lines.iter().flat_map(|line| line.split(['\t', '<', '>'])).map(plain).filter(|cell| !cell.is_empty()) {
+        if out.len() + cell.len() > MOST_LEAD {
+            break;
+        }
+        out.push_str(&cell);
+        out.push('\n');
+    }
+    (!out.is_empty()).then(|| out.trim_end().to_string())
 }
 
 fn lines(text: &str) -> Vec<String> {

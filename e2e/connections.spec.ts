@@ -371,15 +371,17 @@ test('연결하는 데 오래 걸리면 알리고, 그만둘 수 있다', async 
   expect(await calls(page, 'cancel')).toContainEqual({ id: asked!.task });
 });
 
-test('아직 연결할 수 없는 주소와 웹 주소는 까닭을 알려 준다', async ({ page }) => {
-  await open(page, at(SITE), { resolve: ({ text }: { text: string }) => ({ kind: 'website', url: text }) });
+test('웹 주소는 폴더로 열어 보거나 브라우저로 열고, 알아볼 수 없는 주소는 적는 법을 알려 준다', async ({ page }) => {
+  await open(page, at(SITE), {
+    resolve: ({ text }: { text: string }) => ({ kind: 'website', url: text }),
+    add_connection: () => Promise.reject(problem('unsupported')),
+  });
   await page.getByRole('button', { name: '주소 연결' }).click();
   const address = page.getByLabel('주소', { exact: true });
-  await address.fill('sftp://192.168.0.10');
-  await expect(page.getByText('SFTP 주소는 아직 연결할 수 없습니다')).toBeVisible();
-  await expect(page.getByRole('button', { name: '연결', exact: true }).last()).toBeDisabled();
   await address.fill('https://example.com');
-  await expect(page.getByText('이 주소는 파일 목록을 제공하지 않습니다')).toBeVisible();
+  await expect(page.getByText('WebDAV 주소면 폴더로 엽니다')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('이 주소는 파일 목록을 제공하지 않습니다');
   await page.getByRole('button', { name: '브라우저에서 열기' }).click();
   await expect.poll(() => calls(page, 'open_website')).toEqual([{ url: 'https://example.com' }]);
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -392,7 +394,9 @@ test('아직 연결할 수 없는 주소와 웹 주소는 까닭을 알려 준�
   await page.keyboard.press('Control+l');
   await page.getByLabel('경로 입력').fill('https://example.com');
   await page.keyboard.press('Enter');
-  await expect(page.locator('.suggest-note')).toContainText('이 주소는 파일 목록을 제공하지 않습니다');
+  await expect(page.locator('.suggest-note')).toContainText('인터넷 주소입니다');
+  await page.locator('.suggest-note').getByRole('button', { name: 'WebDAV로 연결' }).click();
+  await expect(page.getByRole('dialog').getByLabel('주소', { exact: true })).toHaveValue('https://example.com');
 });
 
 test('로그인이 여럿 필요하면 차례로 묻고, 다른 창에서 로그인하면 더 묻지 않는다', async ({ page }) => {
@@ -445,5 +449,5 @@ test('고치는 창에서는 저장한 비밀번호를 그대로 쓰고, 손님�
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: '손님으로 접속' }).click();
   await expect.poll(async () => (await calls(page, 'add_connection') as { draft: { login: object } }[]).at(-1)!.draft.login)
-    .toEqual({ guest: true, user: '', password: null, save: true });
+    .toEqual({ guest: true, user: '', password: null, key: null, save: true });
 });

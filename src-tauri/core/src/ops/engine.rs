@@ -6,7 +6,9 @@ use super::{
     archive::{Pack, Unpack},
     convert::{Convert, Merge},
     history::{Action, History, Step},
+    look::{far_entry, Eyes},
     plan::{Item, Mode, Node, NodeKind, Pair, Plan, Planner, Target},
+    remote::{Copied, Going, Strays, Tree},
     shelf::{Held, Shelf},
     transfer::{self, Bin},
     who_uses,
@@ -22,6 +24,7 @@ use crate::{
     paths,
     platform::{self, Elevated},
     project::{Log, Order},
+    remote::Server,
     store::{now_ms, Store},
     survey::{self, Surveys},
     tidy::Steps,
@@ -56,6 +59,16 @@ pub struct Volume {
 pub trait Volumes: Send + Sync {
     fn of(&self, path: &Path) -> Volume;
     fn alive(&self, volume: &Volume) -> bool;
+
+    /// SFTP, FTP, WebDAV 서버와 그 안의 자리
+    fn server(&self, path: &Path) -> Result<(Arc<dyn Server>, String)> {
+        Err(AppError::unsupported("연결하지 않은 서버입니다").at(path))
+    }
+
+    /// 거기에서 난 오류를 보고 끊겼는지 적어 둔다.
+    fn noticed(&self, _path: &Path, error: AppError) -> AppError {
+        error
+    }
 }
 
 pub struct SystemVolumes;
@@ -153,7 +166,9 @@ fn routes(pairs: &[Pair]) -> Vec<PathBuf> {
 /// 그 일로 무엇이 생기거나 사라진 자리
 fn place_of(action: &Action) -> Option<&Path> {
     match action {
-        Action::Created(path) | Action::FolderMade(path) | Action::Moved { to: path, .. } => Some(path),
+        Action::Created(path) | Action::FolderMade(path) | Action::Fixed(path) | Action::Moved { to: path, .. } => {
+            Some(path)
+        }
         _ => None,
     }
 }
@@ -164,6 +179,7 @@ fn step_paths(step: &Step) -> Vec<PathBuf> {
         Action::Created(path)
         | Action::FolderMade(path)
         | Action::FolderRemoved(path)
+        | Action::Fixed(path)
         | Action::Trashed { path, .. } => vec![path.clone()],
         Action::FavoriteAdded(_) | Action::FavoriteRemoved(_) => Vec::new(),
     };
@@ -213,7 +229,11 @@ pub(super) struct Job {
     recheck: AtomicU64,
     /// 빌드 도구가 적은 것
     log: Mutex<Log>,
+    /// 끝나면 부를 것. 모두 했으면 참을 넘긴다
+    then: Mutex<Option<Then>>,
 }
+
+type Then = Box<dyn FnOnce(bool) + Send>;
 
 impl Job {
     fn is_over(&self) -> bool {
@@ -256,6 +276,7 @@ pub struct Engine {
     undoing: Mutex<()>,
     store: Arc<Store>,
     volumes: Arc<dyn Volumes>,
+    strays: Strays,
     watcher: Arc<DirWatcher>,
     emit: Arc<dyn Fn(CoreEvent) + Send + Sync>,
     publishing: Mutex<Instant>,
@@ -282,6 +303,7 @@ impl Engine {
             undoing: Mutex::default(),
             store,
             volumes,
+            strays: Strays::default(),
             watcher,
             emit,
             publishing: Mutex::new(Instant::now()),
@@ -291,9 +313,29 @@ impl Engine {
     // ── 시작 ──────────────────────────────────────────────────
 
     pub fn transfer(self: &Arc<Self>, window: &str, mode: Mode, from: Vec<PathBuf>, dir: PathBuf) -> u64 {
-        let _ = self.store.add_move_target(&dir, now_ms());
+        self.remember_target(&dir);
         let pairs = from.into_iter().map(|from| Pair { from, to: Target::Into(dir.clone()), finish: false }).collect();
         self.start(window, Spec::Transfer(mode, pairs))
+    }
+
+    /// 이 컴퓨터의 파일을 서버에 있는 `to`에 올려, 거기에 있던 것을 바꾼다. 바꾸기로 했을 때만 부른다.
+    /// 끝나면 `then`에 다 올렸는지 알린다.
+    pub fn upload_over(
+        self: &Arc<Self>,
+        window: &str,
+        from: PathBuf,
+        to: PathBuf,
+        then: impl FnOnce(bool) + Send + 'static,
+    ) -> u64 {
+        let spec = Spec::Transfer(Mode::Copy, vec![Pair { from, to: Target::Over(to), finish: false }]);
+        self.launch_then(window, JobKind::Copy, spec, Vec::new(), Some(Box::new(then)))
+    }
+
+    /// 자주 옮기는 폴더로 적어 둔다. 서버는 접속해 있을 때만 열려서 적지 않는다.
+    fn remember_target(&self, dir: &Path) {
+        if !paths::is_remote(dir) {
+            let _ = self.store.add_move_target(dir, now_ms());
+        }
     }
 
     /// 모아 둔 것을 모두 `dir`로 보낸다. 담긴 것이 없으면 아무 일도 하지 않는다.
@@ -302,7 +344,7 @@ impl Engine {
         if taken.is_empty() {
             return None;
         }
-        let _ = self.store.add_move_target(&dir, now_ms());
+        self.remember_target(&dir);
         let pair = |from: &Held| Pair { from: from.path().into(), to: Target::Into(dir.clone()), finish: false };
         let spec = Spec::Transfer(mode, taken.iter().map(pair).collect());
         self.publish_shelf();
@@ -373,7 +415,7 @@ impl Engine {
 
     /// 되돌릴 일보다 나중에 시킨 일을 아직 하는 중인지. 되돌리기와 다시 하기는 언제 시켰든 차례를 지킨다.
     fn unfinished(&self, redo: bool) -> bool {
-        let last = if redo { u64::MAX } else { self.history.lock().last() };
+        let last = if redo { u64::MAX } else { self.history.lock().next_undo().map_or(0, |step| step.id) };
         // 작업 목록에 올린 다음에 `asked`에서 빠지므로 이 차례로 보아야 놓치지 않는다.
         self.asked.lock().last().is_some_and(|id| *id > last)
             || self.jobs.lock().iter().any(|(id, job)| {
@@ -432,8 +474,12 @@ impl Engine {
     pub fn elevate(self: &Arc<Self>, id: u64, owner: isize) -> Result<()> {
         let Some(job) = self.jobs.lock().get(&id).cloned() else { return Ok(()) };
         let failures = job.view.lock().failures.clone();
-        let picked: Vec<usize> =
-            (0..failures.len()).filter(|i| failures[*i].error.code == ErrorCode::AccessDenied).collect();
+        // 서버가 허락하지 않은 것은 이 컴퓨터의 관리자라도 할 수 없다.
+        let is_far = |i: usize| {
+            paths::is_remote(Path::new(&failures[i].path)) || job.retry.lock().get(i).is_some_and(Pair::is_far)
+        };
+        let is_denied = |i: &usize| failures[*i].error.code == ErrorCode::AccessDenied && !is_far(*i);
+        let picked: Vec<usize> = (0..failures.len()).filter(is_denied).collect();
         if picked.is_empty() {
             return Ok(());
         }
@@ -543,18 +589,25 @@ impl Engine {
     }
 
     fn launch(self: &Arc<Self>, window: &str, kind: JobKind, spec: Spec, shelved: Vec<Held>) -> u64 {
+        self.launch_then(window, kind, spec, shelved, None)
+    }
+
+    fn launch_then(
+        self: &Arc<Self>,
+        window: &str,
+        kind: JobKind,
+        spec: Spec,
+        shelved: Vec<Held>,
+        then: Option<Then>,
+    ) -> u64 {
         let id = self.number();
         let mut volumes: Vec<Volume> = Vec::new();
         let mut dest = None;
         let (count, first) = match &spec {
             Spec::Transfer(_, pairs) => {
+                dest = pairs.last().map(|pair| paths::display(pair.dir()));
                 for pair in pairs {
-                    let dir = match &pair.to {
-                        Target::Into(dir) => dir.as_path(),
-                        Target::Exactly(to) => to.parent().unwrap_or(to),
-                    };
-                    dest = Some(paths::display(dir));
-                    for volume in [self.volumes.of(&pair.from), self.volumes.of(dir)] {
+                    for volume in [self.volumes.of(&pair.from), self.volumes.of(pair.dir())] {
                         if !volumes.contains(&volume) {
                             volumes.push(volume);
                         }
@@ -596,6 +649,11 @@ impl Engine {
                 (ids.len(), None)
             }
         };
+        if matches!(spec, Spec::Trash(_) | Spec::Delete(_) | Spec::Apply(..)) {
+            // 서버에서 하는 일은 끊겼을 때 이어질 때까지 기다린다.
+            let far: Vec<PathBuf> = spec.changed().into_iter().filter(|path| paths::is_remote(path)).collect();
+            volumes = self.volumes_of(far.iter());
+        }
         let build = match &spec {
             Spec::Build(order) => Some(BuildProgress {
                 project: order.project.path.clone(),
@@ -647,6 +705,7 @@ impl Engine {
             interrupted: AtomicBool::new(false),
             recheck: AtomicU64::new(0),
             log: Mutex::default(),
+            then: Mutex::new(then),
         });
         {
             let mut jobs = self.jobs.lock();
@@ -786,7 +845,14 @@ impl Engine {
         if let Some(disk) = list.iter().find(|path| paths::is_root(path)) {
             return Err(AppError::unsupported("디스크 전체는 모아 둘 수 없습니다").at(disk));
         }
-        let entries = list.iter().map(|path| listing::entry(path).at(path)).collect::<Result<_>>()?;
+        let look = |path: &PathBuf| {
+            if paths::is_remote(path) {
+                far_entry(&*self.volumes, path)
+            } else {
+                listing::entry(path).at(path)
+            }
+        };
+        let entries = list.iter().map(look).collect::<Result<_>>()?;
         let added = self.shelf.add(entries)?;
         if added > 0 {
             self.publish_shelf();
@@ -842,6 +908,14 @@ impl Engine {
     /// 돌려준 것이 살아 있는 동안 그 폴더 안을 들여다보지 않는다. Windows는 누가 보고 있는 폴더를 옮기지 못하게 한다.
     pub(super) fn release(&self, dir: &Path) -> (watch::Released<'_>, Vec<survey::Released>) {
         (self.watcher.release(dir), self.surveys.release(dir))
+    }
+
+    pub(super) fn volumes(&self) -> &dyn Volumes {
+        &*self.volumes
+    }
+
+    pub(super) fn strays(&self) -> &Strays {
+        &self.strays
     }
 
     pub fn store(&self) -> &Store {
@@ -934,6 +1008,10 @@ impl Engine {
         let is_done = result.is_ok();
         // 마무리하다가 멈추어도 작업은 끝난 것이다. 하는 중으로 남으면 앱을 닫지도 업데이트하지도 못한다.
         let _ = guarded(|| self.settle(job, actions, is_done));
+        if let Some(then) = job.then.lock().take() {
+            let is_whole = is_done && job.view.lock().failures.is_empty();
+            let _ = guarded(|| then(is_whole));
+        }
         self.phase(job, if is_done { JobPhase::Done } else { JobPhase::Cancelled });
     }
 
@@ -949,7 +1027,8 @@ impl Engine {
                 }
             }
             Spec::Trash(list) | Spec::Delete(list) => {
-                for path in list.iter().filter(|path| !told.contains(*path) && paths::exists(path)) {
+                let is_left = |path: &Path| paths::is_remote(path) || paths::exists(path);
+                for path in list.iter().filter(|path| !told.contains(*path) && is_left(path)) {
                     self.fail(job, path, error.clone());
                 }
             }
@@ -988,10 +1067,7 @@ impl Engine {
 
     /// 한 일을 되돌릴 수 있게 적고, 바뀐 것을 알린다.
     fn settle(&self, job: &Job, actions: Vec<Action>, is_done: bool) {
-        let mut results = actions.iter().filter_map(|action| match action {
-            Action::Created(path) | Action::FolderMade(path) | Action::Moved { to: path, .. } => Some(path.as_path()),
-            _ => None,
-        });
+        let mut results = actions.iter().filter_map(place_of);
         // 빌드가 만든 것은 빌드 도구가 한 일이라 되돌릴 일로 적지 않는다. 결과만 이미 적어 두었다.
         // 정리한 것은 폴더 전체라서 따로 가리킬 것이 없다. 그것을 되돌린 것도 마찬가지다.
         let of_tidy = matches!(&job.spec, Spec::Apply(step, _) if step.label == label(JobKind::Tidy));
@@ -1061,11 +1137,12 @@ impl Engine {
                 Action::Created(path)
                 | Action::FolderMade(path)
                 | Action::FolderRemoved(path)
+                | Action::Fixed(path)
                 | Action::Trashed { path, .. } => vec![path],
                 _ => vec![],
             };
             dirs.extend(touched.into_iter().filter_map(|p| p.parent()));
-            if let Action::Created(path) | Action::Moved { to: path, .. } = action {
+            if let Action::Created(path) | Action::Fixed(path) | Action::Moved { to: path, .. } = action {
                 made.push(path.as_path());
             }
         }
@@ -1083,17 +1160,9 @@ impl Engine {
     /// 감시가 닿지 않는 네트워크 폴더도 새로 읽도록 관련된 폴더를 알린다.
     fn touch(&self, job: &Job) {
         let dirs: BTreeSet<&Path> = match &job.spec {
-            Spec::Transfer(_, pairs) => pairs
-                .iter()
-                .flat_map(|pair| {
-                    let to = match &pair.to {
-                        Target::Into(dir) => Some(dir.as_path()),
-                        Target::Exactly(to) => to.parent(),
-                    };
-                    [pair.from.parent(), to]
-                })
-                .flatten()
-                .collect(),
+            Spec::Transfer(_, pairs) => {
+                pairs.iter().flat_map(|pair| [pair.from.parent(), Some(pair.dir())]).flatten().collect()
+            }
             Spec::Trash(list) | Spec::Delete(list) => list.iter().filter_map(|p| p.parent()).collect(),
             _ => BTreeSet::new(),
         };
@@ -1138,12 +1207,20 @@ impl Engine {
         }
     }
 
+    /// 다시 시도할 때 이것부터 한다. 실패로 알린 바로 다음에 부른다.
+    pub(super) fn try_later(&self, job: &Job, pair: Pair) {
+        job.retry.lock().push(pair);
+    }
+
     pub(super) fn cancelled(&self, job: &Job) -> bool {
         job.control.lock().cancelled
     }
 
     /// 끊김과 공간 부족은 기다렸다가 같은 일을 다시 한다. 나머지 오류는 돌려준다.
     pub(super) fn persist<T>(&self, job: &Job, mut op: impl FnMut() -> Result<T>) -> Result<T, Flow> {
+        // 이어지자마자 또 끊기는 서버에 끝없이 매달리지 않는다.
+        const TRIES: u32 = 20;
+        let mut drops = 0;
         loop {
             self.checkpoint(job)?;
             let error = match op() {
@@ -1161,6 +1238,13 @@ impl Engine {
                 }
                 transfer::sweep();
                 self.phase(job, JobPhase::Running);
+            } else if error.code == ErrorCode::Disconnected
+                && drops < TRIES
+                && job.volumes.iter().any(|volume| paths::is_remote(&volume.root))
+            {
+                // 서버와는 물어보는 사이에 다시 이어지기도 한다.
+                drops += 1;
+                self.nap(job)?;
             } else if error.code == ErrorCode::DiskFull {
                 // 사용자가 자리를 비우고 ‘계속’을 누를 때까지 기다린다.
                 job.control.lock().paused = true;
@@ -1219,8 +1303,12 @@ impl Engine {
     }
 
     fn run_transfer(&self, job: &Arc<Job>, mode: Mode, pairs: &[Pair], actions: &mut Vec<Action>) -> Result<(), Flow> {
-        let mut plan =
-            Planner::new(mode, &*self.volumes, &|| self.cancelled(job)).build(pairs).map_err(|_| Flow::Cancelled)?;
+        pairs.iter().filter(|pair| pair.is_far()).for_each(|pair| self.sweep_far(pair.dir()));
+        let is_cancelled = || self.cancelled(job);
+        let eyes = Eyes::new(&*self.volumes, &is_cancelled);
+        let planner = Planner::new(mode, &*self.volumes, &is_cancelled, &eyes);
+        let mut plan = planner.build(pairs).map_err(|_| Flow::Cancelled)?;
+        job.view.lock().links = plan.links;
         for (pair, error) in std::mem::take(&mut plan.failures) {
             self.fail(job, &pair.from.clone(), error);
             job.retry.lock().push(pair);
@@ -1241,7 +1329,7 @@ impl Engine {
                 }
             };
             job.view.lock().conflicts.clear();
-            plan.decide(&decisions);
+            plan.decide(&decisions, &eyes);
         }
         self.measure(job, &plan);
         if plan.writes_data() {
@@ -1264,7 +1352,7 @@ impl Engine {
         let mut files = 0;
         for item in &plan.items {
             for node in &item.nodes {
-                total += weight(node, item.across);
+                total += weight(node, item);
                 files += u64::from(node.kind != NodeKind::Dir);
             }
         }
@@ -1288,6 +1376,7 @@ impl Engine {
         let mut log: Vec<Action> = Vec::new();
         // 다른 디스크로 옮길 때: 복사를 마쳐 이제 지워도 되는 원본
         let mut copied: Vec<(&Node, transfer::Stamp)> = Vec::new();
+        let mut sent: Copied = Vec::new();
         let mut links: Vec<&Node> = Vec::new();
         let mut new_dirs: Vec<&Node> = Vec::new();
         // 새로 만든 폴더 가운데 맨 위의 것
@@ -1298,7 +1387,7 @@ impl Engine {
 
         for node in &item.nodes {
             let before = job.meter.lock().done;
-            let share = weight(node, item.across);
+            let share = weight(node, item);
             if broken.iter().any(|dir| node.from.starts_with(dir)) {
                 self.progress(job, before + share);
                 continue;
@@ -1309,7 +1398,9 @@ impl Engine {
                 self.progress(job, before + done);
                 self.checkpoint(job).is_ok()
             };
+            let mut going = Going::default();
             let outcome = self.persist(job, || match node.kind {
+                _ if item.far => self.far_node(node, mode, &mut going, &mut log, &mut tick),
                 NodeKind::Dir => {
                     if node.to.is_dir() {
                         return Ok(None);
@@ -1337,6 +1428,12 @@ impl Engine {
                     Ok(Some(Action::Moved { from: node.from.clone(), to: node.to.clone() }))
                 }
             });
+            if item.far {
+                match &outcome {
+                    Ok(_) => sent.extend(going.sent(node)),
+                    Err(_) => self.drop_going(node, &mut going),
+                }
+            }
             // 파일 수를 세기 전에 끈다. 다 센 다음의 ‘확인 중’은 모두 다시 읽어 보는 때뿐이다.
             job.view.lock().verifying = false;
             match outcome {
@@ -1370,7 +1467,9 @@ impl Engine {
                     });
                 }
                 Err(Flow::Cancelled) => {
-                    if item.across {
+                    if item.across && item.far {
+                        self.far_roll_back(&sent, &new_dirs, &log);
+                    } else if item.across {
                         // 원본이 모두 그대로 있으므로 만들던 복사본만 치운다.
                         let made: Vec<&Node> = copied.iter().map(|(node, _)| *node).chain(links).collect();
                         self.roll_back(&made, &new_dirs, &log);
@@ -1383,6 +1482,16 @@ impl Engine {
             self.progress(job, before + share);
         }
 
+        if item.far {
+            actions.append(&mut log);
+            if mode == Mode::Move && item.across {
+                return self.far_finish(job, item, &sent, complete, actions);
+            }
+            if mode == Mode::Move {
+                self.drop_dirs(job, item);
+            }
+            return Ok(());
+        }
         for dir in new_dirs.iter().rev() {
             let _ = platform::copy_times(&dir.from, &dir.to);
         }
@@ -1516,18 +1625,38 @@ impl Engine {
     }
 
     fn run_delete(&self, job: &Job, paths: &[PathBuf]) -> Result<(), Flow> {
-        self.begin(job, paths.iter().map(|p| transfer::count_files(p)).sum());
+        // 서버의 폴더는 무엇이 들었는지 먼저 다 읽는다. 읽지 못한 것은 지울 차례에 알린다.
+        let mut trees = Vec::new();
         for path in paths {
+            let tree = match paths::is_remote(path).then(|| self.far_tree(job, path)) {
+                Some(Err(Flow::Cancelled)) => return Err(Flow::Cancelled),
+                tree => tree,
+            };
+            trees.push(tree);
+        }
+        let count = |(path, tree): (&PathBuf, &Option<Result<Tree, Flow>>)| match tree {
+            Some(tree) => tree.as_ref().map_or(0, |tree| tree.files.len() as u64),
+            None => transfer::count_files(path),
+        };
+        self.begin(job, paths.iter().zip(&trees).map(count).sum());
+        for (path, tree) in paths.iter().zip(trees) {
             let _released = self.release(path);
-            let result = transfer::delete(path, &mut || {
-                self.step(job, true);
-                self.checkpoint(job).is_ok()
-            });
+            let result = match tree {
+                Some(tree) => tree.and_then(|tree| self.far_delete(job, &tree, |is_done| self.step(job, is_done))),
+                None => transfer::delete(path, &mut || {
+                    self.step(job, true);
+                    self.checkpoint(job).is_ok()
+                })
+                .map_err(|error| match error.code {
+                    ErrorCode::Cancelled => Flow::Cancelled,
+                    _ => Flow::Failed(error),
+                }),
+            };
             match result {
                 Ok(()) if self.shelf.drop_inside(path) => self.publish_shelf(),
                 Ok(()) => {}
-                Err(e) if e.code == ErrorCode::Cancelled => return Err(Flow::Cancelled),
-                Err(e) => self.fail(job, path, e),
+                Err(Flow::Failed(error)) => self.fail(job, path, error),
+                Err(Flow::Cancelled) => return Err(Flow::Cancelled),
             }
         }
         Ok(())
@@ -1609,7 +1738,9 @@ impl Engine {
 
     /// 옮겼던 것을 제자리로 옮긴다. 안의 파일 하나가 옮겨지지 않으면 그것만 실패로 적고 나머지를 옮긴다.
     fn move_back(&self, job: &Arc<Job>, pair: &Pair, actions: &mut Vec<Action>) -> Result<(), Flow> {
-        let plan = Planner::new(Mode::Move, &*self.volumes, &|| self.cancelled(job))
+        let is_cancelled = || self.cancelled(job);
+        let eyes = Eyes::new(&*self.volumes, &is_cancelled);
+        let plan = Planner::new(Mode::Move, &*self.volumes, &is_cancelled, &eyes)
             .build(std::slice::from_ref(pair))
             .map_err(|_| Flow::Cancelled)?;
         if let Some((_, error)) = plan.failures.into_iter().next() {
@@ -1634,6 +1765,29 @@ impl Engine {
         actions: &mut Vec<Action>,
     ) -> Result<(), Flow> {
         match action {
+            Action::Fixed(path) => {
+                let error = AppError::unsupported("서버와 주고받은 것은 되돌릴 수 없습니다");
+                Err(Flow::Failed(error.at(path)))
+            }
+            Action::Moved { from, to } if paths::is_remote(to) => {
+                self.persist(job, || self.far_make_way(from))?;
+                let pair = Pair { from: to.clone(), to: Target::Exactly(from.clone()), finish: false };
+                self.move_back(job, &pair, actions)
+            }
+            Action::FolderMade(path) if paths::is_remote(path) => {
+                match self.persist(job, || self.far_remove_dir(path)) {
+                    Ok(()) => actions.push(Action::FolderRemoved(path.clone())),
+                    // 이미 없거나, 파일을 옮겨 담느라 만든 것이면 남은 것이 있을 때 폴더도 남긴다.
+                    Err(Flow::Failed(error)) if !alone || error.code == ErrorCode::NotFound => {}
+                    Err(flow) => return Err(flow),
+                }
+                Ok(())
+            }
+            Action::FolderRemoved(path) if paths::is_remote(path) => {
+                self.persist(job, || self.far_make_dir(path))?;
+                actions.push(Action::FolderMade(path.clone()));
+                Ok(())
+            }
             Action::Moved { from, to } => {
                 // 자리에 다른 것이 생겼으면 덮어쓰지 않고 그대로 둔다. 대소문자만 다른 것은 같은 파일이다.
                 if paths::exists(from) && !paths::same(from, to) {
@@ -1766,9 +1920,10 @@ fn remove_at<T>(list: &mut Vec<T>, picked: &[usize]) {
     });
 }
 
-fn weight(node: &Node, across: bool) -> u64 {
+fn weight(node: &Node, item: &Item) -> u64 {
     match node.kind {
-        NodeKind::File => PER_FILE + node.size * if across { 2 } else { 1 },
+        // 디스크끼리 옮길 때는 옮긴 것을 다시 읽어 본다.
+        NodeKind::File => PER_FILE + node.size * if item.across && !item.far { 2 } else { 1 },
         NodeKind::Finish => PER_FILE + node.size,
         _ => PER_FILE,
     }

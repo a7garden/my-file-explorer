@@ -3,9 +3,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Archive as Contents } from '../../bindings/core';
 import { flatten, type Leaf } from '../../lib/archive';
 import { count, fileSize, when } from '../../lib/format';
-import { host } from '../../lib/host';
+import { host, nextId } from '../../lib/host';
 import { kindOf } from '../../lib/kinds';
-import { nameOf } from '../../lib/paths';
+import { nameOf, onServer } from '../../lib/paths';
 import { fold, forms } from '../../lib/search';
 import { placeIn, useAsViewer } from '../../state/preview';
 import { grow, useScale } from '../../state/scale';
@@ -16,7 +16,7 @@ import { useSize } from '../useSize';
 import { Facts } from './Facts';
 import type { ViewerProps } from './viewer';
 
-/** 압축 파일에 무엇이 들었는지. 풀지 않고 목록만 읽는다. */
+/** 압축 파일에 무엇이 들었는지. 파일로 풀어 놓지는 않는다. */
 export default function Archive({ entry, on, onReady, onTrouble }: ViewerProps) {
   const [place] = useState(() => placeIn<{ top: number }>(entry.path));
   const [contents, setContents] = useState<Contents | null>(null);
@@ -25,9 +25,13 @@ export default function Archive({ entry, on, onReady, onTrouble }: ViewerProps) 
   const height = grow(12, 20, useScale((state) => state.value));
 
   useEffect(() => {
+    const id = nextId();
     let live = true;
-    host.listArchive(entry.path).then((found) => live && setContents(found), (error) => live && onTrouble(error));
-    return () => void (live = false);
+    host.listArchive(id, entry.path).then((found) => live && setContents(found), (error) => live && onTrouble(error));
+    return () => {
+      live = false;
+      host.cancel(id);
+    };
   }, []);
   useEffect(() => {
     if (contents) onReady();
@@ -82,7 +86,7 @@ export default function Archive({ entry, on, onReady, onTrouble }: ViewerProps) 
             ].filter(Boolean).join(' · ')}
           </span>
         )}
-        {contents && rows.length > 0 && <Button kind="primary" onClick={() => void unpack([entry.path])}>압축 풀기</Button>}
+        {contents && rows.length > 0 && !onServer(entry.path) && <Button kind="primary" onClick={() => void unpack([entry.path])}>압축 풀기</Button>}
       </Facts>
       <div
         ref={box} className="zip" role="list" aria-label={nameOf(entry.path)}

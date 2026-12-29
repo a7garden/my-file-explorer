@@ -3,7 +3,9 @@ import type { Entry } from '../bindings/core';
 import { diskSize, fileSize, object, remaining, toward, when } from './format';
 import { matches, startsWith } from './hangul';
 import { kindOf } from './kinds';
-import { crumbs, extOf, follower, isInside, join, nameOf, parentOf, pathKey, serverOf, setWindowsPaths, splitName, volumeOf } from './paths';
+import {
+  computerOf, crumbs, extOf, follower, isInside, join, nameOf, onServer, outermost, parentOf, pathKey, resolveRelative, samePath, serverOf, setWindowsPaths, splitName, volumeOf,
+} from './paths';
 import { groupEntries, sortEntries } from './sort';
 
 const entry = (name: string, more: Partial<Entry> = {}): Entry => ({
@@ -35,6 +37,22 @@ describe('경로', () => {
   it('Linux의 폴더는 Linux에서 시작한다', () => {
     expect(crumbs('\\\\wsl.localhost\\Ubuntu\\home').map((c) => c.name)).toEqual(['Linux', 'Ubuntu', 'home']);
     expect(parentOf('\\\\wsl.localhost')).toBeNull();
+  });
+
+  it('서버의 주소는 서버에서 시작하고, 빗금으로 잇고, 대소문자를 가린다', () => {
+    const photo = 'sftp://nas:2222/home/민지/사진.jpg';
+    expect(crumbs('sftp://nas:2222/home/민지')).toEqual([
+      { name: 'nas:2222', path: 'sftp://nas:2222' }, { name: 'home', path: 'sftp://nas:2222/home' }, { name: '민지', path: 'sftp://nas:2222/home/민지' },
+    ]);
+    expect([parentOf('ftp://nas/자료'), parentOf('ftp://nas'), nameOf(photo), volumeOf(photo)]).toEqual(['ftp://nas', null, '사진.jpg', 'sftp://nas:2222']);
+    expect([join('https://nas', '자료'), join('https://nas/자료', 'a.txt')]).toEqual(['https://nas/자료', 'https://nas/자료/a.txt']);
+    expect([samePath('sftp://nas/A', 'sftp://nas/a'), samePath('sftp://nas/', 'sftp://nas')]).toEqual([false, true]);
+    expect([isInside(photo, 'sftp://nas:2222'), isInside('sftp://nas/자료실', 'sftp://nas/자료')]).toEqual([true, false]);
+    expect(outermost(['sftp://nas/a/b.txt', 'sftp://nas/a', 'sftp://nas/A/b.txt', 'C:\\a'])).toEqual(['sftp://nas/a', 'sftp://nas/A/b.txt', 'C:\\a']);
+    expect(follower([['sftp://nas/가', 'sftp://nas/나']])('sftp://nas/가/1.txt')).toBe('sftp://nas/나/1.txt');
+    expect(resolveRelative('sftp://nas/글', '../그림/산.png')).toBe('sftp://nas/그림/산.png');
+    expect(['ftps://nas/자료', 'http://[::1]:80/a', '\\\\nas\\자료', 'C:\\a'].map(computerOf)).toEqual(['nas', '[::1]', 'nas', null]);
+    expect(['sftp://nas', 'ftp://nas/a', 'https://nas', 'mailto:a@b', '\\\\nas', 'C:\\ftp'].map(onServer)).toEqual([true, true, true, false, false, false]);
   });
 
   it('옮긴 것을 옮긴 차례대로 따라간다', () => {
@@ -125,6 +143,20 @@ describe('한글 찾기', () => {
     expect(startsWith('홈페이지', '하')).toBe(false);
     expect(matches('Q4 고객 설문.csv', 'q4')).toBe(true);
     expect(matches('일정.xlsx', '정')).toBe(true);
+  });
+
+  it('초성만 치거나 글자와 섞어 쳐도 찾는다', () => {
+    for (const typed of ['ㄷㅇㄹㄷ', 'ㄷㅇ', '다ㅇㄹㄷ', '당ㄹㄷ', '다운ㄹㄷ', '다운ㄹ', 'ㄷ운', 'ㄷ운로', 'ㅇㄹㄷ', 'ㅇㅇㄹㄷ']) expect(matches('새 이미지 다운로드', typed), typed).toBe(typed !== 'ㅇㅇㄹㄷ');
+    for (const typed of ['ㅋㅍㅎㄹ', '카페ㅎㄹ', 'ㅋㅍ ㅎㄹ', 'ㅋ펳', 'ㅎㄹㄱㅈㅅ', 'ㅎㄹㄱㅈㅅ.p', 'ㄱㅈㅅ.pdf']) expect(matches('2026_카페 하루-견적서.pdf', typed), typed).toBe(true);
+    expect(matches('견적서.pdf', 'ㄳ')).toBe(false);
+    expect(matches('감사 인사.hwp', 'ㄳㅇㅅ')).toBe(true);
+    // 받침은 초성이 아니고, 다 친 글자는 적은 그대로 맞아야 한다.
+    expect(matches('목록.txt', 'ㄱ')).toBe(false);
+    expect(matches('달력.txt', '다ㄹ')).toBe(false);
+    expect(matches('가을남자.txt', '강남')).toBe(false);
+    expect(matches('다운로드'.normalize('NFD'), 'ㄷㅇㄹㄷ')).toBe(true);
+    expect(matches('ㅋㅋㅋ.jpg', 'ㅋㅋ')).toBe(true);
+    expect(matches('a+b (1).txt', 'a+b (1)')).toBe(true);
   });
 
   it('자음과 모음이 풀린 이름도 찾는다', () => {

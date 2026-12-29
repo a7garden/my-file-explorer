@@ -8,7 +8,7 @@ import { object, quoted, remaining, spent } from '../lib/format';
 import { host } from '../lib/host';
 import { doing } from '../lib/messages';
 import { sinkAway, useLeave, useSlide, type Slide } from '../lib/motion';
-import { parentOf } from '../lib/paths';
+import { onServer, parentOf } from '../lib/paths';
 import { GOALS, madeName, warningFor } from '../lib/projects';
 import { openMoveMenu } from '../menus';
 import { isPackedIn } from '../state/archives';
@@ -250,7 +250,7 @@ function Tools({ pane }: { pane: Pane }) {
           {!locked && tool('다른 폴더로', FolderOutput, (event) => void openMoveMenu(paths, under(event.currentTarget)))}
           {!packed && tool('모아 두기', Inbox, () => void act.toggleShelf(paths), { keys: 'Ctrl+B', on: shelved })}
           {!locked && tool('새 폴더로', FolderInput, () => void act.newFolderWith(paths), { keys: 'Ctrl+G' })}
-          {!locked && tool('이름 변경', Pencil, () => void act.renameSelected(pane))}
+          {!locked && !paths.some(onServer) && tool('이름 변경', Pencil, () => void act.renameSelected(pane))}
           {!locked && tool(paths.some(isRemote) ? '삭제' : '휴지통으로 이동', Trash2, () => act.trashFiles(paths))}
         </>
       )}
@@ -263,7 +263,7 @@ function Tools({ pane }: { pane: Pane }) {
 function ToastView() {
   const toast = useUi((state) => state.toast);
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || toast.stays) return;
     const timer = setTimeout(() => useUi.setState((state) => (state.toast === toast ? { toast: null } : state)), toast.action ? 6000 : 3000);
     return () => clearTimeout(timer);
   }, [toast]);

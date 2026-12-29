@@ -2,7 +2,7 @@
 
 import type { Entry } from '../bindings/core';
 import { extOf } from './paths';
-import { isShortcut } from './kinds';
+import { isArchive, isPressed, isShortcut } from './kinds';
 
 export type ViewerKind = 'pdf' | 'hwp' | 'word' | 'slides' | 'sheets' | 'markdown' | 'picture' | 'video' | 'audio' | 'table' | 'text' | 'archive' | 'none';
 
@@ -19,17 +19,16 @@ const VIEWERS: [ViewerKind, string][] = [
   ['video', 'mp4 m4v mov webm'],
   ['audio', 'mp3 wav m4a m4b aac flac ogg oga opus'],
   ['table', 'csv tsv'],
-  ['archive', 'zip 7z rar alz egg'],
   // 글자가 아닌 것이 뻔한 파일은 읽어 보지 않는다.
   ['none', 'rtf odt ods odp cell show key'],
-  ['none', 'tif tiff raw psd ai eps indd fig sketch mkv avi wmv mpg mpeg wma tar gz tgz bz2 xz iso img vhd vhdx'],
+  ['none', 'tif tiff raw psd ai eps indd fig sketch mkv avi wmv mpg mpeg wma iso img vhd vhdx'],
   ['none', 'exe msi msix appx dll sys lnk ttf otf woff woff2 ttc bin dat db sqlite pdb obj o a lib class jar pyc'],
 ];
 
 const BY_EXT = new Map(VIEWERS.flatMap(([viewer, exts]) => exts.split(' ').map((ext) => [ext, viewer] as const)));
 
 /** 처음 보는 종류는 글자로 읽어 보고, 글자가 아니면 그때 알린다. */
-export const viewerOf = (name: string): ViewerKind => BY_EXT.get(extOf(name)) ?? 'text';
+export const viewerOf = (name: string): ViewerKind => BY_EXT.get(extOf(name)) ?? (isArchive(name) ? 'archive' : 'text');
 
 const FIND: Partial<Record<ViewerKind, string>> = {
   pdf: '문서에서 찾기', hwp: '문서에서 찾기', word: '문서에서 찾기', slides: '슬라이드에서 찾기', sheets: '시트에서 찾기',
@@ -43,14 +42,18 @@ export const isProse = (name: string) => ['', 'txt', 'md', 'markdown'].includes(
 
 /** 이보다 크면 스스로 읽지 않고 물어본다. 영상과 음악은 보는 만큼만 읽어서 정해 두지 않는다. */
 const LIMITS: Partial<Record<ViewerKind, number>> = {
-  pdf: 100 * MB, hwp: 100 * MB, word: 100 * MB, slides: 100 * MB, sheets: 100 * MB, table: 100 * MB, picture: 50 * MB, markdown: 5 * MB, text: 5 * MB,
+  pdf: 100 * MB, hwp: 100 * MB, word: 100 * MB, slides: 100 * MB, sheets: 100 * MB, table: 100 * MB, picture: 50 * MB, archive: 50 * MB, markdown: 5 * MB, text: 5 * MB,
 };
 /** 다른 컴퓨터에 있는 것은 내려받아야 볼 수 있다. */
 const REMOTE_LIMIT = 20 * MB;
 
-/** `remote`는 다른 컴퓨터에 있는 파일인지. 압축 파일은 끝에 있는 목록만 읽으므로 크기와 상관없다. */
-export function isTooBig(viewer: ViewerKind, size: number, remote: boolean): boolean {
-  if (viewer === 'none' || viewer === 'archive') return false;
+/**
+ * `remote`는 다른 컴퓨터에 있는 파일인지. 압축 파일은 안의 목록만 읽으므로 크기와 상관없지만, tar.gz 같은 것은 다 풀어 보아야 한다.
+ * `whole`은 무엇이든 통째로 받아야 볼 수 있는 서버의 파일인지.
+ */
+export function isTooBig({ name, size }: Pick<Entry, 'name' | 'size'>, remote: boolean, whole = false): boolean {
+  const viewer = viewerOf(name);
+  if (viewer === 'none' || (viewer === 'archive' && !isPressed(name) && !whole)) return false;
   return size > Math.min(LIMITS[viewer] ?? Infinity, remote ? REMOTE_LIMIT : Infinity);
 }
 

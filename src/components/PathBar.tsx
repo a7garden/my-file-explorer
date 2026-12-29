@@ -1,11 +1,11 @@
 import { ChevronRight, Ellipsis, Star } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { openTyped, toggleFavorite, type TypedProblem } from '../actions';
+import { connectTo, openTyped, toggleFavorite, type TypedProblem } from '../actions';
 import { watchDrag } from '../drag';
 import { host, toAppError } from '../lib/host';
 import { explain } from '../lib/messages';
 import { rollAway } from '../lib/motion';
-import { serverOf } from '../lib/paths';
+import { separator, serverOf } from '../lib/paths';
 import { archiveAt } from '../state/archives';
 import { core, isFavorite, trail, useCore } from '../state/core';
 import { useScale } from '../state/scale';
@@ -214,7 +214,7 @@ function PathField({ pane, start }: { pane: Pane; start: string }) {
             setAt(next < -1 ? list.length - 1 : next >= list.length ? -1 : next);
           } else if (event.key === 'Tab' && list.length) {
             event.preventDefault();
-            change(`${list[Math.max(at, 0)]!}${/[\\/]$/.test(list[Math.max(at, 0)]!) ? '' : start.startsWith('/') ? '/' : '\\'}`);
+            change(`${list[Math.max(at, 0)]!}${/[\\/]$/.test(list[Math.max(at, 0)]!) ? '' : separator(list[Math.max(at, 0)]!)}`);
           }
         }}
       />
@@ -227,7 +227,10 @@ function PathField({ pane, start }: { pane: Pane; start: string }) {
             <div className="suggest-note">
               <p className="problem" role="alert">{problem.text}</p>
               {problem.url && (
-                <Button onClick={() => void host.openWebsite(problem.url!).then(close, report)}>브라우저에서 열기</Button>
+                <div>
+                  <Button onClick={() => void connectTo(problem.url!, pane.id).then(close)}>WebDAV로 연결</Button>
+                  <Button onClick={() => void host.openWebsite(problem.url!).then(close, report)}>브라우저에서 열기</Button>
+                </div>
               )}
             </div>
           ) : late ? (

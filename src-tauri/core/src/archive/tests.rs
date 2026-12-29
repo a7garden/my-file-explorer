@@ -201,9 +201,6 @@ fn unreadable_files_say_why() {
     for bytes in [&b""[..], b"PK", b"not a zip at all", &whole[..whole.len() - 10]] {
         assert_eq!(open("망가진 것.zip", bytes), not_zip);
     }
-    lab.put("나눈 것.z01", "앞부분");
-    let split = open("나눈 것.zip", &whole[10..]).unwrap();
-    assert_eq!(split, (ErrorCode::Unsupported, "여러 개로 나눈 zip은 아직 풀 수 없습니다".into()));
     let missing = Package::open(&lab.0.path().join("없는 것.zip"), &[]).err().unwrap();
     assert_eq!(missing.code, ErrorCode::NotFound);
     let (mut zip, contents) = lab.open(&[Raw { method: 97, ..raw("소리.wav", "x") }]);
