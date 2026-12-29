@@ -1,10 +1,10 @@
 import { Dialog as Radix } from 'radix-ui';
 import type { LucideIcon } from 'lucide-react';
-import { useRef, type FormEvent, type ReactNode, type Ref, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type FormEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { fadeAway, play, useLeave } from '../../lib/motion';
 import { returnFocus } from '../../state/shown';
-import { closeDialog, useUi } from '../../state/ui';
+import { closeDialog } from '../../state/ui';
 import { Button } from '../parts';
 
 interface Props {
@@ -20,7 +20,7 @@ interface Props {
   start?: RefObject<HTMLElement | null>;
   /** 적던 것이 있으므로 바깥을 잘못 눌러도 닫지 않고, 살짝 움직여 기다리고 있다고 알린다. */
   keep?: boolean;
-  /** 다른 입력 창 위에 뜨는 창. 닫히면 포커스가 아래 창으로 돌아간다. */
+  /** 다른 입력 창 위에 뜨는 창 */
   top?: boolean;
   /** 긴 줄을 읽어야 하는 창 */
   wide?: boolean;
@@ -28,10 +28,27 @@ interface Props {
 
 const NUDGE = [{ scale: 1 }, { scale: 1.02 }, { scale: 1 }];
 
+interface Shown {
+  box: RefObject<HTMLElement | null>;
+  close: () => void;
+  /** 이 창에서 마지막으로 쓰던 칸 */
+  used: HTMLElement | null;
+}
+
+/** 지금 떠 있는 창. 맨 위의 것이 뒤에 온다. 위의 창이 잇달아 바뀌는 사이에도 어느 창의 차례인지 여기서 안다. */
+const shown: Shown[] = [];
+
 export function Dialog({ title, body, icon: Icon, children, footer, onClose = closeDialog, onSubmit, start, keep, top, wide }: Props) {
   const box = useLeave<HTMLFormElement>();
-  /** 이 창이 뜨기 전에 쓰던 칸 */
-  const before = useRef(document.activeElement);
+  const me = useRef<Shown>({ box, close: onClose, used: null });
+  useLayoutEffect(() => {
+    me.current.close = onClose;
+  }, [onClose]);
+  useLayoutEffect(() => {
+    const mine = me.current;
+    shown.push(mine);
+    return () => void shown.splice(shown.indexOf(mine), 1);
+  }, []);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     // 겹쳐 뜬 창에서 누른 것이 아래 창까지 올라가지 않게 한다.
@@ -50,9 +67,11 @@ export function Dialog({ title, body, icon: Icon, children, footer, onClose = cl
             start.current.focus();
           }}
           onEscapeKeyDown={(event) => {
-            // 위에 막 뜬 창을 닫으려던 것이면 아래 창까지 닫지 않는다.
-            const { question, serverAsks } = useUi.getState();
-            if (!top && (question || serverAsks)) event.preventDefault();
+            // 위에 막 뜬 창을 닫으려던 것이면 그 창만 닫는다.
+            const last = shown.at(-1);
+            if (!last || last === me.current) return;
+            event.preventDefault();
+            last.close();
           }}
           onPointerDownOutside={(event) => {
             const frame = (event.detail.originalEvent.target as Element).closest('.title-space, .window-buttons');
@@ -63,14 +82,18 @@ export function Dialog({ title, body, icon: Icon, children, footer, onClose = cl
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            if (!top || !useUi.getState().dialog) return returnFocus();
             // 아래에 창이 있으면 거기서 쓰던 칸으로 돌아간다.
-            const under = document.querySelector('.dialog:not([data-top])');
-            const last = under?.contains(before.current) ? before.current : under?.querySelector('input, button');
-            (last as HTMLElement | null | undefined)?.focus();
+            const under = shown.at(-1);
+            if (!under) return returnFocus();
+            if (under.box.current?.contains(document.activeElement)) return;
+            const { box, used } = under;
+            (used?.isConnected && !used.matches(':disabled') ? used : box.current?.querySelector<HTMLElement>('input, button'))?.focus();
           }}
         >
-          <form ref={box} className="dialog" data-top={top ? '' : undefined} data-wide={wide ? '' : undefined} onSubmit={submit}>
+          <form
+            ref={box} className="dialog" data-top={top ? '' : undefined} data-wide={wide ? '' : undefined} onSubmit={submit}
+            onFocus={({ currentTarget, target }) => currentTarget.contains(target) && (me.current.used = target)}
+          >
             <header data-icon={Icon ? '' : undefined}>
               {Icon && <Icon size={20} strokeWidth={1.5} />}
               <div>
