@@ -9,7 +9,7 @@ import { noted, problemIn } from './hand';
 import { datedAs, gather, isGiven, isSpoken, matesIn, relead, reworded, itemsOf, matcherOf, readSpot, respelled, spotsOf, titled, type Item, type Spot } from './items';
 import { FORBIDDEN, mend, PLAIN, readName, styleOf, type Style } from './names';
 import { isOlderFolder, editionsOf } from './older';
-import { describe, folderShape, homesIn, isByDate, isByWords, isShot, monthShape, NEARLY_ALL, place, type Fresh, type Split } from './place';
+import { conventionOf, describe, folderShape, homesIn, isByDate, isByWords, isShot, monthShape, NEARLY_ALL, place, type Fresh, type Split } from './place';
 import { isRule, isStill, rename, shotAt, spelled, stampOf, swapped, type Rule, type Why } from './rename';
 import { led, sectionHere, sectionIn } from './sections';
 import { isMixed, keyOf, spellOf, useOfFormat, type Spell } from './topics';
@@ -502,7 +502,9 @@ class Draft {
     const movable = (item: Item) => !item.left && !this.outside.has(item) && !this.placeByHand(item) && !(this.out.size && isWithin(this.out, this.pathOf(item)));
     // 짝이 있는 것은 앞장서는 파일이 가는 대로 간다.
     const old: Known = { spots: known, at: new Map(known.map((spot) => [spot.path, spot])), homeOf: homesIn(known) };
-    const settled = (item: Item) => this.isSettled(item.lead ? this.items[item.lead.at]! : item, old);
+    // 이 폴더의 관례를 따르겠다고 하면, 있던 폴더가 무엇으로 나눠 왔는지 본다.
+    const split = this.wish.split === 'habit' ? conventionOf(known) : this.wish.split;
+    const settled = (item: Item) => this.isSettled(item.lead ? this.items[item.lead.at]! : item, old, split);
     const loose = this.items.filter((item) => movable(item) && (item.file.folder === 0 || (this.scope === 'all' && !settled(item))));
     const loosened = new Set(loose);
     const stays = new Map<string, Item[]>();
@@ -599,13 +601,12 @@ class Draft {
   }
 
   /** 하위 폴더에 든 것도 꺼낼 때, 이미 맞는 자리에 있어서 두는 것 */
-  private isSettled(item: Item, known: Known): boolean {
+  private isSettled(item: Item, known: Known, split: Split): boolean {
     const home = this.homeOf(item);
     const spot = known.at.get(this.keys[this.tops[item.file.folder]!]!);
     if (!spot || spot.vague || this.hint.loose.has(item.at)) return false;
     // 이전 버전은 새것이 있는 폴더를 따라간 것이다. 이름만 보면 다른 폴더가 맞을 수 있다.
     if (this.asked('older').length && home !== spot.path && isOlderFolder(this.spots[item.file.folder]!.label, '')) return true;
-    const { split } = this.wish;
     // 뜻이 같은 폴더는 많이 든 쪽으로 합친다. 그 안에 폴더를 또 나눠 두었으면 나눈 대로 둔다.
     const isBest = (test: (spot: Spot) => boolean) => home !== spot.path || known.spots.find((one) => !one.vague && test(one)) === spot;
     const day = this.dayOf(item);

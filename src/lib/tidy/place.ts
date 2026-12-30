@@ -14,8 +14,9 @@ import { commonOf, formatOf, groupName, keyOf, kindsIn, speakersOf, speaksOf, sp
  * `date`는 파일이 몇 달에 걸쳐 있는지 보고 달이나 해를 고른다. `event`는 사진을 많이 찍은 날끼리 모으고, 나머지는 `auto`처럼 나눈다.
  * `topic`은 `auto`와 같지만, 문서의 쓰임보다 무엇에 관한 것인지를 먼저 본다.
  * `section`은 이름의 맨 앞에 되풀이해 적은 말을 프로젝트로 보고 나눈다. 거기에 들지 않는 것은 `topic`처럼 나눈다.
+ * `habit`은 이 폴더의 폴더들이 나눠 온 방법을 따른다. 날짜로 나눠 온 곳은 달이나 해를, 문서의 종류나 형식, 주제로 나눠 온 곳은 그 방법을 이어 새 폴더도 같은 방법으로 짓는다. 뚜렷하지 않으면 `auto`처럼 나눈다.
  */
-export type Split = 'auto' | 'use' | 'section' | 'topic' | 'month' | 'year' | 'date' | 'kind' | 'event' | 'keep';
+export type Split = 'auto' | 'habit' | 'use' | 'section' | 'topic' | 'month' | 'year' | 'date' | 'kind' | 'event' | 'keep';
 
 export const isByDate = (split: Split): split is 'date' | 'month' | 'year' => split === 'date' || split === 'month' || split === 'year';
 
@@ -139,8 +140,28 @@ export function monthShape(spots: Spot[]): DateShape | null {
   return votes.size ? [...votes].reduce((a, b) => (b[1] > a[1] ? b : a))[0] : null;
 }
 
+/** 이 폴더의 폴더들이 무엇으로 나눠 왔는지 본다. 반을 넘게 한 방법이 하나면 그 방법, 뚜렷하지 않으면 `auto`다. */
+export function conventionOf(spots: readonly Spot[]): 'auto' | 'use' | 'topic' | 'kind' | 'month' | 'year' {
+  const clear = spots.filter(({ vague, label }) => !vague && !isOlderFolder(label, ''));
+  const habit = habitOf(clear);
+  if (habit) return habit.month ? 'month' : 'year';
+  const count = { use: 0, kind: 0, topic: 0 };
+  for (const spot of clear) {
+    if (spot.use !== null || spot.kinds.length > 0) count.use += 1;
+    else if (spot.group !== null || spot.format !== null || spot.only !== null) count.kind += 1;
+    else if (!spot.day && !spot.span && spot.words.length > 0) count.topic += 1;
+  }
+  const most = Math.max(count.use, count.kind, count.topic);
+  if (most < 2 || most * 2 < clear.length) return 'auto';
+  const ties = Object.values(count).filter((tally) => tally === most).length;
+  return ties > 1 ? 'auto' : count.use === most ? 'use' : count.kind === most ? 'kind' : 'topic';
+}
+
 export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Item, string>; fresh: Fresh[] } {
-  const { split, deep, collects, sections, home, style, own, dayOf, inside, around, picked, within, followers, isPapers, isMixed } = asked;
+  const { deep, collects, sections, home, style, own, dayOf, inside, around, picked, within, followers, isPapers, isMixed } = asked;
+  // 이 폴더의 관례를 따르겠다고 하면, 있던 폴더가 무엇으로 나눠 왔는지 본다. 새 폴더를 만들 일이 생기면 알아서와 같은 기준을 따른다.
+  const fromHabit = asked.split === 'habit';
+  const split = fromHabit ? conventionOf(spots) : asked.split;
   const to = new Map<Item, string>();
   const fresh = new Map<string, Fresh>();
   const rest = new Set(items.filter((item) => !item.lead));
@@ -414,7 +435,7 @@ export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Ite
   }
   if (habit) byHabit([...rest], habit);
   else if (isByDate(split)) byDate([...rest], split === 'date' ? unitOf([...rest], dayOf) : split);
-  else if (split === 'kind') byKind(1);
+  else if (split === 'kind') byKind(fromHabit ? 2 : 1);
   else if (isByWords(split)) {
     const topical = topicalIn();
     for (const item of [...rest].filter(telling)) {
@@ -440,7 +461,7 @@ export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Ite
     byUse(within ? WORTH : 1);
     const topical = topicalIn();
     if (!within) for (const item of [...rest].filter(telling)) if (topical(item)) put([item], topical(item)!);
-    byKind(within ? WORTH : 1);
+    byKind(within ? WORTH : fromHabit ? 2 : 1);
   }
   if (deep) for (const [key, members] of nestable()) nest(key, members);
   for (const item of items) if (item.lead && to.has(item.lead)) to.set(item, to.get(item.lead)!);
