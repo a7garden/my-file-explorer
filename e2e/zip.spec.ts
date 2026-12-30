@@ -300,7 +300,7 @@ test('보기 전용으로 연결한 곳의 zip은 풀 폴더를 묻는다', asyn
   expect(app.read('Documents/견적/견적서.txt')).toBe('3,000원');
   // 거기 있는 것을 압축하면 zip은 내 컴퓨터에 만든다.
   await choose(app, ['메모.txt'], '압축하기');
-  await expect(dialog(app)).toContainText(app.path('Downloads'));
+  await expect(dialog(app).locator('.place [data-tip]')).toHaveAttribute('data-tip', app.path('Downloads'));
   await page.keyboard.press('Enter');
   await expect(app.toast()).toContainText('‘메모.zip’으로 압축했습니다');
   expect(app.has('Downloads/메모.zip')).toBe(true);
