@@ -628,6 +628,8 @@ pub struct Archive {
     pub size: u64,
     /// 비밀번호를 알아야 풀 수 있는 파일이 있는지
     pub locked: bool,
+    /// 다 풀어도 빠지는 것이 있는지. 손상되어 뒷부분을 읽지 못한 것도 그렇다
+    pub partial: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -1408,6 +1410,8 @@ pub struct Boot {
     pub update: UpdateState,
     /// 업데이트하고 처음 켜졌는지. 맨 앞 창에만 한 번 알린다
     pub updated: bool,
+    /// 서버나 압축 파일에서 연 것 옆에 저장해 두어서 다운로드 폴더로 옮긴 것. 맨 앞 창에만 한 번 알린다
+    pub brought: Vec<String>,
     /// 지난번에 열려 있던 탭들
     #[ts(type = "unknown")]
     pub tabs: serde_json::Value,
@@ -1455,6 +1459,8 @@ pub enum CoreEvent {
 
     // 여기부터는 부탁한 창에만 보낸다.
     Listing(ListingPart),
+    /// 폴더처럼 연 압축 파일에 풀 수 없는 것이 있음
+    Partial,
     FolderSize(FolderSize),
     ServerAsks(ServerAsks),
     Edited(EditedFile),

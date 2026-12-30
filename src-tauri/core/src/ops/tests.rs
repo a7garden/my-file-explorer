@@ -1540,6 +1540,22 @@ fn a_cut_tar_gives_what_it_has_and_says_what_is_lost() {
     assert_eq!(lab.tree("D"), ["일/", "일/a.txt", "일/b.txt"]);
 }
 
+/// 고른 폴더에 든 것이 읽지 못한 데에도 있었을 수 있다. 고른 파일은 온전하면 그만이다.
+#[test]
+fn what_is_lost_from_a_chosen_folder_is_told_too() {
+    let lab = Lab::new();
+    let items: [samples::Item; 3] = [("일/a.txt", b"1"), ("일/b.txt", b"2"), ("일/c.txt", b"3")];
+    lab.write("C/일.tar.gz", "");
+    fs::write(lab.path("C/일.tar.gz"), samples::gz(&samples::tar(&items)[..2100])).unwrap();
+    let told = |only: &str| {
+        let job = lab.engine.wait(take_out(&lab, "C/일.tar.gz", &[only], "D"));
+        job.failures.into_iter().map(|failure| (failure.name, failure.error.message)).collect::<Vec<_>>()
+    };
+    let rest = ("뒷부분".to_string(), "여기부터 손상되어 읽을 수 없습니다".to_string());
+    assert_eq!(told("일"), [rest]);
+    assert_eq!(told("일/a.txt"), []);
+}
+
 /// 몇 바이트로 끝없이 풀리는 것도 있다. 무엇이 들었는지 세는 동안에도 그만둘 수 있어야 한다.
 #[test]
 fn counting_what_is_in_a_tar_can_be_given_up() {
@@ -2045,7 +2061,8 @@ impl Lab {
         let ids: Vec<u32> =
             scan.finished().items.iter().filter(|item| names.contains(&&*item.name)).map(|item| item.id).collect();
         assert_eq!(ids.len(), names.len());
-        self.engine.wait(self.engine.clean("main", scan.clone(), ids))
+        let picks = Picks { ids, seen: scan.finished().turn };
+        self.engine.wait(self.engine.clean("main", scan.clone(), picks))
     }
 }
 
@@ -2113,7 +2130,8 @@ fn only_what_was_shown_can_be_cleaned() {
     cluttered(&lab);
     let before = lab.tree("C/minji");
     let scan = lab.scan();
-    let job = lab.engine.wait(lab.engine.clean("main", scan.clone(), vec![999, u32::MAX]));
+    let picks = Picks { ids: vec![999, u32::MAX], seen: u32::MAX };
+    let job = lab.engine.wait(lab.engine.clean("main", scan.clone(), picks));
     assert_eq!((job.phase, job.cleaned), (JobPhase::Done, Some(Cleaned::default())));
     assert_eq!(lab.tree("C/minji"), before);
     assert_eq!(lab.engine.history().undo, None);
@@ -2147,6 +2165,43 @@ fn own_files_that_changed_since_the_look_are_left() {
     assert!(lab.path("C/minji/Downloads/바다.txt").is_file());
     assert!(!lab.path("C/minji/Downloads/여행.txt").exists() && lab.path("C/minji/Documents/여행.txt").is_file());
     assert_eq!(job.cleaned.unwrap().moved, 2);
+}
+
+/// 찾은 뒤에 다시 쓰기 시작한 프로젝트면, 다시 받을 수 있는 것이라도 치우지 않는다.
+#[test]
+fn a_project_that_woke_up_keeps_what_it_downloaded() {
+    let lab = Lab::new();
+    for name in ["옛 가게", "블로그"] {
+        lab.write(&format!("C/minji/code/{name}/package.json"), "{}");
+        lab.write(&format!("C/minji/code/{name}/index.js"), "처음");
+        lab.write(&format!("C/minji/code/{name}/node_modules/a/index.js"), &"a".repeat(11 << 20));
+    }
+    age(&lab.path("C/minji"), 200);
+    let scan = lab.scan();
+    lab.write("C/minji/code/블로그/index.js", "고친 것");
+    let job = lab.clean(&scan, &["node_modules", "node_modules"]);
+    let failed: Vec<_> = job.failures.iter().map(|one| (one.path.contains("블로그"), one.error.code)).collect();
+    assert_eq!(failed, [(true, ErrorCode::VerifyFailed)]);
+    let is_there = |name: &str| lab.path(&format!("C/minji/code/{name}/node_modules")).exists();
+    assert_eq!(["옛 가게", "블로그"].map(is_there), [false, true]);
+}
+
+/// 찾은 뒤에 두 이름이 한 파일을 가리키게 되었으면, 버리지 않는다. 다른 길로 들어가 본 것이면 하나뿐인 파일이다.
+#[test]
+fn a_copy_that_became_the_same_file_is_left() {
+    let lab = Lab::new();
+    let big = "똑같은 내용".repeat(100_000);
+    let paths = ["C/minji/Documents/여행.txt", "C/minji/Downloads/여행.txt"];
+    let [keep, copy] = paths.map(|path| lab.write(path, &big));
+    age(&lab.path("C/minji"), 200);
+    let at = keep.metadata().unwrap().modified().unwrap();
+    fs::File::options().write(true).open(&copy).unwrap().set_modified(at).unwrap();
+    let scan = lab.scan();
+    fs::remove_file(&copy).unwrap();
+    fs::hard_link(&keep, &copy).unwrap();
+    let job = lab.clean(&scan, &["여행.txt"]);
+    assert_eq!(job.failures.iter().map(|one| one.error.code).collect::<Vec<_>>(), [ErrorCode::VerifyFailed]);
+    assert!(keep.is_file() && copy.is_file());
 }
 
 /// 켜져 있는 프로그램의 것을 반쯤 지우면 그 프로그램이 망가진다. 하나라도 쓰고 있으면 통째로 둔다.
@@ -2193,7 +2248,7 @@ fn cleaning_can_be_stopped_and_says_what_is_left() {
     let count = || found().iter().map(|(_, files)| files).sum::<u32>();
     assert_eq!(count(), 3000);
     let ids = found().into_iter().map(|(id, _)| id).collect();
-    let id = lab.engine.clean("main", scan.clone(), ids);
+    let id = lab.engine.clean("main", scan.clone(), Picks { ids, seen: u32::MAX });
     lab.until(id, "지우기 시작", |job| job.files_done > 0);
     lab.engine.cancel(id);
     let job = lab.engine.wait(id);
@@ -2226,10 +2281,17 @@ fn what_was_thrown_away_long_ago_is_emptied_and_the_rest_stays() {
         Arc::new(Scan::start_within(platform::private_trash().to_path_buf(), None, Vec::new(), OffLimits::default()));
     let old = scan.finished().items.into_iter().find(|item| item.name == "버린 지 30일이 지난 것").unwrap();
     assert_eq!((old.kind, old.bytes, old.files, old.suggested), (CleanKind::Trash, 10, 1, true));
-    let job = lab.clean(&scan, &["버린 지 30일이 지난 것"]);
+    // 비울지 묻는 동안 새로 들어온 것은 보여 준 적이 없다.
+    let picks = Picks { ids: vec![old.id], seen: scan.finished().turn };
+    throw("그사이에 들어온 폴더", "2020-01-03");
+    scan.recheck();
+    let job = lab.engine.wait(lab.engine.clean("main", scan.clone(), picks));
     assert_eq!(job.cleaned, Some(Cleaned { freed: 10, ..Cleaned::default() }));
     let is_there = |name: &str| trash.join("files").join(name).exists();
-    assert_eq!((is_there("오래된 폴더"), is_there("요즘 폴더")), (false, true));
+    assert_eq!(["오래된 폴더", "그사이에 들어온 폴더", "요즘 폴더"].map(is_there), [false, true, true]);
+    let job = lab.clean(&scan, &["버린 지 30일이 지난 것"]);
+    assert_eq!(job.cleaned, Some(Cleaned { freed: 10, ..Cleaned::default() }));
+    assert_eq!(["그사이에 들어온 폴더", "요즘 폴더"].map(is_there), [false, true]);
     assert!(scan.finished().items.iter().all(|item| item.name != "버린 지 30일이 지난 것"));
 }
 

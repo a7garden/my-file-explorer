@@ -91,10 +91,11 @@ fn everything_works(kind: Kind) {
     assert_eq!(code(server.rename("/없는 것.txt", "/있을 것.txt")), ErrorCode::NotFound, "{kind:?}");
     server.rename("/여행 사진", "/사진").unwrap();
     assert!(host.has("사진/안쪽/깊이.txt"), "{kind:?}");
-    if let Some(done) = server.copy("/사진/안쪽/깊이.txt", "/새 폴더/깊이.txt") {
+    if let Some(done) = server.copy("/사진/안쪽/깊이.txt", "/새 폴더/깊이.txt", NEVER) {
         done.unwrap();
         assert_eq!(host.read("새 폴더/깊이.txt"), "깊은 곳".as_bytes(), "{kind:?}");
-        assert_eq!(code(server.copy("/빈 파일.txt", "/새 폴더/깊이.txt").unwrap()), ErrorCode::AlreadyExists);
+        let again = server.copy("/빈 파일.txt", "/새 폴더/깊이.txt", NEVER).unwrap();
+        assert_eq!(code(again), ErrorCode::AlreadyExists);
         server.remove_file("/새 폴더/깊이.txt").unwrap();
     }
 
@@ -237,6 +238,32 @@ fn passwords_are_not_sent_in_the_open_without_asking() {
     }
 }
 
+/// 보는 데에는 비밀번호를 묻지 않는 서버도 있다. 바꿀 때 묻는데 알려 주지 않으면 올릴 길이 없다.
+#[test]
+fn a_password_is_given_when_only_changing_things_needs_one() {
+    for kind in [Kind::Dav, Kind::DavDigest, Kind::Davs] {
+        let host = Host::new(kind);
+        host.ways.shows_all.store(true, Ordering::Relaxed);
+        let (joined, talk) = enter(&host);
+        let server = joined.server.as_ref();
+        let is_plain = matches!(talk.asked.lock().as_slice(), [Question::Plain { can_encrypt: false }]);
+        assert_eq!(is_plain, kind != Kind::Davs, "{kind:?}: {:?}", talk.asked.lock());
+        server.write("/올린 것.txt", 0, 6, &mut "가나".as_bytes()).unwrap();
+        assert_eq!(host.read("올린 것.txt"), "가나".as_bytes(), "{kind:?}");
+        server.make_dir("/새 폴더").unwrap();
+        server.rename("/올린 것.txt", "/새 폴더/옮긴 것.txt").unwrap();
+
+        // 바꾸는 것이 먼저여도 된다.
+        let (joined, _) = enter(&host);
+        joined.server.remove_file("/새 폴더/옮긴 것.txt").unwrap();
+        // 적은 로그인이 없으면 필요하다고 한다.
+        let guest = Login { guest: true, ..Login::default() };
+        let spot = Spot::read(&host.address).unwrap();
+        let guest = join(&spot, &guest, None, &Yes::default()).unwrap();
+        assert_eq!(code(guest.server.write("/a.txt", 0, 1, &mut "a".as_bytes())), ErrorCode::LoginNeeded, "{kind:?}");
+    }
+}
+
 #[test]
 fn an_ftp_address_can_turn_into_a_safe_one() {
     let host = Host::new(Kind::Ftps);
@@ -260,6 +287,31 @@ fn a_second_code_is_asked_for() {
     let (_, talk) = enter(&host);
     let code = Question::Code { prompt: "Verification code:".into(), echo: false };
     assert_eq!(talk.asked.lock().last(), Some(&code));
+}
+
+/// 비밀번호가 틀렸다고 적어 두면 사용자가 다시 로그인할 때까지 접속하지 않는다. 끊긴 것과 헷갈리면 안 된다.
+#[test]
+fn a_line_that_drops_while_logging_in_is_not_a_wrong_password() {
+    let host = Host::new(Kind::Sftp);
+    host.ways.cuts_login.store(true, Ordering::Relaxed);
+    let spot = Spot::read(&host.address).unwrap();
+    let failed = join(&spot, &login(), None, &Yes::default()).err().unwrap();
+    assert_eq!(failed.code, ErrorCode::Disconnected, "{failed:?}");
+}
+
+#[test]
+fn a_server_that_says_nothing_while_logging_in_can_be_given_up() {
+    let host = Host::new(Kind::Sftp);
+    let trust = enter(&host).0.trust;
+    host.ways.stalls_login.store(true, Ordering::Relaxed);
+    let spot = Spot::read(&host.address).unwrap();
+    let (tell, told) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let since = std::time::Instant::now();
+        let talk = Until(&|| since.elapsed() > Duration::from_millis(300));
+        let _ = tell.send(join(&spot, &login(), trust.as_deref(), &talk).err().map(|error| error.code));
+    });
+    assert_eq!(told.recv_timeout(Duration::from_secs(8)), Ok(Some(ErrorCode::Cancelled)));
 }
 
 #[test]
@@ -332,6 +384,29 @@ fn many_can_work_at_once() {
                 });
             }
         });
+    }
+}
+
+/// 점으로 시작하는 이름은 목록에 적어 주지 않는 서버가 많다. 거기 있는데 없는 줄 알고 덮어쓰면 잃는다.
+#[test]
+fn what_an_old_server_leaves_out_of_its_list_is_still_there() {
+    for knows_little in [false, true] {
+        let host = Host::new(Kind::OldFtp);
+        host.ways.knows_little.store(knows_little, Ordering::Relaxed);
+        host.put("집/.htaccess", "서버 것");
+        host.put("집/.설정/a", "");
+        host.put("집/a.txt", "새 것");
+        let (joined, _) = enter(&host);
+        let server = joined.server.as_ref();
+        assert_eq!(names(&server.list("/집", NEVER).unwrap()), ["a.txt"]);
+        assert_eq!(code(server.rename("/집/a.txt", "/집/.htaccess")), ErrorCode::AlreadyExists, "{knows_little}");
+        assert_eq!((host.read("집/.htaccess"), host.has("집/a.txt")), ("서버 것".into(), true));
+        assert!(!server.stat("/집/.htaccess").unwrap().is_dir, "{knows_little}");
+        assert!(server.stat("/집/.설정").unwrap().is_dir, "{knows_little}");
+        assert_eq!(code(server.make_dir("/집/.설정")), ErrorCode::AlreadyExists, "{knows_little}");
+        assert_eq!(code(server.stat("/집/.없는 것")), ErrorCode::NotFound, "{knows_little}");
+        server.rename("/집/a.txt", "/집/.새 이름").unwrap();
+        assert_eq!(host.read("집/.새 이름"), "새 것".as_bytes());
     }
 }
 

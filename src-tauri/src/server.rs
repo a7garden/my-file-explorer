@@ -144,10 +144,10 @@ pub fn watch<R: Runtime>(handle: AppHandle<R>) {
 /// 고친 파일을 서버에 올린다. 그사이 서버의 파일도 바뀌었으면 `anyway`일 때만 올린다.
 #[tauri::command]
 pub fn send_edited<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: String, anyway: bool) -> Result<()> {
-    let (file, to) = app.holds.send(&app.connections, &id, anyway)?;
+    let (file, to, sent) = app.holds.send(&app.connections, &id, anyway)?;
     let after = app.inner().clone();
     app.engine.upload_over(window.label(), file, to, move |is_whole| {
-        after.holds.sent(&after.connections, &id, is_whole);
+        after.holds.sent(&after.connections, &id, sent, is_whole);
     });
     Ok(())
 }

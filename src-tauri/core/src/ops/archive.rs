@@ -9,7 +9,7 @@ use crate::{
     archive::{
         is_unread, names,
         pack::{Parcel, Progress},
-        Contents, Entry, Key, Package, Top,
+        Contents, Entry, Key, Package, Top, REST,
     },
     error::{AppError, At, ErrorCode, Result},
     model::BundleExtras,
@@ -56,11 +56,19 @@ struct Rest {
 }
 
 /// 안에 든 것 가운데 `only`에 든 것만 남긴다. Windows에서처럼 대문자와 소문자는 가리지 않는다.
-fn pick(contents: &mut Contents, only: &[Vec<String>]) {
+fn pick(contents: &mut Contents, only: &[Vec<String>], zip: &Path) {
     let picks = Picks::new(only);
     let picked = |parts: &[String]| picks.of(parts).is_some();
     contents.entries.retain(|entry| picked(&entry.parts));
-    contents.refused.retain(|(name, _)| names::parts(name).is_ok_and(|parts| picked(&parts)));
+    // 손상되어 읽지 못한 데가 있으면, 고른 폴더에 든 것이 거기에도 있었을 수 있다.
+    let is_folder =
+        |entry: &Entry| entry.is_dir || picks.of(&entry.parts).is_some_and(|at| only[at].len() < entry.parts.len());
+    let has_folder = contents.entries.iter().any(is_folder);
+    let zip = paths::file_name(zip);
+    contents.refused.retain(|(name, _)| match name.as_str() {
+        name if name == REST || name == zip => has_folder,
+        name => names::parts(name).is_ok_and(|parts| picked(&parts)),
+    });
     contents.links = 0;
 }
 
@@ -108,7 +116,7 @@ impl Unpack {
         }
         let looked = Package::open(&zip, &secrets).and_then(|(mut opened, mut contents)| {
             if !only.is_empty() {
-                pick(&mut contents, &only);
+                pick(&mut contents, &only, &zip);
             }
             Ok((opened.unlock(&contents, &secrets)?, contents))
         });
@@ -138,7 +146,7 @@ impl Unpack {
     /// 풀 것만 남긴다.
     fn narrow(&self, contents: &mut Contents) {
         if !self.only.is_empty() {
-            pick(contents, &self.only);
+            pick(contents, &self.only, &self.zip);
         }
         if let Some(Rest { left, .. }) = &self.rest {
             contents.entries.retain(|entry| left.contains(&entry.parts));
@@ -163,7 +171,10 @@ impl Unpack {
     /// 진행을 알리지 않고 바로 푼다. 하나라도 풀지 못하면 그때까지 푼 것을 치운다. 풀어서 생긴 것을 돌려준다.
     pub(super) fn now(&self, quit: &dyn Fn() -> bool) -> Result<Vec<PathBuf>> {
         let (mut zip, mut contents) = Package::open_until(&self.zip, &self.secrets, quit)?;
-        pick(&mut contents, &self.only);
+        pick(&mut contents, &self.only, &self.zip);
+        if let Some((name, error)) = contents.refused.pop() {
+            return Err(error.at(self.zip.join(name)));
+        }
         if platform::space(&self.dest).is_some_and(|space| space.free < contents.size()) {
             return Err(AppError::new(ErrorCode::DiskFull, "풀 자리가 모자랍니다").at(&self.dest));
         }

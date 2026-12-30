@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, search, test, type App } from './app';
 import { pick } from './menus';
+import { cleanOf } from './sample';
 import { at, calls, open } from './windows';
 
 // 갈래가 스크롤하지 않고도 다 보이게 한다.
@@ -318,6 +319,22 @@ test('관리자 권한이 드는 일은 Windows의 화면을 연다', async ({ p
   await page.getByRole('button', { name: /드라이브 최적화/ }).click();
   await expect.poll(async () => [await calls(page, 'open_storage_settings'), await calls(page, 'open_drive_optimizer')].flat()).toHaveLength(2);
   expect(errors).toEqual([]);
+});
+
+test('비울지 묻는 동안 새로 찾은 것은 비우지 않게, 물을 때 보여 준 차례를 넘긴다', async ({ page }) => {
+  let turn = 1;
+  const look = ({ since }: { since: number }) => cleanOf(since, { turn });
+  await open(page, at('C:\\'), { clean_look: look, clean_recheck: () => null, clean: () => null });
+  await page.getByRole('button', { name: '더보기' }).first().click();
+  await pick(page, '정리와 용량', '디스크 정리');
+  await main(page).click();
+  const asked = page.getByRole('dialog');
+  await expect(asked).toBeVisible();
+  turn = 5;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => calls(page, 'clean_look')).toContainEqual(expect.objectContaining({ since: 1 }));
+  await asked.getByRole('button', { name: '비우기' }).click();
+  await expect.poll(() => calls(page, 'clean')).toEqual([expect.objectContaining({ seen: 1 })]);
 });
 
 test('껐다 켜면 정리하던 디스크의 목록이 나온다', async ({ app }) => {

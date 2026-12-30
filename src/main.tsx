@@ -15,11 +15,13 @@ import './styles/preview.css';
 import { createRoot } from 'react-dom/client';
 import { checkShelf } from './actions';
 import { App } from './App';
+import { showResults } from './build';
 import { Ghost } from './components/Ghost';
 import { forgetDrag, listenOutsideDrops, wasDrag } from './drag';
 import { catchUp, listenToCore } from './events';
 import { listenToKeys } from './keys';
 import { appWindow, host } from './lib/host';
+import { broughtText } from './lib/messages';
 import { setStage } from './lib/motion';
 import { askAhead } from './menus';
 import { applyBoot, core, useCore } from './state/core';
@@ -72,7 +74,9 @@ async function start() {
     askAhead();
     checkShelf();
   }, { timeout: 2000 });
-  if (boot.updated) notify(`${boot.update.version} 버전으로 업데이트했습니다`);
+  // 새 버전이라는 것보다 내 파일이 어디 있는지를 먼저 알린다.
+  if (boot.brought.length) notify(broughtText(boot.brought), { label: '폴더에서 보기', run: () => showResults({ results: boot.brought }) });
+  else if (boot.updated) notify(`${boot.update.version} 버전으로 업데이트했습니다`);
 }
 
 void start();

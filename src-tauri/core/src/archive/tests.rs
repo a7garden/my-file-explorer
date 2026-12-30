@@ -189,6 +189,54 @@ fn damaged_files_do_not_spoil_the_others() {
     }
 }
 
+/// 하나씩 풀어 이름과 내용을 모은다.
+fn texts(zip: &mut Package, contents: &Contents) -> Vec<(String, String)> {
+    let read = |entry| String::from_utf8(read(zip, entry, None).unwrap()).unwrap();
+    names(contents).into_iter().zip(contents.entries.iter().map(read).collect::<Vec<_>>()).collect()
+}
+
+/// 같은 이름을 두 번 넣는 프로그램이 있다. 하나만 풀고 다 풀었다고 하면 나머지를 잃는다.
+#[test]
+fn files_of_the_same_name_all_come_out() {
+    let lab = Lab::new();
+    let old = EUC_KR.encode("견적서.txt").0.into_owned();
+    let crc = crc32fast::hash(b"??.txt");
+    let extra = [&0x7075u16.to_le_bytes()[..], &15u16.to_le_bytes(), &[1], &crc.to_le_bytes(), "하늘.txt".as_bytes()];
+    let named = Raw { extra: extra.concat()[..].to_vec(), ..raw("??.txt", "") };
+    let items = [
+        raw(&old, "하나"),
+        Raw { data: "둘".into(), ..named.clone() },
+        raw(&old, "셋"),
+        Raw { data: "넷".into(), ..named },
+        raw(&old, "다섯"),
+    ];
+    let zip = zip_of(&items);
+    let wanted =
+        [("견적서.txt", "하나"), ("하늘.txt", "둘"), ("견적서.txt", "셋"), ("하늘.txt", "넷"), ("견적서.txt", "다섯")]
+            .map(|(name, text)| (name.to_string(), text.to_string()));
+    // 앞에 다른 것이 붙어서 적힌 자리가 밀려 있어도 같다.
+    for bytes in [zip.clone(), [b"MZ program", &zip[..]].concat()] {
+        let (mut zip, contents) = Package::open(&lab.put("묶음.zip", &bytes), &[]).unwrap();
+        assert_eq!(texts(&mut zip, &contents), wanted);
+        zip.reopen().unwrap();
+        assert_eq!(texts(&mut zip, &contents), wanted);
+    }
+}
+
+/// 든 것의 수는 65,535까지만 적을 수 있다. 넘으면 따로 적어야 하는데, 그냥 처음부터 다시 세는 프로그램이 있다.
+#[test]
+fn more_files_than_a_zip_can_count_all_come_out() {
+    let lab = Lab::new();
+    let count = 65_536;
+    let items: Vec<_> = (0..count).map(|n| raw(n.to_string(), if n % 9999 == 0 { "내용" } else { "" })).collect();
+    let (mut zip, contents) = lab.open(&items);
+    assert_eq!(contents.entries.len(), count);
+    for at in [0, 9999, 59_994] {
+        assert_eq!(contents.entries[at].parts, [at.to_string()]);
+        assert_eq!(read(&mut zip, &contents.entries[at], None).unwrap(), "내용".as_bytes());
+    }
+}
+
 #[test]
 fn unreadable_files_say_why() {
     let lab = Lab::new();

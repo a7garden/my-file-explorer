@@ -53,7 +53,11 @@ size: number,
 /**
  * 비밀번호를 알아야 풀 수 있는 파일이 있는지
  */
-locked: boolean, };
+locked: boolean, 
+/**
+ * 다 풀어도 빠지는 것이 있는지. 손상되어 뒷부분을 읽지 못한 것도 그렇다
+ */
+partial: boolean, };
 
 export type ArchiveEntry = { 
 /**
@@ -119,6 +123,10 @@ shelf: Array<Entry>, textScale: number, update: UpdateState,
  * 업데이트하고 처음 켜졌는지. 맨 앞 창에만 한 번 알린다
  */
 updated: boolean, 
+/**
+ * 서버나 압축 파일에서 연 것 옆에 저장해 두어서 다운로드 폴더로 옮긴 것. 맨 앞 창에만 한 번 알린다
+ */
+brought: Array<string>, 
 /**
  * 지난번에 열려 있던 탭들
  */
@@ -364,7 +372,7 @@ name: string, login: LoginDraft, readOnly: boolean, };
 /**
  * 핵심에서 모든 창으로 보내는 알림
  */
-export type CoreEvent = { "type": "jobs", "data": Array<Job> } | { "type": "history", "data": HistoryState } | { "type": "dirs", "data": Array<string> } | { "type": "moved", "data": Array<[string, string]> } | { "type": "favorites", "data": Array<Favorite> } | { "type": "searches", "data": Searches } | { "type": "connections", "data": Array<Connection> } | { "type": "disks", "data": Array<Disk> } | { "type": "locations", "data": Array<Location> } | { "type": "settings", "data": Settings } | { "type": "folderViews", "data": { [key in string]: ViewChange } } | { "type": "clipboard", "data": Clipboard } | { "type": "shelf", "data": Array<Entry> } | { "type": "recent" } | { "type": "trash" } | { "type": "textScale", "data": number } | { "type": "update", "data": UpdateState } | { "type": "listing", "data": ListingPart } | { "type": "folderSize", "data": FolderSize } | { "type": "serverAsks", "data": ServerAsks } | { "type": "edited", "data": EditedFile } | { "type": "closing" } | { "type": "asked" } | { "type": "tabOver", "data": number | null } | { "type": "tabDrop", "data": TabDrop } | { "type": "ghost", "data": string } | { "type": "maxButton", "data": MaxButton };
+export type CoreEvent = { "type": "jobs", "data": Array<Job> } | { "type": "history", "data": HistoryState } | { "type": "dirs", "data": Array<string> } | { "type": "moved", "data": Array<[string, string]> } | { "type": "favorites", "data": Array<Favorite> } | { "type": "searches", "data": Searches } | { "type": "connections", "data": Array<Connection> } | { "type": "disks", "data": Array<Disk> } | { "type": "locations", "data": Array<Location> } | { "type": "settings", "data": Settings } | { "type": "folderViews", "data": { [key in string]: ViewChange } } | { "type": "clipboard", "data": Clipboard } | { "type": "shelf", "data": Array<Entry> } | { "type": "recent" } | { "type": "trash" } | { "type": "textScale", "data": number } | { "type": "update", "data": UpdateState } | { "type": "listing", "data": ListingPart } | { "type": "partial" } | { "type": "folderSize", "data": FolderSize } | { "type": "serverAsks", "data": ServerAsks } | { "type": "edited", "data": EditedFile } | { "type": "closing" } | { "type": "asked" } | { "type": "tabOver", "data": number | null } | { "type": "tabDrop", "data": TabDrop } | { "type": "ghost", "data": string } | { "type": "maxButton", "data": MaxButton };
 
 export type Decision = { id: number, choice: ConflictChoice, };
 

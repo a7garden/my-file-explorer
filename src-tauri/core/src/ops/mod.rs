@@ -1,6 +1,7 @@
 //! 파일을 바꾸는 모든 일. 화면은 여기를 거치지 않고 파일을 바꾸지 못한다.
 
 mod archive;
+mod aside;
 mod clean;
 mod convert;
 mod engine;
@@ -18,9 +19,12 @@ mod transfer;
 mod tests;
 
 pub use archive::{Pack, Unpack};
+pub use aside::bring_out;
+pub(crate) use aside::{clear, clear_but, saved_in};
+pub use clean::Picks;
 pub use convert::{Convert, Merge};
 pub use engine::{Engine, SystemVolumes, Volume, Volumes};
-pub(crate) use inside::{clear, RUNS};
+pub(crate) use inside::RUNS;
 pub use inside::{Archives, Care};
 pub(crate) use look::near_name;
 pub use plan::Mode;

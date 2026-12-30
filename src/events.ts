@@ -178,6 +178,8 @@ function handle(event: CoreEvent) {
       return useCore.setState({ update: event.data });
     case 'listing':
       return onListingPart(event.data);
+    case 'partial':
+      return notify('이 압축 파일에는 풀 수 없는 것이 있습니다');
     case 'folderSize':
       return onMeasured(event.data);
     case 'closing':

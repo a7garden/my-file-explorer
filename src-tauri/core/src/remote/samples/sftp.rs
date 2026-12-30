@@ -36,6 +36,7 @@ pub fn start(ways: Arc<Ways>) -> u16 {
     RUNTIME.spawn(async move {
         while let Ok((stream, _)) = door.accept().await {
             if ways.is_down.load(Ordering::Relaxed) {
+                ways.knocked.fetch_add(1, Ordering::Relaxed);
                 continue;
             }
             let guest = Guest { ways: ways.clone(), channels: HashMap::new(), knows_password: false };
@@ -67,6 +68,12 @@ impl russh::server::Handler for Guest {
     }
 
     async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, russh::Error> {
+        if self.ways.cuts_login.load(Ordering::Relaxed) {
+            return Err(russh::Error::Disconnect);
+        }
+        if self.ways.stalls_login.load(Ordering::Relaxed) {
+            std::future::pending::<()>().await;
+        }
         let is_right = self.ways.is_welcome(user, password);
         Ok(if is_right { Auth::Accept } else { refuse(&[MethodKind::Password], false) })
     }
@@ -281,6 +288,9 @@ impl russh_sftp::server::Handler for Desk {
         for entry in fs::read_dir(self.real(&path)).map_err(odd)?.flatten() {
             files.push(File::new(entry.file_name().to_string_lossy().into_owned(), Self::about(&entry.path())?));
         }
+        let odd = self.ways.odd_names(path.to_str().unwrap()).into_iter();
+        let about = FileAttributes { size: Some(1), permissions: Some(0o100_644), ..FileAttributes::empty() };
+        files.extend(odd.map(|name| File::new(name.to_string(), about.clone())));
         let name = self.name();
         self.dirs.insert(name.clone(), files);
         Ok(Handle { id, handle: name.into() })

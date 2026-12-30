@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ErrorCode, Job } from '../bindings/core';
-import { doing, finished, notDone } from './messages';
+import { broughtText, doing, finished, notDone } from './messages';
 
 const job = (more: Partial<Job>): Job => ({
   id: 1, kind: 'unpack', phase: 'done', window: 'w1', count: 1, firstName: '견적서.zip', dest: null, filesDone: 0, filesTotal: 0, progress: 0,
@@ -27,6 +27,11 @@ describe('일을 마친 뒤의 말', () => {
     expect(notDone(job({ kind: 'clean', ...failed('verifyFailed') }))).toBe('1개를 그대로 두었습니다');
     expect(notDone(job({ kind: 'clean', ...failed('verifyFailed', 'locked') }))).toBe('2개를 비우지 못했습니다');
   });
+});
+
+it('다른 이름으로 저장한 것을 다운로드로 옮겼으면 무엇인지 알린다', () => {
+  expect(broughtText(['C:\\Users\\minji\\Downloads\\견적서 v2.docx'])).toBe('‘견적서 v2.docx’를 다운로드로 옮겼습니다');
+  expect(broughtText(['C:\\a.txt', 'C:\\b.txt'])).toBe('따로 저장한 2개를 다운로드로 옮겼습니다');
 });
 
 describe('압축을 풀고 만든 뒤의 말', () => {

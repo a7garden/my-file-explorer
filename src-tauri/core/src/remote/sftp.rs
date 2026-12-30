@@ -1,8 +1,8 @@
 //! SFTP. SSH로 들어가서 파일을 주고받는다.
 
 use super::{
-    already, lost, missing, names::Names, needs_login, not_empty, patiently, wrong_password, Item, Joined, Login,
-    Scheme, Server, Sink, Spot, Talk, BLOCK, PATIENCE, RUNTIME, SILENCE,
+    already, is_name, lost, missing, names::Names, needs_login, not_empty, patiently, wrong_password, Item, Joined,
+    Login, Scheme, Server, Sink, Spot, Talk, BLOCK, PATIENCE, RUNTIME, SILENCE,
 };
 use crate::{
     error::{AppError, ErrorCode, Result},
@@ -10,7 +10,7 @@ use crate::{
 };
 use parking_lot::Mutex;
 use russh::{
-    client::{self, AuthResult, Handle, KeyboardInteractiveAuthResponse},
+    client::{self, AuthResult, DisconnectReason, Handle, KeyboardInteractiveAuthResponse},
     keys::{self, HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate},
     Disconnect, MethodKind, MethodSet,
 };
@@ -22,7 +22,10 @@ use std::{
     borrow::Cow,
     future::Future,
     io::{ErrorKind, Read, SeekFrom},
-    sync::{atomic::Ordering, Arc},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     time::Duration,
 };
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
@@ -31,6 +34,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 struct Checker {
     trusted: Option<String>,
     seen: Arc<Mutex<Option<String>>>,
+    was_cut: Arc<AtomicBool>,
 }
 
 impl client::Handler for Checker {
@@ -45,6 +49,17 @@ impl client::Handler for Checker {
         let is_known = self.trusted.as_ref() == Some(&fingerprint);
         *self.seen.lock() = Some(fingerprint);
         Ok(is_known)
+    }
+
+    /// 여러 번 틀려서 끊는 서버는 그만하자고 말하고 끊는다. 그런 말이 없었는지를 적어 둔다.
+    async fn disconnected(&mut self, reason: DisconnectReason<russh::Error>) -> std::result::Result<(), russh::Error> {
+        match reason {
+            DisconnectReason::ReceivedDisconnect(_) => Ok(()),
+            DisconnectReason::Error(error) => {
+                self.was_cut.store(true, Ordering::Release);
+                Err(error)
+            }
+        }
     }
 }
 
@@ -104,10 +119,11 @@ pub fn join(spot: &Spot, login: &Login, trust: Option<&str>, talk: &dyn Talk) ->
         return Err(needs_login());
     }
     let mut trust = trust.map(str::to_string);
-    let handle = loop {
-        let seen = Arc::new(Mutex::new(None));
-        match RUNTIME.block_on(dial(spot, trust.clone(), seen.clone(), talk)) {
-            Ok(handle) => break handle,
+    let (handle, was_cut) = loop {
+        let (seen, was_cut) = (Arc::new(Mutex::new(None)), Arc::new(AtomicBool::new(false)));
+        let checker = Checker { trusted: trust.clone(), seen: seen.clone(), was_cut: was_cut.clone() };
+        match RUNTIME.block_on(dial(spot, checker, talk)) {
+            Ok(handle) => break (handle, was_cut),
             Err(error) => {
                 // 지문이 달라서 그만둔 것이면 묻고 다시 한다.
                 let Some(fingerprint) = seen.lock().take().filter(|seen| trust.as_ref() != Some(seen)) else {
@@ -124,7 +140,7 @@ pub fn join(spot: &Spot, login: &Login, trust: Option<&str>, talk: &dyn Talk) ->
     };
     RUNTIME.block_on(async {
         let mut handle = handle;
-        log_in(&mut handle, login, talk).await?;
+        Entry { handle: &mut handle, user: &login.user, was_cut, talk }.log_in(login).await?;
         let open = async {
             let channel = handle.channel_open_session().await.map_err(from_ssh)?;
             channel.request_subsystem(true, "sftp").await.map_err(from_ssh)?;
@@ -143,25 +159,17 @@ pub fn join(spot: &Spot, login: &Login, trust: Option<&str>, talk: &dyn Talk) ->
         names.is_modern.store(true, Ordering::Relaxed);
         let home = names.read(home.as_bytes());
         let server = Sftp { handle, session: Arc::new(session), names };
-        Ok(Joined { server: Arc::new(server), trust, scheme: Scheme::Sftp, home })
+        Ok(Joined { server: Arc::new(server), trust, scheme: Scheme::Sftp, port: spot.port, home })
     })
 }
 
-async fn dial(
-    spot: &Spot,
-    trusted: Option<String>,
-    seen: Arc<Mutex<Option<String>>>,
-    talk: &dyn Talk,
-) -> Result<Handle<Checker>> {
+async fn dial(spot: &Spot, checker: Checker, talk: &dyn Talk) -> Result<Handle<Checker>> {
     let mut config = client::Config::default();
     config.nodelay = true;
     config.keepalive_interval = Some(Duration::from_secs(20));
     config.client_id = russh::SshId::Standard(Cow::Borrowed("SSH-2.0-russh"));
-    let work = async {
-        client::connect(Arc::new(config), (spot.address(), spot.port()), Checker { trusted, seen })
-            .await
-            .map_err(from_ssh)
-    };
+    let work =
+        async { client::connect(Arc::new(config), (spot.address(), spot.port()), checker).await.map_err(from_ssh) };
     patiently(work, PATIENCE, &|| talk.cancelled()).await
 }
 
@@ -174,91 +182,130 @@ fn key_error(error: keys::Error, password: Option<&str>) -> AppError {
     }
 }
 
-async fn log_in(handle: &mut Handle<Checker>, login: &Login, talk: &dyn Talk) -> Result<()> {
-    let password = login.password.as_ref().map(|password| password.reveal()).filter(|password| !password.is_empty());
-    let user = login.user.as_str();
-    if let Some(path) = &login.key {
-        let key = keys::load_secret_key(path, password).map_err(|error| key_error(error, password))?;
-        let hash = match key.algorithm().is_rsa() {
-            // 답하지 않는 서버는 오래된 것이라 SHA-1만 안다.
-            true => handle.best_supported_rsa_hash().await.map_err(from_ssh)?.unwrap_or(None),
-            false => None,
-        };
-        let key = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
-        return match handle.authenticate_publickey(user, key).await.map_err(from_ssh)? {
-            AuthResult::Success => Ok(()),
-            AuthResult::Failure { partial_success: true, remaining_methods } => {
-                go_on(handle, user, &remaining_methods, talk).await
+/// 로그인하는 동안 쓰는 것
+struct Entry<'a> {
+    handle: &'a mut Handle<Checker>,
+    user: &'a str,
+    was_cut: Arc<AtomicBool>,
+    talk: &'a dyn Talk,
+}
+
+/// 로그인하는 말에 서버가 답하기를 기다린다. 사용자가 적는 동안은 재지 않는다.
+async fn answer<T>(talk: &dyn Talk, work: impl Future<Output = std::result::Result<T, russh::Error>>) -> Result<T> {
+    patiently(async { work.await.map_err(from_ssh) }, SILENCE, &|| talk.cancelled()).await
+}
+
+impl Entry<'_> {
+    /// 아무 말 없이 끊겨도 라이브러리는 거절당했다고 한다. 비밀번호가 틀린 것으로 적어 두면 다시 로그인할 때까지 접속하지 않는다.
+    fn told(&self, answer: AuthResult) -> Result<AuthResult> {
+        match answer {
+            AuthResult::Failure { remaining_methods, .. }
+                if remaining_methods.is_empty() && self.was_cut.load(Ordering::Acquire) =>
+            {
+                Err(lost("로그인하는 동안 서버와 연결이 끊겼습니다"))
             }
-            AuthResult::Failure { .. } => Err(AppError::new(ErrorCode::WrongPassword, "이 키로는 들어갈 수 없습니다")),
-        };
-    }
-    // 무엇으로 들어갈 수 있는지부터 물어본다. 틀린 비밀번호를 두 번 보내면 계정이 잠기기도 한다.
-    let methods = match handle.authenticate_none(user).await.map_err(from_ssh)? {
-        AuthResult::Success => return Ok(()),
-        AuthResult::Failure { remaining_methods, .. } => remaining_methods,
-    };
-    let Some(password) = password else { return Err(needs_login()) };
-    if methods.contains(&MethodKind::KeyboardInteractive) && converse(handle, user, Some(password), talk).await? {
-        return Ok(());
-    }
-    if !methods.contains(&MethodKind::Password) {
-        return Err(AppError::new(ErrorCode::LoginRefused, "비밀번호로는 들어갈 수 없는 서버입니다"));
-    }
-    match handle.authenticate_password(user, password).await.map_err(from_ssh)? {
-        AuthResult::Success => Ok(()),
-        AuthResult::Failure { partial_success: true, remaining_methods } => {
-            go_on(handle, user, &remaining_methods, talk).await
+            answer => Ok(answer),
         }
-        AuthResult::Failure { .. } => Err(wrong_password()),
     }
-}
 
-/// 하나는 맞았고, 서버가 하나를 더 묻는다.
-async fn go_on(handle: &mut Handle<Checker>, user: &str, methods: &MethodSet, talk: &dyn Talk) -> Result<()> {
-    if methods.contains(&MethodKind::KeyboardInteractive) && converse(handle, user, None, talk).await? {
-        return Ok(());
-    }
-    if !methods.contains(&MethodKind::Password) {
-        return Err(AppError::new(ErrorCode::LoginRefused, "이 앱이 모르는 방법으로 한 번 더 확인하는 서버입니다"));
-    }
-    let password = talk.ask(Question::Code { prompt: "비밀번호".into(), echo: false })?;
-    match handle.authenticate_password(user, password.reveal()).await.map_err(from_ssh)? {
-        AuthResult::Success => Ok(()),
-        AuthResult::Failure { .. } => Err(wrong_password()),
-    }
-}
-
-/// 서버가 묻는 대로 답한다. 아무것도 묻지 않고 거절하면 `false`다.
-/// 가려 적는 첫 물음에는 비밀번호로 답하고, 나머지는 사용자에게 묻는다.
-async fn converse(handle: &mut Handle<Checker>, user: &str, password: Option<&str>, talk: &dyn Talk) -> Result<bool> {
-    let mut unused = password;
-    let mut was_asked = false;
-    let mut now = handle.authenticate_keyboard_interactive_start(user, None).await.map_err(from_ssh)?;
-    loop {
-        now = match now {
-            KeyboardInteractiveAuthResponse::Success => return Ok(true),
-            KeyboardInteractiveAuthResponse::Failure { .. } if was_asked => return Err(wrong_password()),
-            KeyboardInteractiveAuthResponse::Failure { .. } => return Ok(false),
-            KeyboardInteractiveAuthResponse::InfoRequest { prompts, instructions, .. } => {
-                was_asked |= !prompts.is_empty();
-                let mut answers = Vec::new();
-                for prompt in &prompts {
-                    if let Some(password) = unused.take_if(|_| !prompt.echo) {
-                        answers.push(password.to_string());
-                        continue;
-                    }
-                    // 적어 준 비밀번호가 틀리면 같은 말을 다시 묻는 서버가 있다.
-                    if password.is_some() && !prompt.echo && asks_password(&prompt.prompt) {
-                        return Err(wrong_password());
-                    }
-                    let text = if prompt.prompt.trim().is_empty() { &instructions } else { &prompt.prompt };
-                    let question = Question::Code { prompt: text.trim().to_string(), echo: prompt.echo };
-                    answers.push(talk.ask(question)?.reveal().to_string());
+    async fn log_in(&mut self, login: &Login) -> Result<()> {
+        let password =
+            login.password.as_ref().map(|password| password.reveal()).filter(|password| !password.is_empty());
+        let (user, talk) = (self.user, self.talk);
+        if let Some(path) = &login.key {
+            let key = keys::load_secret_key(path, password).map_err(|error| key_error(error, password))?;
+            let hash = match key.algorithm().is_rsa() {
+                // 답하지 않는 서버는 오래된 것이라 SHA-1만 안다.
+                true => answer(talk, self.handle.best_supported_rsa_hash()).await?.unwrap_or(None),
+                false => None,
+            };
+            let key = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
+            let told = answer(talk, self.handle.authenticate_publickey(user, key)).await?;
+            return match self.told(told)? {
+                AuthResult::Success => Ok(()),
+                AuthResult::Failure { partial_success: true, remaining_methods } => {
+                    self.go_on(&remaining_methods).await
                 }
-                handle.authenticate_keyboard_interactive_respond(answers).await.map_err(from_ssh)?
-            }
+                AuthResult::Failure { .. } => {
+                    Err(AppError::new(ErrorCode::WrongPassword, "이 키로는 들어갈 수 없습니다"))
+                }
+            };
+        }
+        // 무엇으로 들어갈 수 있는지부터 물어본다. 틀린 비밀번호를 두 번 보내면 계정이 잠기기도 한다.
+        let told = answer(talk, self.handle.authenticate_none(user)).await?;
+        let methods = match self.told(told)? {
+            AuthResult::Success => return Ok(()),
+            AuthResult::Failure { remaining_methods, .. } => remaining_methods,
         };
+        let Some(password) = password else { return Err(needs_login()) };
+        if methods.contains(&MethodKind::KeyboardInteractive) && self.converse(Some(password)).await? {
+            return Ok(());
+        }
+        if !methods.contains(&MethodKind::Password) {
+            return Err(AppError::new(ErrorCode::LoginRefused, "비밀번호로는 들어갈 수 없는 서버입니다"));
+        }
+        let told = answer(talk, self.handle.authenticate_password(user, password)).await?;
+        match self.told(told)? {
+            AuthResult::Success => Ok(()),
+            AuthResult::Failure { partial_success: true, remaining_methods } => self.go_on(&remaining_methods).await,
+            AuthResult::Failure { .. } => Err(wrong_password()),
+        }
+    }
+
+    /// 하나는 맞았고, 서버가 하나를 더 묻는다.
+    async fn go_on(&mut self, methods: &MethodSet) -> Result<()> {
+        if methods.contains(&MethodKind::KeyboardInteractive) && self.converse(None).await? {
+            return Ok(());
+        }
+        if !methods.contains(&MethodKind::Password) {
+            return Err(AppError::new(ErrorCode::LoginRefused, "이 앱이 모르는 방법으로 한 번 더 확인하는 서버입니다"));
+        }
+        let password = self.talk.ask(Question::Code { prompt: "비밀번호".into(), echo: false })?;
+        let told = answer(self.talk, self.handle.authenticate_password(self.user, password.reveal())).await?;
+        match self.told(told)? {
+            AuthResult::Success => Ok(()),
+            AuthResult::Failure { .. } => Err(wrong_password()),
+        }
+    }
+
+    /// 서버가 묻는 대로 답한다. 아무것도 묻지 않고 거절하면 `false`다.
+    /// 가려 적는 첫 물음에는 비밀번호로 답하고, 나머지는 사용자에게 묻는다.
+    async fn converse(&mut self, password: Option<&str>) -> Result<bool> {
+        let mut unused = password;
+        let mut was_asked = false;
+        let mut now = answer(self.talk, self.handle.authenticate_keyboard_interactive_start(self.user, None)).await?;
+        loop {
+            now = match now {
+                KeyboardInteractiveAuthResponse::Success => return Ok(true),
+                KeyboardInteractiveAuthResponse::Failure { .. } if was_asked => return Err(wrong_password()),
+                KeyboardInteractiveAuthResponse::Failure { .. } => return Ok(false),
+                KeyboardInteractiveAuthResponse::InfoRequest { prompts, instructions, .. } => {
+                    was_asked |= !prompts.is_empty();
+                    let mut answers = Vec::new();
+                    for prompt in &prompts {
+                        if let Some(password) = unused.take_if(|_| !prompt.echo) {
+                            answers.push(password.to_string());
+                            continue;
+                        }
+                        // 적어 준 비밀번호가 틀리면 같은 말을 다시 묻는 서버가 있다.
+                        if password.is_some() && !prompt.echo && asks_password(&prompt.prompt) {
+                            return Err(wrong_password());
+                        }
+                        let text = if prompt.prompt.trim().is_empty() { &instructions } else { &prompt.prompt };
+                        let question = Question::Code { prompt: text.trim().to_string(), echo: prompt.echo };
+                        answers.push(self.talk.ask(question)?.reveal().to_string());
+                    }
+                    let told = self.handle.authenticate_keyboard_interactive_respond(answers);
+                    match answer(self.talk, told).await {
+                        // 너무 여러 번 틀렸다고 말하고 끊었다.
+                        Err(_) if self.handle.is_closed() && !self.was_cut.load(Ordering::Acquire) => {
+                            return Err(wrong_password())
+                        }
+                        told => told?,
+                    }
+                }
+            };
+        }
     }
 }
 
@@ -320,11 +367,14 @@ impl Server for Sftp {
         let mut items = Vec::new();
         let mut links = Vec::new();
         for one in found {
-            let about = one.metadata();
+            let (name, about) = (self.names.read(one.file_name().as_bytes()), one.metadata());
+            if !is_name(&name) {
+                continue;
+            }
             if about.is_symlink() {
                 links.push((items.len(), one.path()));
             }
-            items.push(Self::item(self.names.read(one.file_name().as_bytes()), &about, about.is_symlink()));
+            items.push(Self::item(name, &about, about.is_symlink()));
         }
         for some in links.chunks(AT_ONCE) {
             if quit() {

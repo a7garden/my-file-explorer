@@ -21,7 +21,7 @@ use crate::{
 };
 use parking_lot::{Condvar, Mutex};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fs,
     path::{Path, PathBuf},
     sync::{
@@ -54,8 +54,8 @@ impl Default for Scans {
 pub enum What {
     /// 프로그램이 다시 만드는 것. 바로 지운다
     Junk(Arc<Spot>),
-    /// 휴지통에 있는 것의 번호. 바로 비운다
-    Binned(Arc<Vec<String>>),
+    /// 휴지통에 있는 것의 번호와 처음 보여 준 차례. 바로 비운다
+    Binned(Arc<Vec<(String, u32)>>),
     /// 내 파일. 휴지통으로 옮긴다
     Mine(Arc<Mine>),
 }
@@ -66,6 +66,8 @@ struct Find {
     /// 마지막으로 달라진 차례
     turn: u32,
     gone: bool,
+    /// 다른 갈래에서 다시 알렸다. 파일이 그대로 있어도 여기에는 돌아오지 않는다
+    moved: bool,
 }
 
 #[derive(Default)]
@@ -86,7 +88,7 @@ impl State {
         *count += 1;
         self.turn += 1;
         let id = self.finds.len() as u32;
-        self.finds.push(Find { item: CleanItem { id, ..item }, what, turn: self.turn, gone: false });
+        self.finds.push(Find { item: CleanItem { id, ..item }, what, turn: self.turn, gone: false, moved: false });
         Some(id)
     }
 
@@ -189,20 +191,31 @@ impl Search {
             // 빈 폴더도 하나로 센다.
             sum.files += inside.files.max(1);
         }
+        self.tell_bin("버린 지 30일이 지난 것", true, old);
+        self.tell_bin("최근에 버린 것", false, new);
+    }
+
+    fn tell_bin(&self, name: &str, suggested: bool, (ids, sum): (Vec<String>, Measure)) {
         let mut state = self.state.lock();
-        for (name, suggested, (ids, sum)) in [("버린 지 30일이 지난 것", true, old), ("최근에 버린 것", false, new)]
-        {
-            let known = state.finds.iter().position(|find| find.item.kind == Trash && find.item.name == name);
-            let item = CleanItem { suggested, ..found(Trash, name.to_string(), sum) };
-            let what = What::Binned(Arc::new(ids));
-            match known {
-                Some(at) => state.change(at as u32, |find| {
-                    (find.gone, find.what) = (sum.files == 0, what);
-                    find.item = CleanItem { id: find.item.id, ..item };
-                }),
-                None if sum.files > 0 => drop(state.add(item, what)),
-                None => {}
-            }
+        let turn = state.turn + 1;
+        let known = state.finds.iter().position(|find| find.item.kind == Trash && find.item.name == name);
+        let told: HashMap<String, u32> = match known.map(|at| &state.finds[at].what) {
+            Some(What::Binned(list)) => list.iter().cloned().collect(),
+            _ => HashMap::new(),
+        };
+        let since = |id: String| {
+            let turn = told.get(&id).copied().unwrap_or(turn);
+            (id, turn)
+        };
+        let what = What::Binned(Arc::new(ids.into_iter().map(since).collect()));
+        let item = CleanItem { suggested, ..found(Trash, name.to_string(), sum) };
+        match known {
+            Some(at) => state.change(at as u32, |find| {
+                (find.gone, find.what) = (sum.files == 0, what);
+                find.item = CleanItem { id: find.item.id, ..item };
+            }),
+            None if sum.files > 0 => drop(state.add(item, what)),
+            None => {}
         }
     }
 }
@@ -289,11 +302,18 @@ impl Scan {
     }
 
     /// 지우려고 고른 것. 이미 없는 것과 모르는 번호는 뺀다.
-    pub fn take(&self, ids: &[u32]) -> Vec<What> {
+    /// `seen`은 화면이 어디까지 가져갔는지다. 그 뒤에 휴지통에 들어온 것은 보여 준 적이 없어서 지우지 않는다.
+    pub fn take(&self, ids: &[u32], seen: u32) -> Vec<What> {
         let state = self.0.state.lock();
         let ids: BTreeSet<u32> = ids.iter().copied().collect();
         let finds = ids.into_iter().filter_map(|id| state.finds.get(id as usize));
-        finds.filter(|find| !find.gone).map(|find| find.what.clone()).collect()
+        let shown = |find: &Find| match &find.what {
+            What::Binned(list) => {
+                What::Binned(Arc::new(list.iter().filter(|(_, turn)| *turn <= seen).cloned().collect()))
+            }
+            what => what.clone(),
+        };
+        finds.filter(|find| !find.gone).map(shown).collect()
     }
 
     /// 찾은 것이 아직 그대로인지 다시 본다. 켜져 있던 앱을 껐거나, 파일을 옮겼거나, 되돌렸을 때 부른다.
@@ -310,7 +330,7 @@ impl Scan {
         let _one = self.0.rechecking.lock();
         let quit = || self.0.is_over();
         let known = |find: &Find| (find.item.id, find.what.clone(), find.gone);
-        let finds: Vec<_> = self.0.state.lock().finds.iter().map(known).collect();
+        let finds: Vec<_> = self.0.state.lock().finds.iter().filter(|find| !find.moved).map(known).collect();
         for (id, what, gone) in finds {
             if quit() {
                 return;

@@ -5,7 +5,7 @@ use explorer_core::{
     connections::Connections,
     error::{AppError, Result},
     model::{CoreEvent, KnownFolder, SearchProgress},
-    ops::{Archives, Engine},
+    ops::{bring_out, Archives, Engine},
     paths, platform,
     remote::Holds,
     search::Finds,
@@ -17,7 +17,7 @@ use parking_lot::Mutex;
 use std::{
     collections::HashMap,
     fs,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::Sender,
@@ -46,6 +46,8 @@ pub struct App {
     pub asks: Mutex<HashMap<(String, u64), Sender<Option<Secret>>>>,
     /// 창마다 마지막으로 미리 보려고 한 차례
     glances: Mutex<HashMap<String, u64>>,
+    /// 켤 때 다운로드 폴더로 옮긴 것. 창이 뜨면 알린다
+    pub brought: Mutex<Vec<PathBuf>>,
 }
 
 /// 화면이 그만두라고 할 수 있는 일
@@ -77,7 +79,9 @@ impl App {
         fs::create_dir_all(data_dir)?;
         let store = Arc::new(Store::open(&data_dir.join("explorer.db"))?);
         store.prune(now_ms())?;
-        register_first_favorites(&store, platform::known_folders())?;
+        let folders = platform::known_folders();
+        let downloads = folders.iter().find(|folder| folder.name == "다운로드").map(|folder| folder.path.clone());
+        register_first_favorites(&store, folders)?;
         let updates = Updates::new(handle, &store)?;
 
         let changed = handle.clone();
@@ -110,6 +114,9 @@ impl App {
         let (tasks, finds, tables) = (Mutex::default(), Mutex::default(), Mutex::default());
         let archives = Archives::new(taken.join("taken-out"));
         let holds = Holds::new(taken.join("from-servers"));
+        // 거기서 연 것을 다른 이름으로 저장하면 앱의 폴더에 남는다. 사용자가 찾을 수 있는 곳으로 옮긴다.
+        let saved = [archives.take_saved(), holds.take_saved()].concat();
+        let brought = downloads.map_or_else(Vec::new, |dir| bring_out(&saved, Path::new(&dir)));
         handle.manage(Arc::new(App {
             engine,
             store,
@@ -124,6 +131,7 @@ impl App {
             tables,
             asks: Mutex::default(),
             glances: Mutex::default(),
+            brought: Mutex::new(brought),
         }));
         crate::server::watch(handle.clone());
         crate::system::watch(handle.clone());

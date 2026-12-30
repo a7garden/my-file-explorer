@@ -68,9 +68,9 @@ export async function startClean(root: string) {
   const key = pathKey(root);
   const [now, session] = [useClean.getState()[key], sessions.get(key)];
   if (!now || !session?.id || isCleaning()) return;
-  const [id, picks, asked] = [session.id, picksOf(now.groups), question(tally(now.groups))];
+  const [{ id, turn }, picks, asked] = [session, picksOf(now.groups), question(tally(now.groups))];
   if (!picks.length || (asked && !(await confirm(asked)))) return;
-  await host.clean(id, picks).catch(report);
+  await host.clean(id, picks, turn).catch(report);
 }
 
 // ── 찾은 것 가져오기 ──────────────────────────────────────────

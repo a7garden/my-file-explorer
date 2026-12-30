@@ -19,10 +19,12 @@ use crate::{
 };
 use parking_lot::Mutex;
 use std::{
+    cell::RefCell,
     collections::{HashMap, HashSet},
     fs::{self, File, OpenOptions},
     io::{self, BufReader, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
+    sync::atomic::Ordering,
     time::{Duration, UNIX_EPOCH},
 };
 
@@ -44,6 +46,8 @@ pub struct Going {
     aside: Option<PathBuf>,
     /// 주고받는 원본
     mark: Option<Mark>,
+    /// 받는 중인 파일을 끊기지 않고 다 받았거나, 원본과 견주어 보았다
+    is_sure: bool,
     /// 서버가 스스로 복사하지 못한다
     by_hand: bool,
     tries: u32,
@@ -119,9 +123,10 @@ fn set_time(path: &Path, modified: i64) {
     }
 }
 
-/// 서버의 그 폴더 안에서 아직 다 되지 않은 파일의 이름
+/// 서버의 그 폴더 안에서 아직 다 되지 않은 파일의 이름. Nextcloud는 `.part`로 끝나는 이름을 받지 않고,
+/// `~….tmp`는 그 서버와 맞추는 다른 컴퓨터가 내려받지 않는다.
 fn far_partial(to: &Path) -> PathBuf {
-    partial_path(to.parent().unwrap_or(to))
+    partial_path(to.parent().unwrap_or(to)).with_extension("tmp")
 }
 
 impl Engine {
@@ -168,8 +173,8 @@ impl Engine {
             NodeKind::File => {
                 match (paths::is_remote(from), paths::is_remote(to)) {
                     (true, false) => log.extend(self.download(node, mode, going, tick)?),
-                    (false, _) => self.upload(from, node, going, tick)?,
-                    (true, true) => self.pass_over(node, going, tick)?,
+                    (false, _) => self.upload(from, node, mode, going, tick)?,
+                    (true, true) => self.pass_over(node, mode, going, tick)?,
                 }
                 Ok(Some(made(to, mode)))
             }
@@ -278,11 +283,42 @@ impl Engine {
         }
     }
 
+    /// 곧 원본을 지울 것이면, 이어 받은 것은 처음부터 끝까지 견주어 보고 다르면 새로 받는다.
+    /// 크기가 같아도 끊긴 동안 앞부분이 상했을 수 있다.
+    fn fetch_whole(
+        &self,
+        from: &Path,
+        path: &Path,
+        mode: Mode,
+        going: &mut Going,
+        tick: &mut dyn FnMut(u64) -> bool,
+    ) -> Result<File> {
+        let mark = going.mark.unwrap_or(Mark { size: 0, modified: 0 });
+        let is_resumed = fs::metadata(path).is_ok_and(|meta| meta.len() > 0);
+        let mut file = self.fetch(from, path, mark, tick)?;
+        if mode == Mode::Move && is_resumed && !going.is_sure {
+            match self.compare(from, path, &mut |_| tick(mark.size + 1)) {
+                Err(error) if error.code == ErrorCode::VerifyFailed => {
+                    file.set_len(0).at(path)?;
+                    file = self.fetch(from, path, mark, tick)?;
+                }
+                told => told?,
+            }
+        }
+        going.is_sure = true;
+        Ok(file)
+    }
+
     /// 원본의 모습을 적어 둔다. 끊긴 사이에 바뀌었으면 하던 것을 버린다.
     fn begin_with(&self, now: Mark, going: &mut Going) -> bool {
         let is_same = going.mark.is_none_or(|before| before == now);
         going.mark = Some(now);
         is_same
+    }
+
+    fn drop_near(&self, going: &mut Going) {
+        going.is_sure = false;
+        going.near.take().iter().for_each(|path| transfer::throw(path));
     }
 
     fn download(
@@ -295,10 +331,10 @@ impl Engine {
         let (from, to) = (&node.from, &node.to);
         let mark = self.far_mark(from)?;
         if !self.begin_with(mark, going) {
-            going.near.take().iter().for_each(|path| transfer::throw(path));
+            self.drop_near(going);
         }
         let path = going.near.get_or_insert_with(|| partial_path(to.parent().unwrap_or(to))).clone();
-        let file = self.fetch(from, &path, mark, tick)?;
+        let file = self.fetch_whole(from, &path, mode, going, tick)?;
         // 서버의 것을 지울 때는 전원이 꺼져도 남도록 디스크에 다 쓰게 한다.
         if mode == Mode::Move {
             file.sync_all().at(&path)?;
@@ -315,6 +351,7 @@ impl Engine {
         &self,
         from: &Path,
         node: &Node,
+        mode: Mode,
         going: &mut Going,
         tick: &mut (dyn FnMut(u64) -> bool + Send),
     ) -> Result<()> {
@@ -323,47 +360,79 @@ impl Engine {
         let is_same = self.begin_with(mark, going);
         let has_begun = going.far.is_some() && is_same;
         let path = going.far.get_or_insert_with(|| far_partial(to)).clone();
-        self.far(&path, |server, place| {
-            let sent = match server.stat(place) {
-                _ if !has_begun => 0,
-                Ok(item) if item.size <= mark.size => server.resume_from(item.size),
-                Err(error) if error.code == ErrorCode::Disconnected => return Err(error),
+        let is_resumed = self.far(&path, |server, place| {
+            let mut sent = match has_begun.then(|| server.size(place)) {
+                Some(Ok(size)) if size <= mark.size => server.resume_from(size),
+                Some(Err(error)) if error.code == ErrorCode::Disconnected => return Err(error),
                 _ => 0,
             };
-            if sent < mark.size || mark.size == 0 {
+            let mut put = |sent| {
+                // 처음부터 다시 올릴 때, 있는 파일에 덮어쓰지 못하게 해 둔 서버도 있다.
+                if has_begun && sent == 0 {
+                    let _ = server.remove_file(place);
+                }
                 let mut file = File::open(from).at(from)?;
                 file.seek(SeekFrom::Start(sent)).at(from)?;
                 let file = BufReader::with_capacity(1 << 20, file);
-                server.write(place, sent, mark.size, &mut Watched { file, tick, done: sent })?;
+                server.write(place, sent, mark.size, &mut Watched { file, tick: &mut *tick, done: sent })
+            };
+            if sent < mark.size || mark.size == 0 {
+                match put(sent) {
+                    Err(error) if sent > 0 && error.code == ErrorCode::Unsupported => {
+                        sent = 0;
+                        put(0)?;
+                    }
+                    told => told?,
+                }
             }
-            if server.stat(place)?.size != mark.size {
+            if server.size(place)? != mark.size {
                 let _ = server.remove_file(place);
                 return Err(not_whole(from));
             }
             server.set_modified(place, mark.modified);
-            Ok(())
+            Ok(sent > 0)
         })?;
+        // 곧 원본을 지울 것이면, 이어 올린 것은 처음부터 끝까지 견주어 보고 다르면 새로 올린다.
+        if mode == Mode::Move && is_resumed {
+            match self.compare(from, &path, &mut |_| tick(mark.size + 1)) {
+                Err(error) if error.code == ErrorCode::VerifyFailed => {
+                    let _ = self.far(&path, |server, place| server.remove_file(place));
+                    going.far = None;
+                    return self.upload(from, node, mode, going, tick);
+                }
+                told => told?,
+            }
+        }
         self.far_place(&path, to, node.replace, going.tries > 1, going)?;
         going.far = None;
         Ok(())
     }
 
     /// 서버에서 서버로 복사한다. 같은 서버가 스스로 할 수 있으면 맡기고, 아니면 이 컴퓨터를 거친다.
-    fn pass_over(&self, node: &Node, going: &mut Going, tick: &mut (dyn FnMut(u64) -> bool + Send)) -> Result<()> {
+    fn pass_over(
+        &self,
+        node: &Node,
+        mode: Mode,
+        going: &mut Going,
+        tick: &mut (dyn FnMut(u64) -> bool + Send),
+    ) -> Result<()> {
         let (from, to) = (&node.from, &node.to);
         let mark = self.far_mark(from)?;
         let is_same = self.begin_with(mark, going);
         if !going.by_hand && self.volumes().of(from) == self.volumes().of(to) {
             let path = going.far.get_or_insert_with(|| far_partial(to)).clone();
             let place = place(&path);
+            let tick = RefCell::new(&mut *tick);
             let done = self.far(from, |server, source| {
-                if let Ok(item) = server.stat(&place) {
-                    if item.size == mark.size && is_same && going.tries > 1 {
+                // 처음이면 지은 이름이라 아무것도 없다.
+                if let Some(Ok(size)) = (going.tries > 1).then(|| server.size(&place)) {
+                    if size == mark.size && is_same {
                         return Ok(true);
                     }
                     server.remove_file(&place)?;
                 }
-                server.copy(source, &place).transpose().map(|done| done.is_some())
+                let quit = || !(tick.borrow_mut())(0);
+                server.copy(source, &place, &quit).transpose().map(|done| done.is_some())
             })?;
             if done {
                 if self.far_mark(&path)?.size != mark.size {
@@ -377,19 +446,19 @@ impl Engine {
             going.far = None;
         }
         if !is_same {
-            going.near.take().iter().for_each(|path| transfer::throw(path));
+            self.drop_near(going);
         }
         let path = going.near.get_or_insert_with(|| partial_path(&std::env::temp_dir())).clone();
-        drop(self.fetch(from, &path, mark, &mut |done| tick(done / 2))?);
+        drop(self.fetch_whole(from, &path, mode, going, &mut |done| tick(done / 2))?);
         set_time(&path, mark.modified);
         // 올릴 때는 받아 둔 파일이 원본이 된다. 서버에 있는 원본의 모습은 다시 적어 둔다.
         let near = near_mark(&path)?;
         going.mark = Some(near);
         let half = mark.size / 2;
-        let sent = self.upload(&path, node, going, &mut |done| tick(half + done / 2));
+        let sent = self.upload(&path, node, mode, going, &mut |done| tick(half + done / 2));
         going.mark = Some(mark);
         sent?;
-        going.near.take().iter().for_each(|path| transfer::throw(path));
+        self.drop_near(going);
         Ok(())
     }
 
@@ -414,14 +483,16 @@ impl Engine {
             *strays = rest;
             here
         };
-        for stray in here {
+        let mut here = here.into_iter();
+        while let Some(stray) = here.next() {
             // 그사이에 같은 이름이 생겼으면 둘 다 남긴다. 어느 쪽이 필요한 것인지는 알 수 없다.
             let done = self.far(&stray.path, |server, from| match &stray.home {
                 Some(home) => server.rename(from, &place(home)),
                 None => server.remove_file(from),
             });
-            if done.is_err_and(|error| error.code == ErrorCode::Disconnected) {
-                self.strays().lock().push(stray);
+            if is_gone(&done) {
+                self.strays().lock().extend([stray].into_iter().chain(here));
+                return;
             }
         }
     }
@@ -497,6 +568,43 @@ impl Engine {
         platform::remove_file(&node.from).at(&node.from)
     }
 
+    /// 원본을 지워도 되는 것만 고른다. 끊기는 동안 먼저 옮긴 것까지 상했을 수 있어서, 그럴 만한 것은 다시 본다.
+    pub(super) fn far_make_sure<'a>(&self, job: &Job, copied: &Copied<'a>) -> Result<Copied<'a>, Flow> {
+        let was_pulled = job.interrupted.load(Ordering::Relaxed);
+        let was_cut = job.was_cut.load(Ordering::Relaxed);
+        let check = |node: &Node, mark: Mark, tick: &mut dyn FnMut(u64) -> bool| {
+            // 디스크가 빠졌으면 다 적었다고 한 것도 적히지 않았을 수 있다.
+            if was_pulled {
+                return self.compare(&node.from, &node.to, tick);
+            }
+            // 서버가 다시 켜졌으면 방금 받은 것을 잃었을 수 있다.
+            let is_whole = !was_cut
+                || !paths::is_remote(&node.to)
+                || self.far(&node.to, |server, place| server.size(place))? == mark.size;
+            is_whole.then_some(()).ok_or_else(|| not_whole(&node.from))
+        };
+        job.view.lock().verifying = was_pulled;
+        let mut sure = Copied::new();
+        for (node, mark) in copied {
+            let before = job.meter.lock().done;
+            let mut tick = |done: u64| {
+                self.progress(job, before + done);
+                self.checkpoint(job).is_ok()
+            };
+            match self.persist(job, || check(node, *mark, &mut tick)) {
+                Ok(()) => sure.push((*node, *mark)),
+                Err(Flow::Failed(error)) => {
+                    self.fail(job, &node.from, error);
+                    let to = Target::Exactly(node.to.clone());
+                    self.try_later(job, Pair { from: node.from.clone(), to, finish: true });
+                }
+                Err(flow) => return Err(flow),
+            }
+        }
+        job.view.lock().verifying = false;
+        Ok(sure)
+    }
+
     /// 옮기기의 뒷일. `copied`는 모두 온전하므로 그 원본을 지운다.
     pub(super) fn far_finish(
         &self,
@@ -557,19 +665,19 @@ impl Engine {
 
     /// 옮기다가 그만두었다. 원본이 모두 그대로 있으므로 만든 것만 치운다.
     pub(super) fn far_roll_back(&self, copied: &Copied, new_dirs: &[&Node], log: &[Action]) {
-        for (node, _) in copied {
+        let files = copied.iter().map(|(node, _)| (*node, false));
+        for (node, is_dir) in files.chain(new_dirs.iter().rev().map(|dir| (*dir, true))) {
             // 서버에 있던 것을 바꾸었으면 예전 것이 없어서, 새것까지 지우면 아무것도 남지 않는다.
-            if !paths::is_remote(&node.to) {
-                let _ = platform::remove_file(&node.to);
-            } else if !node.replace {
-                let _ = self.far(&node.to, |server, place| server.remove_file(place));
-            }
-        }
-        for dir in new_dirs.iter().rev() {
-            if paths::is_remote(&dir.to) {
-                let _ = self.far(&dir.to, |server, place| server.remove_dir(place));
-            } else {
-                let _ = platform::remove_dir(&dir.to);
+            let done = match paths::is_remote(&node.to) {
+                false if is_dir => platform::remove_dir(&node.to).map_err(AppError::from),
+                false => platform::remove_file(&node.to).map_err(AppError::from),
+                true if is_dir => self.far(&node.to, |server, place| server.remove_dir(place)),
+                true if !node.replace => self.far(&node.to, |server, place| server.remove_file(place)),
+                true => Ok(()),
+            };
+            // 끊긴 서버에 하나마다 접속해 보면 끝나지 않는다. 다 올라간 것이라 나중에 몰래 지우지도 않고 둔다.
+            if is_gone(&done) {
+                break;
             }
         }
         let mut bin = transfer::Bin::default();
@@ -596,10 +704,10 @@ impl Engine {
                 tree.dirs.push(path.to_path_buf());
                 remote::walk(server, place, &|| self.cancelled(job), &mut |dir, items| {
                     let inner = dir[place.len()..].split('/').filter(|part| !part.is_empty());
-                    let dir = inner.fold(path.to_path_buf(), |dir, part| dir.join(part));
+                    let dir = inner.fold(path.to_path_buf(), |dir, part| paths::child(&dir, part));
                     for item in items {
                         let list = if item.is_dir && !item.is_link { &mut tree.dirs } else { &mut tree.files };
-                        list.push(dir.join(&item.name));
+                        list.push(paths::child(&dir, &item.name));
                     }
                     true
                 })?;
@@ -691,6 +799,10 @@ impl Engine {
         }
         made.map(|()| to)
     }
+}
+
+fn is_gone(done: &Result<()>) -> bool {
+    done.as_ref().is_err_and(|error| error.code == ErrorCode::Disconnected)
 }
 
 /// 서버에 적은 것과 서버에서 옮겨 온 것은 되돌릴 수 없다. 받은 복사본은 버리기만 하면 된다.

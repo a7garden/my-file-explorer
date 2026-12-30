@@ -345,3 +345,12 @@ test('Windows에서도 안에 든 것의 메뉴에는 할 수 있는 일만 있�
   await expectMenu(page, ['압축 풀기', '실행 취소', '새로 고침', '보기', '정렬', '묶어 보기', '속성']);
   expect(INSIDE_ZIP.startsWith(KINDS)).toBe(true);
 });
+
+test('풀 수 없는 것이 든 압축 파일은 열 때와 미리 볼 때 그렇다고 알린다', async ({ page }) => {
+  const { core } = await open(page, at(KINDS), { list_archive: () => ({ entries: [], files: 3, size: 2048, locked: false, partial: true }) });
+  await row(page, '자료 모음.zip').click();
+  await page.keyboard.press(' ');
+  await expect(page.locator('.preview')).toContainText('파일 3개 · 풀면 2KB · 풀 수 없는 것이 있습니다');
+  core.emit({ type: 'partial' });
+  await expect(page.locator('.toast')).toHaveText('이 압축 파일에는 풀 수 없는 것이 있습니다');
+});

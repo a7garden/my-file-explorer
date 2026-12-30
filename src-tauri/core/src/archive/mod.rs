@@ -23,12 +23,15 @@ use crate::{
     paths, platform,
     secret::Secret,
 };
+pub use formats::REST;
 use formats::{since_1601, Kind, Listed, Trouble};
 use names::Charset;
 use parking_lot::Mutex;
 use split::Joined;
 use std::{
     borrow::Cow,
+    collections::HashSet,
+    fs::Metadata,
     io::{self, Read, Write},
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
@@ -75,6 +78,11 @@ pub enum Top<'a> {
 }
 
 impl Contents {
+    /// 다 풀어도 빠지는 것이 있는지. 손상되어 뒷부분을 읽지 못한 것도 그렇다
+    pub fn is_partial(&self) -> bool {
+        !self.refused.is_empty() || self.links > 0
+    }
+
     /// 다 풀었을 때의 크기
     pub fn size(&self) -> u64 {
         self.entries.iter().fold(0, |sum, entry| sum.saturating_add(entry.size))
@@ -132,8 +140,8 @@ enum Inner {
     Stream(Stream),
 }
 
-/// 그사이에 다른 파일로 바뀌었는지 알아보는 데 쓴다.
-pub type Stamp = (u64, Option<SystemTime>);
+/// 그사이에 다른 파일로 바뀌었는지 알아보는 데 쓴다. 나눈 것이면 조각마다 하나씩이다.
+pub type Stamp = Vec<(u64, Option<SystemTime>)>;
 
 pub fn stamp(path: &Path) -> Result<Stamp> {
     let meta = path.metadata().at(path)?;
@@ -141,16 +149,27 @@ pub fn stamp(path: &Path) -> Result<Stamp> {
     if meta.is_dir() {
         return Err(AppError::unsupported("압축 파일이 아닙니다").at(path));
     }
-    Ok((meta.len(), meta.modified().ok()))
+    let of = |meta: Metadata| (meta.len(), meta.modified().ok());
+    let mut stamp = vec![of(meta)];
+    let key = paths::key(path);
+    let set = names::set_of(&key);
+    // 스스로 나눈 zip의 마지막 것은 이름이 보통 zip과 같다.
+    if set != key || key.ends_with(".zip") && path.with_extension("z01").exists() {
+        let pieces =
+            paths::items(path.parent().unwrap_or(path)).filter(|item| names::set_of(&paths::key(&item.path())) == set);
+        stamp.extend(pieces.filter_map(|item| item.metadata().ok()).map(of));
+        // 폴더에 든 차례는 때마다 다를 수 있다.
+        stamp.sort_unstable();
+    }
+    Ok(stamp)
 }
 
-fn open_zip(source: Joined) -> Result<ZipArchive<Window>> {
+fn open_zip(mut source: Joined) -> Result<ZipArchive<Window>> {
     let may_lack = source.may_lack();
+    source.mend().map_err(blame)?;
     ZipArchive::new(Window::new(source)).map_err(|error| match broken(error) {
         error if error.code == ErrorCode::Other && may_lack => blame(Trouble::missing()),
-        error if error.code == ErrorCode::Other => {
-            AppError::other("압축 파일이 손상되었거나 이 앱이 모르는 형식이라 열 수 없습니다")
-        }
+        error if error.code == ErrorCode::Other => unknown(),
         error => error,
     })
 }
@@ -162,10 +181,14 @@ fn look(path: &Path) -> Result<(Joined, Option<Kind>)> {
     Ok((source, kind))
 }
 
-/// 맨 뒤에 적힌 목록만 읽어서 볼 수 있는 zip인지. 여러 개로 나눈 zip은 이어 붙여야 한다.
-pub fn is_plain_zip(path: &Path) -> Result<bool> {
-    let (source, kind) = look(path)?;
-    Ok(kind.is_none() && !source.is_split() && !source.may_lack())
+/// zip의 맨 뒤에 적힌 목록. zip이 아니거나 여러 개로 나눈 것이면 `None`이다. `most`보다 길면 읽지 않는다.
+pub fn plain_list(path: &Path, most: u64) -> Result<Option<Vec<u8>>> {
+    let (mut source, kind) = look(path)?;
+    if kind.is_some() || source.is_split() || source.may_lack() {
+        return Ok(None);
+    }
+    let list = source.listed(most).map_err(|trouble| blame(trouble).at(path))?;
+    list.map(Some).ok_or_else(|| unknown().at(path))
 }
 
 /// 끝까지 풀어 보아야 무엇이 들었는지 아는데, 아직 보지 않은 것인지. 이런 것은 잠겨 있지 않다.
@@ -197,6 +220,19 @@ fn remember(path: &Path, stamp: Stamp, list: &[Listed]) {
     }
 }
 
+/// tar에서 같은 이름을 뒤에 다시 적어 갈음한 것들의 차례. 풀면 앞의 것이 나중 것으로 덮인다.
+fn replaced(list: &[Listed]) -> HashSet<usize> {
+    let (mut names, mut old) = (HashSet::new(), HashSet::new());
+    for (at, one) in list.iter().enumerate().rev().filter(|(_, one)| !one.is_dir) {
+        if names.contains(one.name.as_str()) {
+            old.insert(at);
+        } else if !one.is_link && one.refused.is_none() {
+            names.insert(one.name.as_str());
+        }
+    }
+    old
+}
+
 /// zip에 적힌 이름을 읽을 글자표를 정하고, 든 것을 차례대로 모은다.
 fn list_zip(archive: &ZipArchive<Window>) -> Contents {
     let mut charset = Charset::default();
@@ -206,13 +242,13 @@ fn list_zip(archive: &ZipArchive<Window>) -> Contents {
     for (_, entry) in entries() {
         if !says_utf8(entry.flags().as_u16()) {
             let by_unix = matches!(entry.system(), System::Unix | System::OsDarwin | System::Macintosh);
-            charset.see(entry.name_raw(), by_unix);
+            charset.see(split::plain(entry.name_raw()), by_unix);
         }
     }
     let mut contents = Contents::default();
     for (at, entry) in entries() {
         let flags = entry.flags().as_u16();
-        let name = charset.read(entry.name_raw(), says_utf8(flags));
+        let name = charset.read(split::plain(entry.name_raw()), says_utf8(flags));
         // 폴더의 이름 끝에 `/`를 적지 않고 폴더라는 표시만 해 두는 프로그램도 있다.
         let is_marked = entry.size() == 0 && entry.unix_mode().is_some_and(|mode| mode & 0o170_000 == 0o040_000);
         contents.take(
@@ -297,10 +333,12 @@ impl Package {
             _ => needs_password(secrets).at(path),
         })?;
         if kind.is_slow() && !is_known {
-            remember(path, stamp, &list);
+            remember(path, stamp.clone(), &list);
         }
+        let old = if let Kind::Tar(_) = kind { replaced(&list) } else { HashSet::new() };
         let mut contents = Contents::default();
-        list.into_iter().enumerate().for_each(|(at, listed)| contents.take(at, listed));
+        let kept = list.into_iter().enumerate().filter(|(at, _)| !old.contains(at));
+        kept.for_each(|(at, listed)| contents.take(at, listed));
         let inner = Inner::Stream(Stream::new(path.to_path_buf(), kind, &contents.entries));
         Ok((Self { path: path.to_path_buf(), stamp, inner, secret }, contents))
     }
@@ -476,6 +514,10 @@ fn blame(trouble: Trouble) -> AppError {
 
 fn damaged() -> AppError {
     AppError::other("압축 파일이 손상되어 읽을 수 없습니다")
+}
+
+pub fn unknown() -> AppError {
+    AppError::other("압축 파일이 손상되었거나 이 앱이 모르는 형식이라 열 수 없습니다")
 }
 
 /// `WrongPassword`는 연결한 곳의 로그인이 틀린 것이라, 그것으로 알리면 엉뚱하게 로그인 창이 뜬다.

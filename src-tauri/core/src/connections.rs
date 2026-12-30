@@ -278,7 +278,7 @@ impl Connections {
     fn take_in(&self, row: &mut Registered, live: &Live) -> Result<()> {
         let Some(((joined, _), spot)) = live.as_ref().zip(Spot::of(&row.path)) else { return Ok(()) };
         let path = if spot.path == "/" { joined.home.clone() } else { spot.path.clone() };
-        let port = spot.port.filter(|port| *port != joined.scheme.port());
+        let port = joined.port.filter(|port| *port != joined.scheme.port());
         let path = PathBuf::from(Spot { scheme: joined.scheme, port, path, ..spot }.text());
         if !paths::same(&path, &row.path) {
             self.check_new(&path, Some(row.id))?;
@@ -658,11 +658,11 @@ impl Connections {
 
 /// 파일을 옮기는 동안에는 연결한 곳도 디스크처럼 다룬다.
 impl Volumes for Connections {
+    /// 서버는 통째로 디스크 하나지만, 한 서버의 폴더를 여럿 등록했으면 접속은 저마다 따로다.
     fn of(&self, path: &Path) -> Volume {
-        match Spot::of(path) {
-            Some(spot) => Volume { root: spot.root().into(), id: spot.root() },
-            None => platform::volume_of(path),
-        }
+        let Some(spot) = Spot::of(path) else { return platform::volume_of(path) };
+        let root = self.find(path).map_or_else(|| spot.root().into(), |row| row.path);
+        Volume { root, id: spot.root() }
     }
 
     fn server(&self, path: &Path) -> Result<(Arc<dyn Server>, String)> {
@@ -697,9 +697,12 @@ impl Volumes for Connections {
             let theirs = platform::share_of(&row.path);
             share.as_ref().zip(theirs).is_some_and(|(ours, theirs)| paths::same(ours, &theirs))
         };
-        let Some(row) = self.rows.read().iter().find(same).cloned() else { return false };
-        self.change(row.id, |state| (state.live, state.broken) = (false, true));
-        self.open(&row).is_ok() && platform::volume_alive(volume)
+        let rows: Vec<Registered> = self.rows.read().iter().filter(same).cloned().collect();
+        let opens = |row: &Registered| {
+            self.change(row.id, |state| (state.live, state.broken) = (false, true));
+            self.open(row).is_ok()
+        };
+        rows.iter().any(opens) && platform::volume_alive(volume)
     }
 }
 

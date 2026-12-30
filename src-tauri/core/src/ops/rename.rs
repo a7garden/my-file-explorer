@@ -187,7 +187,7 @@ impl Engine {
             let mut parts: Vec<&Path> = from.ancestors().collect();
             let top = parts.pop().unwrap_or(from).to_path_buf();
             let names = parts.iter().rev().map(|part| names.get(&paths::key(part)).copied().unwrap_or(part));
-            names.filter_map(Path::file_name).fold(top, |dir, name| dir.join(name))
+            names.filter_map(Path::file_name).fold(top, |dir, name| paths::child(&dir, name))
         };
         Ok(pairs.iter().map(|(from, _)| now(from)).collect())
     }

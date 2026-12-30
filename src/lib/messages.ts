@@ -2,7 +2,7 @@
 
 import type { AppError, Job } from '../bindings/core';
 import { doneText } from './clean';
-import { brief, count, quoted, toward, withAnd } from './format';
+import { brief, count, object, quoted, toward, withAnd } from './format';
 import { isArchive } from './kinds';
 import { computerOf, isLinux, nameOf, onServer, serverOf } from './paths';
 
@@ -176,6 +176,10 @@ export function notDone(job: Job): string {
 
 /** 다른 곳을 가리키는 링크는 푼 자리 밖을 건드릴 수 있어 zip에 넣지도, 풀지도 않는다. */
 export const linksText = (links: number) => `링크 ${count(links)}개는 뺐습니다`;
+
+/** 서버나 압축 파일에서 연 것을 다른 이름으로 저장하면 앱의 폴더에 남는다. 켤 때 찾기 쉬운 곳으로 옮기고 알린다. */
+export const broughtText = (paths: readonly string[]) =>
+  `${paths.length === 1 ? quoted(brief(nameOf(paths[0]!)), object) : `따로 저장한 ${count(paths.length)}개를`} 다운로드로 옮겼습니다`;
 
 /** 끝난 뒤의 알림. ‘3개 항목을 휴지통으로 옮겼습니다’ */
 export function finished(job: Job): string {

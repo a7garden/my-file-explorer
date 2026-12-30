@@ -123,6 +123,7 @@ fn shown(list: &[PathBuf]) -> Vec<String> {
 
 #[tauri::command]
 fn boot<R: Runtime>(window: WebviewWindow<R>, app: Shared) -> Result<Boot> {
+    let is_newest = windows::is_newest(window.app_handle(), window.label());
     Ok(Boot {
         window: window.label().to_string(),
         on_windows: cfg!(windows),
@@ -142,7 +143,8 @@ fn boot<R: Runtime>(window: WebviewWindow<R>, app: Shared) -> Result<Boot> {
         shelf: app.engine.shelf(),
         text_scale: app.system.text_scale(),
         update: app.updates.state(),
-        updated: windows::is_newest(window.app_handle(), window.label()) && app.updates.take_fresh(),
+        updated: is_newest && app.updates.take_fresh(),
+        brought: if is_newest { shown(&std::mem::take(&mut *app.brought.lock())) } else { Vec::new() },
         tabs: windows::first_tabs(window.app_handle(), window.label()),
     })
 }
@@ -258,6 +260,10 @@ fn list_dir<R: Runtime>(
         return server::list(&app, &dir, &|| task.cancelled());
     }
     if let Some(entries) = app.connections.with_login(&dir, || app.archives.list(&dir, &|| task.cancelled()))? {
+        // 보이는 것이 전부인 줄 알면, 나머지가 든 압축 파일을 지우게 된다.
+        if visit && app.archives.is_partial(&dir) {
+            crate::app::emit_to(window.app_handle(), window.label(), CoreEvent::Partial);
+        }
         return Ok(entries);
     }
     let entries = app.connections.with_login(&dir, || {

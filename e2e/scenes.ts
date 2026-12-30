@@ -556,6 +556,7 @@ export const SCENES: Record<string, Scene> = {
     await page.getByRole('button', { name: '올리기', exact: true }).click();
     await expect(page.getByRole('dialog')).toContainText('그사이');
   } },
+  '따로 저장한 것을 다운로드로 옮김': { boot: { brought: [`${HOME}\\Downloads\\${LONG}.xlsx`] }, act: (page) => expect(page.locator('.toast')).toBeVisible() },
   '주소 편집': { act: async (page) => {
     await page.locator('.side-item', { hasText: '집 NAS' }).click({ button: 'right' });
     await page.locator('.menu-item', { hasText: '주소 편집' }).click();

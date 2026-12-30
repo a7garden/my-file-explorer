@@ -227,6 +227,8 @@ struct Walk<'a> {
     /// 지금 것의 아직 읽지 않은 크기와, 그 뒤에 채워 둔 자리
     left: u64,
     pad: u64,
+    /// 끝이라는 표시를 보았는지
+    is_over: bool,
     /// 뒤에 오는 모든 것에 붙는 것
     all: Marks,
     buffer: Box<[u8]>,
@@ -238,7 +240,7 @@ impl<'a> Walk<'a> {
             Press::Plain => Source::Plain(Window::new(source)),
             press => Source::Pressed(pressed(source, press)),
         };
-        Self { source, quit, left: 0, pad: 0, all: Marks::default(), buffer: vec![0; CHUNK].into() }
+        Self { source, quit, left: 0, pad: 0, is_over: false, all: Marks::default(), buffer: vec![0; CHUNK].into() }
     }
 
     fn check(&self) -> Result<(), Trouble> {
@@ -336,6 +338,7 @@ impl<'a> Walk<'a> {
             let Some(head) = self.block()? else { return Ok(None) };
             // 끝에는 빈 칸을 적어 둔다.
             if head == [0; BLOCK] {
+                self.is_over = true;
                 return Ok(None);
             }
             if !is_header(&head) {
@@ -374,8 +377,9 @@ impl<'a> Walk<'a> {
             goes_on = self.block()?.ok_or(Trouble::Damaged)?[504] != 0;
         }
         let size = marks.size.or(self.all.size).unwrap_or(size);
-        // 같은 파일을 가리키기만 하는 것에는 내용이 없는데도, 그 파일의 크기를 적어 두는 프로그램이 있다.
-        self.enter(if kind == b'1' && !is_marked { 0 } else { size })?;
+        // 다른 파일을 가리키는 것과 폴더, 장치에는 내용이 없는데도 크기를 적어 두는 프로그램이 있다.
+        let is_bare = matches!(kind, b'2'..=b'6') || kind == b'1' && !is_marked;
+        self.enter(if is_bare { 0 } else { size })?;
         let says_utf8 = marks.path.is_some() && !marks.is_raw;
         let name = marks.path.or(long).or_else(|| self.all.path.clone()).unwrap_or_else(|| {
             let (name, above) = (text(&head[..100]), text(&head[345..500]));
@@ -435,6 +439,8 @@ pub fn list(path: &Path, press: Press, quit: &dyn Fn() -> bool) -> Result<Vec<Li
                 }
                 heads.push(head);
             }
+            // 끝이라는 표시를 적지 않는 프로그램도 있지만, 나눈 것이면 뒤의 조각이 없는 것이다.
+            Ok(None) if may_lack && !walk.is_over => break Some(Trouble::Damaged),
             Ok(None) => {
                 is_cut = false;
                 break walk.finish().err();
@@ -446,9 +452,10 @@ pub fn list(path: &Path, press: Press, quit: &dyn Fn() -> bool) -> Result<Vec<Li
         None => None,
         // 망가진 곳의 앞까지는 풀 수 있다. 조각이 모자란 것이면 나머지를 찾는 것이 먼저다.
         Some(Trouble::Damaged) if !heads.is_empty() && !may_lack => Some(if is_cut {
-            ("뒷부분".to_string(), "여기부터 손상되어 읽을 수 없습니다")
+            Listed::rest("여기부터 손상되어 읽을 수 없습니다")
         } else {
-            (paths::file_name(path), "손상된 곳이 있어 푼 것이 원래와 다를 수 있습니다")
+            let reason = Some("손상된 곳이 있어 푼 것이 원래와 다를 수 있습니다");
+            Listed { name: paths::file_name(path), refused: reason, ..Listed::default() }
         }),
         Some(trouble) => return Err(trouble),
     };
@@ -458,7 +465,7 @@ pub fn list(path: &Path, press: Press, quit: &dyn Fn() -> bool) -> Result<Vec<Li
         .into_iter()
         .map(|Head { name, says_utf8, listed }| Listed { name: charset.read(&name, says_utf8), ..listed })
         .collect();
-    listed.extend(warning.map(|(name, reason)| Listed { name, refused: Some(reason), ..Listed::default() }));
+    listed.extend(warning);
     Ok(listed)
 }
 

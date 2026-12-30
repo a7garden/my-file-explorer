@@ -77,10 +77,28 @@ pub fn is_inside(child: &Path, parent: &Path) -> bool {
     child == parent || child.starts_with(&format!("{}{sep}", parent.trim_end_matches(sep)))
 }
 
+/// 폴더에 든 것의 자리.
+///
+/// 서버에는 `Q: 답.txt` 같은 이름도 있다. `Path::join`은 이것을 드라이브로 읽고, 서버가 아니라 이 컴퓨터의 자리를 돌려준다.
+pub fn child(dir: &Path, name: impl AsRef<Path>) -> PathBuf {
+    if !is_remote(dir) {
+        return dir.join(name);
+    }
+    let mut text = dir.as_os_str().to_os_string();
+    if !text.to_string_lossy().ends_with(['/', '\\']) {
+        text.push("/");
+    }
+    text.push(name.as_ref());
+    text.into()
+}
+
 /// `from`이 `to`로 옮겨졌을 때 그 안에 있던 `path`의 새 자리. `from` 안의 것이 아니면 `None`
 pub fn rebase(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
+    if !is_inside(path, from) {
+        return None;
+    }
     let inside = path.components().skip(from.components().count());
-    is_inside(path, from).then(|| to.components().chain(inside).collect())
+    Some(inside.fold(to.components().collect(), |dir: PathBuf, part| child(&dir, part)))
 }
 
 /// 화면에 보이는 경로. 긴 경로용 접두사(`\\?\`)를 뗀다.
@@ -258,12 +276,12 @@ pub fn exists(path: &Path) -> bool {
 
 /// `dir` 안에서 비어 있는 이름을 찾는다. `이름.txt` → `이름 (2).txt`
 pub fn free_name(dir: &Path, name: &str, is_dir: bool, taken: &dyn Fn(&Path) -> bool) -> PathBuf {
-    let first = dir.join(name);
+    let first = child(dir, name);
     if !exists(&first) && !taken(&first) {
         return first;
     }
     let (stem, ext) = split_name(name, is_dir);
-    (2..).map(|n| dir.join(format!("{stem} ({n}){ext}"))).find(|p| !exists(p) && !taken(p)).unwrap()
+    (2..).map(|n| child(dir, format!("{stem} ({n}){ext}"))).find(|p| !exists(p) && !taken(p)).unwrap()
 }
 
 /// 같은 폴더에 복사할 때의 이름. `이름 - 복사본.txt`, `이름 - 복사본 (2).txt`
@@ -389,6 +407,16 @@ mod tests {
         assert_eq!(address_name(home), "Minji (nas.example)");
         assert_eq!(address_name(Path::new("https://a.example:5006")), "a.example");
         assert_eq!(display(&expand(" \"SFTP://NAS:22/a b/\" ")), "sftp://nas/a b");
+        // 드라이브처럼 생긴 이름도 서버 안에 머문다.
+        let odd = child(&home.join("사진"), "Q: 답.txt");
+        assert_eq!(display(&odd), "sftp://nas.example/home/Minji/사진/Q: 답.txt");
+        assert_eq!((file_name(&odd), odd.parent()), ("Q: 답.txt".to_string(), Some(home.join("사진").as_path())));
+        let moved = rebase(&odd, &home.join("사진"), Path::new("ftp://b/그림")).unwrap();
+        assert_eq!(display(&moved), "ftp://b/그림/Q: 답.txt");
+        assert_eq!(
+            display(&free_name(home, "Q: 답.txt", false, &|_| false)),
+            "sftp://nas.example/home/Minji/Q: 답.txt"
+        );
         let moved = rebase(&home.join("사진/a.jpg"), &home.join("사진"), Path::new("ftp://b/그림")).unwrap();
         assert_eq!(display(&moved), "ftp://b/그림/a.jpg");
         assert!(is_full(home) && !is_full(Path::new("home")));

@@ -1,5 +1,8 @@
 use super::*;
-use crate::model::CleanItem;
+use crate::{
+    archive::samples::{tar_head, tar_item},
+    model::CleanItem,
+};
 use std::{fs::File, io::Write};
 
 /// 사용자 폴더 하나가 든 디스크. 만든 것은 모두 오래된 것으로 적어 둔다.
@@ -62,14 +65,20 @@ impl Lab {
     }
 
     fn scan(&self) -> Scan {
-        let folder = |dir: &str, name: &str| KnownFolder { path: paths::display(&self.home(dir)), name: name.into() };
+        let usual = [("Desktop", "바탕화면"), ("Downloads", "다운로드"), ("Documents", "문서")];
+        self.scan_with(&usual.map(|(dir, name)| (self.home(dir), name)))
+    }
+
+    /// `folders`는 늘 쓰는 폴더의 자리와 이름이다.
+    fn scan_with(&self, folders: &[(PathBuf, &str)]) -> Scan {
+        let folder = |(dir, name): &(PathBuf, &str)| KnownFolder { path: paths::display(dir), name: name.to_string() };
         let data = DataPlaces {
             temp: self.home("Temp"),
             local: self.home("Local"),
             roaming: self.home("Roaming"),
             profile: self.home(""),
         };
-        let folders = vec![folder("Desktop", "바탕화면"), folder("Downloads", "다운로드"), folder("Documents", "문서")];
+        let folders = folders.iter().map(folder).collect();
         let closed = ["Temp", "Local", "Roaming"].map(|name| self.home(name)).to_vec();
         let off = OffLimits { closed, bare: vec![self.at("Users")] };
         Scan::start_within(self.tmp.path().to_path_buf(), Some(data), folders, off)
@@ -124,6 +133,27 @@ fn a_search_that_breaks_down_does_not_keep_people_waiting() {
     });
     let view = Scan(search).look(0, Duration::from_secs(60));
     assert_eq!((view.searching.len(), view.items.len()), (0, 1));
+}
+
+/// 비울지 묻는 동안에도 휴지통에는 새로 들어온다. 보여 준 적이 없는 것까지 비우면 되찾을 길이 없다.
+#[test]
+fn only_what_was_shown_in_the_bin_is_emptied() {
+    let search = Arc::new(Search::new(PathBuf::from("/")));
+    let put = |names: [&str; 2]| {
+        let sum = Measure { bytes: 20, files: 2, newest: 0 };
+        search.tell_bin("최근에 버린 것", false, (names.map(String::from).to_vec(), sum));
+    };
+    let scan = Scan(search.clone());
+    let shown = || scan.look(0, Duration::ZERO).turn;
+    let taken = |seen| match &scan.take(&[0], seen)[..] {
+        [What::Binned(list)] => list.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>(),
+        _ => panic!(),
+    };
+    put(["a", "b"]);
+    let before = shown();
+    put(["b", "c"]);
+    assert_eq!(taken(before), ["b"]);
+    assert_eq!(taken(shown()), ["b", "c"]);
 }
 
 #[test]
@@ -280,6 +310,28 @@ fn files_worth_a_look_are_told_once_and_none_is_picked() {
     assert_eq!(names, expected.map(|(kind, name)| (kind, name.to_string())));
 }
 
+/// 풀 때 빠진 것이 있으면, 그것은 압축 파일에만 남아 있다.
+#[test]
+fn an_archive_that_could_not_be_unpacked_whole_is_kept() {
+    let lab = Lab::new();
+    let good = tar_item(tar_head(b"a.txt", 2 << 20, b'0'), &vec![b'z'; 2 << 20]);
+    let odd = tar_item(tar_head("빈 곳.img".as_bytes(), 1, b'S'), b"x");
+    let link = tar_item(tar_head("바로 가는 곳".as_bytes(), 0, b'2'), b"");
+    let end = vec![0; 1024];
+    lab.put("Downloads/a.txt", 2 << 20, b'z');
+    for (name, bytes) in [
+        ("모두.tar", [&good[..], &end].concat()),
+        ("장치.tar", [&good[..], &odd, &end].concat()),
+        ("링크.tar", [&good[..], &link, &end].concat()),
+        ("잘린 것.tar", [&good[..], &odd[..100]].concat()),
+    ] {
+        fs::write(lab.home("Downloads").join(name), bytes).unwrap();
+    }
+    let found: Vec<_> =
+        lab.found().into_iter().filter(|(kind, ..)| *kind == Archive).map(|(_, name, _)| name).collect();
+    assert_eq!(found, ["모두.tar"]);
+}
+
 #[test]
 fn new_things_are_not_worth_a_look_yet() {
     let lab = Lab::new();
@@ -321,16 +373,39 @@ fn of_identical_files_the_one_people_put_away_stays() {
     );
 }
 
+/// 디스크의 맨 위를 문서 폴더로 정했거나 두 폴더를 한자리로 정해 두면 같은 곳을 두 번 보기 쉽다.
+/// 그 파일을 똑같은 파일 둘로 알고 하나를 버리면 하나뿐인 것이 없어진다.
+#[test]
+fn a_file_is_never_its_own_copy() {
+    let lab = Lab::new();
+    lab.put("Documents/바다.jpg", 2 * MB, b'p');
+    lab.age("", LONG_AGO);
+    let (root, papers) = (lab.tmp.path().to_path_buf(), lab.home("Documents"));
+    for folders in [vec![(root, "문서")], vec![(papers.clone(), "다운로드"), (papers, "문서")]] {
+        assert_eq!(told(&lab.scan_with(&folders)), [], "{folders:?}");
+    }
+
+    // 한 파일에 이름을 하나 더 붙인 것도 하나다. 버려도 자리가 비지 않는다.
+    fs::hard_link(lab.home("Documents/바다.jpg"), lab.home("Documents/하늘.jpg")).unwrap();
+    assert_eq!(lab.found(), []);
+    lab.put("Downloads/바다.jpg", 2 * MB, b'p');
+    assert_eq!(lab.found(), [(Copy, "바다.jpg".to_string(), 2 * MB as u64)]);
+}
+
 #[test]
 fn a_large_file_that_turns_out_to_be_a_copy_moves_there() {
     let lab = Lab::new();
     lab.put_big("Documents/영상/여행.mp4", 101 << 20).put_big("Downloads/여행.mp4", 101 << 20).age("", LONG_AGO);
     let scan = lab.scan();
     let view = scan.finished();
-    let list: Vec<_> = items(&scan).into_iter().map(|item| (item.kind, item.path.unwrap())).collect();
+    let list = || items(&scan).into_iter().map(|item| (item.kind, item.path.unwrap())).collect::<Vec<_>>();
     let path = |path: &str| paths::display(&lab.home(path));
-    assert_eq!(list, [(Large, path("Documents/영상/여행.mp4")), (Copy, path("Downloads/여행.mp4"))]);
+    let found = [(Large, path("Documents/영상/여행.mp4")), (Copy, path("Downloads/여행.mp4"))];
+    assert_eq!(list(), found);
     assert_eq!(view.gone.len(), 1);
+    // 다시 살펴보아도 옮겨 가기 전의 갈래에 되살아나지 않는다.
+    scan.recheck();
+    assert_eq!(list(), found);
 }
 
 #[test]

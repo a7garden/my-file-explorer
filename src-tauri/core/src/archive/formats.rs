@@ -44,6 +44,15 @@ pub struct Listed {
     pub refused: Option<&'static str>,
 }
 
+/// 잘리거나 손상되어 읽지 못한 뒷부분을, 풀지 못한 파일 하나처럼 알릴 때의 이름
+pub const REST: &str = "뒷부분";
+
+impl Listed {
+    pub fn rest(reason: &'static str) -> Self {
+        Self { name: REST.into(), refused: Some(reason), ..Self::default() }
+    }
+}
+
 /// 읽지 못한 까닭
 #[derive(Debug, Clone)]
 pub enum Trouble {
@@ -161,6 +170,10 @@ impl Kind {
         let mut head = [0; 8];
         source.seek(SeekFrom::Start(0))?;
         let read = source.read(&mut head)?;
+        // tar의 맨 앞에는 첫 파일의 이름이 온다. ‘PKGBUILD’처럼 다른 압축 파일의 표시와 비슷한 것도 있다.
+        if head.is_ascii() && tar::holds_tar(source, Press::Plain, name)? {
+            return Ok(Some(Self::Tar(Press::Plain)));
+        }
         Ok(match &head[..read] {
             [b'P', b'K', ..] => None,
             [b'7', b'z', 0xBC, 0xAF, 0x27, 0x1C, ..] => Some(Self::SevenZ),
@@ -306,7 +319,10 @@ fn run_7z(path: &Path, secret: Option<&Secret>, wanted: &BTreeSet<usize>, pipe: 
 
 /// 나눈 것이면 옆에 있는 나머지까지, 첫 번째 파일부터 차례대로 연다.
 fn open_rar(path: &Path, secret: Option<&Secret>) -> Result<Vec<rars::Archive>, Trouble> {
-    let options = rars::ArchiveReadOptions::with_optional_password(secret.map(|secret| secret.reveal().as_bytes()));
+    // 뒤가 잘렸어도 그 앞의 것은 풀 수 있다.
+    let go_on = |_: &rars::ArchiveMember, _: &rars::Error| Ok(rars::ExtractionErrorAction::Continue);
+    let options = rars::ArchiveReadOptions::with_optional_password(secret.map(|secret| secret.reveal().as_bytes()))
+        .with_member_error_handler(&go_on);
     let open = |path: &Path| rars::ArchiveReader::read_path_with_options(path, options);
     let first = open(path)?;
     if !first.is_volume() {
@@ -343,7 +359,9 @@ fn is_rar_link(member: &rars::ArchiveMember) -> bool {
 fn list_rar(path: &Path, secret: Option<&Secret>) -> Result<Vec<Listed>, Trouble> {
     /// 크기를 모르고 만든 것에 적히는 값
     const UNKNOWN: u64 = u64::MAX;
-    let members = members_of(&open_rar(path, secret)?)?;
+    let volumes = open_rar(path, secret)?;
+    let is_cut = volumes.iter().filter_map(rars::Archive::truncation).any(|cut| !cut.members_complete);
+    let members = members_of(&volumes)?;
     let mut charset = Charset::default();
     let plain = |member: &&rars::ArchiveMember| !member.name_is_unicode();
     members.iter().filter(plain).for_each(|member| charset.see(&member.meta.name, false));
@@ -371,7 +389,7 @@ fn list_rar(path: &Path, secret: Option<&Secret>) -> Result<Vec<Listed>, Trouble
             },
         }
     });
-    Ok(listed.collect())
+    Ok(listed.chain(is_cut.then(|| Listed::rest("여기부터 손상되어 읽을 수 없습니다"))).collect())
 }
 
 fn run_rar(path: &Path, secret: Option<&Secret>, wanted: &BTreeSet<usize>, pipe: &Pipe) -> Result<(), Trouble> {
@@ -469,7 +487,9 @@ fn list_alz(path: &Path) -> Result<Vec<Listed>, Trouble> {
         modified: entry.modified_time(),
         ..Listed::default()
     });
-    Ok(listed.collect())
+    // `자료.a00`부터의 나머지가 옆에 없는 것인지, 받다가 끊긴 것인지는 적혀 있지 않다.
+    let rest = || Listed::rest("여기부터 잘렸거나, 나눈 압축 파일 가운데 없는 것이 있습니다");
+    Ok(listed.chain(archive.is_truncated().then(rest)).collect())
 }
 
 fn run_alz(path: &Path, secret: Option<&Secret>, wanted: &BTreeSet<usize>, pipe: &Pipe) -> Result<(), Trouble> {

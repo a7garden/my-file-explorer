@@ -82,6 +82,7 @@ export default function Archive({ entry, on, onReady, onTrouble }: ViewerProps) 
           <span className="cut">
             {[
               `파일 ${count(contents.files)}개`, `풀면 ${fileSize(contents.size)}`, contents.locked && '비밀번호가 걸려 있습니다',
+              contents.partial && '풀 수 없는 것이 있습니다',
               listed < contents.files && `앞의 ${count(listed)}개만 보입니다`,
             ].filter(Boolean).join(' · ')}
           </span>

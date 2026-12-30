@@ -3,7 +3,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Question } from '../src/bindings/core';
 import { expectMenu, item } from './menus';
-import { CONNECTIONS, HOME, SERVED, SERVER } from './sample';
+import { CONNECTIONS, HOME, SERVED, SERVER, SITE } from './sample';
 import { at, calls, open, problem, row, side } from './windows';
 
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
@@ -203,4 +203,12 @@ test('서버에서 연 파일을 고치면 올릴지 묻고, 그사이 서버의
   await expect(dialog).toHaveCount(0);
   expect(await calls(page, 'send_edited')).toEqual([{ id: 'a', anyway: false }, { id: 'a', anyway: true }]);
   expect(await calls(page, 'leave_edited')).toEqual([{ id: 'b' }]);
+});
+
+test('다른 이름으로 저장해 둔 것을 다운로드로 옮겼으면, 시작할 때 알리고 어디 있는지 보여 준다', async ({ page }) => {
+  await open(page, { ...at(SITE), brought: [`${HOME}\\Downloads\\설치 안내.pdf`], updated: true });
+  const toast = page.locator('.toast');
+  await expect(toast).toContainText('‘설치 안내.pdf’를 다운로드로 옮겼습니다');
+  await toast.getByRole('button', { name: '폴더에서 보기' }).click();
+  await expect(row(page, '설치 안내.pdf')).toHaveAttribute('aria-selected', 'true');
 });

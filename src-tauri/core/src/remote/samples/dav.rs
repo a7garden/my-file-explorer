@@ -75,10 +75,19 @@ fn talk<T: Read + Write>(wire: &mut BufReader<T>, ways: &Ways, is_digest: bool) 
     let headers = lines[1..].iter().filter_map(|line| line.split_once(": "));
     let headers = headers.map(|(name, value)| (name.to_ascii_lowercase(), value.to_string())).collect();
     let asked = Asked { method, url, headers };
-    let (code, extra, body) = answer(wire, ways, is_digest, &asked)?;
+    let away = ways.sends_to.lock().clone().map(|to| format!("Location: {to}{}\r\n", asked.url));
+    let (code, extra, body) = match away {
+        Some(to) => ("301 Moved Permanently", to, Vec::new()),
+        None => answer(wire, ways, is_digest, &asked)?,
+    };
     let head = format!("HTTP/1.1 {code}\r\nConnection: close\r\nContent-Length: {}\r\n{extra}\r\n", body.len());
     let wire = wire.get_mut();
     wire.write_all(head.as_bytes()).ok()?;
+    if ways.stalls_midway.load(Ordering::Relaxed) {
+        wire.write_all(&body[..body.len() / 2]).and_then(|()| wire.flush()).ok()?;
+        std::thread::sleep(Duration::from_secs(3));
+        return None;
+    }
     for part in body.chunks(16 << 10) {
         if asked.method == "GET" && !ways.spend(part.len()) {
             return None;
@@ -89,7 +98,8 @@ fn talk<T: Read + Write>(wire: &mut BufReader<T>, ways: &Ways, is_digest: bool) 
 }
 
 fn is_known(ways: &Ways, is_digest: bool, asked: &Asked) -> bool {
-    if ways.takes_guests.load(Ordering::Relaxed) {
+    let only_looks = matches!(asked.method.as_str(), "PROPFIND" | "GET");
+    if ways.takes_guests.load(Ordering::Relaxed) || only_looks && ways.shows_all.load(Ordering::Relaxed) {
         return true;
     }
     let Some(said) = asked.headers.get("authorization") else { return false };
@@ -130,6 +140,11 @@ fn answer(wire: &mut impl Read, ways: &Ways, is_digest: bool, asked: &Asked) -> 
             "Basic realm=\"시험\"".to_string()
         };
         return Some(("401 Unauthorized", format!("WWW-Authenticate: {offer}\r\n"), Vec::new()));
+    }
+    // Nextcloud는 자기가 쓰는 이름이라며 받지 않는다.
+    if asked.method == "PUT" && asked.url.ends_with(".part") {
+        std::io::copy(&mut wire.take(size), &mut std::io::sink()).ok()?;
+        return Some(("400 Bad Request", String::new(), Vec::new()));
     }
     if asked.method == "PUT" {
         let mut file = match fs::File::create(&real) {
@@ -176,6 +191,9 @@ fn answer(wire: &mut impl Read, ways: &Ways, is_digest: bool, asked: &Asked) -> 
                     let base = decode(&asked.url);
                     let name = entry.file_name().to_string_lossy().into_owned();
                     tell(&mut xml, &format!("{}/{name}", base.trim_end_matches('/')), &entry.path());
+                }
+                for name in ways.odd_names(&asked.url) {
+                    tell(&mut xml, &format!("/{name}"), &real.join("a.txt"));
                 }
             }
             xml.push_str("</D:multistatus>");

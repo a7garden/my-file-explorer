@@ -2,7 +2,7 @@
 //!
 //! 새 서버는 정해진 모양(MLSD)으로, 오래된 서버는 유닉스의 `ls -l`이나 DOS의 `dir`처럼 적는다.
 
-use super::{names::Names, Item};
+use super::{is_name, names::Names, Item};
 use crate::{listing::millis, platform};
 use std::time::SystemTime;
 
@@ -16,7 +16,7 @@ fn days(year: i64, month: i64, day: i64) -> i64 {
 }
 
 /// `20260103142530`. 세계 표준시
-fn from_utc(text: &str) -> Option<i64> {
+pub fn from_utc(text: &str) -> Option<i64> {
     let part = |from: usize, to: usize| text.get(from..to)?.parse::<i64>().ok();
     let (year, month, day) = (part(0, 4)?, part(4, 6)?, part(6, 8)?);
     if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
@@ -48,7 +48,7 @@ pub fn read(text: &[u8], by_machine: bool, names: &Names) -> Vec<Item> {
     let read = |line: &[u8]| {
         let (item, name) = if by_machine { facts(line)? } else { unix(line, now).or_else(|| dos(line))? };
         let name = names.read(name);
-        (!name.is_empty() && name != "." && name != ".." && !name.contains('/')).then_some(Item { name, ..item })
+        is_name(&name).then_some(Item { name, ..item })
     };
     lines.filter_map(read).collect()
 }
@@ -141,13 +141,15 @@ fn unix(line: &[u8], now: [u16; 6]) -> Option<(Item, &[u8])> {
         let Some(month) = month(words[at].0) else { continue };
         let day = after(1).and_then(|day| day.trim_end_matches('일').parse::<u16>().ok()).filter(|day| *day <= 31);
         let (Some(day), Some(last)) = (day, after(2)) else { continue };
-        let time = match clock(last) {
+        let time = match (clock(last), last.parse()) {
             // 해를 적지 않은 것은 여섯 달 안의 것이다.
-            Some(time) => {
+            (Some(time), _) => {
                 let is_later = (month, day) > (now[1], now[2] + 1);
                 local(now[0] - u16::from(is_later), month, day, time)
             }
-            None => local(last.parse().ok()?, month, day, (0, 0)),
+            (None, Ok(year)) => local(year, month, day, (0, 0)),
+            // 달처럼 보였을 뿐이다. `marketing 12 Jan`에서 앞의 것은 모둠의 이름이다.
+            _ => continue,
         };
         found = Some((at + 2, size, time));
         break;
@@ -234,6 +236,7 @@ mod tests {
                     -rw-r--r--   1 minji users     1234 Jan  1 00:00  앞이 빈 이름.txt\r\n\
                     -r--r--r--   1 0        0          77 2023-11-02 08:15 a.log\r\n\
                     -rw-r--r-- 1 민지 77 12월 25 2022 한글.txt\r\n\
+                    -rw-r--r--   1 ftp  marketing      12 Mar  5  2021 달 이름 같은 모둠.txt\r\n\
                     lrwxrwxrwx   1 minji users        9 Mar  5  2021 링크 -> /srv/자료\r\n\
                     01-12-24  10:30PM       <DIR>          새 폴더\r\n2024-01-12  12:05AM  1,234 그림.png\r\n";
         assert_eq!(
@@ -243,6 +246,7 @@ mod tests {
                 (" 앞이 빈 이름.txt".to_string(), false, false, 1234, at([year, 1, 1, 0, 0, 0])),
                 ("a.log".to_string(), false, false, 77, at([2023, 11, 2, 8, 15, 0])),
                 ("한글.txt".to_string(), false, false, 77, at([2022, 12, 25, 0, 0, 0])),
+                ("달 이름 같은 모둠.txt".to_string(), false, false, 12, at([2021, 3, 5, 0, 0, 0])),
                 ("링크".to_string(), false, true, 9, at([2021, 3, 5, 0, 0, 0])),
                 ("새 폴더".to_string(), true, false, 0, at([2024, 1, 12, 22, 30, 0])),
                 ("그림.png".to_string(), false, false, 1234, at([2024, 1, 12, 0, 5, 0])),

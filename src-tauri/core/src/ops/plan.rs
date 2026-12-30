@@ -72,7 +72,21 @@ pub struct Item {
     pub across: bool,
     /// 어느 한쪽이라도 서버에 있다
     pub far: bool,
+    /// 이미 있으면 묻지 않고 바꾼다
+    pub over: bool,
     pub nodes: Vec<Node>,
+}
+
+impl Item {
+    /// 하지 못한 것을 다시 할 때의 자리. 한번 바꾸기로 한 것은 또 묻지 않는다.
+    pub fn again(&self, node: &Node) -> Target {
+        let to = node.to.clone();
+        if self.over || node.replace {
+            Target::Over(to)
+        } else {
+            Target::Exactly(to)
+        }
+    }
 }
 
 #[derive(Default)]
@@ -101,7 +115,7 @@ impl Pair {
             Target::Into(dir) if paths::is_remote(&self.from) && !paths::is_remote(dir) => {
                 dir.join(near_name(&paths::file_name(&self.from)))
             }
-            Target::Into(dir) => dir.join(self.from.file_name().unwrap_or_default()),
+            Target::Into(dir) => paths::child(dir, self.from.file_name().unwrap_or_default()),
             Target::Exactly(to) | Target::Over(to) => to.clone(),
         }
     }
@@ -158,7 +172,7 @@ impl<'a> Planner<'a> {
         if pair.finish {
             let mut nodes = Vec::new();
             self.finish(from, &to, &about, &mut nodes)?;
-            return Ok(Some(Item { from: from.clone(), to, across: true, far, nodes }));
+            return Ok(Some(Item { from: from.clone(), to, across: true, far, over: false, nodes }));
         }
         let across = self.mode == Mode::Move && self.volumes.of(from) != self.volumes.of(&dir);
         if far && (across || self.mode == Mode::Copy) {
@@ -193,14 +207,15 @@ impl<'a> Planner<'a> {
         } else {
             self.transfer(from, &to, &about, far, &mut nodes)?;
         }
-        if matches!(pair.to, Target::Over(_)) {
+        let over = matches!(pair.to, Target::Over(_));
+        if over {
             // 바꾸기로 하고 시킨 일이라 다시 묻지 않는다.
             for node in &mut nodes {
                 node.replace = node.conflict.take().is_some_and(|id| self.plan.conflicts[id as usize].can_replace);
             }
             self.plan.conflicts.truncate(asked);
         }
-        Ok(Some(Item { from: from.clone(), to, across, far, nodes }))
+        Ok(Some(Item { from: from.clone(), to, across, far, over, nodes }))
     }
 
     fn is_taken(&self, path: &Path) -> bool {
@@ -309,14 +324,16 @@ impl Plan {
         for item in &mut self.items {
             let mut kept: Vec<Node> = Vec::with_capacity(item.nodes.len());
             let mut skipped: Vec<PathBuf> = Vec::new();
-            let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+            // 새 이름을 얻은 폴더. 옮기기 전의 자리, 가려던 자리, 갈 자리
+            let mut moved: Vec<(PathBuf, PathBuf, PathBuf)> = Vec::new();
             for mut node in std::mem::take(&mut item.nodes) {
                 if skipped.iter().any(|dir| node.from.starts_with(dir)) {
                     continue;
                 }
-                // 이름을 바꾼 폴더 안의 항목은 새 이름을 따라간다.
-                if let Some((from, to)) = moved.iter().rev().find(|(from, _)| node.from.starts_with(from)) {
-                    node.to = to.join(node.from.strip_prefix(from).unwrap_or(&node.from));
+                // 이름을 바꾼 폴더 안의 항목은 새 이름을 따라간다. 서버에 있던 이름은 이미 고쳐 두었으므로 가려던 자리에서 옮긴다.
+                let planned = node.to.clone();
+                if let Some((_, old, new)) = moved.iter().rev().find(|(from, ..)| node.from.starts_with(from)) {
+                    node.to = paths::rebase(&planned, old, new).unwrap_or(planned.clone());
                 }
                 if let Some(id) = node.conflict.take() {
                     let Conflict { can_replace, source, .. } = &self.conflicts[id as usize];
@@ -329,7 +346,7 @@ impl Plan {
                             node.to = paths::free_name(&dir, &name, source.is_dir, &is_taken);
                             taken.insert(paths::key(&node.to));
                             if node.kind == NodeKind::Dir {
-                                moved.push((node.from.clone(), node.to.clone()));
+                                moved.push((node.from.clone(), planned, node.to.clone()));
                             }
                         }
                         _ => {
@@ -354,5 +371,41 @@ impl Plan {
     /// 내용을 실제로 옮겨 적는 일이 있는지. 자리만 바꾸는 일은 바로 끝난다.
     pub fn writes_data(&self) -> bool {
         self.items.iter().flat_map(|i| &i.nodes).any(|n| matches!(n.kind, NodeKind::File | NodeKind::Finish))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ops::SystemVolumes;
+
+    /// 폴더를 따로 두기로 하면 안의 것도 새 폴더로 간다. 그때도 이 컴퓨터에서 쓸 수 있게 고친 이름이어야 한다.
+    #[test]
+    fn what_is_inside_a_kept_folder_keeps_the_name_it_was_given() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("일"), "폴더가 아닌 것").unwrap();
+        let far = Path::new("sftp://nas/일");
+        let node =
+            |from: PathBuf, to: PathBuf, kind, conflict| Node { from, to, kind, size: 0, replace: false, conflict };
+        let to = tmp.path().join("일");
+        let about = About { what: What::Dir, size: 0, modified: 0 };
+        let conflict = Conflict { id: 0, source: about.brief(far), target: about.brief(&to), can_replace: false };
+        let nodes = vec![
+            node(far.into(), to.clone(), NodeKind::Dir, Some(0)),
+            node(paths::child(far, "안"), to.join("안"), NodeKind::Dir, None),
+            node(
+                paths::child(&far.join("안"), "회의 12:30.txt"),
+                to.join("안").join("회의 12_30.txt"),
+                NodeKind::File,
+                None,
+            ),
+        ];
+        let item = Item { from: far.into(), to, across: false, far: true, over: false, nodes };
+        let mut plan = Plan { items: vec![item], conflicts: vec![conflict], ..Plan::default() };
+        let quit = || false;
+        plan.decide(&[Decision { id: 0, choice: ConflictChoice::KeepBoth }], &Eyes::new(&SystemVolumes, &quit));
+        let to: Vec<_> = plan.items[0].nodes.iter().map(|node| node.to.clone()).collect();
+        let new = tmp.path().join("일 (2)");
+        assert_eq!(to, [new.clone(), new.join("안"), new.join("안").join("회의 12_30.txt")]);
     }
 }

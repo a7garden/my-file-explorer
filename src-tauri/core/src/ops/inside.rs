@@ -1,9 +1,10 @@
 //! 압축 파일 안을 폴더처럼 본다. `C:\자료.zip\사진\바다.jpg`처럼, 압축 파일의 이름을 폴더 이름처럼 이어 적은 경로를 쓴다.
 //!
 //! 보고 꺼내기만 하고 압축 파일은 고치지 않는다. 파일을 열거나 미리 볼 때는 그 파일만 앱의 폴더에 꺼내 둔다. 거기서 고친 것은
-//! 압축 파일에 들어가지 않으므로 읽기 전용으로 두어, 다른 이름으로 저장하게 한다. 꺼내 둔 것은 앱을 닫거나 다시 켤 때 치운다.
+//! 압축 파일에 들어가지 않으므로 읽기 전용으로 두어, 다른 이름으로 저장하게 한다. 꺼내 둔 것은 앱을 닫거나 다시 켤 때 치우고,
+//! 사용자가 그 옆에 저장한 것은 남긴다.
 
-use super::archive::Unpack;
+use super::{archive::Unpack, clear, clear_but, saved_in};
 use crate::{
     archive::{names::is_archive, stamp, Contents, Key, Package, Stamp},
     error::{AppError, At, ErrorCode, Result},
@@ -11,14 +12,15 @@ use crate::{
     model::Entry,
     paths, platform,
     secret::Secret,
+    store::now_ms,
 };
 use parking_lot::{Mutex, MutexGuard};
 use std::{
     collections::{BTreeMap, HashMap, VecDeque},
-    fs, io, iter,
+    fs, iter,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc,
     },
     time::{Duration, SystemTime},
@@ -63,6 +65,8 @@ pub struct Archives {
     taken: Mutex<Vec<Taken>>,
     /// 다른 프로그램에 넘긴 폴더와 그 크기. 아직 붙여넣는 중일 수 있어 앱을 닫아도 두고, 너무 많아지면 오래된 것부터 치운다
     handed: Mutex<VecDeque<(PathBuf, u64)>>,
+    /// 지난번에 꺼내 둔 것 옆에 사용자가 저장한 것
+    saved: Mutex<Vec<PathBuf>>,
     next: AtomicU64,
 }
 
@@ -82,6 +86,8 @@ struct Opened {
     file: PathBuf,
     stamp: Stamp,
     is_random: bool,
+    /// 풀 수 없는 것이 있는데 아직 알리지 않았다
+    is_partial: AtomicBool,
     /// 맨 앞이 압축 파일 자신이다
     nodes: Vec<Node>,
     lock: Mutex<Lock>,
@@ -137,9 +143,9 @@ fn grow(contents: &Contents) -> Vec<Node> {
                 Node { is_dir: false, size, modified, is_locked, reach, ..Node::folder(name, at) }
             };
             at = match nodes[at].inside.get(&key).copied() {
-                Some(found) if nodes[found].is_dir == is_dir => found,
-                // 이름이 같은 파일과 폴더가 함께 들었으면 폴더를 보여 준다. 다 풀면 둘 다 나온다.
-                Some(found) if is_dir => {
+                Some(found) if is_dir && nodes[found].is_dir => found,
+                // 이름이 같은 파일과 폴더가 함께 들었으면 폴더를, 파일이 둘이면 나중 것을 보여 준다. 다 풀면 둘 다 나온다.
+                Some(found) if is_dir || !nodes[found].is_dir => {
                     nodes[found] = made;
                     found
                 }
@@ -287,18 +293,49 @@ pub fn check_dest(dir: &Path) -> Result<()> {
     split(dir).map_or(Ok(()), |_| Err(cannot_change(dir)))
 }
 
+/// 다른 프로그램에 넘긴 때를 적어 두는 빈 파일. 꺼내 둔 폴더의 옆에 둔다.
+fn stamp_of(dir: &Path) -> PathBuf {
+    dir.with_extension("out")
+}
+
+/// 넘긴 뒤에 사용자가 거기에 저장한 것. 고친 때를 넘긴 때와 견주어 안다.
+fn saved_since(dir: &Path) -> Vec<PathBuf> {
+    let handed = fs::metadata(stamp_of(dir)).and_then(|about| about.modified());
+    let (Ok(handed), now) = (handed, SystemTime::now()) else { return Vec::new() };
+    // 압축 파일에 앞날로 적혀 있던 것은 저장한 것이 아니다.
+    saved_in(dir, &|_, about| !about.modified().is_ok_and(|at| at > handed && at <= now))
+}
+
 impl Archives {
     /// `dir`은 이 앱만 쓰는 폴더여야 한다. 전에 꺼내 두고 치우지 못한 것부터 치운다.
     pub fn new(dir: PathBuf) -> Self {
-        clear(&dir);
+        let mut saved = Vec::new();
+        for dir in paths::items(&dir).map(|item| item.path()).filter(|path| path.is_dir()) {
+            let mine = saved_since(&dir);
+            clear_but(&dir, &mine);
+            saved.extend(mine);
+        }
+        for stamp in paths::items(&dir).map(|item| item.path()).filter(|path| !path.is_dir()) {
+            if !stamp.with_extension("").is_dir() {
+                let _ = platform::remove_file(&stamp);
+            }
+        }
+        let _ = platform::remove_dir(&dir);
         Self {
             dir,
             opened: Mutex::default(),
             secrets: Mutex::default(),
             taken: Mutex::default(),
             handed: Mutex::default(),
-            next: AtomicU64::new(1),
+            saved: Mutex::new(saved),
+            // 남긴 폴더와 이름이 겹치지 않게 한다.
+            next: AtomicU64::new(now_ms() as u64),
         }
+    }
+
+    /// 지난번에 꺼내 둔 것 옆에 사용자가 저장한 것. 한 번 가져가면 비어 있다.
+    pub fn take_saved(&self) -> Vec<PathBuf> {
+        std::mem::take(&mut self.saved.lock())
     }
 
     /// 앱을 닫을 때 부른다. 다른 프로그램에 넘긴 것은 아직 쓰고 있을 수 있어, 다음에 켤 때 치운다.
@@ -348,6 +385,7 @@ impl Archives {
             file: file.to_path_buf(),
             stamp: now,
             is_random: package.is_random(),
+            is_partial: contents.is_partial().into(),
             nodes: grow(&contents),
             lock: Mutex::default(),
             real: Mutex::default(),
@@ -392,6 +430,12 @@ impl Archives {
         Ok(Some(inside.map(|at| opened.entry(*at, &base.join(&opened.nodes[*at].name))).collect()))
     }
 
+    /// 풀 수 없는 것이 있어 다 보이지 않는 압축 파일인지. 한 번 알린 것은 다시 말하지 않는다.
+    pub fn is_partial(&self, dir: &Path) -> bool {
+        let spot = self.find(dir, true, &|| false).ok().flatten();
+        spot.is_some_and(|Spot { opened, .. }| opened.is_partial.swap(false, Ordering::Relaxed))
+    }
+
     /// 안에 든 것 하나. 압축 파일 자신은 보통 파일이라 `None`이다.
     pub fn entry(&self, path: &Path) -> Result<Option<Entry>> {
         Ok(self.find(path, false, &|| false)?.map(|Spot { opened, at }| opened.entry(at, &opened.path(at))))
@@ -419,7 +463,10 @@ impl Archives {
         }
         let real = self.real(path, Care::Asked, &|| false)?;
         for taken in self.taken.lock().iter_mut().filter(|taken| real.starts_with(&taken.dir)) {
-            taken.is_used = true;
+            // 다시 열 때 고쳐 적으면, 그 앞에 저장한 것을 꺼내 둔 것으로 잘못 안다.
+            if !std::mem::replace(&mut taken.is_used, true) {
+                let _ = fs::write(stamp_of(&taken.dir), "");
+            }
         }
         Ok(real)
     }
@@ -450,7 +497,8 @@ impl Archives {
         let dir = self.new_dir()?;
         let made = opened.order(&[*at], dir.clone(), self.secrets(), care).and_then(|order| order.now(quit));
         let path = match made {
-            Ok(made) => made.into_iter().next().ok_or_else(|| AppError::other("압축 파일에서 꺼내지 못했습니다")),
+            // 이름이 같은 것이 둘이면 둘 다 꺼내진다. 목록에 보이는 것은 나중 것이다.
+            Ok(made) => made.into_iter().last().ok_or_else(|| AppError::other("압축 파일에서 꺼내지 못했습니다")),
             Err(error) => Err(error),
         };
         let path = path.map_err(|error| {
@@ -513,10 +561,11 @@ impl Archives {
         for order in orders {
             out.extend(order.now(quit).inspect_err(|_| clear(&dir))?);
         }
+        let _ = fs::write(stamp_of(&dir), "");
         let mut handed = self.handed.lock();
         handed.push_back((dir, size));
         while handed.iter().map(|(_, size)| size).sum::<u64>() > ROOM {
-            handed.pop_front().into_iter().for_each(|(old, _)| clear(&old));
+            handed.pop_front().into_iter().for_each(|(old, _)| clear_but(&old, &saved_since(&old)));
         }
         Ok(Some(out))
     }
@@ -534,22 +583,11 @@ fn wait<'a>(turn: &'a Mutex<()>, quit: &dyn Fn() -> bool) -> Result<MutexGuard<'
     }
 }
 
-/// 폴더째 치운다. 다른 프로그램이 쓰고 있는 것은 남는다.
-pub(crate) fn clear(dir: &Path) {
-    for item in paths::items(dir) {
-        match item.file_type() {
-            Ok(kind) if kind.is_dir() => clear(&item.path()),
-            _ => _ = platform::remove_file(&item.path()),
-        }
-    }
-    let _: io::Result<()> = platform::remove_dir(dir);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::archive::{
-        samples::{egg, every, seven_z, How, Item},
+        samples::{egg, every, gz, seven_z, tar, How, Item},
         tests::{raw, zip_of},
     };
     use std::time::Instant;
@@ -713,6 +751,34 @@ mod tests {
     }
 
     #[test]
+    fn what_was_saved_beside_what_was_taken_out_is_not_cleared() {
+        let lab = Lab::new();
+        lab.put("묶음.zip", zip_of(&TREE.map(|(name, data)| raw(name, data))));
+        let open = || lab.archives.open_outside(&lab.at("묶음.zip/글.txt")).unwrap();
+        // 파일에 적히는 때는 촘촘하지 않다.
+        let save = |path: &Path| {
+            std::thread::sleep(Duration::from_millis(40));
+            fs::write(path, "저장한 것").unwrap();
+        };
+        let mine = open().with_file_name("글 (고침).txt");
+        save(&mine);
+        let opened = open();
+        let handed = lab.archives.hand_out(vec![lab.at("묶음.zip/사진")], &|| false).unwrap().unwrap().remove(0);
+        save(&handed.join("바다.jpg"));
+        lab.archives.close();
+
+        let next = Archives::new(lab.at("꺼낸 것"));
+        let mut saved = next.take_saved();
+        saved.sort();
+        assert_eq!(saved, [mine, handed.join("바다.jpg")]);
+        assert!(saved.iter().all(|path| path.exists()) && !opened.exists() && !handed.join("안").exists());
+        assert!(next.take_saved().is_empty());
+        // 새로 꺼내는 것은 남긴 것과 섞이지 않는다.
+        let fresh = next.open_outside(&lab.at("묶음.zip/글.txt")).unwrap();
+        assert_eq!(paths::items(fresh.parent().unwrap()).count(), 1);
+    }
+
+    #[test]
     fn big_things_are_not_unpacked_in_passing() {
         let lab = Lab::new();
         let film = vec![7; GLANCE as usize];
@@ -741,6 +807,49 @@ mod tests {
         assert_eq!(fs::read(photos.join("안").join("산.jpg")).unwrap(), b"mountain");
         // 넘겨받은 쪽에서는 보통 파일이라야 한다.
         assert!(!fs::metadata(photos.join("글.txt")).unwrap().permissions().readonly());
+    }
+
+    /// 다른 프로그램에 넘길 때는 무엇이 빠졌는지 알릴 길이 없다.
+    #[test]
+    fn nothing_is_handed_out_with_something_missing() {
+        let lab = Lab::new();
+        let whole = tar(&[("일/a.txt", b"1"), ("일/b.txt", b"2")]);
+        lab.put("일.tar.gz", gz(&whole[..1100]));
+        assert_eq!(lab.names("일.tar.gz/일"), ["a.txt"]);
+        let out = |path: &str| lab.archives.hand_out(vec![lab.at(path)], &|| false);
+        assert_eq!(out("일.tar.gz/일").unwrap_err().message, "여기부터 손상되어 읽을 수 없습니다");
+        assert_eq!(out("일.tar.gz/일/a.txt").unwrap().unwrap().len(), 1);
+        assert_eq!(fs::read(lab.real("일.tar.gz/일/a.txt").unwrap()).unwrap(), b"1");
+    }
+
+    /// 나눈 것은 고른 것이 그대로여도 다른 조각이 바뀔 수 있다.
+    #[test]
+    fn the_list_is_read_again_when_any_piece_changes() {
+        let lab = Lab::new();
+        let put = |name: &str, bytes: &[u8]| {
+            for (at, part) in bytes.chunks(1536).enumerate() {
+                lab.put(&format!("{name}.{:03}", at + 1), part);
+            }
+        };
+        for (name, is_pressed) in [("일.tar", false), ("일.tgz", true)] {
+            let made = |last: &str| {
+                let noise: Vec<u8> = (0..3000u32).map(|n| (n.wrapping_mul(2_654_435_761) >> 13) as u8).collect();
+                let whole = tar(&[("a.bin", &noise), (last, b"2")]);
+                if is_pressed {
+                    gz(&whole)
+                } else {
+                    whole
+                }
+            };
+            put(name, &made("b.txt"));
+            let first = format!("{name}.001");
+            assert_eq!(lab.names(&first), ["a.bin", "b.txt"]);
+            let then = fs::metadata(lab.at(&first)).unwrap().modified().unwrap();
+            put(name, &made("c.txt"));
+            // 앞의 조각은 크기도 날짜도 그대로다.
+            fs::File::options().write(true).open(lab.at(&first)).unwrap().set_modified(then).unwrap();
+            assert_eq!(lab.names(&first), ["a.bin", "c.txt"], "{name}");
+        }
     }
 
     #[test]

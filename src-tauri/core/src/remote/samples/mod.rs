@@ -61,8 +61,28 @@ pub struct Ways {
     pub takes_guests: AtomicBool,
     /// 이 키로도 들어갈 수 있다(SHA-256 지문)
     pub key: Mutex<Option<String>>,
+    /// 비밀번호를 받고는 말없이 끊는다. SFTP 서버만 본다
+    pub cuts_login: AtomicBool,
+    /// 비밀번호를 받고는 아무 말이 없다. SFTP 서버만 본다
+    pub stalls_login: AtomicBool,
+    /// 보는 것은 누구나 할 수 있고, 바꾸려면 로그인해야 한다. WebDAV 서버만 본다
+    pub shows_all: AtomicBool,
+    /// 이 주소로 가라고 한다. WebDAV 서버만 본다
+    pub sends_to: Mutex<Option<String>>,
+    /// 내용을 반만 보내고 아무 말이 없다. WebDAV 서버만 본다
+    pub stalls_midway: AtomicBool,
     /// 받은 것을 적을 자리가 없다
     pub is_full: AtomicBool,
+    /// 파일의 크기를 물어도 모르는 명령이라고 한다. 오래된 FTP 서버만 본다
+    pub knows_little: AtomicBool,
+    /// 이어 주고받기와 덮어쓰기를 막아 두었다. FTP 서버만 본다
+    pub starts_over: AtomicBool,
+    /// 맨 위 폴더에 있지도 않으면서 있다고 적는 이름
+    pub odd_names: Mutex<Vec<&'static str>>,
+    /// 폴더의 목록을 보낸 횟수
+    pub listed: AtomicUsize,
+    /// 꺼져 있는 동안 누가 접속하려고 한 횟수
+    pub knocked: AtomicUsize,
 }
 
 impl Ways {
@@ -90,6 +110,15 @@ impl Ways {
 
     fn is_welcome(&self, user: &str, password: &str) -> bool {
         (user, password) == (USER, PASSWORD) || user == "anonymous" && self.takes_guests.load(Ordering::Relaxed)
+    }
+
+    /// `path`가 맨 위 폴더면 있다고 우기는 이름들
+    fn odd_names(&self, path: &str) -> Vec<&'static str> {
+        if path.trim_matches('/').is_empty() {
+            self.odd_names.lock().clone()
+        } else {
+            Vec::new()
+        }
     }
 
     /// `/사진/바다.jpg`가 있는 진짜 자리
@@ -137,6 +166,7 @@ fn serve(ways: Arc<Ways>, work: impl Fn(TcpStream, Arc<Ways>) + Send + Sync + 's
     thread::spawn(move || {
         for stream in door.incoming().flatten() {
             if ways.is_down.load(Ordering::Relaxed) {
+                ways.knocked.fetch_add(1, Ordering::Relaxed);
                 continue;
             }
             let (ways, work) = (ways.clone(), work.clone());
@@ -158,7 +188,17 @@ impl Host {
             asks_code: AtomicBool::new(false),
             takes_guests: AtomicBool::new(false),
             key: Mutex::new(None),
+            cuts_login: AtomicBool::new(false),
+            stalls_login: AtomicBool::new(false),
+            shows_all: AtomicBool::new(false),
+            sends_to: Mutex::default(),
+            stalls_midway: AtomicBool::new(false),
             is_full: AtomicBool::new(false),
+            knows_little: AtomicBool::new(false),
+            starts_over: AtomicBool::new(false),
+            odd_names: Mutex::default(),
+            listed: AtomicUsize::new(0),
+            knocked: AtomicUsize::new(0),
         });
         let shared = ways.clone();
         let (scheme, port) = match kind {

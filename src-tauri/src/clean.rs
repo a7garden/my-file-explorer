@@ -5,6 +5,7 @@ use explorer_core::{
     clean::Scan,
     error::{AppError, Result},
     model::{CleanView, DiskKind},
+    ops::Picks,
     paths, platform,
 };
 use std::time::Duration;
@@ -44,11 +45,12 @@ pub fn clean_forget<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64) 
 }
 
 /// 보여 준 것 가운데 고른 것을 지운다. 다시 생기는 것은 바로, 내 파일은 휴지통으로 보낸다.
+/// `seen`은 고를 때 화면이 어디까지 가져갔는지다.
 #[tauri::command]
-pub fn clean<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64, picks: Vec<u32>) -> Result<()> {
+pub fn clean<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64, picks: Vec<u32>, seen: u32) -> Result<()> {
     let scan = app.engine.scans.get(window.label(), id);
     let scan = scan.ok_or_else(|| AppError::other("찾아 둔 것이 없어 다시 찾아야 합니다"))?;
-    app.engine.clean(window.label(), scan, picks);
+    app.engine.clean(window.label(), scan, Picks { ids: picks, seen });
     Ok(())
 }
 

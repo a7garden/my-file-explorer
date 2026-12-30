@@ -35,6 +35,11 @@ pub fn flags(name: &str, meta: &Metadata) -> Flags {
     Flags { hidden: name.starts_with('.'), system: false, read_only: meta.permissions().readonly() }
 }
 
+/// 어느 디스크의 몇 번째 파일인지. 경로가 달라도 이것이 같으면 한 파일이다.
+pub fn file_number(path: &Path) -> Option<(u64, u64)> {
+    fs::metadata(path).ok().map(|meta| (meta.dev(), meta.ino()))
+}
+
 /// 내용이 인터넷에만 있는지
 pub fn is_online(_meta: &Metadata) -> bool {
     false

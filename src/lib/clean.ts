@@ -186,15 +186,17 @@ export interface Block {
   open: boolean;
 }
 
-/** 이 자리에 보일 갈래. 찾는 말이 있으면 맞는 것이 든 갈래만 펼쳐서 보여 주고, `tidied`면 찾아봐도 없던 갈래를 치운다. */
+/**
+ * 이 자리에 보일 갈래. 찾는 말이 있으면 맞는 것이 든 갈래만 펼쳐서 보여 주고, `tidied`면 찾아봐도 없던 갈래를 치운다.
+ * 없는 것이 하나뿐이면 그대로 둔다. 한 줄로 모아도 줄 수가 같은데 아래의 줄만 움직인다.
+ */
 export function blocksOf(groups: Groups, section: SectionKey, look: Look, tidied: boolean): Block[] {
   const filters = look.query.trim() !== '';
-  return SECTIONS[section].kinds.flatMap((kind): Block[] => {
-    const group = sift(groups[kind], look);
-    const isEmpty = !group.items.length;
-    if (isEmpty && (filters || (tidied && !look.searching.includes(kind)))) return [];
-    return [{ group, open: !isEmpty && (filters || look.open.includes(kind)) }];
-  });
+  const all = SECTIONS[section].kinds.map((kind) => sift(groups[kind], look));
+  const none = new Set(all.filter(({ kind, items }) => !items.length && (filters || !look.searching.includes(kind))));
+  const drops = filters || (tidied && none.size > 1);
+  return all.filter((group) => !drops || !none.has(group))
+    .map((group) => ({ group, open: group.items.length > 0 && (filters || look.open.includes(group.kind)) }));
 }
 
 /** 찾아봤지만 없던 갈래를 한 줄로 */

@@ -105,6 +105,10 @@ fn talk(stream: TcpStream, ways: &Ways, tls: Option<&Arc<ServerConfig>>, is_old:
                 // 밖에서 닿지 않는 주소를 알려 주는 서버
                 format!("227 Entering Passive Mode (10,0,0,1,{},{})", port / 256, port % 256)
             }
+            "REST" | "APPE" if ways.starts_over.load(Ordering::Relaxed) => "451 Append/Restart not permitted".into(),
+            "STOR" if ways.starts_over.load(Ordering::Relaxed) && real.exists() => {
+                "550 Overwrite permission denied".into()
+            }
             "REST" => {
                 from = rest.parse().ok()?;
                 "350 ok".into()
@@ -124,10 +128,20 @@ fn talk(stream: TcpStream, ways: &Ways, tls: Option<&Arc<ServerConfig>>, is_old:
                 set_time(&ways.real(path), item.modified as u64 / 1000);
                 "213 ok".into()
             }
+            "SIZE" | "MDTM" if !ways.knows_little.load(Ordering::Relaxed) => match fs::metadata(&real) {
+                Ok(about) if about.is_file() && verb == "SIZE" => format!("213 {}", about.len()),
+                Ok(about) if about.is_file() => format!("213 {}", utc_text(seconds(&real) * 1000)),
+                _ => "550 Could not get file size.".into(),
+            },
             "MLSD" | "LIST" if verb == "LIST" || !is_old => {
+                ways.listed.fetch_add(1, Ordering::Relaxed);
                 let mut text = Vec::new();
                 for entry in fs::read_dir(ways.real(&here)).ok()?.flatten() {
                     let (about, name) = (entry.metadata().ok()?, entry.file_name().to_string_lossy().into_owned());
+                    // 점으로 시작하는 것은 `ls`처럼 빼고 적는 서버가 많다.
+                    if verb == "LIST" && name.starts_with('.') {
+                        continue;
+                    }
                     let line = if verb == "MLSD" {
                         let kind = if about.is_dir() { "dir" } else { "file" };
                         format!(
@@ -141,6 +155,10 @@ fn talk(stream: TcpStream, ways: &Ways, tls: Option<&Arc<ServerConfig>>, is_old:
                     };
                     text.extend(encode(&line));
                     text.extend(b"\r\n");
+                }
+                for name in ways.odd_names(&here) {
+                    let line = if verb == "MLSD" { "type=file;size=1;" } else { "-rw-r--r-- 1 ftp ftp 1 Mar  5  2021" };
+                    text.extend(encode(&format!("{line} {name}\r\n")));
                 }
                 say(&mut wire, b"150 here it comes")?;
                 let mut data = wrap(door.take()?.accept().ok()?.0, tls.filter(|_| is_shut))?;

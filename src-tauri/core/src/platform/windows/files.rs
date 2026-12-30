@@ -88,6 +88,16 @@ pub fn copy_file(from: &Path, to: &Path, progress: &mut dyn FnMut(u64) -> bool) 
     .map_err(io_error)
 }
 
+/// 어느 디스크의 몇 번째 파일인지. 경로가 달라도 이것이 같으면 한 파일이다.
+pub fn file_number(path: &Path) -> Option<(u64, u64)> {
+    let file = OpenOptions::new().access_mode(0).open(exact(path).to_os_string()).ok()?;
+    let mut about = BY_HANDLE_FILE_INFORMATION::default();
+    unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut about) }.ok()?;
+    let number = u64::from(about.nFileIndexHigh) << 32 | u64::from(about.nFileIndexLow);
+    // 번호를 매기지 않는 디스크도 있다.
+    (![0, u64::MAX].contains(&number)).then_some((u64::from(about.dwVolumeSerialNumber), number))
+}
+
 /// 심볼릭 링크와 정션을 가리키는 곳이 아니라 링크 그대로 복사한다.
 pub fn copy_link(from: &Path, to: &Path) -> io::Result<()> {
     const MAX: usize = 16 * 1024;

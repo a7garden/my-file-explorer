@@ -4,6 +4,7 @@
 
 use super::{
     archive::{Pack, Unpack},
+    clean::Picks,
     convert::{Convert, Merge},
     history::{Action, History, Step},
     look::{far_entry, Eyes},
@@ -49,11 +50,19 @@ const SHELF: &str = "shelf";
 pub(super) const PER_FILE: u64 = 64 * 1024;
 const TICK: Duration = Duration::from_millis(100);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Volume {
+    /// 서버에서는 등록한 폴더
     pub root: PathBuf,
     /// 같은 자리에 다른 디스크를 꽂은 것과 구분한다
     pub id: String,
+}
+
+/// 한 디스크인지. 등록한 폴더가 달라도 서버가 같으면 같은 디스크다.
+impl PartialEq for Volume {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && (paths::is_remote(&self.root) || self.root == other.root)
+    }
 }
 
 pub trait Volumes: Send + Sync {
@@ -100,7 +109,7 @@ pub(super) enum Spec {
     Unpack(Vec<Unpack>),
     Pack(Pack),
     Tidy(Arc<Steps>),
-    Clean(Arc<Scan>, Vec<u32>),
+    Clean(Arc<Scan>, Picks),
     Convert(Convert),
     Merge(Merge),
 }
@@ -224,16 +233,18 @@ pub(super) struct Job {
     /// 그만두었을 때 아직 가져오지 않은 것
     left: Mutex<Vec<PathBuf>>,
     /// 옮기는 동안 디스크가 빠진 적이 있는지
-    interrupted: AtomicBool,
+    pub(super) interrupted: AtomicBool,
+    /// 옮기는 동안 서버와 끊긴 적이 있는지
+    pub(super) was_cut: AtomicBool,
     /// 디스크가 빠지면 끝에 한 번 더 읽어 보아야 할 바이트 수
     recheck: AtomicU64,
     /// 빌드 도구가 적은 것
     log: Mutex<Log>,
     /// 끝나면 부를 것. 모두 했으면 참을 넘긴다
-    then: Mutex<Option<Then>>,
+    then: Option<Then>,
 }
 
-type Then = Box<dyn FnOnce(bool) + Send>;
+type Then = Arc<dyn Fn(bool) + Send + Sync>;
 
 impl Job {
     fn is_over(&self) -> bool {
@@ -325,10 +336,10 @@ impl Engine {
         window: &str,
         from: PathBuf,
         to: PathBuf,
-        then: impl FnOnce(bool) + Send + 'static,
+        then: impl Fn(bool) + Send + Sync + 'static,
     ) -> u64 {
         let spec = Spec::Transfer(Mode::Copy, vec![Pair { from, to: Target::Over(to), finish: false }]);
-        self.launch_then(window, JobKind::Copy, spec, Vec::new(), Some(Box::new(then)))
+        self.launch_then(window, JobKind::Copy, spec, Vec::new(), Some(Arc::new(then)))
     }
 
     /// 자주 옮기는 폴더로 적어 둔다. 서버는 접속해 있을 때만 열려서 적지 않는다.
@@ -466,7 +477,7 @@ impl Engine {
             self.publish();
             return None;
         };
-        Some(self.launch(&window, job.kind, spec, taken))
+        Some(self.launch_then(&window, job.kind, spec, taken, job.then.clone()))
     }
 
     /// 권한이 없어 실패한 것만 모아 Windows의 관리자 확인 창을 거쳐 이어서 한다.
@@ -578,10 +589,11 @@ impl Engine {
         self.launch(window, kind, spec, Vec::new())
     }
 
-    fn volumes_of<'a>(&self, paths: impl Iterator<Item = &'a PathBuf>) -> Vec<Volume> {
-        let mut volumes = Vec::new();
+    /// 이어져 있어야 하는 곳. 한 서버라도 따로 접속해 둔 폴더는 저마다 본다.
+    fn volumes_of<'a>(&self, paths: impl Iterator<Item = &'a Path>) -> Vec<Volume> {
+        let mut volumes: Vec<Volume> = Vec::new();
         for volume in paths.map(|path| self.volumes.of(path)) {
-            if !volumes.contains(&volume) {
+            if !volumes.iter().any(|known| *known == volume && known.root == volume.root) {
                 volumes.push(volume);
             }
         }
@@ -606,13 +618,7 @@ impl Engine {
         let (count, first) = match &spec {
             Spec::Transfer(_, pairs) => {
                 dest = pairs.last().map(|pair| paths::display(pair.dir()));
-                for pair in pairs {
-                    for volume in [self.volumes.of(&pair.from), self.volumes.of(pair.dir())] {
-                        if !volumes.contains(&volume) {
-                            volumes.push(volume);
-                        }
-                    }
-                }
+                volumes = self.volumes_of(pairs.iter().flat_map(|pair| [&*pair.from, pair.dir()]));
                 (pairs.len(), pairs.first().map(|p| paths::file_name(&p.from)))
             }
             Spec::Trash(list) | Spec::Delete(list) => (list.len(), list.first().map(|p| paths::file_name(p))),
@@ -630,29 +636,29 @@ impl Engine {
             }
             Spec::Unpack(list) => {
                 dest = list.first().map(|one| paths::display(&one.dest));
-                volumes = self.volumes_of(list.iter().flat_map(|one| [&one.zip, &one.dest]));
+                volumes = self.volumes_of(list.iter().flat_map(|one| [&*one.zip, &*one.dest]));
                 (list.iter().map(Unpack::count).sum(), list.first().map(Unpack::name))
             }
             Spec::Pack(Pack { items, dest: to, .. })
             | Spec::Convert(Convert { items, dest: to, .. })
             | Spec::Merge(Merge { items, dest: to, .. }) => {
                 dest = Some(paths::display(to));
-                volumes = self.volumes_of(items.iter().chain([to]));
+                volumes = self.volumes_of(items.iter().chain([to]).map(|path| &**path));
                 (items.len(), items.first().map(|item| paths::file_name(item)))
             }
             Spec::Tidy(steps) => {
                 volumes.push(self.volumes.of(&steps.root));
                 (1, Some(paths::file_name(&steps.root)))
             }
-            Spec::Clean(scan, ids) => {
+            Spec::Clean(scan, picks) => {
                 volumes.push(self.volumes.of(scan.root()));
-                (ids.len(), None)
+                (picks.ids.len(), None)
             }
         };
         if matches!(spec, Spec::Trash(_) | Spec::Delete(_) | Spec::Apply(..)) {
             // 서버에서 하는 일은 끊겼을 때 이어질 때까지 기다린다.
             let far: Vec<PathBuf> = spec.changed().into_iter().filter(|path| paths::is_remote(path)).collect();
-            volumes = self.volumes_of(far.iter());
+            volumes = self.volumes_of(far.iter().map(|path| &**path));
         }
         let build = match &spec {
             Spec::Build(order) => Some(BuildProgress {
@@ -703,9 +709,10 @@ impl Engine {
             shelved,
             left,
             interrupted: AtomicBool::new(false),
+            was_cut: AtomicBool::new(false),
             recheck: AtomicU64::new(0),
             log: Mutex::default(),
-            then: Mutex::new(then),
+            then,
         });
         {
             let mut jobs = self.jobs.lock();
@@ -1008,7 +1015,7 @@ impl Engine {
         let is_done = result.is_ok();
         // 마무리하다가 멈추어도 작업은 끝난 것이다. 하는 중으로 남으면 앱을 닫지도 업데이트하지도 못한다.
         let _ = guarded(|| self.settle(job, actions, is_done));
-        if let Some(then) = job.then.lock().take() {
+        if let Some(then) = &job.then {
             let is_whole = is_done && job.view.lock().failures.is_empty();
             let _ = guarded(|| then(is_whole));
         }
@@ -1061,7 +1068,7 @@ impl Engine {
             Spec::Convert(order) => self.run_convert(job, order, actions),
             Spec::Merge(order) => self.run_merge(job, order, actions),
             Spec::Tidy(steps) => self.run_tidy(job, steps, actions),
-            Spec::Clean(scan, ids) => self.run_clean(job, scan, ids, actions),
+            Spec::Clean(scan, picks) => self.run_clean(job, scan, picks, actions),
         }
     }
 
@@ -1230,8 +1237,15 @@ impl Engine {
             if error.code == ErrorCode::Cancelled || self.cancelled(job) {
                 return Err(Flow::Cancelled);
             }
-            if job.volumes.iter().any(|v| !self.volumes.alive(v)) {
-                self.doubt(job);
+            let gone: Vec<&Volume> = job.volumes.iter().filter(|volume| !self.volumes.alive(volume)).collect();
+            if !gone.is_empty() {
+                if gone.iter().any(|volume| paths::is_remote(&volume.root)) {
+                    job.was_cut.store(true, Ordering::Relaxed);
+                }
+                // 서버만 끊겼으면 디스크에 적어 둔 것은 그대로다.
+                if gone.iter().any(|volume| !paths::is_remote(&volume.root)) {
+                    self.doubt(job);
+                }
                 self.phase(job, JobPhase::Disconnected);
                 while job.volumes.iter().any(|v| !self.volumes.alive(v)) {
                     self.nap(job)?;
@@ -1370,6 +1384,7 @@ impl Engine {
     fn run_item(&self, job: &Job, item: &Item, mode: Mode, actions: &mut Vec<Action>) -> Result<(), Flow> {
         let _released = (mode == Mode::Move).then(|| self.release(&item.from));
         job.interrupted.store(false, Ordering::Relaxed);
+        job.was_cut.store(false, Ordering::Relaxed);
         let files = item.nodes.iter().filter(|node| mode == Mode::Move && node.kind == NodeKind::File);
         job.recheck.store(files.map(|node| node.size).sum(), Ordering::Relaxed);
         let fresh = !paths::exists(&item.to);
@@ -1460,11 +1475,8 @@ impl Engine {
                         broken.push(&node.from);
                     }
                     self.fail(job, &node.from, error);
-                    job.retry.lock().push(Pair {
-                        from: node.from.clone(),
-                        to: Target::Exactly(node.to.clone()),
-                        finish: node.kind == NodeKind::Finish,
-                    });
+                    let (from, to) = (node.from.clone(), item.again(node));
+                    job.retry.lock().push(Pair { from, to, finish: node.kind == NodeKind::Finish });
                 }
                 Err(Flow::Cancelled) => {
                     if item.across && item.far {
@@ -1483,10 +1495,18 @@ impl Engine {
         }
 
         if item.far {
-            actions.append(&mut log);
             if mode == Mode::Move && item.across {
-                return self.far_finish(job, item, &sent, complete, actions);
+                let sure = match self.far_make_sure(job, &sent) {
+                    Ok(sure) => sure,
+                    Err(flow) => {
+                        self.far_roll_back(&sent, &new_dirs, &log);
+                        return Err(flow);
+                    }
+                };
+                actions.append(&mut log);
+                return self.far_finish(job, item, &sure, complete && sure.len() == sent.len(), actions);
             }
+            actions.append(&mut log);
             if mode == Mode::Move {
                 self.drop_dirs(job, item);
             }

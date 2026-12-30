@@ -19,16 +19,31 @@ use std::{
     sync::Arc,
 };
 
+/// 화면에서 고른 것
+#[derive(Debug, Clone)]
+pub struct Picks {
+    /// 찾은 것의 번호
+    pub ids: Vec<u32>,
+    /// 화면이 어디까지 보여 주었는지
+    pub seen: u32,
+}
+
 impl Engine {
-    /// `ids`는 화면에 보여 준 것의 번호다.
-    pub fn clean(self: &Arc<Self>, window: &str, scan: Arc<Scan>, ids: Vec<u32>) -> u64 {
-        self.start(window, Spec::Clean(scan, ids))
+    /// 찾아 둔 것 가운데 고른 것을 지운다.
+    pub fn clean(self: &Arc<Self>, window: &str, scan: Arc<Scan>, picks: Picks) -> u64 {
+        self.start(window, Spec::Clean(scan, picks))
     }
 
-    pub(super) fn run_clean(&self, job: &Job, scan: &Scan, ids: &[u32], actions: &mut Vec<Action>) -> Result<(), Flow> {
+    pub(super) fn run_clean(
+        &self,
+        job: &Job,
+        scan: &Scan,
+        picks: &Picks,
+        actions: &mut Vec<Action>,
+    ) -> Result<(), Flow> {
         let mut cleaned = Cleaned::default();
-        let result = self.clean_up(job, scan, ids, &mut cleaned, actions);
-        scan.settle(ids);
+        let result = self.clean_up(job, scan, picks, &mut cleaned, actions);
+        scan.settle(&picks.ids);
         job.view.lock().cleaned = Some(cleaned);
         result
     }
@@ -37,12 +52,12 @@ impl Engine {
         &self,
         job: &Job,
         scan: &Scan,
-        ids: &[u32],
+        picks: &Picks,
         cleaned: &mut Cleaned,
         actions: &mut Vec<Action>,
     ) -> Result<(), Flow> {
         let (mut pieces, mut binned, mut mine) = (Vec::new(), HashSet::new(), Vec::new());
-        for what in scan.take(ids) {
+        for what in scan.take(&picks.ids, picks.seen) {
             self.checkpoint(job)?;
             match what {
                 // 찾은 뒤에 그 프로그램을 켰을 수도 있다.
@@ -54,7 +69,7 @@ impl Engine {
                         pieces.extend(found);
                     }
                 }
-                What::Binned(ids) => binned.extend(ids.iter().cloned()),
+                What::Binned(list) => binned.extend(list.iter().map(|(id, _)| id.clone())),
                 What::Mine(one) => mine.push(one),
             }
         }
@@ -155,8 +170,13 @@ fn check(one: &Mine, tick: transfer::Progress) -> Result<()> {
     if one.kind == CleanKind::Archive && !is_unpacked(&one.path) {
         return Err(changed("풀어 둔 것이 달라져서 그대로 두었습니다"));
     }
-    match &one.keep {
-        Some(keep) => transfer::verify(keep, &one.path, tick),
-        None => Ok(()),
+    if one.is_awake() {
+        return Err(changed("다시 쓰는 프로젝트의 것이라 그대로 두었습니다"));
     }
+    let Some(keep) = &one.keep else { return Ok(()) };
+    let number = platform::file_number(&one.path);
+    if number.is_some() && number == platform::file_number(keep) {
+        return Err(changed("남겨 둘 것과 같은 파일이라 그대로 두었습니다"));
+    }
+    transfer::verify(keep, &one.path, tick)
 }

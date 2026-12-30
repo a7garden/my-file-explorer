@@ -479,6 +479,19 @@ pub mod with_servers {
         result.map(drop).unwrap_err().code
     }
 
+    /// 암호화한 주소로 보내는 서버는 번호도 다르다. 처음 적은 번호를 그대로 두면 다음에는 열리지 않는다.
+    #[test]
+    fn a_server_that_sends_us_elsewhere_is_registered_where_it_really_is() {
+        let (old, new) = (Host::new(Kind::Dav), Host::new(Kind::Davs));
+        new.put("사진/바다.jpg", "1234");
+        *old.ways.sends_to.lock() = Some(new.address.clone());
+        let (_, connections) = lab(IDLE);
+        let added = connections.add(draft(&format!("{}/사진", old.address)), &Yes::default()).unwrap();
+        assert_eq!(added.path, format!("{}/사진", new.address));
+        connections.reconnect(added.id).unwrap();
+        assert_eq!(names(&connections, Path::new(&added.path)), ["바다.jpg"]);
+    }
+
     #[test]
     fn a_server_is_registered_with_the_folder_it_opens() {
         let host = Host::new(Kind::Sftp);
@@ -534,6 +547,30 @@ pub mod with_servers {
         connections.disconnect(added.id, &|_| false).unwrap();
         assert_eq!(code(connections.log_in(root, login("틀림"), &Silent)), ErrorCode::WrongPassword);
         assert_eq!(code(connections.server(root)), ErrorCode::LoginNeeded);
+    }
+
+    /// 한 서버의 폴더를 둘 등록했으면, 옮기고 있는 폴더의 접속이 이어졌는지를 봐야 한다.
+    #[test]
+    fn a_job_looks_at_the_connection_that_it_uses() {
+        let host = Host::new(Kind::Sftp);
+        host.put("사진/바다.jpg", "1");
+        host.put("문서/a.txt", "1");
+        let (_, connections) = lab(IDLE);
+        let [photos, papers] = ["사진", "문서"]
+            .map(|dir| connections.add(draft(&format!("{}/{dir}", host.address)), &Yes::default()).unwrap());
+        // 사진 쪽은 다시 로그인해야 열린다.
+        connections.disconnect(photos.id, &|_| false).unwrap();
+        let dir = Path::new(&papers.path);
+        let volume = connections.of(&dir.join("a.txt"));
+        assert_eq!(volume, connections.of(&Path::new(&photos.path).join("바다.jpg")));
+        assert!(connections.alive(&volume));
+
+        host.ways.is_down.store(true, Ordering::SeqCst);
+        connections.server(dir).unwrap().0.close();
+        assert!(!connections.alive(&volume));
+        host.ways.is_down.store(false, Ordering::SeqCst);
+        assert!(connections.alive(&volume));
+        assert_eq!(names(&connections, dir), ["a.txt"]);
     }
 
     #[test]

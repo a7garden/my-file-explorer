@@ -142,9 +142,27 @@ impl<'a> Eyes<'a> {
             let names = self.names(dir)?;
             self.dirs.borrow_mut().insert(key.clone(), names);
         }
-        let dirs = self.dirs.borrow();
-        let names = dirs.get(&key).and_then(Option::as_ref);
-        Ok(names.and_then(|names| names.get(&paths::file_name(path)).cloned()))
+        let name = paths::file_name(path);
+        let found = match self.dirs.borrow().get(&key) {
+            Some(Some(names)) => names.get(&name).cloned(),
+            _ => return Ok(None),
+        };
+        if found.is_some() || !name.starts_with('.') {
+            return Ok(found);
+        }
+        // 점으로 시작하는 이름은 목록에 적어 주지 않는 서버가 있다.
+        let look = |server: &dyn Server, place: &str| match server.hides_names() {
+            true => server.stat(place).map(|item| Some(About::far(&item))),
+            false => Ok(None),
+        };
+        let found = match ask(self.volumes, path, look) {
+            Err(error) if error.code == ErrorCode::NotFound => None,
+            told => told?,
+        };
+        if let (Some(about), Some(Some(names))) = (&found, self.dirs.borrow_mut().get_mut(&key)) {
+            names.insert(name, about.clone());
+        }
+        Ok(found)
     }
 
     fn names(&self, dir: &Path) -> Result<Option<Names>> {
@@ -178,7 +196,7 @@ impl<'a> Eyes<'a> {
     pub fn inside(&self, from: &Path, to: &Path) -> Result<Vec<(PathBuf, PathBuf, About)>> {
         let mut out = Vec::new();
         if paths::is_remote(from) {
-            out.extend(self.list(from)?.iter().map(|item| (from.join(&item.name), About::far(item))));
+            out.extend(self.list(from)?.iter().map(|item| (paths::child(from, &item.name), About::far(item))));
         } else {
             for item in fs::read_dir(from).at(from)? {
                 let item = item.at(from)?;
@@ -192,7 +210,7 @@ impl<'a> Eyes<'a> {
             let to = if lands {
                 to.join(landing(&paths::file_name(&path), about.looks_dir(), &mut used))
             } else {
-                to.join(path.file_name().unwrap_or_default())
+                paths::child(to, path.file_name().unwrap_or_default())
             };
             (path, to, about)
         };

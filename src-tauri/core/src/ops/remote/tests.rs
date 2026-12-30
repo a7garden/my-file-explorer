@@ -11,13 +11,16 @@ use crate::{
     watch::DirWatcher,
 };
 use std::{
-    sync::{atomic::Ordering, Arc},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     thread,
     time::Instant,
 };
 
-/// 디스크는 진짜를 쓰고, 서버는 `Connections`가 맡는다.
-struct Both(Connections);
+/// 디스크는 진짜를 쓰고, 서버는 `Connections`가 맡는다. 뒤의 것이 참이면 디스크도 빠져 있다.
+struct Both(Connections, AtomicBool);
 
 impl Volumes for Both {
     fn of(&self, path: &Path) -> Volume {
@@ -25,7 +28,8 @@ impl Volumes for Both {
     }
 
     fn alive(&self, volume: &Volume) -> bool {
-        self.0.alive(volume)
+        let is_out = !paths::is_remote(&volume.root) && self.1.load(Ordering::SeqCst);
+        !is_out && self.0.alive(volume)
     }
 
     fn server(&self, path: &Path) -> Result<(Arc<dyn Server>, String)> {
@@ -58,7 +62,7 @@ impl Lab {
         let host = Host::new(kind);
         let store = Arc::new(Store::in_memory().unwrap());
         let watcher = Arc::new(DirWatcher::new(|_| {}));
-        let both = Both(Connections::new(store.clone(), watcher.clone(), |_| {}).unwrap());
+        let both = Both(Connections::new(store.clone(), watcher.clone(), |_| {}).unwrap(), AtomicBool::new(false));
         let root = both.0.add(draft(&host.address), &Yes::default()).unwrap().path.into();
         let connections = Arc::new(both);
         let engine = Engine::new(store, connections.clone(), watcher, Arc::new(|_: CoreEvent| {}));
@@ -245,6 +249,38 @@ fn the_same_name_is_asked_about_on_both_sides() {
     }
 }
 
+/// 목록에 없는 것이 그 자리에 있으면 덮어쓰지 않고 묻는다.
+#[test]
+fn a_name_that_the_server_does_not_list_is_asked_about_too() {
+    let lab = Lab::new(Kind::OldFtp);
+    let near = lab.write("집/.htaccess", "내 것");
+    let was = lab.host.put(".htaccess", "서버 것이고 더 길다");
+    let time = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    fs::File::options().write(true).open(was).unwrap().set_modified(time).unwrap();
+    let id = lab.send(Mode::Copy, std::slice::from_ref(&near), lab.far(""));
+    let target = &lab.answer(id, ConflictChoice::Skip).conflicts[0].target;
+    assert_eq!((target.size, target.modified), ("서버 것이고 더 길다".len() as u64, 1_700_000_000_000));
+    lab.done(id);
+    assert_eq!(lab.host.read(".htaccess"), "서버 것이고 더 길다".as_bytes());
+
+    let id = lab.send(Mode::Copy, &[near], lab.far(""));
+    lab.answer(id, ConflictChoice::Replace);
+    lab.done(id);
+    assert_eq!((lab.host.read(".htaccess"), lab.server_tree().len()), ("내 것".into(), 1));
+}
+
+/// 파일이 많은 폴더의 목록은 크다. 올리는 파일마다 다시 받으면 올리는 것보다 오래 걸린다.
+#[test]
+fn an_old_server_is_not_asked_for_the_whole_list_for_every_file() {
+    let lab = Lab::new(Kind::OldFtp);
+    let files: Vec<_> = (0..5).map(|at| lab.write(&format!("집/{at}.txt"), "글")).collect();
+    lab.host.ways.listed.store(0, Ordering::Relaxed);
+    lab.done(lab.send(Mode::Copy, &files, lab.far("")));
+    assert_eq!(lab.server_tree().len(), 5);
+    let listed = lab.host.ways.listed.load(Ordering::Relaxed);
+    assert!(listed <= 2, "목록을 {listed}번 받았다");
+}
+
 #[test]
 fn a_dropped_line_is_picked_up_where_it_was() {
     for kind in KINDS {
@@ -263,6 +299,120 @@ fn a_dropped_line_is_picked_up_where_it_was() {
         assert_eq!(lab.near_tree("받은 것"), ["큰 것.bin"]);
         assert!(lab.server_tree().is_empty(), "{kind:?}");
     }
+}
+
+/// 이어 주고받지 못하게 해 둔 FTP 서버면 처음부터 다시 한다.
+#[test]
+fn a_server_that_cannot_go_on_starts_over() {
+    let lab = Lab::new(Kind::Ftp);
+    lab.host.ways.starts_over.store(true, Ordering::SeqCst);
+    let big = noise(3_000_000);
+    let near = lab.write("집/큰 것.bin", &big);
+    lab.host.ways.cut_after(1_200_000);
+    lab.done(lab.send(Mode::Copy, std::slice::from_ref(&near), lab.far("")));
+    assert!(lab.host.read("큰 것.bin") == big);
+    assert_eq!(lab.server_tree(), ["큰 것.bin"]);
+
+    fs::create_dir(lab.near("받은 것")).unwrap();
+    lab.host.ways.cut_after(1_200_000);
+    lab.done(lab.send(Mode::Move, &[lab.far("큰 것.bin")], lab.near("받은 것")));
+    assert!(fs::read(lab.near("받은 것/큰 것.bin")).unwrap() == big);
+    assert!(lab.server_tree().is_empty());
+}
+
+/// 받던 것이 상한 채로 이어 받으면 크기는 맞고 속은 다르다. 그대로 원본을 지우면 온전한 것이 어디에도 없다.
+#[test]
+fn what_was_picked_up_again_is_read_through_before_the_original_goes() {
+    for kind in [Kind::Sftp, Kind::Ftp, Kind::Dav] {
+        let lab = Lab::new(kind);
+        let big = noise(3_000_000);
+        let spoil = |dir: &Path| {
+            let part = tree(dir).into_iter().find(|name| name.contains("moving")).unwrap();
+            let mut file = OpenOptions::new().write(true).open(dir.join(part)).unwrap();
+            file.write_all(&[0; 100_000]).unwrap();
+        };
+        let cut = |from: PathBuf, to: PathBuf| {
+            lab.host.ways.dies.store(true, Ordering::SeqCst);
+            lab.host.ways.cut_after(1_200_000);
+            let id = lab.send(Mode::Move, &[from], to);
+            lab.until(id, |job| job.phase == JobPhase::Disconnected);
+            id
+        };
+        let back = || lab.host.ways.is_down.store(false, Ordering::SeqCst);
+
+        lab.host.put("큰 것.bin", &big);
+        fs::create_dir(lab.near("받은 것")).unwrap();
+        let id = cut(lab.far("큰 것.bin"), lab.near("받은 것"));
+        spoil(&lab.near("받은 것"));
+        back();
+        lab.done(id);
+        assert!(fs::read(lab.near("받은 것/큰 것.bin")).unwrap() == big, "{kind:?}: 받은 것");
+        assert!(lab.server_tree().is_empty(), "{kind:?}");
+
+        let id = cut(lab.near("받은 것/큰 것.bin"), lab.far(""));
+        spoil(lab.host.root());
+        back();
+        lab.done(id);
+        assert!(lab.host.read("큰 것.bin") == big, "{kind:?}: 올린 것");
+        assert_eq!((lab.server_tree(), lab.near_tree("받은 것")), (vec!["큰 것.bin".to_string()], Vec::new()));
+    }
+}
+
+/// 받아 적던 디스크가 빠졌다가 돌아왔으면 먼저 다 받은 것도 믿을 수 없다.
+#[test]
+fn a_disk_that_was_pulled_out_is_not_trusted_with_the_only_copy() {
+    let lab = Lab::new(Kind::Sftp);
+    lab.host.put("일/가.txt", "먼저 받은 것");
+    lab.host.put("일/나.bin", noise(3_000_000));
+    fs::create_dir(lab.near("받은 것")).unwrap();
+    lab.host.ways.dies.store(true, Ordering::SeqCst);
+    lab.host.ways.cut_after(1_200_000);
+    let id = lab.send(Mode::Move, &[lab.far("일")], lab.near("받은 것"));
+    lab.connections.1.store(true, Ordering::SeqCst);
+    lab.until(id, |job| job.phase == JobPhase::Disconnected);
+    fs::write(lab.near("받은 것/일/가.txt"), [0; 5]).unwrap();
+    lab.host.ways.is_down.store(false, Ordering::SeqCst);
+    lab.connections.1.store(false, Ordering::SeqCst);
+    let view = lab.engine.wait(id);
+    let failed: Vec<_> = view.failures.iter().map(|failed| (failed.name.as_str(), failed.error.code)).collect();
+    assert_eq!(failed, [("가.txt", ErrorCode::VerifyFailed)]);
+    assert_eq!(lab.server_tree(), ["일/", "일/가.txt"]);
+    assert_eq!(lab.host.read("일/가.txt"), "먼저 받은 것".as_bytes());
+}
+
+/// 서버가 다시 켜지면서 방금 받은 것을 잃었으면, 이 컴퓨터의 원본이라도 남아 있어야 한다.
+#[test]
+fn a_server_that_came_back_is_asked_what_it_still_has() {
+    let lab = Lab::new(Kind::Sftp);
+    lab.write("집/일/가.txt", "먼저 올린 것");
+    lab.write("집/일/나.bin", noise(3_000_000));
+    lab.host.ways.dies.store(true, Ordering::SeqCst);
+    lab.host.ways.cut_after(1_200_000);
+    let id = lab.send(Mode::Move, &[lab.near("집/일")], lab.far(""));
+    lab.until(id, |job| job.phase == JobPhase::Disconnected);
+    lab.host.put("일/가.txt", "");
+    lab.host.ways.is_down.store(false, Ordering::SeqCst);
+    let view = lab.engine.wait(id);
+    assert_eq!((view.failures.len(), view.failures[0].error.code), (1, ErrorCode::VerifyFailed));
+    assert_eq!(lab.near_tree("집"), ["일/", "일/가.txt"]);
+}
+
+/// 끊긴 서버에 올려 둔 것을 치우려고 하나마다 접속을 기다리지 않는다.
+#[test]
+fn giving_up_on_a_server_that_is_gone_does_not_wait_for_every_file() {
+    let lab = Lab::new(Kind::Sftp);
+    (0..40).for_each(|at| drop(lab.write(&format!("집/일/{at:02}.txt"), "글")));
+    lab.write("집/일/큰 것.bin", noise(3_000_000));
+    lab.host.ways.dies.store(true, Ordering::SeqCst);
+    lab.host.ways.cut_after(1_200_000);
+    let id = lab.send(Mode::Move, &[lab.near("집/일")], lab.far(""));
+    lab.until(id, |job| job.phase == JobPhase::Disconnected);
+    let knocked = lab.host.ways.knocked.load(Ordering::SeqCst);
+    lab.engine.cancel(id);
+    assert_eq!(lab.engine.wait(id).phase, JobPhase::Cancelled);
+    let knocked = lab.host.ways.knocked.load(Ordering::SeqCst) - knocked;
+    assert!(knocked <= 6, "{knocked}번 다시 접속했다");
+    assert_eq!(lab.near_tree("집/일").len(), 41);
 }
 
 #[test]
@@ -413,6 +563,23 @@ fn an_edited_file_takes_the_place_of_the_one_on_the_server() {
         assert_eq!(lab.server_tree(), ["문서/", "문서/보고서.txt"], "{kind:?}");
         assert_eq!(lab.host.read("문서/보고서.txt"), "고친 것".as_bytes());
     }
+}
+
+/// 올리지 못했다가 ‘다시 시도’로 올린 것도 올린 것이다. 알리지 않으면 앱을 켤 때 또 묻는다.
+#[test]
+fn an_edited_file_that_went_up_on_the_second_try_is_told_too() {
+    let lab = Lab::new(Kind::Sftp);
+    let near = lab.write("임시/보고서.txt", "고친 것");
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let tell = told.clone();
+    let id = lab
+        .engine
+        .upload_over("main", near, lab.far("문서/보고서.txt"), move |is_whole| tell.lock().push(is_whole));
+    assert_eq!(lab.until(id, |job| job.phase == JobPhase::Done).failures.len(), 1);
+    lab.host.put("문서/보고서.txt", "처음");
+    lab.done(lab.engine.retry(id).unwrap());
+    assert_eq!(lab.host.read("문서/보고서.txt"), "고친 것".as_bytes());
+    assert_eq!(*told.lock(), [false, true]);
 }
 
 #[test]

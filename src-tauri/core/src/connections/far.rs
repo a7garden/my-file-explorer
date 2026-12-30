@@ -16,13 +16,14 @@ use std::{
 
 fn entries(dir: &Path, items: Vec<Item>) -> impl Iterator<Item = Entry> + '_ {
     // 올리는 중인 것은 다 될 때까지 보이지 않게 한다.
-    items.into_iter().filter(|item| !is_partial_name(&item.name)).map(|item| item.entry(&dir.join(&item.name)))
+    let done = items.into_iter().filter(|item| !is_partial_name(&item.name));
+    done.map(|item| item.entry(&paths::child(dir, &item.name)))
 }
 
 /// 서버 안의 자리 `inner`를 화면에서 쓰는 경로로 바꾼다. `path`는 `place`에 있다.
 fn shown(path: &Path, place: &str, inner: &str) -> PathBuf {
     let parts = inner[place.len()..].split('/').filter(|part| !part.is_empty());
-    parts.fold(path.to_path_buf(), |dir, part| dir.join(part))
+    parts.fold(path.to_path_buf(), |dir, part| paths::child(&dir, part))
 }
 
 impl Connections {
@@ -162,6 +163,22 @@ mod tests {
                 Some(&FolderSize { id: 7, bytes: 8, files: 4, folders: 2, done: true }),
                 "{kind:?}"
             );
+        }
+    }
+
+    /// 서버가 적어 보낸 이름을 그대로 이어 붙이면 이 컴퓨터의 파일을 가리키게 되기도 한다. 그것을 열거나 지우면 안 된다.
+    #[test]
+    fn no_name_from_a_server_leads_out_of_its_folder() {
+        for kind in KINDS {
+            let (host, connections, root) = added(kind);
+            host.put("a.txt", "1");
+            *host.ways.odd_names.lock() = vec!["..", "../밖.txt", "C:/Windows/win.ini", "/etc/passwd", "Q: 답.txt"];
+            let list = connections.far_list(&root, &|| false).unwrap();
+            for entry in &list {
+                assert!(!entry.name.contains('/') && entry.name != "..", "{kind:?}: {entry:?}");
+                assert_eq!(entry.path, format!("{}/{}", paths::display(&root), entry.name), "{kind:?}");
+            }
+            assert!(list.iter().any(|entry| entry.name == "Q: 답.txt"), "{kind:?}: {list:?}");
         }
     }
 

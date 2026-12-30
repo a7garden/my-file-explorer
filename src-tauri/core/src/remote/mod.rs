@@ -98,6 +98,16 @@ pub trait Server: Send + Sync {
     /// 없으면 `NotFound`
     fn stat(&self, path: &str) -> Result<Item>;
 
+    /// 크기만 묻는다.
+    fn size(&self, path: &str) -> Result<u64> {
+        self.stat(path).map(|item| item.size)
+    }
+
+    /// 점으로 시작하는 이름을 목록에서 빼기도 하는 서버인지
+    fn hides_names(&self) -> bool {
+        false
+    }
+
     /// `from`번째 바이트부터 끝까지 받는다.
     fn read(&self, path: &str, from: u64, sink: Sink) -> Result<()>;
 
@@ -115,7 +125,7 @@ pub trait Server: Send + Sync {
     fn rename(&self, from: &str, to: &str) -> Result<()>;
 
     /// 서버 안에서 파일 하나를 복사한다. 그럴 수 없는 서버면 `None`
-    fn copy(&self, _from: &str, _to: &str) -> Option<Result<()>> {
+    fn copy(&self, _from: &str, _to: &str, _quit: &dyn Fn() -> bool) -> Option<Result<()>> {
         None
     }
 
@@ -185,6 +195,8 @@ pub struct Joined {
     pub trust: Option<String>,
     /// 접속하면서 바뀐 방식. FTP로 시작했다가 FTPS로 바꾸기도 한다
     pub scheme: Scheme,
+    /// 접속한 번호. 웹 주소는 다른 번호로 보내기도 한다
+    pub port: Option<u16>,
     /// 폴더를 적지 않았을 때 처음에 여는 폴더
     pub home: String,
 }
@@ -237,6 +249,11 @@ fn already() -> AppError {
 
 fn not_empty() -> AppError {
     AppError::other("폴더가 비어 있지 않습니다")
+}
+
+/// 폴더에 든 것의 이름인지. `../밖`이나 `C:/a`처럼 다른 자리를 이름이라고 적어 보내면 그 말대로 하지 않는다.
+fn is_name(name: &str) -> bool {
+    !matches!(name, "" | "." | "..") && !name.contains(['/', '\0'])
 }
 
 /// `/a/b/c` → (`/a/b`, `c`). 맨 위는 이름이 비어 있다

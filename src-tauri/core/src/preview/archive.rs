@@ -1,9 +1,11 @@
 //! 압축 파일에 무엇이 들었는지 본다. zip은 맨 뒤에 적힌 목록만 읽는다.
 
-use super::text::bytes;
 use crate::{
-    archive::{is_plain_zip, names::Charset, Package},
-    error::{AppError, At, ErrorCode, Result},
+    archive::{
+        names::{parts, Charset},
+        plain_list, unknown, Package,
+    },
+    error::Result,
     model::{Archive, ArchiveEntry},
     platform,
     secret::Secret,
@@ -16,9 +18,6 @@ const MOST: usize = 10_000;
 const MOST_BYTES: u64 = 128 << 20;
 
 const ENTRY: &[u8] = b"PK\x01\x02";
-const END: &[u8] = b"PK\x05\x06";
-const END64: &[u8] = b"PK\x06\x06";
-const END64_AT: &[u8] = b"PK\x06\x07";
 
 /// 숫자를 작은 자리부터 읽는다. 자리를 벗어나면 `None`
 fn int(data: &[u8], at: usize, bytes: usize) -> Option<u64> {
@@ -28,10 +27,9 @@ fn int(data: &[u8], at: usize, bytes: usize) -> Option<u64> {
 /// 안에 든 것. 이름까지 잠근 것은 `secrets`에 맞는 비밀번호가 있어야 보인다. 눌러 둔 tar는 다 풀어 보아야 해서, `quit`가 참이면
 /// 그만둔다.
 pub fn list(path: &Path, secrets: &[Secret], quit: &dyn Fn() -> bool) -> Result<Archive> {
-    if is_plain_zip(path)? {
-        list_zip(path)
-    } else {
-        list_other(path, secrets, quit)
+    match plain_list(path, MOST_BYTES)? {
+        Some(data) => list_zip(&data).ok_or_else(|| unknown().at(path)),
+        None => list_other(path, secrets, quit),
     }
 }
 
@@ -52,49 +50,23 @@ fn list_other(path: &Path, secrets: &[Secret], quit: &dyn Fn() -> bool) -> Resul
         files: contents.files() as u32,
         size: contents.size(),
         locked: contents.entries.iter().any(|entry| entry.is_locked),
+        partial: contents.is_partial(),
     })
 }
 
-fn list_zip(path: &Path) -> Result<Archive> {
-    let damaged = || AppError::new(ErrorCode::Other, "압축 파일의 목록을 읽을 수 없습니다").at(path);
-    let size = path.metadata().at(path)?.len();
-    // 맨 뒤에는 설명이 65,535글자까지 붙을 수 있다.
-    let tail_at = size.saturating_sub(20 + 22 + 0xFFFF);
-    let tail = bytes(path, tail_at, size).at(path)?;
-    // 설명 안에 같은 글자가 들어 있을 수도 있어, 길이까지 맞는 것을 찾는다.
-    let fits = |at: usize| int(&tail, at + 20, 2).is_some_and(|comment| at + 22 + comment as usize <= tail.len());
-    let end = (0..tail.len()).rev().find(|at| tail[*at..].starts_with(END) && fits(*at)).ok_or_else(damaged)?;
-    let end_at = tail_at + end as u64;
-    let mut length = int(&tail, end + 12, 4).ok_or_else(damaged)?;
-    let mut from = int(&tail, end + 16, 4).ok_or_else(damaged)?;
-    let mut stop = end_at;
-    if let Some(at) = end.checked_sub(20).filter(|at| tail[*at..].starts_with(END64_AT)) {
-        // 4GB가 넘거나 항목이 65,535개를 넘으면 목록의 자리를 따로 적어 둔다.
-        let at = int(&tail, at + 8, 8).ok_or_else(damaged)?;
-        let wide = bytes(path, at, at.saturating_add(56)).at(path)?;
-        if wide.starts_with(END64) {
-            length = int(&wide, 40, 8).ok_or_else(damaged)?;
-            from = int(&wide, 48, 8).ok_or_else(damaged)?;
-            stop = at;
-        }
+fn list_zip(data: &[u8]) -> Option<Archive> {
+    if !data.is_empty() && records(data).next().is_none() {
+        return None;
     }
-    if length > MOST_BYTES || length > stop {
-        return Err(damaged());
-    }
-    // 앞에 다른 것이 붙은 파일(스스로 풀리는 압축 파일)은 적힌 자리가 밀려 있다.
-    let mut data = bytes(path, from, from.saturating_add(length)).at(path)?;
-    if !data.starts_with(ENTRY) && length > 0 {
-        data = bytes(path, stop - length, stop).at(path)?;
-    }
-
     let mut charset = Charset::default();
-    for record in records(&data).filter(|record| !record.says_utf8) {
+    for record in records(data).filter(|record| !record.says_utf8) {
         charset.see(record.name, record.by_unix);
     }
-    let mut archive = Archive { entries: Vec::new(), files: 0, size: 0, locked: false };
-    for record in records(&data) {
+    let mut archive = Archive { entries: Vec::new(), files: 0, size: 0, locked: false, partial: false };
+    for record in records(data) {
         let name = charset.read(record.name, record.says_utf8);
         let is_dir = record.is_folder || name.ends_with('/');
+        archive.partial = archive.partial || record.is_refused || parts(&name).is_err();
         if !is_dir {
             archive.files += 1;
             archive.size = archive.size.saturating_add(record.size);
@@ -110,10 +82,7 @@ fn list_zip(path: &Path) -> Result<Archive> {
             });
         }
     }
-    if length > 0 && records(&data).next().is_none() {
-        return Err(damaged());
-    }
-    Ok(archive)
+    Some(archive)
 }
 
 /// 목록에 적힌 차례대로 읽는다. 망가진 곳이 나오면 거기서 끝난다.
@@ -129,6 +98,8 @@ struct Record<'a> {
     by_unix: bool,
     /// 이름 끝에 `/`를 적지 않고 폴더라는 표시만 해 둔 것
     is_folder: bool,
+    /// 인증서로 잠갔거나 다른 곳으로 이어지는 링크라 풀지 않는 것
+    is_refused: bool,
     size: u64,
     locked: bool,
     modified: Option<String>,
@@ -164,9 +135,10 @@ impl<'a> Record<'a> {
         let by_unix = matches!(rest[5], 3 | 7 | 19);
         let marks = field(38, 4)?;
         let is_folder = size == 0 && (rest[5] == 3 && marks >> 28 == 4 || rest[5] == 0 && marks & 0x10 != 0);
+        let is_refused = flags & 0x40 != 0 || by_unix && marks >> 28 == 10;
         let next = at + 46 + name_len + extra_len + comment_len;
         let modified = moment(field(14, 2)?, field(12, 2)?);
-        Some(Self { name, says_utf8, by_unix, is_folder, size, locked: flags & 1 != 0, modified, next })
+        Some(Self { name, says_utf8, by_unix, is_folder, is_refused, size, locked: flags & 1 != 0, modified, next })
     }
 }
 
@@ -181,8 +153,11 @@ fn moment(date: u64, time: u64) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorCode;
     use encoding_rs::EUC_KR;
     use std::fs;
+
+    const END: &[u8] = b"PK\x05\x06";
 
     #[derive(Clone, Default)]
     struct Item<'a> {
@@ -262,6 +237,21 @@ mod tests {
                 [true, false, false, false, false, true]
             );
             assert_eq!(archive.entries[1].modified.as_deref(), Some("2024-05-03T14:13:20"));
+        }
+    }
+
+    #[test]
+    fn what_will_not_come_out_is_told() {
+        let link = Item { marks: 0o120_777 << 16, ..item(b"link", 4) };
+        let certificate = Item { flags: 0x41, ..item(b"a.txt", 3) };
+        for (odd, is_partial) in
+            [(item(b"a.txt", 3), false), (link, true), (certificate, true), (item(b"../a", 3), true)]
+        {
+            let mut bytes = zip(&[item(b"b.txt", 1), odd], b"");
+            // 둘째 것을 Unix에서 만든 것으로 적는다.
+            let at = bytes.windows(4).rposition(|part| part == ENTRY).unwrap();
+            bytes[at + 5] = 3;
+            assert_eq!(open(&bytes).unwrap().partial, is_partial);
         }
     }
 

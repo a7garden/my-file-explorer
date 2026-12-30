@@ -114,6 +114,13 @@ describe('보일 줄', () => {
     expect(lacking('own', blocksOf(groups, 'own', view, false))).toBe('');
   });
 
+  it('없는 갈래가 하나뿐이면 치워도 줄 수가 같으므로 그 자리에 그대로 둔다', () => {
+    const groups = found((['temp', 'trash', 'browser', 'app', 'tool'] as const).map((kind) => make(kind, 'a')));
+    const blocks = blocksOf(groups, 'junk', view, true);
+    expect([blocks.map(({ group }) => group.kind).includes('report'), lacking('junk', blocks)]).toEqual([true, '']);
+    expect(blocksOf(groups, 'junk', { ...view, query: 'a' }, true)).toHaveLength(5);
+  });
+
   it('찾는 말에 맞는 것이 든 갈래만 펼친다. 이름, 자리, 갈래의 이름으로 찾는다', () => {
     const groups = found([
       make('copy', '계약서 (1).pdf'), make('copy', '사진.jpg'), make('large', '여행.mp4', { path: 'D:\\계약\\여행.mp4' }), make('temp', 'a'), make('temp', 'b'),

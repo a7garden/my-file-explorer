@@ -299,7 +299,7 @@ const tableRow = (i: number): TableRow => ({
 });
 const inZip = (path: string, size: number, locked = false) => ({ path, isDir: false, size, modified: '2026-05-03T14:13:20', locked });
 const ZIPPED: Archive = {
-  files: 1284, size: 210 * MB, locked: true,
+  files: 1284, size: 210 * MB, locked: true, partial: false,
   entries: [
     { path: '글꼴/', isDir: true, size: 0, modified: null, locked: false }, inZip('글꼴/프리텐다드.woff2', 2 * MB),
     inZip(`글꼴/${LONG}/${LONG}.woff2`, 3 * MB, true), inZip('읽어보기.txt', 1 * KB, true),
@@ -364,7 +364,7 @@ export function sample(change: Partial<Boot> = {}, answers: Answers = {}): Core 
     ],
     searches: { saved: [], recent: [] }, connections: CONNECTIONS, disks: DISKS, locations: LOCATIONS, known: KNOWN,
     jobs: [], history: { undo: null, redo: null, last: 0 }, clipboard: { paths: [], cut: false, text: false, picture: false }, shelf: [], textScale: 1, tabs: null,
-    update: { ...NEWER, found: null }, updated: false, ...change,
+    update: { ...NEWER, found: null }, updated: false, brought: [], ...change,
   };
   const emit = (payload: unknown) => listeners.forEach((handle) => handle('core', payload));
   const problem = (code: AppError['code'], path: string): AppError => ({ code, message: '', path, program: null });

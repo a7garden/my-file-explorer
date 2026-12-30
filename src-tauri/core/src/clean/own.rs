@@ -81,6 +81,8 @@ pub struct Mine {
     pub keep: Option<PathBuf>,
     /// 찾았을 때의 크기와 바뀐 때. 폴더면 없다
     seen: Option<(u64, i64)>,
+    /// 이것이 든 프로젝트
+    project: Option<PathBuf>,
     pub bytes: u64,
 }
 
@@ -92,6 +94,11 @@ impl Mine {
             Some(seen) => meta.is_file() && seen == stamp(&meta),
             None => meta.is_dir(),
         }
+    }
+
+    /// 이것이 든 프로젝트를 찾은 뒤에 다시 쓰기 시작했는지
+    pub fn is_awake(&self) -> bool {
+        self.project.as_deref().is_some_and(|root| rebuilt_in(root, now_ms(), &|| false, &mut |_| {}).is_none())
     }
 }
 
@@ -121,7 +128,7 @@ struct Seen {
 
 pub(super) struct Walk<'a> {
     search: &'a Search,
-    /// 먼저 보는 폴더
+    /// 여기서부터 차례로 본다. 늘 쓰는 폴더가 먼저고 디스크의 맨 위가 마지막이다
     folders: Vec<(PathBuf, Zone)>,
     /// 들어가지 않는 폴더. 먼저 보는 폴더도 여기에 넣어 두 번 보지 않는다
     closed: HashSet<String>,
@@ -138,11 +145,15 @@ impl<'a> Walk<'a> {
     pub fn new(search: &'a Search, folders: Vec<KnownFolder>, profile: Option<PathBuf>, off: OffLimits) -> Self {
         // 다운로드와 바탕화면은 받은 것이 모이는 곳이다.
         let zone = |name: &str| Zone { arrivals: ["다운로드", "바탕화면"].contains(&name), ..Zone::default() };
-        let folders: Vec<_> = folders
+        let mut folders: Vec<_> = folders
             .into_iter()
             .map(|folder| (PathBuf::from(folder.path), zone(&folder.name)))
             .filter(|(dir, _)| paths::is_inside(dir, &search.root))
             .collect();
+        folders.push((search.root.clone(), Zone::default()));
+        // 두 폴더를 한자리로 정했거나 디스크의 맨 위를 문서 폴더로 정해 두기도 한다. 같은 곳은 한 번만 본다.
+        let mut known = HashSet::new();
+        folders.retain(|(dir, _)| known.insert(paths::key(dir)));
         let first = || folders.iter().map(|(dir, _)| paths::key(dir));
         let keys = |list: Vec<PathBuf>| list.into_iter().map(|dir| paths::key(&dir)).collect::<Vec<_>>();
         let people = profile.as_deref().and_then(Path::parent).filter(|dir| !paths::is_root(dir)).map(paths::key);
@@ -158,9 +169,8 @@ impl<'a> Walk<'a> {
     }
 
     pub fn run(mut self) {
-        // 뒤에서부터 꺼낸다. 늘 쓰는 폴더가 먼저 나오게 거꾸로 넣는다.
-        let mut waiting = vec![(self.search.root.clone(), Zone::default())];
-        waiting.extend(self.folders.iter().rev().cloned());
+        // 뒤에서부터 꺼내므로 거꾸로 넣는다.
+        let mut waiting: Vec<_> = self.folders.iter().rev().cloned().collect();
         while let Some((dir, zone)) = waiting.pop() {
             if self.search.is_over() {
                 return;
@@ -253,42 +263,22 @@ impl<'a> Walk<'a> {
             keep: keep.map(paths::display),
             ..found(kind, paths::file_name(path), measure)
         };
-        let mine =
-            Mine { kind, path: path.into(), keep: keep.map(Path::to_path_buf), seen: Some(seen), bytes: measure.bytes };
+        let mine = Mine {
+            kind,
+            path: path.into(),
+            keep: keep.map(Path::to_path_buf),
+            seen: Some(seen),
+            project: None,
+            bytes: measure.bytes,
+        };
         self.search.add(item, What::Mine(Arc::new(mine)))
     }
 
     /// 오래 손대지 않은 프로젝트에서, 다시 내려받거나 만들 수 있는 폴더를 찾는다.
     fn project(&self, root: &Path) {
-        let mut heavy = Vec::new();
-        let mut waiting = vec![root.to_path_buf()];
-        while let Some(dir) = waiting.pop() {
-            if self.search.is_over() {
-                return;
-            }
-            let (mut names, mut inside, mut newest) = (BTreeSet::new(), Vec::new(), 0);
-            for item in paths::items(&dir) {
-                let Ok(meta) = item.metadata() else { continue };
-                let name = item.file_name().to_string_lossy().to_lowercase();
-                if meta.is_file() {
-                    self.search.seen.fetch_add(1, Ordering::Relaxed);
-                    newest = newest.max(platform::arrived(&meta));
-                } else if name == ".git" {
-                    // 커밋하거나 내려받으면 바로 안의 파일이 바뀐다.
-                    newest = newest.max(newest_in(&item.path()));
-                } else if meta.is_dir() {
-                    inside.push(item.path());
-                }
-                names.insert(name);
-            }
-            if self.now - newest < ASLEEP {
-                return;
-            }
-            let rebuilt = project::rebuilt(&dir, names, inside.clone());
-            waiting.extend(inside.into_iter().filter(|path| !rebuilt.contains(path)));
-            heavy.extend(rebuilt);
-        }
-        for path in heavy {
+        let mut count = |files| _ = self.search.seen.fetch_add(files, Ordering::Relaxed);
+        let heavy = rebuilt_in(root, self.now, &|| self.search.is_over(), &mut count);
+        for path in heavy.into_iter().flatten() {
             let measure = measure(&path, &|| self.search.is_over());
             if measure.bytes >= HEAVY && !self.search.is_over() {
                 let item = CleanItem {
@@ -296,7 +286,9 @@ impl<'a> Walk<'a> {
                     is_dir: true,
                     ..found(CleanKind::Project, paths::file_name(&path), measure)
                 };
-                let mine = Mine { kind: CleanKind::Project, path, keep: None, seen: None, bytes: measure.bytes };
+                let project = Some(root.to_path_buf());
+                let bytes = measure.bytes;
+                let mine = Mine { kind: CleanKind::Project, path, keep: None, seen: None, project, bytes };
                 self.search.add(item, What::Mine(Arc::new(mine)));
             }
         }
@@ -314,13 +306,47 @@ impl<'a> Walk<'a> {
                 let keep = &same[0].path;
                 for one in same[1..].iter().filter(|one| !one.told) {
                     if let Some(id) = one.find {
-                        self.search.state.lock().change(id, |find| find.gone = true);
+                        self.search.state.lock().change(id, |find| (find.gone, find.moved) = (true, true));
                     }
                     self.tell(CleanKind::Copy, &one.path, (one.size, one.modified), Some(keep));
                 }
             }
         }
     }
+}
+
+/// 프로젝트에서 다시 내려받거나 만들 수 있는 폴더. 요즘 손댄 프로젝트이거나 그만두었으면 `None`이다.
+fn rebuilt_in(root: &Path, now: i64, quit: &dyn Fn() -> bool, count: &mut dyn FnMut(u32)) -> Option<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    let mut waiting = vec![root.to_path_buf()];
+    while let Some(dir) = waiting.pop() {
+        if quit() {
+            return None;
+        }
+        let (mut names, mut inside, mut newest, mut files) = (BTreeSet::new(), Vec::new(), 0, 0);
+        for item in paths::items(&dir) {
+            let Ok(meta) = item.metadata() else { continue };
+            let name = item.file_name().to_string_lossy().to_lowercase();
+            if meta.is_file() {
+                files += 1;
+                newest = newest.max(platform::arrived(&meta));
+            } else if name == ".git" {
+                // 커밋하거나 내려받으면 바로 안의 파일이 바뀐다.
+                newest = newest.max(newest_in(&item.path()));
+            } else if meta.is_dir() {
+                inside.push(item.path());
+            }
+            names.insert(name);
+        }
+        count(files);
+        if now - newest < ASLEEP {
+            return None;
+        }
+        let rebuilt = project::rebuilt(&dir, names, inside.clone());
+        waiting.extend(inside.into_iter().filter(|path| !rebuilt.contains(path)));
+        found.extend(rebuilt);
+    }
+    Some(found)
 }
 
 /// 이름을 바꾸지 않고 하나 더 만들었을 때 붙는 표시가 있는지
@@ -369,6 +395,11 @@ fn identical<'a>(alike: &'a [Seen], quit: &dyn Fn() -> bool) -> Vec<Vec<&'a Seen
         }
         groups = next;
     }
+    for group in &mut groups {
+        // 다른 길로 들어가 한 파일을 두 번 보았거나, 한 파일에 이름이 둘일 수 있다.
+        let mut known = HashSet::new();
+        group.retain(|one| platform::file_number(&one.path).is_none_or(|number| known.insert(number)));
+    }
     groups.retain(|group| group.len() > 1);
     groups
 }
@@ -393,8 +424,9 @@ pub fn is_unpacked(path: &Path) -> bool {
     let (Some(dir), Some(stem)) = (path.parent(), path.file_stem()) else { return false };
     let Ok(archive) = archive::list(path, &[], &|| false) else { return false };
     let files: Vec<_> = archive.entries.iter().filter(|entry| !entry.is_dir).collect();
-    // 너무 많으면 앞쪽의 목록만 온다. 그러면 다 풀렸는지 알 수 없다.
-    if files.is_empty() || files.len() != archive.files as usize {
+    let names: HashSet<_> = files.iter().map(|entry| entry.path.to_lowercase()).collect();
+    // 풀 때 빠지는 것은 압축 파일에만 남아 있다. 너무 많아 앞쪽의 목록만 왔거나 이름이 같은 것이 있으면 다 풀렸는지 알 수 없다.
+    if archive.partial || files.is_empty() || names.len() != archive.files as usize {
         return false;
     }
     let is_in = |base: &Path| {

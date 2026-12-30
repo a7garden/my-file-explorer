@@ -338,6 +338,8 @@ impl Control {
 pub struct Ftp {
     door: Door,
     names: Names,
+    /// 새 명령을 모르는 서버. 무엇이 있는지는 사람이 보는 목록을 읽어서 안다
+    is_old: bool,
     /// 쉬고 있는 연결
     idle: Mutex<Vec<Control>>,
     /// 쓰고 있는 연결의 수
@@ -403,12 +405,13 @@ pub fn join(spot: &Spot, login: &Login, trust: Option<&str>, talk: &dyn Talk) ->
     let mut control = door.enter(control)?;
     let names = Names::default();
     names.is_modern.store(control.features.is_modern, Ordering::Relaxed);
+    let is_old = !control.features.lists_by_machine;
     let home = control.ask("PWD")?;
     let home = quoted(&home.text)
         .filter(|home| home.starts_with('/') && !home.contains(char::REPLACEMENT_CHARACTER))
         .unwrap_or_else(|| "/".to_string());
-    let server = Ftp { door, names, idle: Mutex::new(vec![control]), busy: AtomicUsize::new(0) };
-    Ok(Joined { server: Arc::new(server), trust, scheme, home })
+    let server = Ftp { door, names, is_old, idle: Mutex::new(vec![control]), busy: AtomicUsize::new(0) };
+    Ok(Joined { server: Arc::new(server), trust, scheme, port: spot.port, home })
 }
 
 /// 암호화한 접속도 받는 서버인지. 물어본 연결은 더 쓸 수 없다.
@@ -472,26 +475,21 @@ impl Ftp {
         done
     }
 
-    /// 파일이나 목록이 오갈 길을 연다.
-    fn open(&self, control: &mut Control, words: &[u8], from: u64) -> Result<Wire> {
+    /// 파일이나 목록이 오갈 길을 연다. 뒤의 값은 서버가 이어 보내지 못해서 받는 대로 버려야 하는 크기다.
+    fn open(&self, control: &mut Control, words: &[u8], from: u64) -> Result<(Wire, u64)> {
         control.is_spoiled = true;
         let stream = control.passage()?;
-        if from > 0 {
-            let reply = control.ask(format!("REST {from}"))?;
-            if reply.code != 350 {
-                control.is_spoiled = false;
-                return Err(AppError::unsupported("이어받을 수 없는 서버입니다"));
-            }
-        }
+        let goes_on = from > 0 && control.ask(format!("REST {from}"))?.code == 350;
         let reply = control.ask(words)?;
         if !reply.is(1) {
             control.is_spoiled = false;
             return Err(reply.error());
         }
-        match &self.door.safe {
-            Some(safe) => safe.wrap(stream),
-            None => Ok(Wire::Plain(stream)),
-        }
+        let wire = match &self.door.safe {
+            Some(safe) => safe.wrap(stream)?,
+            None => Wire::Plain(stream),
+        };
+        Ok((wire, if goes_on { 0 } else { from }))
     }
 
     /// 다 주고받았다는 대답을 듣는다.
@@ -507,12 +505,17 @@ impl Ftp {
     }
 
     fn receive(&self, control: &mut Control, words: &[u8], from: u64, sink: Sink) -> Result<()> {
-        let mut wire = self.open(control, words, from)?;
+        let (mut wire, mut skip) = self.open(control, words, from)?;
         let mut block = vec![0; BLOCK];
         loop {
             match wire.read(&mut block) {
                 Ok(0) => break,
-                Ok(size) => sink(&block[..size])?,
+                Ok(size) => {
+                    let cut = skip.min(size as u64);
+                    skip -= cut;
+                    // 버리는 동안에도 그만두라는 말은 들어야 한다.
+                    sink(&block[cut as usize..size])?;
+                }
                 Err(error) if error.kind() == ErrorKind::Interrupted => {}
                 // 암호화를 끝낸다는 말 없이 끊는 서버가 많다. 다 왔는지는 서버의 대답과 크기로 안다.
                 Err(error) if error.kind() == ErrorKind::UnexpectedEof => break,
@@ -565,7 +568,48 @@ impl Ftp {
                 }
             }
         }
-        self.listing(control, dir)?.into_iter().find(|item| item.name == name).ok_or_else(missing)
+        match self.listing(control, dir)?.into_iter().find(|item| item.name == name) {
+            Some(item) => Ok(item),
+            None => self.unlisted(control, path),
+        }
+    }
+
+    /// 목록에 없다고 없는 것은 아니다. `.htaccess`처럼 점으로 시작하는 이름은 빼고 적는 서버가 많다.
+    fn unlisted(&self, control: &mut Control, path: &str) -> Result<Item> {
+        let (name, raw) = (split(path).1, self.names.write(path));
+        let size = control.ask(command("SIZE", &raw))?;
+        if size.is(2) {
+            let time = control.ask(command("MDTM", &raw))?;
+            let modified = Some(time).filter(|time| time.is(2)).and_then(|time| listed::from_utc(time.text.trim()));
+            return Ok(Item {
+                is_dir: false,
+                size: size.text.trim().parse().unwrap_or(0),
+                modified: modified.unwrap_or(0),
+                ..Item::folder(name)
+            });
+        }
+        if control.ask(command("CWD", &raw))?.is(2) {
+            return Ok(Item::folder(name));
+        }
+        // 크기도 모르는 서버면 이름을 바꿀 수 있는지 물어본다. 무엇이든 된다고 하는 서버도 있어서, 점으로 시작할 때만 믿는다.
+        let is_unknown = (500..=504).contains(&size.code) && name.starts_with('.');
+        if is_unknown && control.ask(command("RNFR", &raw))?.is(3) {
+            return Ok(Item { is_dir: false, ..Item::folder(name) });
+        }
+        Err(missing())
+    }
+
+    /// 그 자리가 비었는지. 거기 있던 것을 덮어쓰는 서버가 많아서 옮기기 전에 본다.
+    fn is_free(&self, control: &mut Control, path: &str) -> Result<bool> {
+        // 오래된 서버에서 이름 하나를 보려면 목록을 다 받아야 한다. 없는 것의 이름은 바꿀 수 없다고 하니 그것부터 묻는다.
+        if self.is_old && !control.ask(command("RNFR", &self.names.write(path)))?.is(3) {
+            return Ok(true);
+        }
+        match self.look(control, path) {
+            Ok(_) => Ok(false),
+            Err(error) if error.code == ErrorCode::NotFound => Ok(true),
+            Err(error) => Err(error),
+        }
     }
 }
 
@@ -578,6 +622,22 @@ impl Server for Ftp {
         self.with(|control| self.look(control, path))
     }
 
+    fn size(&self, path: &str) -> Result<u64> {
+        self.with(|control| {
+            if self.is_old {
+                let reply = control.ask(command("SIZE", &self.names.write(path)))?;
+                if let Some(size) = reply.text.trim().parse().ok().filter(|_| reply.is(2)) {
+                    return Ok(size);
+                }
+            }
+            self.look(control, path).map(|item| item.size)
+        })
+    }
+
+    fn hides_names(&self) -> bool {
+        self.is_old
+    }
+
     fn read(&self, path: &str, from: u64, sink: Sink) -> Result<()> {
         self.with(|control| self.receive(control, &command("RETR", &self.names.write(path)), from, sink))
     }
@@ -585,7 +645,13 @@ impl Server for Ftp {
     fn write(&self, path: &str, from: u64, _size: u64, source: &mut (dyn Read + Send)) -> Result<()> {
         self.with(|control| {
             let verb = if from == 0 { "STOR" } else { "APPE" };
-            let mut wire = self.open(control, &command(verb, &self.names.write(path)), 0)?;
+            let (mut wire, _) = match self.open(control, &command(verb, &self.names.write(path)), 0) {
+                // 이어 적기를 막아 둔 서버가 있다. 정말 못 올리는 것이면 처음부터 올릴 때 까닭을 듣는다.
+                Err(error) if from > 0 && error.code != ErrorCode::Disconnected => {
+                    return Err(AppError::unsupported("이어서 올릴 수 없는 서버입니다"));
+                }
+                opened => opened?,
+            };
             let mut block = vec![0; BLOCK];
             loop {
                 match source.read(&mut block).map_err(AppError::from)? {
@@ -624,11 +690,8 @@ impl Server for Ftp {
 
     fn rename(&self, from: &str, to: &str) -> Result<()> {
         self.with(|control| {
-            // 그 자리의 것을 덮어쓰는 서버가 많아서 먼저 본다.
-            match self.look(control, to) {
-                Ok(_) => return Err(already()),
-                Err(error) if error.code != ErrorCode::NotFound => return Err(error),
-                Err(_) => {}
+            if !self.is_free(control, to)? {
+                return Err(already());
             }
             let reply = control.ask(command("RNFR", &self.names.write(from)))?;
             if !reply.is(3) {

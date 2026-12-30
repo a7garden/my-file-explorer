@@ -144,7 +144,8 @@ export const host = {
   /** 찾은 것이 아직 그대로인지 다시 보게 한다. 달라진 것은 `cleanLook`으로 가져온다. */
   cleanRecheck: (id: number) => invoke<void>('clean_recheck', { id }),
   cleanForget: (id: number) => invoke<void>('clean_forget', { id }),
-  clean: (id: number, picks: number[]) => invoke<void>('clean', { id, picks }),
+  /** `seen`은 고를 때 `cleanLook`이 알려 준 차례. 그 뒤에 휴지통에 들어온 것은 지우지 않는다. */
+  clean: (id: number, picks: number[], seen: number) => invoke<void>('clean', { id, picks, seen }),
   openStorageSettings: () => invoke<void>('open_storage_settings'),
   openDriveOptimizer: () => invoke<void>('open_drive_optimizer'),
 

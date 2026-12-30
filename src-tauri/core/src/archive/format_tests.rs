@@ -236,6 +236,46 @@ fn a_file_cut_into_pieces_opens_from_any_of_them() {
     }
 }
 
+/// 뒤가 잘린 zip의 끝에는, 안에 든 다른 zip의 목록이 남아 있기도 하다. 그것을 이 zip의 목록으로 알면 그 하나만 든 것처럼 보인다.
+#[test]
+fn a_cut_zip_is_not_taken_for_the_one_inside_it() {
+    let lab = Lab::new();
+    let inner = zip_of(&[raw("word/document.xml", "글")]);
+    let empty = zip_of(&[]);
+    let whole = zip_of(&[raw("빈 것.zip", &empty), raw("보고서.docx", &inner), raw("사진.jpg", vec![1; 5000])]);
+    let seen = |name: &str, bytes: &[u8]| {
+        let path = lab.put(name, bytes);
+        let opened = Package::open(&path, &[]).map(|(_, contents)| names(&contents)).map_err(|error| error.message);
+        let listed = crate::preview::archive::list(&path, &[], &|| false).map_err(|error| error.message);
+        let listed = listed.map(|archive| archive.entries.into_iter().map(|entry| entry.path).collect::<Vec<_>>());
+        assert_eq!(opened, listed, "{name}");
+        opened
+    };
+    let of = |inner: &[u8]| whole.windows(inner.len()).position(|part| part == inner).unwrap() + inner.len();
+    for end in [of(&empty), of(&empty) + 10, of(&inner), of(&inner) + 2000] {
+        assert_eq!(seen("자료.zip", &whole[..end]), Err(damaged().message), "{end}");
+        assert_eq!(seen("자료.zip.001", &whole[..end]), Err(MISSING.into()), "{end}");
+    }
+    // 앞에 다른 것이 붙은 것은 잘린 것이 아니다. 스스로 풀리는 압축 파일이 그렇다.
+    let all = Ok(["빈 것.zip", "보고서.docx", "사진.jpg"].map(String::from).to_vec());
+    assert_eq!(seen("자료.zip", &whole), all);
+    assert_eq!(seen("자료.exe", &[b"MZ program", &whole[..]].concat()), all);
+}
+
+/// 다음 것이 시작하는 자리에서 잘라 놓았으면, 뒤의 조각이 없어도 앞의 것만은 온전해 보인다.
+#[test]
+fn a_tar_cut_between_its_files_still_needs_the_other_pieces() {
+    let lab = Lab::new();
+    let whole = tar(&[("a", b"1"), ("b", b"2"), ("c", b"3"), ("d", b"4")]);
+    let paths: Vec<_> =
+        whole.chunks(2048).enumerate().map(|(at, part)| lab.put(&format!("일.tar.{:03}", at + 1), part)).collect();
+    assert_eq!(names(&Package::open(&paths[0], &[]).unwrap().1), ["a", "b", "c", "d"]);
+    for path in paths[1..].iter().rev() {
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(Package::open(&paths[0], &[]).err().unwrap().message, MISSING);
+    }
+}
+
 #[test]
 fn a_zip_that_split_itself_opens_from_any_of_them() {
     let noise = noise(60_000);
@@ -294,10 +334,11 @@ fn note(key: &str, value: &[u8]) -> Vec<u8> {
 fn a_tar_tells_long_names_and_big_sizes_in_many_ways() {
     let lab = Lab::new();
     let long = format!("{}/긴 이름.txt", "아주 긴 폴더".repeat(12));
+    let other = format!("{}/긴 이름.txt", "다른 긴 폴더".repeat(12));
     let mut old = tar_head("긴 이름.txt".as_bytes(), 1, b'0');
     let above = "앞의 폴더/안".as_bytes();
     old[345..345 + above.len()].copy_from_slice(above);
-    let pax = [note("mtime", b"1714713200.25"), note("path", long.as_bytes()), note("size", b"3")].concat();
+    let pax = [note("mtime", b"1714713200.25"), note("path", other.as_bytes()), note("size", b"3")].concat();
     let all = note("comment", b"0123456789");
     let bytes = tar_of(&[
         (tar_head(b"pax_global_header", all.len() as u64, b'g'), &all),
@@ -311,7 +352,7 @@ fn a_tar_tells_long_names_and_big_sizes_in_many_ways() {
         (tar_head(b"big.mov", 9 << 30, b'0'), b"x"),
     ]);
     let (mut package, contents) = Package::open(&lab.put("일.tar", &bytes), &[]).unwrap();
-    assert_eq!(names(&contents), ["앞의 폴더/안/긴 이름.txt", &long, &long, "v7/", "big.mov"]);
+    assert_eq!(names(&contents), ["앞의 폴더/안/긴 이름.txt", &long, &other, "v7/", "big.mov"]);
     let sizes: Vec<_> = contents.entries.iter().map(|entry| entry.size).collect();
     assert_eq!(sizes, [1, 2, 3, 0, 9 << 30]);
     let exact = SystemTime::UNIX_EPOCH + Duration::from_millis(1_714_713_200_250);
@@ -393,6 +434,81 @@ fn one_pressed_file_becomes_that_file() {
         let (_, contents) = Package::open(&lab.put(name, bytes), &[]).unwrap();
         assert_eq!((contents.entries.len(), contents.refused.len()), (count, 0), "{name}");
     }
+}
+
+/// 어디에서 잘렸든, 남은 것이 전부인 것처럼 보이면 안 된다. 끝에 붙는 표시만 없는 것은 온전하다.
+#[test]
+fn what_is_cut_off_is_told_wherever_it_is_cut() {
+    let lab = Lab::new();
+    let items: [Item; 3] = [("일/앞.txt", b"11"), ("일/가운데.txt", b"2"), ("일/뒤.txt", b"33")];
+    let zip = ("묶음.zip", zip_of(&items.map(|(name, data)| raw(name, data))));
+    // 그대로 둔 tar는 다음 것의 바로 앞에서 잘리면 알 수 없다.
+    for (name, bytes) in every(&items).into_iter().chain([zip]).filter(|(name, _)| !name.ends_with(".tar")) {
+        for end in 0..bytes.len() {
+            let Ok((_, contents)) = Package::open(&lab.put(name, &bytes[..end]), &[]) else { continue };
+            let told = !contents.refused.is_empty() || contents.entries.len() == items.len();
+            assert!(told, "{name}의 앞 {end}바이트에 {:?}만 든 것처럼 보인다", names(&contents));
+        }
+    }
+}
+
+/// 앞의 것은 풀 수 있으므로, 잘린 것을 알리고 그것만이라도 꺼내게 한다.
+#[test]
+fn a_cut_alz_or_rar_gives_what_comes_before() {
+    let lab = Lab::new();
+    let noise = noise(3000);
+    let items: [Item; 3] = [("일/앞.txt", b"11"), ("일/큰 것.bin", &noise), ("일/뒤.txt", b"33")];
+    for (name, bytes) in [("일.alz", alz(&items)), ("일.rar", rar(&items, How::default()))] {
+        let path = lab.put(name, &bytes[..bytes.len() / 2]);
+        let (mut package, contents) = Package::open(&path, &[]).unwrap();
+        assert_eq!(contents.refused.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["뒷부분"], "{name}");
+        assert_eq!(read(&mut package, &contents.entries[0], None).unwrap(), b"11", "{name}");
+    }
+}
+
+/// tar는 고친 파일을 뒤에 덧붙이기도 한다. 풀면 나중 것만 남는다.
+#[test]
+fn what_was_added_to_a_tar_later_takes_the_place_of_the_old_one() {
+    let lab = Lab::new();
+    let link = (tar_head(b"b.txt", 0, b'2'), &b""[..]);
+    let file = |name: &str, data: &'static [u8]| (tar_head(name.as_bytes(), data.len() as u64, b'0'), data);
+    let bytes =
+        tar_of(&[file("a.txt", b"old"), link, file("B.txt", b"B"), file("a.txt", b"newer"), file("b.txt", b"b"), link]);
+    for (name, bytes) in [("일.tar", bytes.clone()), ("일.tgz", gz(&bytes))] {
+        let (mut package, contents) = Package::open(&lab.put(name, bytes), &[]).unwrap();
+        let all = ["B.txt", "a.txt", "b.txt"].map(String::from);
+        assert_eq!((names(&contents), contents.links), (all.to_vec(), 1), "{name}");
+        let texts: Vec<_> = contents.entries.iter().map(|entry| read(&mut package, entry, None).unwrap()).collect();
+        assert_eq!(texts, [&b"B"[..], b"newer", b"b"], "{name}");
+    }
+}
+
+/// tar는 맨 앞에 첫 파일의 이름이 온다. 그것이 다른 압축 파일의 표시처럼 보일 수도 있다.
+#[test]
+fn a_tar_is_a_tar_whatever_its_first_file_is_called() {
+    let lab = Lab::new();
+    for name in ["PKGBUILD", "PK", "EGGA.txt", "RE~^", "BZh91AY&SY"] {
+        let (mut package, contents) = Package::open(&lab.put("일.tar", tar(&[(name, b"1")])), &[]).unwrap();
+        assert_eq!(names(&contents), [name]);
+        assert_eq!(read(&mut package, &contents.entries[0], None).unwrap(), b"1");
+    }
+}
+
+/// 폴더와 링크에는 내용이 없는데도 크기를 적어 두는 프로그램이 있다.
+#[test]
+fn a_folder_in_a_tar_has_nothing_in_it_whatever_size_it_tells() {
+    let lab = Lab::new();
+    let bytes = tar_of(&[
+        (tar_head("일/".as_bytes(), 4096, b'5'), b""),
+        (tar_head("일/바로 가는 곳".as_bytes(), 7, b'2'), b""),
+        (tar_head("일/a.txt".as_bytes(), 1, b'0'), b"1"),
+    ]);
+    let (mut package, contents) = Package::open(&lab.put("일.tar", bytes), &[]).unwrap();
+    assert_eq!(
+        (names(&contents), contents.links, contents.refused.len()),
+        (vec!["일/".into(), "일/a.txt".into()], 1, 0)
+    );
+    assert_eq!(read(&mut package, &contents.entries[1], None).unwrap(), b"1");
 }
 
 #[test]

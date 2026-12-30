@@ -24,8 +24,8 @@ pub use clipboard::{
 };
 pub use disks::{disk_signature, disks, is_connected, is_ejectable, is_far, responds, volume_alive, volume_of};
 pub use files::{
-    arrived, can_add, copy_file, copy_link, copy_times, create_dir_like, flush, is_online, last_used, programs_using,
-    remove_dir, remove_file, rename, set_modified, size_on_disk, UncachedReader,
+    arrived, can_add, copy_file, copy_link, copy_times, create_dir_like, file_number, flush, is_online, last_used,
+    programs_using, remove_dir, remove_file, rename, set_modified, size_on_disk, UncachedReader,
 };
 pub use locations::{locations, network};
 pub use pictures::{decode_picture, jpeg, pixels, small_picture};
