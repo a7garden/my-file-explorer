@@ -79,6 +79,24 @@ test('날짜가 아닌 숫자는 날짜로 읽지 않는다', () => {
   expect(read('문서 991203')).toBe(null);
 });
 
+test('소수와 판, 장의 번호, 주소는 고친 때와 가까워도 날짜로 읽지 않는다', () => {
+  const at = (month: number, day: number, year = 2026) => new Date(year, month - 1, day, 9).getTime();
+  const names: [string, number][] = [
+    ['3.1절 기념식', at(2, 25)], ['1.5톤 트럭', at(12, 30)], ['12.5톤 트럭', at(12, 3)], ['12.5% 할인', at(12, 3)], ['1.2 배경', at(12, 30)], ['6.25 전쟁 자료', at(6, 20)], ['5.18민주화운동', at(5, 18)],
+    ['제안서 v1.10', at(1, 8)], ['제안서 ver 26.1.2', at(1, 8)], ['설정 버전 12.3', at(12, 3)], ['Release Notes 12.3.1', near], ['10.1.2.15 서버 접속 정보', near], ['10-1-2 별지', near],
+    ['03 Marketing 2026', near], ['Marketing_12_2026', near], ['Decision 10 2026', near],
+  ];
+  for (const [name, time] of names) expect(read(name, time), name).toBe(null);
+  expect(read('26.3.5 회의록')).toBe('2026-03-05 | 회의록');
+  expect(read('12.18자 공문')).toBe('2026-12-18 | 공문');
+  // 여섯 글자는 연도와 달일 수도, 두 글자로 줄인 연도와 날일 수도 있다. 고친 때와 가까운 쪽이다.
+  expect(read('201011 급여명세서', at(11, 25, 2010))).toBe('2010-11 | 급여명세서');
+  expect(read('201011 회의록', at(10, 12, 2020))).toBe('2020-10-11 | 회의록');
+  // 판의 번호로 날짜를 적은 것
+  expect(read('보고서_v20261203')).toBe('2026-12-03 보고서_|');
+  expect(read('보고서 ver.2026.12.03')).toBe('2026-12-03 보고서 |');
+});
+
 test('기간처럼 날짜가 둘이면 어느 것인지 고르지 않는다', () => {
   for (const name of ['2026-12-01~2026-12-05 출장', '12월 1일~5일 일정', '20261201_20261205 정산', '2026년 1월~3월 매출']) {
     expect(read(name), name).toBe('many');

@@ -145,11 +145,13 @@ function listOf(facts: Facts, plan: Plan, outs: readonly string[]): Section[] {
     path, isDir: index === null, at: index, was: path.slice(path.lastIndexOf('/') + 1), from: '', name: null, note: LEFT[why], out: out.has(path),
   });
   const inScope = ({ file, at }: Item) => (file.folder === 0 || plan.scope !== 'here') && !plan.unpicked.has(at);
+  /** 빼 둔 폴더에 든 것인지. 그 폴더 한 줄이면 되고, 안의 것까지 늘어놓지 않는다. */
+  const isInside = (path: string) => outs.some((one) => path.startsWith(`${one}/`));
   add({
     key: '#left', place: null, title: '그대로 두는 것',
     rows: [
-      ...look.folders.flatMap(({ path, kept }) => (out.has(path) ? [stays(path, 'out', null)] : kept ? [stays(path, kept, null)] : [])),
-      ...plan.items.filter((item) => !plan.changes.has(item.at) && (inScope(item) || out.has(paths[item.at]!))).map((item) => {
+      ...look.folders.flatMap(({ path, kept }) => (out.has(path) ? [stays(path, 'out', null)] : kept && !isInside(path) ? [stays(path, kept, null)] : [])),
+      ...plan.items.filter((item) => !plan.changes.has(item.at) && (out.has(paths[item.at]!) || (inScope(item) && !isInside(paths[item.at]!)))).map((item) => {
         const path = paths[item.at]!;
         return stays(path, out.has(path) ? 'out' : item.left ?? (plan.outside.has(item.at) ? 'asked' : 'fine'), item.at);
       }).sort((a, b) => Number(b.out) - Number(a.out) || Number(a.note === LEFT.fine) - Number(b.note === LEFT.fine)),

@@ -4,6 +4,7 @@ import { askedFor, EXAMPLES, grant, hear, sayHeard } from './ask';
 import { lookOf, LOOKS } from './looks';
 import { PLAIN } from './names';
 import { FIRST_WISH } from './plan';
+import { pickOnly } from './ways';
 
 const now = new Date(2026, 11, 20, 9, 30);
 /** 알아들은 뜻을 적은 것. 알아듣지 못하면 null */
@@ -202,4 +203,16 @@ test('이름을 그대로 두고 있었어도, 이름을 어떻게 지으라고 
   const still = grant(FIRST_WISH, hear('이름은 바꾸지 마', now)!, FIRST_WISH);
   for (const text of ['날짜는 뒤에', '날짜 붙여 줘', '낱말 사이는 밑줄로', '차례는 두 자리로']) expect(grant(still, hear(text, now)!, FIRST_WISH).off, text).toEqual([]);
   for (const text of ['월별로 나눠 줘', '영수증은 따로 모아 줘', '날짜 붙이지 마']) expect(grant(still, hear(text, now)!, FIRST_WISH).off, text).toEqual(still.off);
+});
+
+test('고른 폴더를 보느라 넓힌 범위는, 고른 것을 거두면 넓히기 전으로 돌아간다', () => {
+  const picked = pickOnly(FIRST_WISH, ['새 폴더'], true);
+  expect(picked).toMatchObject({ only: ['새 폴더'], scope: 'names' });
+  expect(pickOnly(picked, null)).toEqual(FIRST_WISH);
+  expect(pickOnly(picked, ['메모.txt']).scope).toBe('here');
+  // 처음으로 돌아가도 고른 폴더의 안은 그대로 본다.
+  expect(grant(picked, hear('원래대로', now)!, FIRST_WISH)).toEqual(picked);
+  // 스스로 고른 범위는 고른 것을 거두어도 그대로다.
+  expect(pickOnly(pickOnly({ ...FIRST_WISH, scope: 'names' }, ['새 폴더'], true), null).scope).toBe('names');
+  expect(pickOnly(grant(picked, hear('하위 폴더까지 정리해 줘', now)!, FIRST_WISH), null).scope).toBe('names');
 });

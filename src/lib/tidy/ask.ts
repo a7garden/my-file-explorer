@@ -11,7 +11,7 @@ import type { Gap, Style } from './names';
 import type { Split } from './place';
 import type { Scope, Wish } from './plan';
 import { isStill, NAMING, type Rule } from './rename';
-import { WAYS, withWay } from './ways';
+import { pickOnly, WAYS, withWay } from './ways';
 
 /** 줄로 남아 하나씩 거둘 수 있는 부탁 */
 export type Ask =
@@ -556,7 +556,7 @@ const same = (a: Ask, b: Ask) => JSON.stringify(a) === JSON.stringify(b);
 /** 알아들은 것을 바라는 것에 더한다. 같은 것을 두고 다르게 부탁하면 나중 것을 따른다. */
 export function grant(wish: Wish, { asks, set, reset }: Heard, first: Wish): Wish {
   // 고른 것만 정리하고 있었으면 처음으로 돌아가도 그것만 본다.
-  const now = reset ? { ...first, only: wish.only } : wish;
+  const now = reset ? pickOnly(first, wish.only, wish.scope !== 'here') : wish;
   const start = set.usual ? styled(now, {}) : now;
   // 이름을 그대로 두고 있었어도, 이름을 어떻게 지으라고 하면 그 말을 따른다.
   const named = set.style || set.stamp || Object.values(set.forms ?? {}).includes(true) ? renaming(start) : start;
@@ -566,7 +566,7 @@ export function grant(wish: Wish, { asks, set, reset }: Heard, first: Wish): Wis
   const off = new Set([...from.off, ...(set.off ?? [])]);
   for (const rule of set.on ?? []) off.delete(rule);
   return {
-    ...from, asks: [...kept, ...asks], off: [...off], scope: set.scope ?? from.scope, deep: set.deep ?? from.deep, stamp: set.stamp ?? from.stamp, style: { ...from.style, ...set.style },
+    ...from, asks: [...kept, ...asks], off: [...off], scope: set.scope ?? from.scope, widened: from.widened && !set.scope, deep: set.deep ?? from.deep, stamp: set.stamp ?? from.stamp, style: { ...from.style, ...set.style },
     forms: FORMS.filter((form) => set.forms?.[form] ?? from.forms.includes(form)),
   };
 }

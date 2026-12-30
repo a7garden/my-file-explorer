@@ -3,9 +3,9 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, search, test, type App } from './app';
 import { docx } from './documents';
 import { pick } from './menus';
-import { HOME } from './sample';
+import { HOME, NOW, untidyOf } from './sample';
 import { settled } from './shim';
-import { at, open } from './windows';
+import { at, calls, open, row as fileRow } from './windows';
 
 // 바뀌는 이름이 스크롤하지 않고도 다 보이게 한다.
 test.use({ viewport: { width: 1280, height: 1100 } });
@@ -42,6 +42,29 @@ async function choose(app: App, dir: string) {
 async function tidy(app: App, dir = '다운로드') {
   await choose(app, dir);
   await expect(app.page.locator('.tidy-foot button')).toBeEnabled();
+}
+
+const DOWNLOADS = `${HOME}\\Downloads`;
+/** 파일과 폴더가 이것뿐인 폴더를 둘러본 것 */
+function lookOf(names: string[], folders: string[] = []) {
+  const all = ['', ...folders];
+  const files = names.map((path, i) => {
+    const cut = path.lastIndexOf('/');
+    return { folder: all.indexOf(path.slice(0, Math.max(cut, 0))), name: path.slice(cut + 1), size: 1000 + i, modified: NOW - 8.64e7, hidden: false };
+  });
+  return untidyOf({ folders: all.map((path, i) => ({ path, kept: null, items: files.filter(({ folder }) => folder === i).length + (i ? 0 : folders.length) })), files });
+}
+
+/** 핵심 없이 ‘다운로드’의 정리를 연다. */
+async function tidyOf(page: Page, answers: Record<string, unknown>) {
+  const opened = await open(page, at(DOWNLOADS), answers);
+  await openTidy(page);
+  return opened;
+}
+async function openTidy(page: Page) {
+  await page.getByRole('button', { name: '더보기' }).first().click();
+  await pick(page, '정리와 용량', '폴더 정리');
+  await expect(page.locator('.tidy-foot button')).toBeEnabled({ timeout: 30_000 });
 }
 
 /** 정리한 뒤의 이름이 `name`인 줄 */
@@ -256,8 +279,9 @@ test('이름 규칙과 정리법은 한 줄에 하나씩 놓이고, 고르면 �
 });
 
 test('어떤 폴더가 생길지 셈하는 동안 정리법을 열면, 다 셈했을 때 그 자리에서 알려 준다', async ({ page }) => {
+  await open(page, at(`${HOME}\\Downloads`));
   // 바쁜 컴퓨터에서는 쉬는 틈이 한참 뒤에 난다. 놓아줄 때까지 쉬는 틈이 없는 것처럼 한다.
-  await page.addInitScript(() => {
+  await page.evaluate(() => {
     const [idle, cancel] = [window.requestIdleCallback.bind(window), window.cancelIdleCallback.bind(window)];
     const held = new Map<number, IdleRequestCallback>();
     let last = 0;
@@ -269,7 +293,6 @@ test('어떤 폴더가 생길지 셈하는 동안 정리법을 열면, 다 셈�
       held.clear();
     } });
   });
-  await open(page, at(`${HOME}\\Downloads`));
   await page.getByRole('button', { name: '더보기' }).first().click();
   await pick(page, '정리와 용량', '폴더 정리');
   await expect(page.locator('.tidy-foot button')).toBeEnabled();
@@ -282,6 +305,103 @@ test('어떤 폴더가 생길지 셈하는 동안 정리법을 열면, 다 셈�
   await page.evaluate(() => (window as never as { rest: () => void }).rest());
   await expect(month).toHaveText('월별2026-10, 2026-11, 2026-12');
   expect(await spots()).toEqual(before);
+});
+
+test('짝이 있는 파일은 하나만 고치거나 빼거나 옮겨도 함께 바뀐다', async ({ page }) => {
+  const names = ['강의 (1).mp4', '강의 (1).srt', '자료.zip.001', '자료.zip.002', '가을 메모 (1).txt', '겨울 메모 (1).txt'];
+  await tidyOf(page, { tidy_look: () => lookOf(names) });
+  const lines = async (part: string) => Object.entries(await shown(page)).flatMap(([title, all]) => all.filter((line) => line.includes(part)).map((line) => `${title}: ${line}`));
+
+  await rowNow(page, '강의 (1).srt').dblclick();
+  await page.locator('.tidy-field input').fill('첫 강의');
+  await page.keyboard.press('Enter');
+  expect(await lines('강의')).toEqual(['다운로드: 강의 (1).mp4 → 첫 강의.mp4', '다운로드: 강의 (1).srt → 첫 강의.srt']);
+
+  await rowNow(page, '강의 (1).mp4').click();
+  await page.keyboard.press('Delete');
+  await page.getByRole('button', { name: '그대로 두는 것', exact: true }).click();
+  expect(await lines('강의')).toEqual(['그대로 두는 것: 강의 (1).mp4 → 빼 둠', '그대로 두는 것: 강의 (1).srt → 빼 둠']);
+
+  await rowNow(page, '자료.zip.002').click({ button: 'right' });
+  await pick(page, '다른 폴더로', '새 폴더');
+  await page.locator('.tidy-field input').fill('받은 자료');
+  await page.keyboard.press('Enter');
+  expect(await lines('자료')).toEqual(['받은 자료: 자료.zip.001 → 자료.zip.001', '받은 자료: 자료.zip.002 → 자료.zip.002']);
+});
+
+test('고른 것만 정리하다가 되돌려도, 고르지 않은 것까지 정리하지 않는다', async ({ page }) => {
+  const names = ['강의 1편.mp4', '강의 2편.mp4', '글꼴 모음.zip', '매장 정면.jpg', '작업대.jpg', '진열장.jpg', '설치 안내.pdf'];
+  await tidyOf(page, { tidy_look: () => lookOf([...names, '옛 사진/IMG_20261103_101010.jpg'], ['옛 사진']) });
+  // 폴더를 통째로 정리하면서 하나를 빼 본다.
+  await rowNow(page, '작업대.jpg').click();
+  await page.keyboard.press('Delete');
+  const undo = page.getByRole('button', { name: '고친 것 되돌리기' });
+  await expect(undo).toBeEnabled();
+  await page.keyboard.press('Alt+ArrowLeft');
+
+  await fileRow(page, '강의 1편.mp4').click();
+  await fileRow(page, '강의 2편.mp4').click({ modifiers: ['Control'] });
+  await fileRow(page, '강의 2편.mp4').click({ button: 'right' });
+  await pick(page, '고른 것만 정리');
+  const chip = page.getByRole('button', { name: '‘고른 2개만’을 거두기' });
+  await expect(chip).toBeVisible();
+  await expect(undo).toBeDisabled();
+  await page.keyboard.press('Control+z');
+  await expect(chip).toBeVisible();
+  await expect(rowNow(page, '매장 정면.jpg')).toHaveCount(0);
+});
+
+test('다시 둘러보는 동안 범위를 바꿔도 새로 생긴 파일이 빠지지 않는다', async ({ page }) => {
+  let names = ['가을 메모 (1).txt', '모음/겨울 메모 (1).txt'];
+  const held: (() => void)[] = [];
+  let holds = false;
+  const { core } = await tidyOf(page, {
+    tidy_look: async () => {
+      if (holds) await new Promise<void>((go) => held.push(go));
+      return lookOf(names, ['모음']);
+    },
+  });
+  [names, holds] = [[...names, '봄 메모 (1).txt'], true];
+  core.emit({ type: 'dirs', data: [DOWNLOADS] });
+  await expect.poll(() => held.length).toBe(1);
+  await page.getByRole('button', { name: /^어디까지 정리할지/ }).click();
+  await pick(page, '하위 폴더에 든 파일의 이름까지');
+  holds = false;
+  held.forEach((go) => go());
+  await expect(rowNow(page, '봄 메모 (1).txt')).toBeVisible();
+  await expect(rowNow(page, '겨울 메모 (1).txt')).toBeVisible();
+});
+
+test('느린 컴퓨터에서도, 읽는 동안 다시 그리느라 화면이 멈춰 있지 않는다', async ({ page }) => {
+  test.slow();
+  const names = Array.from({ length: 1500 }, (_, i) => `IMG_${1000 + i}.JPG`);
+  await open(page, at(DOWNLOADS), {
+    tidy_look: () => lookOf(names),
+    tidy_details: async ({ paths }: { paths: string[] }) => {
+      await new Promise((go) => setTimeout(go, 60));
+      return paths.map((_, i) => ({ taken: `2026-1${i % 3}-0${1 + (i % 9)}T10:0${i % 10}:00`, filmed: null, title: null, lead: null }));
+    },
+  });
+  await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  await page.evaluate(() => {
+    const seen = new Set<string>();
+    Object.assign(window, { seen });
+    new MutationObserver(() => seen.add(document.querySelector('.tidy-foot button')?.textContent ?? '')).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  await openTidy(page);
+  const drawn = (await page.evaluate(() => [...(window as never as { seen: Set<string> }).seen])).filter((text) => text.startsWith('읽는 중'));
+  // 읽어 온 것이 있을 때마다 그리면 열 번을 넘는다.
+  expect(drawn.length, drawn.join(', ')).toBeLessThan(6);
+});
+
+test('정리하기를 잇달아 눌러도 한 번만 정리한다', async ({ page }) => {
+  const held: (() => void)[] = [];
+  await tidyOf(page, { tidy_look: () => lookOf(['가을 메모 (1).txt', '겨울 메모 (1).txt']), tidy: () => new Promise<void>((go) => held.push(go)) });
+  await page.getByRole('button', { name: '이대로 정리하기' }).dblclick();
+  await page.keyboard.press('Control+Enter');
+  expect(await calls(page, 'tidy')).toHaveLength(1);
+  held.forEach((go) => go());
+  await expect(page.locator('.tidy')).toHaveCount(0);
 });
 
 test('바뀔 이름을 손으로 고치고, 뺄 것은 빼고, 마음이 바뀌면 처음 제안으로 돌아간다', async ({ app }) => {

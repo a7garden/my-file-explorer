@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { splitName } from '../../lib/paths';
 import { problemIn } from '../../lib/tidy/hand';
+import { splitExt } from '../../lib/tidy/names';
 
 interface Props {
   name: string;
@@ -20,7 +20,7 @@ export function NameField({ name, isDir, label, check, onName, onClose }: Props)
   const [problem, setProblem] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const done = useRef(false);
-  const [stem, ext] = splitName(name.normalize('NFC'), isDir);
+  const [stem, ext] = isDir ? [name.normalize('NFC'), ''] : splitExt(name.normalize('NFC'));
 
   useEffect(() => {
     input.current?.focus();
@@ -35,7 +35,7 @@ export function NameField({ name, isDir, label, check, onName, onClose }: Props)
     if (done.current) return;
     const typed = text.trim();
     // 확장자까지 지우고 적었으면 원래 것을 붙인다. 그대로 두면 열 수 없는 파일이 된다.
-    const next = !typed || typed === ext ? '' : ext && splitName(typed, false)[1].toLowerCase() !== ext.toLowerCase() ? typed + ext : typed;
+    const next = !typed || typed === ext ? '' : ext && splitExt(typed)[1].toLowerCase() !== ext.toLowerCase() ? typed + ext : typed;
     const wrong = next ? problemIn(next) ?? check?.(next) ?? null : null;
     if (wrong && !leaving) return setProblem(wrong);
     if (!wrong && next !== name.normalize('NFC')) onName(next);

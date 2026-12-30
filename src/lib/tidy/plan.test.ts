@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
+import type { KeptFolder } from '../../bindings/core';
 import { grant, hear } from './ask';
+import { withLook } from './looks';
 import { apply, DAY, factsOf, START, tree, wish, type Made } from './made';
 import type { Style } from './names';
 import type { Split } from './place';
@@ -98,6 +100,38 @@ test('복사본 표시를 떼고, 이름이 같아지면 고친 날짜로 나눈
   // 똑같은 파일은 하나만 남는다.
   expect(renamed([['메뉴판 (1).pdf', { size: 5 }], ['메뉴판.pdf', { size: 5 }], ['로고.png', { size: 6 }]].map(([name, made]) => [name, { ...(made as Made), modified: START }] as [string, Made]))).toEqual(['로고.png', '메뉴판.pdf']);
   expect(renamed([['메뉴판 (1).pdf', { size: 5 }], ['메뉴판.pdf', { size: 5 }]], { off: ['same', 'copy'] })).toEqual(['메뉴판 (1).pdf', '메뉴판.pdf']);
+});
+
+test('‘사본’이나 copy까지가 이름인 문서는 그대로 둔다', () => {
+  const papers = ['계약서 사본 2.pdf', '신분증_사본.jpg', '통장 사본.pdf', 'passport copy.pdf'];
+  expect(renamed(papers)).toEqual([...papers].sort());
+  // 원본이 곁에 있으면 복사본이다.
+  expect(renamed(['Report.docx', 'Report copy.docx', 'Report copy 2.docx'])).toEqual(['2026-11-02 Report.docx', '2026-11-03 Report 2.docx', '2026-11-03 Report.docx']);
+});
+
+test('`.tar.gz`는 한 묶음의 확장자다', () => {
+  const list = ['홈페이지 백업 20261203.tar.gz', '홈페이지.tar.gz', '홈페이지 최종.tar.gz', '서버 자료 (1).TAR.XZ'];
+  expect(renamed(list)).toEqual(['서버 자료.tar.xz', '홈페이지 v1.tar.gz', '홈페이지 v2.tar.gz', '홈페이지 백업 20261203.tar.gz']);
+});
+
+test('문서의 이름에 든 말을 앱의 이름으로 잘못 보고 지우지 않는다', () => {
+  expect(renamed(['라인1_20261203.xlsx', '라인2_20261203.xlsx', 'P1_20261204.xlsx', 'C2_20261204.hwp'])).toEqual(['C2_20261204.hwp', 'P1_20261204.xlsx', '라인1_20261203.xlsx', '라인2_20261203.xlsx']);
+});
+
+test('지은 이름은 언제나 Windows에서 쓸 수 있다', () => {
+  const names = (list: string[], asks: Wish['asks'] = []) => renamed(list, { asks });
+  expect(names(['AUX (1).jpg', 'con - 복사본.hwp', '20261203 nul.hwp'])).toEqual(['AUX (1).jpg', 'con - 복사본.hwp', '20261203 nul.hwp'].sort());
+  expect(names(['수리 접수증.hwp', '수리.hwp'], [{ kind: 'swap', from: '수리', to: 'A/S' }])).toEqual(['A S 접수증.hwp', 'A S.hwp']);
+  expect(names(['장치.hwp'], [{ kind: 'swap', from: '장치', to: 'prn' }])).toEqual(['장치.hwp']);
+  // 새로 만드는 폴더의 이름도 같다.
+  expect(tidied(['CON_계획.hwp', 'CON_예산.xlsx', 'CON_제안서.pptx', '메모.txt'], way('section')).map((path) => path.split('/')[0])).toEqual(['CON_', 'CON_', 'CON_', '메모.txt']);
+});
+
+test('이름을 그대로 두기로 했으면 보이지 않는 글자도 고치지 않는다', () => {
+  const list = ['영수증 모음.hwp'.normalize('NFD'), '%EC%98%81%EC%88%98%EC%A6%9D.pdf', '견적\u00a0서.xlsx', '회의록  정리.hwp'];
+  expect([...plan(factsOf(tree(list)), withLook(wish({ split: 'keep' }), 'still')).changes.values()].map(({ name }) => name)).toEqual([]);
+  // 옮기기만 한다.
+  expect(tidied(['영수증 모음.hwp'.normalize('NFD'), '영수증/a.pdf'], withLook(wish(), 'still'))).toEqual([`영수증/${'영수증 모음.hwp'.normalize('NFD')}`, '영수증/a.pdf'].sort());
 });
 
 test('카메라와 앱이 지은 이름은 찍은 때로 바꾼다', () => {
@@ -239,6 +273,17 @@ test('뜻 없는 폴더와 빈 폴더, 겹친 폴더를 정리한다', () => {
   expect(tidied([`${'사진첩'.normalize('NFD')}/a.jpg`])).toEqual(['사진첩/a.jpg']);
 });
 
+test('그대로 두는 폴더가 안에 있으면 바깥 폴더의 이름도 자리도 바꾸지 않는다', () => {
+  const steps = (kept: KeptFolder) => plan(factsOf(tree([
+    ['새 폴더/게임/', kept], '새 폴더/IMG_20261103_101010.jpg', '새 폴더/IMG_20261104_101010.jpg', ['2026.09/안/게임/', kept], '2026-10/b.jpg', '2026-11/c.jpg',
+    ['자료/자료/게임/', kept], [`${'사진첩'.normalize('NFD')}/게임/`, kept],
+  ])), wish()).steps;
+  for (const kept of ['program', 'project', 'place', 'link', 'unread', 'hidden'] as const) expect(steps(kept), kept).toMatchObject({ renames: [], lifted: [] });
+  // 웹 페이지는 딸린 것을 가까운 자리로 찾으므로 폴더째 옮겨도 열린다.
+  expect(steps('web').renames.map(({ to }) => to).sort()).toEqual(['2026-09', '2026-11 사진', '사진첩']);
+  expect(steps('web').lifted).toEqual([{ from: '자료/자료', to: '자료' }]);
+});
+
 test('이름이 같은 뜻인 폴더는 하나로 합친다', () => {
   expect(tidied([
     ['사진/a.jpg', { size: 1 }], ['사진/b.jpg', { size: 2 }], ['사진/2025/x.jpg', { size: 3 }], ['사진 (2)/b.jpg', { size: 4 }], ['사진 (2)/똑같은 것.jpg', { size: 1 }], ['사진 (2)/2025/y.jpg', { size: 5 }],
@@ -279,6 +324,13 @@ test('사진은 많이 찍은 날끼리 모으고, 나머지는 달마다 나눈
   // 있던 폴더의 날에 드는 사진은 거기에 넣는다.
   expect(tidied(['2026-08-10~15 제주/a.jpg', ...shots('2026-08-12', 1)], { split: 'event' })).toEqual(['2026-08-10~15 제주/2026-08-12 100000.jpg', '2026-08-10~15 제주/a.jpg']);
   expect(tidied(taken, { asks: hear('사진은 따로 모아 줘')!.asks, split: 'event' }).every((path) => path.startsWith('사진/'))).toBe(true);
+});
+
+test('말을 바꿔 달라는 부탁은 바꾼 말에 또 하지 않고, 영어 낱말의 속은 건드리지 않는다', () => {
+  const said = (list: string[], text: string) => tidied(list, { split: 'keep', asks: hear(text)!.asks });
+  expect(said(['카페 하루 견적.xlsx', '빵집 견적서.xlsx'], '견적을 견적서로 바꿔 줘')).toEqual(['빵집 견적서.xlsx', '카페 하루 견적서.xlsx']);
+  expect(said(['보고서.hwp', '주간_보고서_정리.hwp'], '보고서를 주간 보고서로 바꿔 줘')).toEqual(['주간_보고서.hwp', '주간_보고서_정리.hwp']);
+  expect(said(['AI 계획.hwp', 'AI사업 안내.hwp', 'daily report.xlsx', 'OpenAI 요금.pdf'], 'AI를 인공지능으로 바꿔 줘')).toEqual(['OpenAI 요금.pdf', 'daily report.xlsx', '인공지능 계획.hwp', '인공지능사업 안내.hwp']);
 });
 
 test('이전 버전을 따로 모으면 가장 새것만 남는다', () => {
@@ -486,6 +538,34 @@ test('손으로 고친 것은 규칙보다 먼저다', () => {
   expect(tidied(['사진첩/고양이.jpg', ...list], { off: ['same'], hand: hand({ folders: { '+image': { name: '사진첩' } } }) }, undefined, false)).toContain('사진첩/고양이 2.jpg');
 });
 
+test('빼 둔 폴더는 안에 든 것까지 그대로다', () => {
+  const list = ['새 폴더/IMG_20261103_101010.jpg', '새 폴더/안/IMG_20261104_101010.jpg', '새 폴더/빈 것/', '새 폴더 (2)/IMG_20261105_101010.jpg', '사진/바다.jpg'];
+  const out = (more: Partial<Hand>) => tidied(list, { scope: 'all', hand: { ...NO_HAND, out: ['새 폴더'], ...more } }, undefined, false);
+  expect(out({})).toEqual(['사진/2026-11-05 101010.jpg', '사진/바다.jpg', '새 폴더/IMG_20261103_101010.jpg', '새 폴더/빈 것/', '새 폴더/안/IMG_20261104_101010.jpg']);
+  // 그 안의 것이라도 직접 고친 것은 고친 대로 한다.
+  expect(out({ names: { '새 폴더/IMG_20261103_101010.jpg': '콩이.jpg' } })).toContain('새 폴더/콩이.jpg');
+  // 겹친 폴더의 안쪽을 빼 두어도 꺼내지 않는다.
+  for (const one of ['겹침', '겹침/겹침']) expect(tidied(['겹침/겹침/다.txt'], { hand: { ...NO_HAND, out: [one] } }), one).toEqual(['겹침/겹침/다.txt']);
+  const facts = factsOf(tree(list));
+  const left = rowsOf(facts, plan(facts, wish({ scope: 'all', hand: { ...NO_HAND, out: ['새 폴더'] } })), ['새 폴더']).find(({ key }) => key === '#left')!;
+  expect(left.rows.map(({ path, note }) => [path, note])).toEqual([['새 폴더', '빼 둠'], ['사진/바다.jpg', '이미 가지런함']]);
+});
+
+test('짝이 있는 파일은 하나만 빼거나 골라도 함께 다닌다', () => {
+  const list = ['강의 (1).mp4', '강의 (1).srt', '자료.zip.001', '자료.zip.002', '메모 (1).txt', '바다.mp4', '산.zip'];
+  const after = (more: Partial<Wish>) => tidied(list, { split: 'kind', ...more }, undefined, false);
+  expect(after({})).toEqual(['동영상/강의.mp4', '동영상/강의.srt', '동영상/바다.mp4', '압축 파일/산.zip', '압축 파일/자료.zip.001', '압축 파일/자료.zip.002', '텍스트/메모.txt']);
+  for (const one of ['강의 (1).mp4', '강의 (1).srt']) expect(after({ hand: { ...NO_HAND, out: [one] } }).filter((path) => path.includes('강의')), one).toEqual(['강의 (1).mp4', '강의 (1).srt']);
+  for (const one of ['자료.zip.001', '자료.zip.002']) {
+    expect(after({ hand: { ...NO_HAND, out: [one] } }).filter((path) => path.includes('자료')), one).toEqual(['자료.zip.001', '자료.zip.002']);
+    expect(after({ only: [one] }).filter((path) => path.includes('/')), one).toEqual(['압축 파일/자료.zip.001', '압축 파일/자료.zip.002']);
+  }
+  expect(after({ asks: hear('동영상은 그대로 둬')!.asks }).filter((path) => path.includes('강의'))).toEqual(['강의 (1).mp4', '강의 (1).srt']);
+  // 자막만 고친 때가 달라도 영상과 다른 달로 갈라지지 않는다.
+  const [nov, oct] = [{ modified: new Date(2026, 10, 5).getTime() }, { modified: new Date(2026, 9, 5).getTime() }];
+  expect(tidied([['2026-10/강의.mp4', nov], ['2026-10/강의.srt', oct], ['2026-11/메모.txt', nov]], { split: 'month', scope: 'all' })).toEqual(['2026-11/강의.mp4', '2026-11/강의.srt', '2026-11/메모.txt']);
+});
+
 test('손으로 고쳐도 폴더끼리 이름이나 열쇠가 겹치지 않는다', () => {
   const hand = (more: Partial<Hand>): Hand => ({ ...NO_HAND, ...more });
   // 비어 있던 ‘문서’에 파일이 들어가면, 그 이름은 다른 폴더가 가져갈 수 없다.
@@ -501,3 +581,18 @@ test('손으로 고쳐도 폴더끼리 이름이나 열쇠가 겹치지 않는�
   expect(new Set(keys).size).toBe(keys.length);
   expect(made.places.flatMap(({ items }) => items).length).toBe(3);
 });
+
+test('거래처마다 폴더를 만들어 온 큰 폴더도 오래 걸리지 않는다', () => {
+  // 파일마다 모든 폴더를 견주면 여기서 5초를 넘긴다.
+  const letters = '가나다라마바사아자차카타파하거너더러머버서어저처커터퍼허고노도로모보소오조초코토포호';
+  const client = (i: number) => [i, Math.floor(i / 42), i * 5 + 3, i * 11 + 7].map((at) => letters[at % 42]).join('');
+  const facts = factsOf(tree([
+    ...Array.from({ length: 5000 }, (_, i) => `${client(Math.floor(i / 3))} ${['견적서', '계약서', '메모', '도면'][i % 4]} 2026${10 + (i % 3)}${10 + (i % 18)}.xlsx`),
+    ...Array.from({ length: 1700 }, (_, i) => `${client(i)}/${client(i)} 도면.pdf`),
+  ]));
+  for (const asked of [wish(), wish({ scope: 'all' }), way('section'), { ...way('use'), scope: 'all' as const }]) {
+    const from = performance.now();
+    plan(facts, asked);
+    expect(performance.now() - from, asked.split).toBeLessThan(4000);
+  }
+}, 60_000);

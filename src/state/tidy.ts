@@ -12,7 +12,7 @@ import type { Split } from '../lib/tidy/place';
 import { FIRST_WISH, plan, type Facts, type Plan, type Scope, type Wish } from '../lib/tidy/plan';
 import { alikeIn, dimIn, pathsOf } from '../lib/tidy/read';
 import { isIdle, sayPlaces } from '../lib/tidy/rows';
-import { withWay } from '../lib/tidy/ways';
+import { pickOnly, withWay } from '../lib/tidy/ways';
 import { connectionOf, core, placeName } from './core';
 import { canSurvey } from './survey';
 import { endTidy, useTabs, type Pane } from './tabs';
@@ -136,23 +136,22 @@ interface Aim {
   deeper: boolean;
 }
 const aims = new Map<string, Aim>();
-const aimed = (wish: Wish, { only, deeper }: Aim): Wish => ({ ...wish, only, scope: only && deeper && wish.scope === 'here' ? 'names' : wish.scope });
 
 /** 정리를 열기 전에 부른다. `only`는 `root`의 바로 안에 있는 것의 이름이고, null이면 모두다. */
 export function aimTidy(root: string, only: readonly string[] | null, deeper = false) {
   const key = pathKey(root);
-  const aim = { only, deeper };
   const now = useTidy.getState()[key];
-  if (!now) return void aims.set(key, aim);
+  if (!now) return void aims.set(key, { only, deeper });
   if (now.wish.only === null && only === null) return;
-  change(key, { wish: aimed(now.wish, aim) });
+  // 고르기 전으로 되돌리면 고르지 않은 것까지 정리하게 되므로, 되돌리기는 여기서부터 새로 센다.
+  change(key, { wish: pickOnly(now.wish, only, deeper), past: [], future: [] });
   readMore(key);
 }
 
 /** 지난번에 고른 것을 잊고 처음으로 돌아간다. */
 export function forgetTidy(root: string) {
   void host.setTidyWish(root, null).catch(() => {});
-  wishFor(root, ({ only, hand }) => ({ ...FIRST_WISH, only, hand }));
+  wishFor(root, ({ only, scope, hand }) => pickOnly({ ...FIRST_WISH, hand }, only, scope !== 'here'));
   change(pathKey(root), { recalled: false });
 }
 
@@ -174,12 +173,17 @@ export function redoWish(root: string) {
   if (next.scope !== wish.scope) readMore(key);
 }
 
+/** 정리를 시키는 중인 폴더. 잇달아 눌러도 한 번만 시킨다. */
+const applying = new Set<string>();
+
 /** 보이는 대로 바꾼다. 시작하면 바뀌는 모습이 보이게 목록으로 돌아간다. */
 export async function applyTidy(paneId: string, root: string) {
-  const { facts, wish, read } = useTidy.getState()[pathKey(root)] ?? {};
-  if (!facts || !wish || read !== 1) return;
+  const key = pathKey(root);
+  const { facts, wish, read } = useTidy.getState()[key] ?? {};
+  if (!facts || !wish || read !== 1 || applying.has(key)) return;
   const made = planOf(facts, wish);
   if (!made || isIdle(made)) return;
+  applying.add(key);
   try {
     await host.tidy(root, made.steps);
     // 다음에 이 폴더를 정리할 때 다시 고르지 않아도 된다. 적어 두지 못했어도 정리는 된 것이다.
@@ -187,6 +191,8 @@ export async function applyTidy(paneId: string, root: string) {
     endTidy(paneId, true);
   } catch (error) {
     report(error);
+  } finally {
+    applying.delete(key);
   }
 }
 
@@ -207,6 +213,8 @@ interface Session {
   starting: boolean;
   /** 안 보는 동안 바뀌어서 다시 둘러봐야 하는지 */
   stale: boolean;
+  /** 마지막으로 둘러본 것. 둘러보는 중이면 null */
+  looked: TidyLook | null;
   /** 어느 범위까지 읽어서 보여 주고 있는지 */
   scope: Scope | null;
   waking: number;
@@ -219,6 +227,8 @@ const sessions = new Map<string, Session>();
 const PATIENCE = 700;
 /** 그 뒤로는 이만큼마다 읽은 데까지 보여 준다. */
 const PACE = 400;
+/** 큰 폴더는 한 번 그리는 데도 오래 걸린다. 걸린 시간의 이만큼은 쉬어야 읽는 동안에도 누르거나 내려 볼 수 있다. */
+const BREATH = 3;
 /** 한 번에 읽어 달라고 하는 파일의 수와, 함께 시키는 일의 수 */
 const CHUNK = 48;
 const AT_ONCE = 3;
@@ -271,6 +281,7 @@ async function look(key: string) {
   const session = sessions.get(key);
   if (!session) return;
   session.stale = false;
+  session.looked = null;
   const live = begin(session);
   try {
     const [seen, kept] = await Promise.all([
@@ -281,7 +292,8 @@ async function look(key: string) {
     recall(key, session, kept);
     const before = useTidy.getState()[key]?.facts?.look;
     // 달라진 것이 없으면 읽어 둔 것을 그대로 쓴다.
-    await fill(key, session, before && isSameLook(before, seen) ? before : seen, live);
+    session.looked = before && isSameLook(before, seen) ? before : seen;
+    await fill(key, session, session.looked, live);
   } catch (error) {
     if (live()) change(key, { facts: null, refused: null, error: toAppError(error), read: 0 });
   }
@@ -294,15 +306,15 @@ function recall(key: string, session: Session, kept: string | null) {
   const last = kept === null ? null : unpacked(kept, FIRST_WISH);
   if (!last) return;
   const { wish } = useTidy.getState()[key]!;
-  change(key, { recalled: true, wish: { ...last, only: wish.only, scope: wish.scope === 'here' ? last.scope : wish.scope } });
+  change(key, { recalled: true, wish: pickOnly(last, wish.only, wish.widened) });
 }
 
-/** 바라는 범위가 넓어졌으면 더 읽는다. */
+/** 바라는 범위가 넓어졌으면 더 읽는다. 둘러보는 중이면 다 둘러본 다음에 그 범위로 읽는다. */
 function readMore(key: string) {
-  const [session, now] = [sessions.get(key), useTidy.getState()[key]];
-  if (!session || !now?.facts) return;
+  const session = sessions.get(key);
+  if (!session?.looked) return;
   const live = begin(session);
-  void fill(key, session, now.facts.look, live).catch((error) => live() && change(key, { error: toAppError(error), facts: null }));
+  void fill(key, session, session.looked, live).catch((error) => live() && change(key, { error: toAppError(error), facts: null }));
 }
 
 async function fill(key: string, session: Session, seen: TidyLook, live: () => boolean) {
@@ -339,15 +351,18 @@ async function fill(key: string, session: Session, seen: TidyLook, live: () => b
   if (!work.length) return show(1);
   // 이미 보여 주던 것이 있으면 그것을 둔 채로 얼마나 읽었는지만 알린다.
   if (useTidy.getState()[key]!.facts) change(key, { read: 0 });
-  let shown = performance.now() - PACE + PATIENCE;
+  let due = performance.now() + PATIENCE;
   const worker = async () => {
     for (let next = work.shift(); next; next = work.shift()) {
       await ask(session, next.run);
       if (!live()) return;
       done += next.weight;
-      if (performance.now() - shown < PACE || !work.length) continue;
-      shown = performance.now();
+      if (performance.now() < due || !work.length) continue;
+      const from = performance.now();
+      due = Infinity;
       show(Math.min(done / total, 0.99));
+      // 화면은 여기서 나간 다음에 그려진다. 다 그린 다음부터 센다.
+      setTimeout(() => (due = performance.now() + Math.max(PACE, BREATH * (performance.now() - from))));
     }
   };
   // 느린 파일 하나를 읽는 동안에도 정해진 때에는 보여 준다.
@@ -367,9 +382,10 @@ export function followTidying(root: string): () => void {
   const key = pathKey(root);
   let session = sessions.get(key);
   if (!session) {
-    session = { root, details: new Map(), pairs: new Map(), tasks: new Set(), turn: 0, seen: 0, starting: !useTidy.getState()[key], stale: true, scope: null, waking: 0, leaving: 0 };
+    session = { root, details: new Map(), pairs: new Map(), tasks: new Set(), turn: 0, seen: 0, starting: !useTidy.getState()[key], stale: true, looked: null, scope: null, waking: 0, leaving: 0 };
     sessions.set(key, session);
-    const wish = useTidy.getState()[key]?.wish ?? aimed(FIRST_WISH, aims.get(key) ?? { only: null, deeper: false });
+    const { only, deeper }: Aim = aims.get(key) ?? { only: null, deeper: false };
+    const wish = useTidy.getState()[key]?.wish ?? pickOnly(FIRST_WISH, only, deeper);
     aims.delete(key);
     useTidy.setState({
       [key]: { root, facts: null, refused: null, error: null, read: 0, wish, recalled: false, past: [], future: [], turned: [], editing: null },
@@ -413,6 +429,7 @@ function rest(key: string) {
   begin(session);
   session.leaving = 0;
   session.stale = true;
+  session.looked = null;
   session.details.clear();
   session.pairs.clear();
   change(key, { facts: null, read: 0 });

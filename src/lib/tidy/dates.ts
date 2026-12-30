@@ -104,13 +104,16 @@ function nearest(month: number, day: number | undefined, near: number): Day | nu
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const MONTH_NAMES = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*';
+/** 줄여 적거나 다 적은 것만. ‘Marketing’의 mar는 달이 아니다. */
+const MONTH_NAMES = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:uary|ruary|ch|il|e|y|ust|t|tember|ober|ember)?(?![a-z])';
 
 interface Rule {
   re: RegExp;
   /** 맞는 날이 아니면 null. `near`는 파일을 고친 때다. */
   read: (match: string[], near: number) => Day | null;
   shape?: DateShape;
+  /** 연도와 달, 날의 자릿수를 다 맞춰 적은 것. 판의 번호로 적었어도 날짜가 틀림없다. */
+  sure?: boolean;
 }
 
 const far = (day: Day, near: number) => Math.abs(stamp(day) - near) / DAY;
@@ -125,6 +128,8 @@ const centuryBy = (year: string, near: number) => (century(year) > new Date(near
 
 /** 뒤에 세는 말이 오면 날짜가 아니다. ‘1203호’는 방 번호이고, ‘1203회의록’은 날짜다. */
 const NOT_COUNT = '(?!\\d|\\s?(?:학년|학기|분기|주차|단계|(?:호|동|번|원|개|명|층|점|권|쪽|차|회)(?=$|[\\s_)\\].,-])))';
+/** 점 하나로 이은 숫자의 뒤에 이런 것이 오면 ‘1.5톤’ 같은 소수이거나, 지난 일의 이름이다. */
+const NOT_DECIMAL = '(?![\\d.%a-z]|(?!자(?=[ _)\\]-]|$))[가-힣]|\\s(?:전쟁|혁명|민주|운동|의거|광복|항쟁|사태|참전))';
 /** 달 뒤에 이어지는 숫자가 있으면 다른 번호다. ‘2026-11-3학년’의 3처럼 세는 말이 붙은 것은 괜찮다. */
 const LAST = (gap: string) => `(?!${gap}?\\d+${NOT_COUNT})(?!\\d)`;
 
@@ -136,10 +141,10 @@ const NOT_SERIAL = '(?<!\\d|(?:dsc[fn]?|img|_mg|dji|gopr|g[hx]|mvi|cimg|sam|pict
 
 /** 앞에 있는 것부터 맞춰 본다. 앞뒤에 다른 숫자가 이어지면 날짜가 아니다. */
 const RULES: Rule[] = [
-  { re: /(?<!\d)((?:19|20)\d\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?!\d)/, read: full, shape: 'dash' },
-  { re: /(?<!\d)((?:19|20)\d\d)(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?!\d)/, read: full, shape: 'plain' },
-  { re: /(?<!\d)(20\d\d)(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?=(?:[01]\d|2[0-3])[0-5]\d[0-5]\d(?:\d{3})?(?!\d))/, read: full },
-  { re: /(?<!\d)((?:19|20)\d\d)\.(0[1-9]|1[0-2])\.(0[1-9]|[12]\d|3[01])(?!\d)/, read: full, shape: 'dot' },
+  { re: /(?<!\d)((?:19|20)\d\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?!\d)/, read: full, shape: 'dash', sure: true },
+  { re: /(?<!\d)((?:19|20)\d\d)(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?!\d)/, read: full, shape: 'plain', sure: true },
+  { re: /(?<!\d)(20\d\d)(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?=(?:[01]\d|2[0-3])[0-5]\d[0-5]\d(?:\d{3})?(?!\d))/, read: full, sure: true },
+  { re: /(?<!\d)((?:19|20)\d\d)\.(0[1-9]|1[0-2])\.(0[1-9]|[12]\d|3[01])(?!\d)/, read: full, shape: 'dot', sure: true },
   { re: /(?<!\d)((?:19|20)\d\d)년 (\d{1,2})월 (\d{1,2})일(?!차)/, read: full, shape: 'korean' },
   { re: /(?<!\d)((?:19|20)\d\d)(?:년|\.|(?=\s))\s*(\d{1,2})월\s*(\d{1,2})일(?!차)/, read: full },
   // 사이에 쓴 것이 서로 다르면 하나의 날짜가 아니다. `2026-09_3학년`은 9월 3일이 아니다.
@@ -157,7 +162,16 @@ const RULES: Rule[] = [
     const days = [[+m[1]!, +m[2]!], [+m[2]!, +m[1]!]].map(([month, day]) => ({ year: +m[3]!, month: month!, day: day! })).filter(isDay);
     return days.length < 2 ? (days[0] ?? null) : (days.find((day) => close(day, near, 10)) ?? null);
   } },
-  { re: /(?<!\d)(\d\d)([-._])(\d{1,2})\2(\d{1,2})(?!\d)/, read: (m, near) => plausible({ year: century(m[1]!), month: +m[3]!, day: +m[4]! }, near) },
+  // 한 자리로 적은 달이나 날은 `12.3.1`처럼 프로그램의 판일 때가 많아서, 고친 때와 가까워야 한다. 넷 넘게 이어지면 주소다.
+  { re: /(?<![\d.])(\d\d)([-._])(\d{1,2})\2(\d{1,2})(?!\d|\2\d)/, read: (m, near) => {
+    const day = { year: century(m[1]!), month: +m[3]!, day: +m[4]! };
+    return m[3]!.length + m[4]!.length === 4 ? plausible(day, near) : close(day, near, 366 * 3);
+  } },
+  // `201011`은 2010년 11월일 수도, 2020년 10월 11일일 수도 있다. 고친 때와 가까운 쪽으로 읽는다.
+  { re: /(?<!\d)20([01]\d)(0[1-9]|1[0-2])(?!\d)/, shape: 'plain', read: (m, near) => {
+    const [month, day] = [{ year: century(m[1]!), month: +m[2]! }, { year: 2020, month: +m[1]!, day: +m[2]! }];
+    return !isDay(day) || far(month, near) < far(day, near) ? month : null;
+  } },
   { re: new RegExp(`(?<!\\d)(\\d\\d)(0[1-9]|1[0-2])(0[1-9]|[12]\\d|3[01])${NOT_COUNT}`), shape: 'short',
     read: (m, near) => plausible({ year: century(m[1]!), month: +m[2]!, day: +m[3]! }, near) },
   // 여기부터는 달까지만 적은 것
@@ -173,7 +187,8 @@ const RULES: Rule[] = [
   { re: /(?<![\d.])(\d\d)\.\s?(\d{1,2})\.(?!\s?\d)/, read: (m, near) => (+m[1]! > 12 ? close({ year: century(m[1]!), month: +m[2]! }, near, 366 * 3) : null) },
   // 여기부터는 연도가 없는 것
   { re: /(?<!\d)(\d{1,2})월\s*(\d{1,2})일(?!차)/, read: (m, near) => nearest(+m[1]!, +m[2]!, near) },
-  { re: /(?<![\d.])(\d{1,2})\.(\d{1,2})\.?(?![\d.])/, read: (m, near) => close(nearest(+m[1]!, +m[2]!, near), near, 10) },
+  // `1.2`처럼 한 자리끼리는 판이나 장의 번호일 때가 많다.
+  { re: new RegExp(`(?<![\\d.a-z])(?=\\d\\d\\.|\\d\\.\\d\\d)(\\d{1,2})\\.(\\d{1,2})\\.?${NOT_DECIMAL}`, 'i'), read: (m, near) => close(nearest(+m[1]!, +m[2]!, near), near, 10) },
   { re: new RegExp(`${NOT_SERIAL}(0[1-9]|1[0-2])(0[1-9]|[12]\\d|3[01])${NOT_COUNT}`, 'i'),
     read: (m, near) => close(nearest(+m[1]!, +m[2]!, near), near, 45) },
   { re: /(?<!\d)(0[1-9]|1[0-2])[-_](0[1-9]|[12]\d|3[01])(?!\d)/, read: (m, near) => close(nearest(+m[1]!, +m[2]!, near), near, 10) },
@@ -199,17 +214,22 @@ function timeAfter(rest: string): { time: string; turn?: number; size: number } 
   return all === undefined ? null : { time: h! + m! + s!, ...(turn && { turn: +turn }), size: all.length };
 }
 
+/** 판의 번호 앞에 적는 말. ‘v26.1.2’는 날짜가 아니다. ‘v20261203’처럼 다 적었으면 그날의 판이라, `v`까지가 날짜의 자리다. */
+const VERSIONED = /(?<![a-z\d])(?:(version|ver|rev|v)|버전)[ ._]?$/i;
+
 function first(text: string, near: number): Found | null {
-  for (const { re, read, shape } of RULES) {
+  for (const { re, read, shape, sure } of RULES) {
     const match = re.exec(text);
     const day = match && read(match, near);
     if (!match || !day || !isDay(day)) continue;
+    const version = VERSIONED.exec(text.slice(0, match.index));
+    if (version && !sure) continue;
     let to = match.index + match[0].length;
     const time = day.day ? timeAfter(text.slice(to)) : null;
     if (time) to += time.size;
     const tail = time ? null : TAIL.exec(text.slice(to));
     if (tail) to += tail[0].length;
-    return { ...day, from: match.index, to, shape, ...(time && { time: time.time, ...(time.turn && { turn: time.turn }) }) };
+    return { ...day, from: version?.[1] ? version.index : match.index, to, shape, ...(time && { time: time.time, ...(time.turn && { turn: time.turn }) }) };
   }
   return null;
 }

@@ -1,9 +1,9 @@
 /** 프로젝트별로 나누기. 이름의 맨 앞에 되풀이해 적은 말을 프로젝트로 보고, 그 프로젝트의 파일은 이름도 그 이름으로 시작하게 한다. */
 
 import { ABOUT, albumIn } from './forms';
-import { isGiven, readSpot, reworded, type Item } from './items';
+import { isGiven, readSpot, reworded, type Item, type Spot } from './items';
 import { without, type Gap } from './names';
-import { isCommon, isPaperWord, keyOf, speaksOf, spelledIn, subjectOf } from './topics';
+import { isCommon, isPaperWord, keyOf, speakersOf, speaksOf, spelledIn, subjectOf } from './topics';
 
 const MARK = '사업부|사업단|사업|프로젝트|부문';
 const MARKS = new Set([...MARK.split('|'), 'project']);
@@ -102,49 +102,85 @@ function called(shape: string, names: string[]): string {
   return marks.length * 2 >= names.length ? `${name}${marks[0]}` : name;
 }
 
+interface Paper {
+  items: Item[];
+  found: Map<string, Called>;
+  /** 이름을 여는 말이 문서의 종류면 그 말 */
+  kind: string;
+}
+
+/** 프로젝트가 될 만한 말 하나가 적힌 문서들과, 그 가운데 몇이 그렇게 적었는지 */
+interface Told {
+  papers: Set<Paper>;
+  whole: number;
+  sure: number;
+  kinds: Map<string, number>;
+}
+
 /**
- * 폴더가 없는 프로젝트들. 가장 많은 것부터 고르고, 고른 파일은 빼고 다시 센다.
+ * 폴더가 없는 프로젝트를 문서가 많은 것부터 하나씩. 고른 것의 문서는 빼고 다음 것을 찾는다.
  * `known`은 이미 폴더가 있는 프로젝트, `others`는 이름만 보고는 알 수 없는 파일의 수, `own`은 정리하는 폴더의 이름에 든 말이다.
  */
-export function sectionsIn(items: Item[], known: readonly Section[], others: number, own: ReadonlySet<string>, most: number, least = LEAST): { key: string; name: string; count: number }[] {
+function* foundIn(items: readonly Item[], known: readonly Section[], others: number, own: ReadonlySet<string>, least: number): Generator<{ key: string; shape: string; papers: Paper[] }> {
   const all = new Set(items.map(({ paper }) => paper)).size + others;
+  const near = speakersOf(known);
   // 같은 문서의 여러 판은 하나로 센다.
-  const papers = new Map<string, { items: Item[]; found: Map<string, Called>; kind: string }>();
+  const papers = new Map<string, Paper>();
   for (const item of items) {
     const { from, lead } = leadOf(item, own);
-    if (!lead.length || known.some(({ parts }) => [...Array(from + 1).keys()].includes(foundAt(item, parts)))) continue;
+    if (!lead.length || near(item).some(({ parts }) => isWithin(foundAt(item, parts), from))) continue;
     const paper = papers.get(item.paper);
     if (paper) paper.items.push(item);
     else papers.set(item.paper, { items: [item], found: namesIn(lead, item.name.text), kind: item.use && item.words[from] === item.use.full ? item.use.full : '' });
   }
-  const sections: { key: string; name: string; count: number }[] = [];
-  while (sections.length < most) {
-    const counts = new Map<string, { count: number; whole: boolean; sure: number; shapes: string[]; kinds: Set<string> }>();
-    for (const { found, kind } of papers.values()) {
-      for (const [key, { shape, whole, sure }] of found) {
-        const one = counts.get(key) ?? { count: 0, whole: false, sure: 0, shapes: [], kinds: new Set() };
-        counts.set(key, { count: one.count + 1, whole: one.whole || whole, sure: one.sure + Number(sure), shapes: [...one.shapes, shape], kinds: one.kinds.add(kind) });
-      }
+  // 하나를 고를 때마다 모두 다시 세면 거래처가 천 곳인 폴더에서 몇 초씩 걸린다. 한 번만 세고, 뺀 문서에 적힌 말만 줄인다.
+  const told = new Map<string, Told>();
+  const count = (paper: Paper, by: 1 | -1) => {
+    for (const [key, { whole, sure }] of paper.found) {
+      const one = told.get(key);
+      if (!one) continue;
+      if (by > 0) one.papers.add(paper);
+      else one.papers.delete(paper);
+      one.whole += whole ? by : 0;
+      one.sure += sure ? by : 0;
+      one.kinds.set(paper.kind, (one.kinds.get(paper.kind) ?? 0) + by);
+      if (!one.kinds.get(paper.kind)) one.kinds.delete(paper.kind);
     }
+  };
+  for (const paper of papers.values()) {
+    for (const key of paper.found.keys()) if (!told.has(key)) told.set(key, { papers: new Set(), whole: 0, sure: 0, kinds: new Map() });
+    count(paper, 1);
+  }
+  for (;;) {
     let [best, score] = ['', 0];
-    for (const [key, { count, whole, sure, kinds }] of counts) {
+    for (const [key, { papers: { size }, whole, sure, kinds }] of told) {
+      if (size < LEAST && sure < least) {
+        // 세는 것은 줄기만 하므로, 한 번 모자라면 다시 볼 것이 없다.
+        told.delete(key);
+        continue;
+      }
       // 모두 같은 말로 시작하면 나눌 것이 없다. 두 글자로 자른 앞부분은 우연히 같을 때가 많다.
-      if ((count < LEAST && sure < least) || count >= all || key.length < (whole ? 2 : 3)) continue;
+      if (size >= all || key.length < (whole ? 2 : 3)) continue;
       // 모두 ‘검수확인서’로 시작하면 ‘검수’라는 프로젝트가 아니라 검수확인서끼리다.
       if (kinds.size === 1 && !kinds.has('')) continue;
-      const value = count * (whole ? 1.1 : 1);
+      const value = size * (whole ? 1.1 : 1);
       if (value > score || (value === score && key.length > best.length)) [best, score] = [key, value];
     }
-    if (!score) break;
-    const { shapes, count } = counts.get(best)!;
-    const shape = shapes.find((one) => one.includes(' ')) ?? shapes[0]!;
-    const names: string[] = [];
-    for (const [paper, { items: members, found }] of papers) {
-      if (!found.has(best)) continue;
-      names.push(...members.map(({ name }) => name.text));
-      papers.delete(paper);
-    }
-    sections.push({ key: best, name: called(shape, names), count });
+    if (!score) return;
+    const members = [...told.get(best)!.papers];
+    const shapes = members.map(({ found }) => found.get(best)!.shape);
+    for (const paper of members) count(paper, -1);
+    yield { key: best, shape: shapes.find((one) => one.includes(' ')) ?? shapes[0]!, papers: members };
+  }
+}
+const isWithin = (at: number, last: number) => at >= 0 && at <= last;
+
+/** 새로 폴더를 만들 프로젝트들. 많아도 `most`개까지다. */
+export function sectionsIn(items: readonly Item[], known: readonly Section[], others: number, own: ReadonlySet<string>, most: number, least = LEAST): { key: string; name: string }[] {
+  const sections: { key: string; name: string }[] = [];
+  for (const { key, shape, papers } of foundIn(items, known, others, own, least)) {
+    sections.push({ key, name: called(shape, papers.flatMap((paper) => paper.items.map(({ name }) => name.text))) });
+    if (sections.length >= most) break;
   }
   return sections;
 }
@@ -213,15 +249,24 @@ export function led(item: Item, section: string, gap: Gap): Item {
 }
 
 /** 이름을 여는 프로젝트 이름의 뒤를 `gap`으로 잇는다. ‘AI_서비스 기획안’처럼 낱말 사이와 다르게 쓰기도 한다. */
-export const joinedBy = (title: string, section: string, gap: Gap): string =>
-  title.replace(new RegExp(`^(${section.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll(' ', '[\\s_-]*')}(?:${MARK})?)[\\s_-]+(?=[\\p{L}\\p{N}])`, 'iu'), (_, found: string) => found + gap);
+export function joinedBy(title: string, section: string, gap: Gap): string {
+  // 이 식은 프로젝트마다 새로 만든다. `\p{L}`이 든 식은 만드는 데 오래 걸려서 따로 둔다.
+  const found = new RegExp(`^(${section.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll(' ', '[\\s_-]*')}(?:${MARK})?)[\\s_-]+`, 'i').exec(title);
+  const rest = title.slice(found?.[0].length);
+  return found && /^[\p{L}\p{N}]/u.test(rest) ? found[1]! + gap + rest : title;
+}
 
 /** 이름이 ‘AI사업’, ‘교육 프로젝트’처럼 프로젝트를 가리키는 폴더인지 */
-const isSectionFolder = (name: string) => sectionIn(name) !== null && readSpot('', name).words.some((word) => coreOf(word) !== word);
+const isSectionFolder = ({ name, words }: Pick<Spot, 'name' | 'words'>) => words.some((word) => coreOf(word) !== word) && sectionIn(name) !== null;
 
 /** 프로젝트마다 나눠 온 곳인지. 그런 폴더가 둘은 있거나, 둘 넘는 프로젝트의 이름으로 시작하는 문서가 반을 넘으면 그렇다. */
-export function isSectioned(items: Item[], folders: readonly string[], own: ReadonlySet<string>): boolean {
-  if (folders.filter(isSectionFolder).length > 1) return true;
-  const found = sectionsIn(items, [], 0, own, items.length);
-  return found.length > 1 && found.reduce((sum, { count }) => sum + count, 0) * 2 > new Set(items.map(({ paper }) => paper)).size;
+export function isSectioned(items: readonly Item[], spots: readonly Spot[], own: ReadonlySet<string>): boolean {
+  if (spots.filter(isSectionFolder).length > 1) return true;
+  const half = new Set(items.map(({ paper }) => paper)).size / 2;
+  let [sections, told] = [0, 0];
+  for (const { papers } of foundIn(items, [], 0, own, LEAST)) {
+    [sections, told] = [sections + 1, told + papers.length];
+    if (sections > 1 && told > half) return true;
+  }
+  return false;
 }

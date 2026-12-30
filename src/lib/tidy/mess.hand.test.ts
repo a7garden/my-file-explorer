@@ -7,7 +7,7 @@ import { FIRST_WISH, plan, type Hand, type Plan, type Wish } from './plan';
 import { rowsOf } from './rows';
 
 /** 손으로 고친 것과 어긋난 데가 있으면 알려 준다. */
-function broken(before: Tree, made: Plan, facts: ReturnType<typeof factsOf>, { names, places, out }: Hand): string | null {
+function broken(before: Tree, made: Plan, facts: ReturnType<typeof factsOf>, { names, places, folders, out }: Hand): string | null {
   if (filesIn(apply(before, made.steps)) !== filesIn(before) - made.steps.copies.length) return '잃은 파일이 있다';
   const at = new Map(facts.paths.map((path, index) => [path, index]));
   const changeOf = (path: string) => made.changes.get(at.get(path)!);
@@ -16,6 +16,10 @@ function broken(before: Tree, made: Plan, facts: ReturnType<typeof factsOf>, { n
   }
   for (const path of [...Object.keys(names), ...Object.keys(places)]) if (changeOf(path)?.same) return `손댄 것을 버린다: ${path}`;
   for (const path of out) if (changeOf(path)) return `빼 둔 것이 바뀐다: ${path}`;
+  const isLeft = (path: string) => out.some((one) => path === one || path.startsWith(`${one}/`));
+  for (const { path } of made.changes.values()) if (isLeft(path) && !Object.hasOwn(names, path) && !Object.hasOwn(places, path)) return `빼 둔 폴더에 든 것이 바뀐다: ${path}`;
+  const { renames, emptied, lifted } = made.steps;
+  for (const path of [...renames.map(({ from }) => from), ...lifted.map(({ from }) => from), ...emptied]) if (isLeft(path) && !Object.keys(folders).includes(path)) return `빼 둔 폴더가 바뀐다: ${path}`;
   const listed = rowsOf(facts, made, out).flatMap(({ rows }) => rows.flatMap(({ at }) => at ?? []));
   if (new Set(listed).size !== listed.length) return '한 파일이 목록에 두 번 나온다';
   return [...made.changes.keys()].every((index) => listed.includes(index)) ? null : '바뀌는 파일이 목록에 없다';

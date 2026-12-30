@@ -9,6 +9,7 @@ import { FolderIcon } from './lib/icons';
 import { menu, type MenuEntry } from './lib/menu';
 import { join, parentOf } from './lib/paths';
 import { clashIn, isTouched, leaveOut, mergeFolder, nameFile, nameFolder, sendTo, suggestAgain } from './lib/tidy/hand';
+import { itemsOf, matesIn, nameTogether, type Item } from './lib/tidy/items';
 import { mergedKey, type Facts, type Place, type Plan, type Target } from './lib/tidy/plan';
 import { pathsOf } from './lib/tidy/read';
 import { rowsOf, sift, titleOf, treeOf, type Row, type Section } from './lib/tidy/rows';
@@ -98,10 +99,29 @@ const keyAt = ({ facts, plan }: Sheet, path: string) => plan.homes[facts.look.fo
 const placeAt = ({ plan }: Sheet, key: string) => plan.places.find((place) => place.key === key);
 const pathAt = ({ facts, plan }: Sheet, key: string) => facts.look.folders[plan.homes.indexOf(key)]?.path;
 
-/** 줄의 이름을 정한다. 빈 글자면 처음 제안으로 돌아간다. */
+const pairs = new WeakMap<TidyLook, Map<number, Item[]>>();
+function pairsIn(look: TidyLook): Map<number, Item[]> {
+  let all = pairs.get(look);
+  if (!all) pairs.set(look, (all = matesIn(itemsOf(look))));
+  return all;
+}
+
+/** 짝까지 모두 넣는다. 자막만 빼거나 옮기면 영상과 떨어지고, 나눈 압축 파일은 조각 하나만 옮겨도 풀 수 없다. */
+function withMates(look: TidyLook, paths: readonly string[]): string[] {
+  const [mates, all] = [pairsIn(look), pathsOf(look)];
+  if (!mates.size) return [...paths];
+  const at = new Map(all.map((path, index) => [path, index]));
+  return [...new Set(paths.flatMap((path) => mates.get(at.get(path) ?? -1)?.map((item) => all[item.at]!) ?? path))];
+}
+
+/** 줄의 이름을 정한다. 짝이 있으면 함께 바꾼다. 빈 글자면 처음 제안으로 돌아간다. */
 export function nameRow(root: string, sheet: Sheet, row: Row, name: string) {
-  const key = row.at === null ? keyAt(sheet, row.path) : row.path;
-  wishFor(root, (wish) => (!name ? suggestAgain(wish, [key]) : row.at === null ? nameFolder(wish, key, name) : nameFile(wish, key, name)));
+  const { look } = sheet.facts;
+  if (row.at === null) return namePlace(root, keyAt(sheet, row.path), name);
+  if (!name) return wishFor(root, (wish) => suggestAgain(wish, withMates(look, [row.path])));
+  const [paths, mates] = [pathsOf(look), pairsIn(look).get(row.at)];
+  const names = mates ? nameTogether(mates, name).map(([item, one]) => [paths[item.at]!, one] as const) : [[row.path, name] as const];
+  wishFor(root, (wish) => names.reduce((next, [path, one]) => nameFile(next, path, one), wish));
 }
 
 /** 줄에 그 이름을 쓸 수 없으면 그 까닭. 파일은 이름이 겹치면 번호가 붙는다. */
@@ -125,7 +145,7 @@ export function leaveRows(pane: tabs.Pane) {
   if (!desk) return;
   const rows = chosenRows(pane, desk.sheet).filter((row) => !isFixed(desk.sheet, row));
   if (!rows.length) return;
-  const paths = rows.map(({ path }) => path);
+  const paths = withMates(desk.sheet.facts.look, rows.map(({ path }) => path));
   wishFor(desk.tidying.root, (wish) => (rows.every(({ out }) => out) ? suggestAgain(wish, paths) : leaveOut(wish, paths)));
 }
 
@@ -135,7 +155,7 @@ const targetOf = ({ key, name, parent }: Place): Target => ({ key, name, parent:
 export function sendRows(root: string, paths: string[], key: string) {
   const tidying = tidyingAt(useTidy.getState(), root);
   const place = tidying?.facts && planOf(tidying.facts, tidying.wish)?.places.find((one) => one.key === key);
-  if (place) wishFor(root, (wish) => sendTo(wish, paths, targetOf(place)));
+  if (place) wishFor(root, (wish) => sendTo(wish, withMates(tidying.facts!.look, paths), targetOf(place)));
 }
 
 /** 새 폴더를 만들어 보내고, 바로 이름을 적게 한다. */
@@ -166,14 +186,15 @@ export function openRowMenu(pane: tabs.Pane, at: At) {
   const [first] = rows;
   if (!first) return;
   const files = rows.filter((row) => row.at !== null);
-  const paths = files.map(({ path }) => path);
-  const renamed = files.filter(({ name, was }) => name !== null && name !== was);
-  const keys = rows.map((row) => (row.at === null && !isMerged(sheet, row) ? keyAt(sheet, row.path) : row.path));
+  const { look } = sheet.facts;
+  const paths = withMates(look, files.map(({ path }) => path));
+  const renamed = withMates(look, files.filter(({ name, was }) => name !== null && name !== was).map(({ path }) => path));
+  const keys = withMates(look, rows.map((row) => (row.at === null && !isMerged(sheet, row) ? keyAt(sheet, row.path) : row.path)));
   const whole = wholePath(root, first.path);
   openMenu(at, menu(
     rows.length === 1 && !isMerged(sheet, first) && { label: '이름 고치기', icon: Pencil, keys: 'F2', run: () => editRow(pane, whole) },
     renamed.length > 0 && {
-      label: '원래 이름 그대로', icon: Undo2, run: () => wishFor(root, (now) => renamed.reduce((next, { path, was }) => nameFile(next, path, was), now)),
+      label: '원래 이름 그대로', icon: Undo2, run: () => wishFor(root, (now) => renamed.reduce((next, path) => nameFile(next, path, path.slice(path.lastIndexOf('/') + 1)), now)),
     },
     files.length > 0 && {
       label: '다른 폴더로', icon: FolderInput, folders: true,

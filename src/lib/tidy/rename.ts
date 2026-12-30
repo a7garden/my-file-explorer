@@ -1,13 +1,13 @@
 /** 한 폴더에 모일 파일들의 이름을 짓는다. 고를 것이 없는 이름은 그대로 둔다. */
 
-import { splitName } from '../paths';
 import { compareNames } from '../sort';
 import type { TidyDetail } from '../../bindings/core';
 import { dayIn, dayOf, writeDay, type Day } from './dates';
 import { inTurn, isNumbered, lastly, numberIn, type Form, type Shot } from './forms';
+import { problemIn } from './hand';
 import { gather, isGiven, type Item } from './items';
 import { papersOf } from './older';
-import { besideDay, besideVersion, innerOf, mostly, spaced, without, writeName, type Gap, type Making, type Style } from './names';
+import { besideDay, besideVersion, FORBIDDEN, innerOf, mostly, spaced, splitExt, without, writeName, type Gap, type Making, type Style } from './names';
 import { joinedBy } from './sections';
 import { keyOf, type Spell } from './topics';
 
@@ -106,12 +106,20 @@ const ORDER = /^\d{1,3}[._)\-\s]+(?=\D)/;
 const MEDIA: Partial<Record<string, string>> = { image: '그림', video: '동영상', music: '녹음' };
 const PHOTO = /^\.(jpe?g|hei[cf])$/i;
 
+/** 띄어쓰기를 가리지 않고 그 말이 적힌 자리를 모두 찾는다. 영어와 숫자는 낱말이 통째로 같아야 한다. `daily`에 ‘AI’가 든 것은 아니다. */
+function spansOf(said: string, text: string): { from: number; to: number }[] {
+  const plain = said.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '[\\s_]*');
+  const re = new RegExp(`${/^[a-z\d]/i.test(said) ? '(?<![a-z\\d])' : ''}${plain}${/[a-z\d]$/i.test(said) ? '(?![a-z\\d])' : ''}`, 'gi');
+  return [...text.matchAll(re)].map((found) => ({ from: found.index, to: found.index + found[0].length }));
+}
+
 export function swapped(text: string, swaps: Swap[]): string {
   let out = text;
   for (const { from, to } of swaps) {
-    const re = new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '[\\s_]*'), 'gi');
-    if (to) out = out.replace(re, () => to);
-    else out = without(out, [...out.matchAll(re)].map((found) => ({ from: found.index, to: found.index + found[0].length })), null);
+    // ‘견적’을 ‘견적서’로 바꿀 때, 이미 ‘견적서’라고 적힌 것은 그대로 둔다.
+    const done = to ? spansOf(to, out) : [];
+    const spans = spansOf(from, out).filter((span) => !done.some((one) => one.from <= span.from && span.to <= one.to));
+    out = to ? spans.reduceRight((now, span) => now.slice(0, span.from) + to + now.slice(span.to), out) : without(out, spans, null);
   }
   return out || text;
 }
@@ -127,8 +135,8 @@ export function spelled(title: string, folder: string): string {
 const jointIn = (names: Item['name'][], own: Gap, { gap, inner }: Style): Gap =>
   (gap === inner ? gap : mostly(names.map(besideVersion), own) ?? own);
 
-/** 이름 하나를 규칙대로 짓는다. 판의 번호와 겹치는 이름은 모아 놓고 본 다음에 정한다. */
-function makingOf(head: Item, series: boolean, inFamily: boolean, naming: Naming): Pick<Unit, 'making' | 'why' | 'cut' | 'own'> {
+/** 이름 하나를 규칙대로 짓는다. 판의 번호와 겹치는 이름은 모아 놓고 본 다음에 정한다. `tailed`는 이름의 끝에 붙은 것이 번호인지 복사본 표시인지다. */
+function makingOf(head: Item, tailed: 'series' | 'copy' | null, inFamily: boolean, naming: Naming): Pick<Unit, 'making' | 'why' | 'cut' | 'own'> {
   const { style, on, stamp, swaps, detailOf, spell, lead } = naming;
   const { name, group } = head;
   const { text, day, version, marks, tail, made, blank } = name;
@@ -151,9 +159,9 @@ function makingOf(head: Item, series: boolean, inFamily: boolean, naming: Naming
 
   const cuts = [];
   // ‘여행 (1)’부터 ‘여행 (30)’까지에 저마다 다른 날짜를 붙이면 번호로 나눈 것인지 다시 알아볼 수 없다. ‘여행 1’로 적는다.
-  const numbers = series && stamp && !day && tail !== null;
+  const numbers = tailed === 'series' && stamp && !day && tail !== null;
   if (numbers) cuts.push(tail);
-  const cut = tail !== null && on('copy') && !series;
+  const cut = tail !== null && on('copy') && tailed === 'copy';
   if (cut) why.add('copy') && cuts.push(tail);
   if (isGiven(head)) return { making: { title: without(text, cuts, ' ') }, why, cut, own };
 
@@ -282,7 +290,7 @@ export function rename(items: Item[], taken: readonly string[], naming: Naming):
   const { style, on, handOf } = naming;
   const out = new Map<Item, Named>();
   const names = new Set(taken.map(lower));
-  const stemOf = (name: string) => splitName(name, false)[0];
+  const stemOf = (name: string) => splitExt(name)[0];
   // 확장자만 다르면 같은 때에 찍은 한 장으로 보인다. 때로 지은 이름은 확장자가 달라도 겹치지 않게 한다.
   const stems = new Set([...names].map(stemOf));
   const free = [];
@@ -293,7 +301,7 @@ export function rename(items: Item[], taken: readonly string[], naming: Naming):
       continue;
     }
     // 같은 이름을 두 번 적었거나 갈 폴더에 이미 있으면 번호를 붙인다. 덮어쓰는 일은 없다.
-    const [stem, ext] = splitName(hand, false);
+    const [stem, ext] = splitExt(hand);
     let name = hand;
     for (let turn = 2; names.has(lower(name)); turn += 1) name = `${stem}${style.gap}${turn}${ext}`;
     out.set(item, { name, why: ['hand'] });
@@ -313,9 +321,10 @@ export function rename(items: Item[], taken: readonly string[], naming: Naming):
     const { tail, text } = head!.name;
     bodies.set(bodyOf(head!), { plain: plain || !tail || !/\d\)?$/.test(text), numbers: numbers.add(tail?.number ?? 0), count: count + 1 });
   }
-  const isSeries = (head: Item) => {
+  const tailedOf = (head: Item) => {
     const { plain, numbers, count } = bodies.get(bodyOf(head))!;
-    return !plain && count > 1 && numbers.size === count;
+    if (!head.name.tail || (head.name.tail.loose && count < 2)) return null;
+    return !plain && count > 1 && numbers.size === count ? 'series' : 'copy';
   };
 
   const families = on('version') ? familiesOf(lists, naming.stamp ? (item) => stampOf(item, naming.detailOf(item)) : null) : new Map<Item[], string>();
@@ -323,14 +332,14 @@ export function rename(items: Item[], taken: readonly string[], naming: Naming):
   const units = lists.map((list): Unit => {
     const head = list[0]!;
     const family = families.get(list);
-    const unit: Unit = { items: list, head, stem: '', modified: earliest(list), ...makingOf(head, isSeries(head), family !== undefined, naming) };
+    const unit: Unit = { items: list, head, stem: '', modified: earliest(list), ...makingOf(head, tailedOf(head), family !== undefined, naming) };
     if (family) gather(byFamily, family, unit);
     return unit;
   });
   for (const members of byFamily.values()) numberVersions(members, style);
   numberShots(units, taken, naming);
   const write = (unit: Unit) => {
-    unit.stem = writeName(unit.making, style);
+    unit.stem = writeName(unit.making, style).replace(FORBIDDEN, ' ');
     const { name } = unit.head;
     if (unit.making.version && !name.text.includes(unit.making.version)) unit.why.add('version');
     if (unit.making.day && name.day && !unit.why.has('camera') && !unit.why.has('serial') && !unit.stem.includes(name.text.slice(name.day.from, name.day.to))) unit.why.add('date');
@@ -360,7 +369,8 @@ export function rename(items: Item[], taken: readonly string[], naming: Naming):
 
   const nameIn = (stem: string, item: Item) => {
     const { stem: was, ext } = partsOf(item);
-    if (stem === was) return item.file.name;
+    // 글자를 바로잡지 않기로 했으면, 보기에 같은 이름은 적힌 그대로 둔다.
+    if (stem === was || (!on('mend') && lower(stem) === lower(item.name.text))) return item.file.name;
     // 확장자는 다른 것을 고칠 때만 함께 소문자로 바꾼다.
     return `${stem}${ext.toLowerCase()}`;
   };
@@ -370,7 +380,9 @@ export function rename(items: Item[], taken: readonly string[], naming: Naming):
   const order = (a: Unit, b: Unit) =>
     Number(keeps(b)) - Number(keeps(a)) || a.modified - b.modified || compareNames(a.head.file.name, b.head.file.name);
   for (const unit of [...units].sort(order)) {
-    if (unit.stem.length > LONGEST || !unit.stem.trim()) unit.stem = partsOf(unit.head).stem;
+    // `AUX (1)`에서 표시를 떼면 Windows가 쓰는 이름이 된다. 쓸 수 없는 이름이 되면 고치지 않는다.
+    const isWrong = unit.items.some((item) => nameIn(unit.stem, item) !== item.file.name && problemIn(nameIn(unit.stem, item)) !== null);
+    if (unit.stem.length > LONGEST || !unit.stem.trim() || isWrong) unit.stem = partsOf(unit.head).stem;
     const { title, day } = unit.making;
     for (let turn = 2; !isFree(unit, unit.stem); turn += 1) {
       unit.stem = writeName({ ...unit.making, ...(day?.time ? { day: { ...day, turn } } : { title: `${title}${title ? unit.own : ''}${turn}` }) }, style);

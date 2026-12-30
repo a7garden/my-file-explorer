@@ -34,6 +34,16 @@ const ASKED: readonly Split[] = ['topic', 'date'];
 export const waysFor = (items: readonly Item[], now: Split): Split[] =>
   (Object.keys(WAYS) as Split[]).filter((split) => split === now || (!ASKED.includes(split) && (split !== 'event' || items.filter((item) => !item.left && isShot(item)).length >= ALBUM)));
 
+/**
+ * 고른 것만 정리하게 한다. 폴더도 골랐으면(`deeper`) 그 안의 파일까지 보고, `only`가 null이면 모두 정리한다.
+ * 고른 폴더를 보느라 넓힌 범위는 다음 것까지 따라가지 않는다.
+ */
+export function pickOnly(wish: Wish, only: Wish['only'], deeper = false): Wish {
+  const scope = wish.widened ? 'here' : wish.scope;
+  const widened = only !== null && deeper && scope === 'here';
+  return { ...wish, only, widened, scope: widened ? 'names' : scope };
+}
+
 /** 이 정리법으로 바꾼다. 따로 고른 이름의 모양과 짜임, 부탁한 것과 손으로 고친 것은 그대로 둔다. */
 export const withWay = (wish: Wish, split: Split): Wish =>
   (split === wish.split ? wish : { ...wish, split, forms: [...wish.forms.filter((form) => !WAYS[wish.split].forms.includes(form) && !WAYS[split].forms.includes(form)), ...WAYS[split].forms] });

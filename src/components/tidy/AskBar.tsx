@@ -9,6 +9,7 @@ import { editionsOf } from '../../lib/tidy/older';
 import { FIRST_WISH } from '../../lib/tidy/plan';
 import { swapped } from '../../lib/tidy/rename';
 import { keyOf } from '../../lib/tidy/topics';
+import { pickOnly } from '../../lib/tidy/ways';
 import { endTidy, type Pane } from '../../state/tabs';
 import { forgetTidy, redoWish, undoWish, wishFor, type Tidying } from '../../state/tidy';
 import type { Sheet } from '../../tidy';
@@ -106,7 +107,7 @@ export function AskBar({ pane, tidying, sheet }: { pane: Pane; tidying: Tidying;
       </div>
       <Fold open={said.length > 0 || wish.only !== null || recalled}>
         <div className="tidy-asks" role="group" aria-label="부탁한 것">
-          {wish.only && <Chip says={`고른 ${count(wish.only.length)}개만`} onDrop={() => wishFor(root, (now) => ({ ...now, only: null }))} />}
+          {wish.only && <Chip says={`고른 ${count(wish.only.length)}개만`} onDrop={() => wishFor(root, (now) => pickOnly(now, null))} />}
           {recalled && <Chip says="지난번처럼" onDrop={() => forgetTidy(root)} />}
           {said.map(({ says, drop }) => <Chip key={says} says={says} onDrop={() => wishFor(root, drop)} />)}
         </div>

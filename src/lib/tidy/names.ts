@@ -2,6 +2,7 @@
 
 import { splitName } from '../paths';
 import { findDay, writeDay, type DateShape, type Day, type Found } from './dates';
+import { groupOf } from './topics';
 
 /** 낱말이나 조각을 잇는 글자 */
 export type Gap = ' ' | '_' | '-';
@@ -36,8 +37,8 @@ export interface Name {
   version: (Span & { number: number; fine: boolean }) | null;
   /** ‘최종’, ‘수정본’처럼 판을 뜻하는 말. `rank`가 클수록 나중 것이다. */
   marks: (Span & { rank: number })[];
-  /** `(1)`, ‘ - 복사본’. 겹친 이름을 피하려고 붙은 것 */
-  tail: (Span & { number: number }) | null;
+  /** `(1)`, ‘ - 복사본’. 겹친 이름을 피하려고 붙은 것. `loose`면 이름에 쓰는 말이기도 해서, 원본이 곁에 있어야 복사본이다. */
+  tail: (Span & { number: number; loose: boolean }) | null;
   made: { by: Maker; label: string } | null;
   /** ‘문서1’, ‘제목 없음’처럼 아무 뜻이 없는 이름인지 */
   blank: boolean;
@@ -64,8 +65,27 @@ function bytesOf(text: string): Uint8Array | null {
   return bytes.some((byte) => byte >= 0x80) ? new Uint8Array(bytes) : null;
 }
 
+/**
+ * 옛 한글 방식으로 적은 것인지. 한 글자가 바이트 둘이고, 흔히 쓰는 글자는 둘 다 0xA1 이상이다. `Today’s`의 ’s나 `25°C`의 °C도 드문 한글 하나로 읽히므로
+ * 흔한 글자가 더 많아야 한다. `AÇÃO`처럼 서유럽 글자 둘이 나란한 낱말도 있어서, 한글이 두 자 이어지거나 낱말에 쓰지 않는 부호가 섞여야 한다.
+ */
+function isOldKorean(bytes: Uint8Array): boolean {
+  let [common, rare, long, odd] = [0, 0, false, false];
+  for (let at = 0, last = -1; at < bytes.length; at += 1) {
+    const [one, two] = [bytes[at]!, bytes[at + 1] ?? 0];
+    if (one < 0x80) continue;
+    if (one >= 0xa1 && two >= 0xa1) common += 1;
+    else rare += 1;
+    long ||= last === at - 2;
+    odd ||= (one >= 0xa1 && one < 0xc0) || (two >= 0xa1 && two < 0xc0);
+    last = at;
+    at += 1;
+  }
+  return common > rare && (long || odd);
+}
+
 function decode(bytes: Uint8Array): string | null {
-  for (const encoding of ['utf-8', 'euc-kr']) {
+  for (const encoding of isOldKorean(bytes) ? ['utf-8', 'euc-kr'] : ['utf-8']) {
     try {
       const text = new TextDecoder(encoding, { fatal: true }).decode(bytes);
       // 우연히 맞은 것이 아니라 정말 한글인지 본다.
@@ -84,13 +104,15 @@ function unescaped(text: string): string {
   try {
     return decodeURIComponent(spaced);
   } catch {
+    // 사람이 적은 글자가 섞여 있으면 주소가 아니다.
+    if (/[^\x20-\x7e]/.test(spaced)) return text;
     const bytes = [...spaced.matchAll(/%([\da-f]{2})|([\x20-\x7e])/gi)].map((m) => (m[1] ? parseInt(m[1], 16) : m[2]!.charCodeAt(0)));
     return decode(new Uint8Array(bytes)) ?? text;
   }
 }
 
 /** 이름에 쓸 수 없는 글자 */
-export const FORBIDDEN = /[<>:"/\\|?*\x00-\x1f]/g;
+export const FORBIDDEN = /[<>:"/\\|?*\x00-\x1f\x7f-\x9f]/g;
 
 /** 맥에서 온 풀린 글자, 주소에 쓰는 글자, 잘못 읽은 옛 한글을 바로잡고 보이지 않는 글자를 뺀다. */
 export function mend(text: string): string {
@@ -102,15 +124,22 @@ export function mend(text: string): string {
 
 // ── 조각 ──────────────────────────────────────────────────────
 
-/** 이름의 끝에 붙은 복사본 표시. 여러 번 붙기도 한다. */
+/** 이름과 확장자. `.tar.gz`는 둘이 한 묶음이라, 가운데를 이름으로 보면 `자료 tar.gz`처럼 찢어진다. */
+export function splitExt(name: string): [string, string] {
+  const at = name.search(/(?<=.)\.tar\.[a-z\d]{1,4}$/i);
+  return at < 0 ? splitName(name, false) : [name.slice(0, at), name.slice(at)];
+}
+
+/** `passport copy`는 여권 사본이고, 곁에 `passport`가 있으면 맥에서 복사한 것이다. */
+const LOOSE = /[\s_]copy(?:\s?(\d+))?$/i;
+/** 이름의 끝에 붙은 복사본 표시. 여러 번 붙기도 한다. ‘통장 사본’처럼 띄어 쓴 ‘사본’은 무슨 문서인지 말하는 것이다. */
 const TAILS = [
-  /\s*\((\d{1,3})\)$/, /\s*-\s*복사본(?:\s*\((\d+)\))?$/, /\s*의 사본(?:\s*\((\d+)\)|\s\d+)?$/, /[\s_-]+복사본\s?(\d*)$/, /[\s_-]+사본\s?(\d*)$/,
-  /\s*-\s*Copy(?:\s*\((\d+)\))?$/i, /[\s_]copy(?:\s?(\d+))?$/i,
+  /\s*\((\d{1,3})\)$/, /\s*-\s*복사본(?:\s*\((\d+)\))?$/, /\s*의 사본(?:\s*\((\d+)\)|\s\d+)?$/, /[\s_-]+복사본\s?(\d*)$/, /\s*-\s*Copy(?:\s*\((\d+)\))?$/i, LOOSE,
 ];
 const COPY_OF = /^(?:copy of|복사본)\s+/i;
 
 function tailOf(text: string): Name['tail'] {
-  let [from, number] = [text.length, 0];
+  let [from, number, loose] = [text.length, 0, true];
   for (let found = true; found;) {
     found = TAILS.some((re) => {
       const match = re.exec(text.slice(0, from));
@@ -118,10 +147,11 @@ function tailOf(text: string): Name['tail'] {
       if (!match || match.index === 0) return false;
       from = match.index;
       number = Math.max(number, Number(match[1] ?? 0) || 1);
+      loose &&= re === LOOSE;
       return true;
     });
   }
-  return number ? { from, to: text.length, number } : null;
+  return number ? { from, to: text.length, number, loose } : null;
 }
 
 /** 폴더 이름에서 ‘ (2)’나 ‘ - 복사본’을 뗀 것 */
@@ -182,35 +212,39 @@ export function kindLast({ text, words, spans }: Name, kind: string): string | n
 
 // ── 기계가 지은 이름 ──────────────────────────────────────────
 
-const MAKERS: [RegExp, Maker, string][] = [
+/** 넷째 칸이 참이면 낱말로도 쓰는 이름이라, 때나 긴 번호가 함께 적혀 있어야 한다. `C2`나 `snow 1`은 사람이 지은 것이다. */
+const MAKERS: [RegExp, Maker, string, true?][] = [
   [/^(?:kakaotalk|카카오톡|카톡)(?: ?(?:photo|video|사진|동영상|파일))?$/, 'chat', '카톡'],
   [/^(?:whatsapp|왓츠앱)(?: ?(?:image|video|audio|ptt))?$|^(?:img|vid|aud|ptt) wa$/, 'chat', '왓츠앱'],
   [/^(?:telegram|텔레그램)(?: ?(?:photo|video|image))?$/, 'chat', '텔레그램'],
-  [/^(?:fb img|received|messenger)$/, 'chat', '페이스북'],
+  [/^(?:fb img|received|messenger)$/, 'chat', '페이스북', true],
   [/^(?:instagram|인스타그램|insta)$/, 'chat', '인스타그램'],
-  [/^(?:snapchat|snow|line|라인)$/, 'chat', '메신저'],
+  [/^(?:snapchat|snow|line (?:p|movie|album))$/, 'chat', '메신저', true],
   [/^(?:screen ?shot|스크린 ?샷|화면 ?캡[처쳐]|캡[처쳐](?: ?화면)?|스크린 ?캡[처쳐]|snipaste|capture)(?<app> .+)?$/, 'capture', '화면 캡처'],
   [/^(?:screen ?record(?:ing|er)?|화면 ?(?:녹화|기록)|xrecorder)(?<app> .+)?$/, 'record', '화면 녹화'],
   [/^(?:scan(?:ned)?(?: ?(?:document|image|doc))?|스캔(?: ?(?:문서|이미지))?|camscanner|adobe scan|vflat)$/, 'scan', '스캔'],
-  [/^(?:img|dsc[fn]?|pxl|mvimg|cimg|vid|mov|mvi|gopr|g[hxp]|dji|mah|mg|p|c|capture \d+)$/, 'photo', ''],
+  [/^(?:img|dsc[fn]?|pxl|mvimg|cimg|vid|mov|mvi|gopr|g[hxp]|dji|mah|mg|capture \d+)$/, 'photo', ''], [/^[pc]$/, 'photo', '', true],
 ];
+/** 카메라와 메신저가 이름을 짓는 것 */
+const MEDIA = new Set<ReturnType<typeof groupOf>>(['image', 'video', 'music']);
 /** 무엇인지만 말하는 이름. 때가 함께 적혀 있으면 앱이 지은 것이고, 아니면 아무 뜻이 없는 이름이다. */
 const PLAIN_MEDIA = /^(?:image|photo|picture|pic|video|(?<own>사진|이미지|그림|동영상|영상|녹음|음성))$/;
 /** 사진 이름의 뒤에 카메라가 덧붙이는 말 */
 const EXTRAS = /(?:^| )(?:ios|hdr|portrait|night|burst|cover|mp|top|edit(?:ed)?|e|\d{1,3})(?= |$)/g;
 
-/** `rest`는 날짜와 복사본 표시를 뺀 나머지다. */
-function madeBy(rest: string, dated: boolean): Name['made'] {
+/** `rest`는 날짜와 복사본 표시를 뺀 나머지다. 사진도 소리도 아니면 ‘라인1’이나 ‘캡처 방법’은 그냥 낱말이고, 기계가 이름을 짓는 것은 스캔한 문서뿐이다. */
+function madeBy(rest: string, dated: boolean, isMedia: boolean): Name['made'] {
   const plain = rest.toLowerCase().replace(/[\s_-]+/g, ' ').trim();
   // 이름이 날짜와 시각뿐이면 카메라가 지은 것이다.
   const bare = plain.replace(EXTRAS, ' ').replace(/\s+/g, ' ').trim();
   if (!bare) return dated ? { by: 'photo', label: '' } : null;
   // 아이폰에서 고친 사진은 번호 앞에 E가 붙는다.
   const words = bare.replace(/(?<=[a-z가-힣])\d{1,8}$| e?\d+(?= |$)/g, '').trim();
-  const media = PLAIN_MEDIA.exec(words);
-  if (media) return dated || /\d{4}/.test(bare) ? { by: 'photo', label: media.groups!.own ?? '' } : null;
-  for (const [re, by, label] of MAKERS) {
-    const match = re.exec(words);
+  const isLong = dated || /\d{4}/.test(bare);
+  const media = isMedia && PLAIN_MEDIA.exec(words);
+  if (media) return isLong ? { by: 'photo', label: media.groups!.own ?? '' } : null;
+  for (const [re, by, label, loose] of MAKERS) {
+    const match = (isMedia || by === 'scan') && (!loose || isLong) && re.exec(words);
     if (!match) continue;
     // 어느 앱을 찍은 것인지 적혀 있으면 적힌 그대로 남긴다.
     const app = match.groups?.app?.trim();
@@ -250,7 +284,7 @@ function sinceEpoch(rest: string): number | null {
 
 /** `near`는 파일을 고친 때다. 연도가 빠진 날짜를 읽을 때 쓴다. */
 export function readName(name: string, near: number): Name & { epoch: number | null } {
-  const [stem, ext] = splitName(name, false);
+  const [stem, ext] = splitExt(name);
   const mended = mend(stem);
   const text = mended.trim() || stem;
   const tail = tailOf(text);
@@ -282,9 +316,9 @@ export function readName(name: string, near: number): Name & { epoch: number | n
     }
   }
   const rest = without(body, day ? [day] : [], ' ');
-  const made = madeBy(rest, day?.time !== undefined);
+  const made = madeBy(rest, day?.time !== undefined, MEDIA.has(groupOf(name)));
   return {
-    text, ext, day, version, marks, tail: tail ?? (front ? { from: 0, to: front, number: 1 } : null), made, words, spans,
+    text, ext, day, version, marks, tail: tail ?? (front ? { from: 0, to: front, number: 1, loose: false } : null), made, words, spans,
     mended: text !== stem.normalize('NFC') || stem !== stem.normalize('NFC'),
     blank: !made && !version && isBlank(rest), epoch: made || isBlank(rest) ? sinceEpoch(rest) : null,
   };

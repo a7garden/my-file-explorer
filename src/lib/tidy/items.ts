@@ -5,7 +5,7 @@ import { kindOf } from '../kinds';
 import { extOf, splitName } from '../paths';
 import { dayOf, findDay, spanIn, writeDay, type Day, type Found } from './dates';
 import type { Form } from './forms';
-import { mend, readName, withoutCopy, type Name } from './names';
+import { mend, readName, splitExt, withoutCopy, type Name } from './names';
 import {
   extsOfFormat, formatCalled, groupOf, groupOfFolder, headIn, isCommon, isUnnamed, isVague, keyOf, speaksOf, spellOf, useOf, usesOfFolder, type Group, type Named, type Spell,
 } from './topics';
@@ -97,10 +97,12 @@ function paperOf({ words, day, tail }: Name, at: number, group: Group | null): s
 }
 
 const PIECE = /\.(?:part\d+\.rar|r\d\d|z\d\d|\d{3})$/i;
+/** 조각마다 다른 번호를 뺀 이름 */
+const wholeOf = (name: string) => name.replace(PIECE, '').replace(/\.(?:zip|rar)$/i, '');
 
 /** 나눈 압축 파일의 조각은 첫 조각을 따라다니게 한다. */
 function joinParts(items: Item[]) {
-  const setOf = ({ file }: Item) => `${file.folder}/${file.name.replace(PIECE, '').replace(/\.(?:zip|rar)$/i, '').toLowerCase()}`;
+  const setOf = ({ file }: Item) => `${file.folder}/${wholeOf(file.name).toLowerCase()}`;
   const isPiece = ({ file, group }: Item) => PIECE.test(file.name) && (group === 'archive' || /\.(?:part\d+\.rar|r\d\d|z\d\d)$/i.test(file.name));
   const sets = new Map<string, Item[]>();
   for (const item of items) if (isPiece(item)) gather(sets, setOf(item), item);
@@ -112,6 +114,26 @@ function joinParts(items: Item[]) {
     for (const item of list) Object.assign(item, { part: true, unit: key });
     for (const item of rest) item.lead = first!;
   }
+}
+
+/** 파일의 번호마다, 떨어지면 쓸 수 없는 짝들. 자막과 영상, 나눈 압축 파일의 조각들이다. 짝이 없는 파일은 담지 않는다. */
+export function matesIn(items: readonly Item[]): Map<number, Item[]> {
+  const sets = new Map<number, Item[]>();
+  for (const item of items) {
+    let head = item;
+    while (head.lead) head = items[head.lead.at]!;
+    if (head !== item) gather(sets, head.at, item);
+  }
+  return new Map([...sets].flatMap(([at, rest]) => {
+    const all = [items[at]!, ...rest];
+    return all.map((one) => [one.at, all] as const);
+  }));
+}
+
+/** 하나의 이름을 `name`으로 정할 때 짝마다 받을 이름 */
+export function nameTogether(mates: readonly Item[], name: string): [Item, string][] {
+  const stemOf = (one: string) => (mates[0]?.part ? wholeOf(one) : splitExt(one)[0]);
+  return mates.map((item) => [item, stemOf(name) + item.file.name.slice(stemOf(item.file.name).length)]);
 }
 
 /** 이름을 읽지 못한 파일. 그대로 둔다. */
@@ -134,7 +156,7 @@ export function itemsOf(look: TidyLook): Item[] {
     const captured = name.made?.by === 'capture' || name.made?.by === 'record';
     const kind = groupOf(file.name);
     // 뜻 없는 이름이 우연히 같은 것은 서로 다른 문서다.
-    const unit = `${file.folder}/${splitName(file.name, false)[0].toLowerCase()}${name.blank ? extOf(file.name) : ''}`;
+    const unit = `${file.folder}/${splitExt(file.name)[0].toLowerCase()}${name.blank ? extOf(file.name) : ''}`;
     return {
       at, file, name, words, unit, use: name.made || name.blank ? null : useOf(words), left: leftOf(file, programs.has(file.folder), isPage(file)), lead: null, titled: false, part: false, forms: [],
       group: captured && (kind === 'image' || kind === 'video') ? 'capture' : kind, paper: paperOf(name, at, kind),

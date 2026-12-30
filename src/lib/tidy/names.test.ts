@@ -14,7 +14,11 @@ test('깨진 이름을 바로잡는다', () => {
   expect(mend('ì˜\x81ìˆ˜ì¦\x9d')).toBe('영수증');
   expect(mend('견적\u00a0서\u200b')).toBe('견적 서');
   // 원래 그런 이름은 건드리지 않는다.
-  for (const name of ['café', '100% 달성', 'Ü ber', '50%할인', '영수증']) expect(mend(name)).toBe(name);
+  for (const name of ['café', '100% 달성', 'Ü ber', '50%할인', '영수증', '영수증 100%B0%A1']) expect(mend(name)).toBe(name);
+  // 따옴표나 줄표, 도 표시가 든 이름도 바이트로 보면 드문 한글과 같다.
+  for (const name of ['Today’s menu', 'Storage 25°C', '10µm filter', 'Álbum', 'Plan A–B', 'EDUCAÇÃO', 'ÇÖP']) expect(mend(name), name).toBe(name);
+  expect(mend('ÇÖ ÇÒÀÎ')).toBe('핫 할인');
+  expect(mend('±è 2026')).toBe('김 2026');
   expect(read('%EC%98%81%EC%88%98%EC%A6%9D.pdf')).toMatchObject({ text: '영수증', ext: '.pdf', mended: true });
   expect(read('영수증.pdf').mended).toBe(false);
 });
@@ -44,6 +48,7 @@ test('판을 뜻하는 말을 차례대로 알아본다', () => {
   expect(read('보고서_ver.12.hwp').version).toMatchObject({ number: 12 });
   expect(read('설계 v1.2.hwp').version).toMatchObject({ number: 1, fine: true });
   for (const text of ['dev3', 'v3x', 'TV 3대', 'level4']) expect(read(`${text}.hwp`).version, text).toBe(null);
+  expect(readName('제안서 v1.10.hwp', new Date(2027, 0, 8).getTime())).toMatchObject({ day: null, version: { number: 1, fine: true } });
 });
 
 test('카메라와 메신저, 화면 캡처가 지은 이름을 알아본다', () => {
@@ -79,11 +84,18 @@ test('카메라와 메신저, 화면 캡처가 지은 이름을 알아본다', (
     '화면 녹화 2026-12-03 142233.mp4': `record 화면 녹화 ${at}`,
     '스캔_20261203_142233.pdf': `scan 스캔 ${at}`, 'Scan0001.pdf': 'scan 스캔',
     '그림 2026-12-03 142233.png': `photo 그림 ${at}`,
+    'SNOW_20261203_142233_123.jpg': `chat 메신저 ${at}`, 'LINE_P20261203_142233123.jpg': `chat 메신저 ${at}`, 'received_1234567890123456.jpeg': 'chat 페이스북',
+    'P_20261203_142233.jpg': `photo ${at}`, 'C0001.MP4': 'photo',
   };
   for (const [name, wanted] of Object.entries(cases)) expect(made(name), name).toBe(wanted);
   for (const name of ['사진 대회 안내.hwp', '캡처하는 방법.pdf', '카카오톡 이용약관.pdf', '회의록 20261203_142233.hwp', 'P사 견적.xlsx', '이미지 1안.png', '여름 사진.jpg']) {
     expect(made(name), name).toBe(null);
   }
+  // 앱의 이름과 같은 말도 문서나 사람이 지은 사진의 이름에서는 그냥 낱말이다.
+  for (const name of [
+    '라인1_20261203.xlsx', '라인 2.hwp', 'line 3.xlsx', 'Received 20261203.pdf', 'P1_20261203.xlsx', 'C2.hwp', '캡처 방법 안내.hwp', '화면 기록 양식.hwp', 'image 3.psd',
+    '라인1_20261203.jpg', 'P1 20261203.jpg', 'C2.jpg', 'snow 1.jpg', 'received.jpg',
+  ]) expect(made(name), name).toBe(null);
 });
 
 test('뜻 없는 이름을 알아본다', () => {

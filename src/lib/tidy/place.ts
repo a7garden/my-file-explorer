@@ -6,7 +6,7 @@ import { gather, matcherOf, readSpot, type Item, type Spot } from './items';
 import type { Style } from './names';
 import { isOlderFolder } from './older';
 import { isSectioned, partsIn, sectionOf, sectionsIn, tellingIn, type Section } from './sections';
-import { commonOf, formatOf, groupName, keyOf, kindsIn, speaksOf, spelledIn, topicsOf, useName, useOfFormat, type Group, type Use } from './topics';
+import { commonOf, formatOf, groupName, keyOf, kindsIn, speakersOf, speaksOf, spelledIn, topicsOf, useName, useOfFormat, type Group, type Use } from './topics';
 
 /**
  * `auto`는 있던 폴더에 먼저 넣고, 남은 것은 여럿이 모일 때만 새 폴더를 만든다. 프로젝트마다 이름을 지어 왔으면 그렇게, 거의 다 사진이면 찍은 날끼리 나눈다.
@@ -100,10 +100,19 @@ const isTopical = ({ vague, day, group, format, kinds }: Spot) => !vague && !day
 /** 이 종류의 문서를 모으는 폴더인지. 더 또렷한 이름일수록 크다. ‘검수확인서’는 ‘확인서’보다, ‘견적서’는 ‘계약과 견적’보다 또렷하다. */
 const holds = ({ vague, key, kinds }: Spot, { name, kind, full }: Use) =>
   (vague ? 0 : full && key === keyOf(full) ? 4 : kinds.includes(kind) ? (kinds.length > 1 ? 2 : 3) : key === keyOf(name) ? 1 : 0);
-/** 이 종류의 문서를 넣을 폴더 */
-export function homeOf(use: Use, spots: readonly Spot[]): Spot | null {
-  const best = Math.max(0, ...spots.map((spot) => holds(spot, use)));
-  return best ? spots.find((spot) => holds(spot, use) === best)! : null;
+/** 이 종류의 문서를 넣을 폴더를 찾는 법. 같은 종류의 문서가 많으므로 한 번 찾은 것은 다시 견주지 않는다. */
+export function homesIn(spots: readonly Spot[]): (use: Use) => Spot | null {
+  const homes = new Map<string, Spot | null>();
+  return (use) => {
+    const key = `${use.name}|${use.kind}|${use.full}`;
+    let home = homes.get(key);
+    if (home === undefined) {
+      const sure: number[] = spots.map((spot) => holds(spot, use));
+      const best = Math.max(0, ...sure);
+      homes.set(key, (home = best ? spots[sure.indexOf(best)]! : null));
+    }
+    return home;
+  };
 }
 
 /** 달마다 두 개는 들어야 달로 나눈다. 두 해가 넘으면 해로 나눈다. */
@@ -136,6 +145,7 @@ export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Ite
   const fresh = new Map<string, Fresh>();
   const rest = new Set(items.filter((item) => !item.lead));
   const total = rest.size + around;
+  const homeOf = homesIn(spots);
   const sizes = new Map<Group, number>();
   for (const { group } of rest) if (group) sizes.set(group, (sizes.get(group) ?? 0) + 1);
   const put = (members: Iterable<Item>, key: string) => {
@@ -274,7 +284,8 @@ export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Ite
     const about = spots.filter(isTopical)
       .map((spot) => ({ spot, parts: (spot.words.length === 1 ? spot.words : tellingIn(spot.words)).filter((word) => !within || split !== 'topic' || !ownKey.includes(word)) }))
       .filter(({ parts }) => parts.length > 0 && parts.join('').length > 1).sort((a, b) => b.parts.join('').length - a.parts.join('').length);
-    return (item: Item) => about.find(({ spot, parts }) => takes(spot, item) && speaksOf(item, parts))?.spot.path;
+    const near = speakersOf(about);
+    return (item: Item) => near(item).find(({ spot, parts }) => takes(spot, item) && speaksOf(item, parts))?.spot.path;
   };
   /** 계약서, 보고서처럼 문서의 종류마다 */
   const byUse = (least: number) => {
@@ -282,7 +293,7 @@ export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Ite
     for (const item of rest) {
       const use = item.use ?? (within ? null : useOfFormat(item.file.name));
       if (!use || use.name === within?.use) continue;
-      const known = homeOf(use, spots);
+      const known = homeOf(use);
       if (known) put([item], known.path);
       else gather(uses, use.name, { item, use });
     }
@@ -366,8 +377,9 @@ export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Ite
     for (const name of sections) add(keyOf(name), name, '부탁한 대로');
     const speaking = [...rest].filter(telling);
     if (finds) for (const { key, name } of sectionsIn(speaking, all, total - speaking.length, own, MOST, split === 'section' ? 2 : undefined)) add(key, name, `이름이 ${quoted(name, toward)} 시작`);
+    const near = speakersOf(all);
     for (const item of speaking) {
-      const found = sectionOf(item, all);
+      const found = sectionOf(item, near(item));
       if (found) put([item], found.name === undefined ? found.key : make(found.key, found.name, found.reason!));
     }
   };
@@ -383,7 +395,7 @@ export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Ite
 
   // 달이나 연도로 나눠 온 곳이면 그대로 이어서 나눈다.
   const habit = split === 'auto' ? habitOf(spots) : null;
-  const parted = split === 'section' ? !home : split === 'auto' && !within && !habit && isSectioned([...rest].filter(telling), spots.map(({ name }) => name), own);
+  const parted = split === 'section' ? !home : split === 'auto' && !within && !habit && isSectioned([...rest].filter(telling), spots, own);
   if (sections.length || parted) bySection(parted);
   if (split === 'section' && home) {
     if (deep) nest('', [...rest]);
@@ -406,7 +418,7 @@ export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Ite
   else if (isByWords(split)) {
     const topical = topicalIn();
     for (const item of [...rest].filter(telling)) {
-      const known = topical(item) ?? (item.use ? homeOf(item.use, spots)?.path : undefined);
+      const known = topical(item) ?? (item.use ? homeOf(item.use)?.path : undefined);
       if (known) put([item], known);
     }
     const speaking = [...rest].filter(telling);

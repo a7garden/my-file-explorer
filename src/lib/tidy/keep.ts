@@ -8,7 +8,7 @@ import type { Split } from './place';
 import type { Rule } from './rename';
 import { WAYS } from './ways';
 
-type Kept = Omit<Wish, 'only' | 'hand'>;
+type Kept = Omit<Wish, 'only' | 'widened' | 'hand'>;
 
 export function packed({ split, scope, style, off, stamp, forms, deep, asks }: Wish): string {
   return JSON.stringify({ split, scope, style, off, stamp, forms, deep, asks } satisfies Kept);

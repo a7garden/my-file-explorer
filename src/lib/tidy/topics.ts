@@ -273,6 +273,26 @@ export function speaksOf({ words }: Pick<Named, 'words'>, parts: string[]): bool
   return parts.every(has) || (parts.length > 1 && has(parts.join(''))) || (parts.length === 1 && parts[0]!.length > 2 && words.join('').includes(parts[0]!) && /[가-힣]/.test(parts[0]!));
 }
 
+/**
+ * 이름에 적혔을 만한 것만 추리는 색인. `speaksOf`에 맞는 것은 모두 나오고, 차례는 그대로다.
+ * 거래처마다 폴더를 만들어 온 곳에는 폴더가 천 개를 넘기도 해서, 파일마다 모든 폴더와 견주면 몇 초씩 걸린다.
+ */
+export function speakersOf<T extends { parts: string[] }>(all: readonly T[]): (named: Pick<Named, 'words'>) => T[] {
+  const starts = new Map<string, number[]>();
+  all.forEach(({ parts: [first] }, at) => {
+    const list = starts.get(first!);
+    if (list) list.push(at);
+    else starts.set(first!, [at]);
+  });
+  const sizes = [...new Set([...starts.keys()].map((first) => first.length))];
+  return ({ words }) => {
+    const text = words.join('');
+    const found = new Set<number>();
+    for (let from = 0; from < text.length; from += 1) for (const size of sizes) for (const at of starts.get(text.slice(from, from + size)) ?? []) found.add(at);
+    return [...found].sort((a, b) => a - b).map((at) => all[at]!);
+  };
+}
+
 export interface Topic<T> {
   /** 다시 셈해도 같은 폴더인지 알아보는 열쇠 */
   key: string;
