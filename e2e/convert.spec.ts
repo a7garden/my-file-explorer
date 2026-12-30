@@ -223,7 +223,7 @@ test('창이 닫히기도 전에 실패해도 까닭을 보여 준다', async ({
 });
 
 test('서류 사진을 돌리고 차례를 바꿔 PDF 하나로 묶는다', async ({ app }) => {
-  app.files({ '서류/10.png': png(60, 40), '서류/2.png': png(40, 60), '서류/3 별첨.pdf': pdf(['별첨 첫 쪽', '별첨 둘째 쪽']) });
+  app.files({ '서류/10.png': png(700, 500), '서류/2.png': png(500, 700), '서류/3 별첨.pdf': pdf(['별첨 첫 쪽', '별첨 둘째 쪽']) });
   await app.start();
   const { page } = app;
   await app.go(app.path('서류'));
@@ -239,8 +239,8 @@ test('서류 사진을 돌리고 차례를 바꿔 PDF 하나로 묶는다', asyn
   await expect(app.toast()).toContainText('‘서류.pdf’를 만들었습니다');
   await expect.poll(() => app.selected()).toEqual(['서류.pdf']);
   await look(app, '서류.pdf');
-  await expect(page.locator('.preview')).toContainText('/ 4');
-  // 세운 사진을 눕혔으므로 첫 쪽은 눕힌 A4다.
+  await expect(page.locator('.pill')).toContainText('/ 4');
+  // 세운 사진을 눕혔으므로 첫 쪽은 눕힌 A4다. 종이보다 작은 사진은 눕혀도 커지지 않아서 세운 채로 둔다.
   const shape = async (at: number) => {
     const box = (await page.locator(`.paper[aria-label="${at}쪽"]`).boundingBox())!;
     return box.width / box.height;
@@ -421,7 +421,7 @@ test('고른 쪽만 새 PDF로 만들고, 같은 이름이 있으면 번호를 �
     await expect.poll(() => app.selected()).toEqual([name]);
   }
   await look(app, '계약서 2, 4쪽.pdf');
-  await expect(page.locator('.preview')).toContainText('/ 2');
+  await expect(page.locator('.pill')).toContainText('/ 2');
   await expect(page.locator('.paper[aria-label="1쪽"] .textLayer')).toContainText('둘째 쪽');
   await page.getByRole('button', { name: '다음 쪽' }).click();
   await expect(page.locator('.paper[aria-label="2쪽"] .textLayer')).toContainText('넷째 쪽');
