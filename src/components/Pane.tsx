@@ -189,7 +189,7 @@ function Folder({ pane, split }: { pane: Pane; split: boolean }) {
 
   return (
     <>
-      <div className="pane-body" onPointerMove={survey && moved}>
+      <div className="pane-body" onPointerMove={survey && moved} onPointerDown={survey && moved}>
         {problem ? <Problem pane={pane} path={path!} error={problem} />
           : !ready && shown.length === 0 ? (
             <Waiting text={found?.text ? '찾는 중' : flat ? '모으는 중' : '여는 중'} onCancel={() => (found ? cancelSearch(pane.id) : turnBack(pane))} />

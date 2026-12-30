@@ -128,19 +128,19 @@ export function ConnectDialog({ address, pane, connection }: Props) {
     >
       <Field
         ref={fields.address} label="주소" value={text} placeholder={EXAMPLE} onChange={edit(setText)}
-        problem={problem?.about === 'address' ? problem.text : null} note={kind ? NOTES[kind] : null}
+        problem={problem?.about === 'address' ? problem.text : null} aside={kind && NOTES[kind]}
       />
       <Fold open={kind !== undefined}>
         <LoginFields
           value={login} fields={fields} hasKey={isSftp} problem={problem?.about === 'login' ? problem.text : null}
           hints={{ user: kind && BLANK[kind], password: kept && connection?.saved ? '저장한 비밀번호' : undefined }}
+          more={<Field label="표시 이름" value={name} placeholder={found?.name} onChange={edit(setName)} />}
           onChange={(change) => {
             setLogin((before) => ({ ...before, ...change }));
             setTyped(true);
             setProblem(null);
           }}
         />
-        <Field label="표시 이름" value={name} placeholder={found?.name} onChange={edit(setName)} />
         <div className="checks">
           <CheckRow checked={save} label={key === null ? '비밀번호 저장' : '키의 암호 저장'} onChange={setSave} />
           <CheckRow checked={readOnly} label="보기 전용" onChange={setReadOnly} />

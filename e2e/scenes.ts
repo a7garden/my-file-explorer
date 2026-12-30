@@ -240,7 +240,8 @@ export const SCENES: Record<string, Scene> = {
       ...open(KINDS), folderViews: { [KINDS.toLowerCase()]: { mode: 'columns', order: { sort: 'name', descending: false, group: 'kind' } } },
     },
     act: async (page) => {
-      await page.locator('.group[data-group]').nth(1).click();
+      // 줄의 가운데에는 ‘모두 선택’이 놓일 수 있다.
+      await page.locator('.group[data-group] > .cut').nth(1).click();
       await page.locator('.group[data-group]').nth(3).hover();
       await expect(page.locator('[data-group-all]').nth(2)).toHaveCSS('opacity', '1');
     },
@@ -412,7 +413,7 @@ export const SCENES: Record<string, Scene> = {
   '디스크 정리에서 내 파일을 고름': clean(async (page) => {
     await unfold('똑같은 파일')(page);
     await page.locator('.clean-line[aria-level="2"]').nth(0).locator('[data-check]').click();
-    await page.locator('.clean-line[aria-level="2"]').nth(0).locator('.clean-text').click();
+    await page.locator('.clean-line[aria-level="2"]').nth(0).locator('.clean-note').click();
   }),
   '디스크 정리의 끝': clean((page) => page.locator('.list[data-mode="clean"] > .scroller').evaluate((view) => view.scrollTo(0, 1e6))),
   '디스크에서 찾는 중': clean(undefined, { answers: { clean_look: ({ since }: { since: number }) => cleanOf(since, { items: since ? [] : cleanOf().items.slice(0, 3), searching: ['app', 'tool', 'copy', 'installer', 'archive', 'large', 'received', 'project'], seen: 128_400 }) } }),

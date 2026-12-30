@@ -14,6 +14,7 @@
   animation: come-out var(--t-menu) var(--ease-out);
 }
 .menu[data-side="top"] { --from: 0 10px; }
+.menu[data-aside] { min-width: 160px; }
 /* 옆 메뉴는 그 항목 쪽에서 나온다. 다른 옆 메뉴가 있던 자리면 움직이지 않고 바로 바뀐다. */
 .menu[data-aside][data-side="right"] { --from: -10px 0; }
 .menu[data-aside][data-side="left"] { --from: 10px 0; }
@@ -263,8 +264,8 @@ body:has(.ghost) { background: none; }
 .dialog:focus-visible { outline: none; }
 .scrim[data-top] { z-index: 52; }
 .dialog[data-top] { z-index: 54; }
-.dialog > header { flex: none; padding: 24px 24px 0; }
-.dialog > header:last-child { padding-bottom: 24px; }
+.dialog > header { flex: none; padding: 20px 20px 0; }
+.dialog > header:last-child { padding-bottom: 20px; }
 .dialog > header[data-icon] { display: flex; align-items: center; gap: var(--s-12); }
 .dialog > header > svg { color: var(--text-secondary); }
 .dialog > header > div { min-width: 0; }
@@ -278,16 +279,17 @@ body:has(.ghost) { background: none; }
   min-height: 0;
   overflow: hidden auto;
   scrollbar-gutter: stable;
-  padding: 16px calc(24px - var(--w-bar)) 0 24px;
+  padding: 12px calc(20px - var(--w-bar)) 0 20px;
   /* 덮개는 막대의 자리까지 가리지 못한다. 선도 그 앞에서 멈춘다. */
   --long: calc(100% - var(--w-bar)) 1px;
   background: var(--cover) top / 100% 2px, var(--cover) bottom / 100% 2px, var(--edge) left top / var(--long), var(--edge) left bottom / var(--long);
 }
-.dialog > footer { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-8); padding: 24px; }
-.dialog > footer > :first-child:not(:only-child)[data-start] { margin-right: auto; }
+.dialog > footer { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-8); padding: 16px 20px 20px; }
+/* 터미널이나 내려받는 곳을 여는 버튼과, 몇 개가 바뀌는지 적은 말은 왼쪽 끝에 놓는다. */
+.dialog > footer > :first-child:not(:only-child)[data-start] { margin: 0 auto 0 0; }
 
 .dialog label > span { display: block; margin-bottom: 4px; color: var(--text-secondary); font-size: var(--f-12); }
-.dialog label + label, .dialog .picker + label { display: block; margin-top: var(--s-16); }
+.dialog label + label, .dialog .picker + label { display: block; margin-top: var(--s-12); }
 :is(.problem, .note) { margin-top: 4px; color: var(--text-secondary); font-size: var(--f-12); word-break: keep-all; overflow-wrap: anywhere; }
 .problem { color: var(--danger); }
 
@@ -295,24 +297,35 @@ body:has(.ghost) { background: none; }
 .fingerprint { padding: var(--s-8) var(--s-12); border-radius: var(--radius-sm); background: var(--bg-hover); font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: var(--f-12); overflow-wrap: anywhere; user-select: text; }
 .dialog-body > .address { color: var(--text-secondary); font-size: var(--f-12); }
 
-/* 이름이 위에 붙은 입력칸 */
-.entry { min-width: 0; }
-.entry > label { display: block; margin-bottom: 4px; color: var(--text-secondary); font-size: var(--f-12); }
+/* 이름이 위에 붙은 입력칸. 딸린 말과 버튼은 이름 줄의 오른쪽 끝에 놓는다. */
+.entry { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: var(--s-8); min-width: 0; }
+.entry > :is(label, small) { color: var(--text-secondary); font-size: var(--f-12); }
+.entry > label { margin-bottom: 4px; }
+.entry > :is(small, .link) { grid-area: 1 / 2; justify-self: end; }
+.entry > small { animation: appear var(--t-move); }
+.entry > :is(div, input) { grid-column: 1 / -1; min-width: 0; }
 .entry > div:not(.fold) { position: relative; }
 .entry [data-button] > .field { padding-right: 36px; }
 .entry .icon-button { position: absolute; top: calc(50% - 12px); right: 6px; }
-.entry:not(:first-child), .entry-pair { margin-top: var(--s-16); }
+.entry:not(:first-child), .entry-pair { margin-top: var(--s-12); }
 /* 켜면 나오는 칸. 앞머리를 켠 것의 이름에 맞춘다. */
 .under { padding: var(--s-4) 0 0 calc(16px + var(--s-12)); }
-.entry-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--s-16) var(--s-12); }
+.entry-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--s-12); }
 .entry-pair > .entry { margin-top: 0; }
-.dialog-body .link { margin-top: var(--s-8); color: var(--accent); font-size: var(--f-12); }
+/* 짝이 없는 마지막 칸은 한 줄을 다 쓴다. */
+.entry-pair > .entry:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.dialog-body .link { color: var(--accent); font-size: var(--f-12); }
 .dialog-body .link:hover { text-decoration: underline; }
-.checks { margin-top: var(--s-12); }
-.checks > .setting { width: 100%; min-height: 28px; }
+.checks { display: flex; flex-wrap: wrap; gap: 0 var(--s-24); margin-top: var(--s-8); }
+.checks > .setting { width: auto; min-height: 28px; }
 .checks > .setting > .check { margin-top: calc(1rem - 8px); }
+/* 만들 곳. 길면 앞쪽을 줄여 마지막 폴더의 이름을 남긴다. */
+.place { display: flex; align-items: center; gap: var(--s-12); min-height: var(--h-control); margin-top: var(--s-12); }
+.place > span:first-child { flex: none; color: var(--text-secondary); font-size: var(--f-12); }
+.place > .path-name { flex: 1; }
 
-.picker-list { height: 216px; margin-top: 8px; overflow: hidden auto; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-md); }
+/* 다섯 줄이 보인다. */
+.picker-list { height: calc(5 * var(--h-control) + 10px); margin-top: 8px; overflow: hidden auto; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-md); }
 .picker-list button { display: flex; align-items: center; gap: var(--s-8); width: 100%; min-height: var(--h-control); padding: 0 8px; border-radius: var(--radius-sm); }
 .picker-list button:hover { background: var(--bg-hover); }
 .picker-list button[aria-selected="true"] { background: var(--accent-soft); }
@@ -321,20 +334,22 @@ body:has(.ghost) { background: none; }
 
 .setting { display: flex; align-items: center; gap: var(--s-12); min-height: var(--h-control); padding: 4px 0; }
 .setting > .check { align-self: flex-start; margin-top: calc(1rem - 6px); }
-.setting > div:not(.segmented) { flex: 1; min-width: 0; }
+/* 설명은 이름 바로 옆에 이어 적는다. 둘이 한 줄에 들어가지 않을 때만 아래로 내려간다. */
+.setting > div:not(.segmented) { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-8); min-width: 0; }
 .setting[data-wraps] { flex-wrap: wrap; }
 .setting[data-wraps] > div:not(.segmented) { flex-basis: 8rem; }
-.setting small { display: block; color: var(--text-secondary); font-size: var(--f-12); word-break: keep-all; }
-.setting .cut { flex: 1; }
-.dialog-body h3 { margin: 16px 0 4px; color: var(--text-secondary); font-size: var(--f-12); font-weight: 500; }
+.setting small { color: var(--text-secondary); font-size: var(--f-12); word-break: keep-all; }
+.setting .cut { flex: 1 1 4rem; }
+.dialog-body h3 { display: flex; flex-wrap: wrap; gap: 0 var(--s-8); margin: 12px 0 4px; color: var(--text-secondary); font-size: var(--f-12); font-weight: 500; }
 .dialog-body h3:first-child { margin-top: 0; }
+.dialog-body h3 > small { font-size: inherit; font-weight: 400; }
 
 /* ── 설정 ────────────────────────────────────────────────── */
 
 .dialog:has(.settings) { width: min(640px, calc(100vw - 32px)); }
 .dialog-body:has(> .settings) { container-type: inline-size; }
 /* 갈래를 바꾸어도 창의 크기는 그대로다. */
-.settings { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--s-24); min-height: 32rem; }
+.settings { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--s-24); min-height: 27.2rem; }
 .settings-tabs { position: sticky; top: 0; display: flex; flex-direction: column; min-width: 13rem; }
 .settings-tabs button {
   position: relative;
@@ -364,14 +379,13 @@ body:has(.ghost) { background: none; }
 .command { display: flex; align-items: center; gap: var(--s-8); min-height: 40px; padding: 4px 4px 4px var(--s-12); border-radius: var(--radius-md); background: var(--bg-subtle); }
 .command > code { flex: 1; min-width: 0; padding: 4px 0; font-family: var(--mono); font-size: var(--f-12); overflow-wrap: anywhere; user-select: text; cursor: text; }
 .command > code:last-child { padding-right: var(--s-8); }
-.caution { display: flex; gap: var(--s-8); margin-bottom: var(--s-12); padding: var(--s-8) var(--s-12); border-radius: var(--radius-md); background: color-mix(in srgb, var(--warning) 12%, transparent); }
+.caution { display: flex; flex-wrap: wrap; gap: 0 var(--s-8); margin-bottom: var(--s-12); padding: var(--s-8) var(--s-12); border-radius: var(--radius-md); background: color-mix(in srgb, var(--warning) 12%, transparent); }
 .caution > svg { flex: none; margin-top: calc(1rem - 8px); color: var(--warning); }
+.caution > span { flex: 1 1 16rem; }
 .caution:not(:first-child) { margin: var(--s-8) 0 0; }
 .terms { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px var(--s-12); margin: var(--s-12) 0; font-size: var(--f-12); }
 .terms > dt { color: var(--text-secondary); }
 .terms > dd { margin: 0; word-break: keep-all; overflow-wrap: anywhere; }
-.helps { display: flex; margin-top: var(--s-8); }
-.helps:first-child { margin-top: 0; }
 .made { display: flex; align-items: center; gap: var(--s-8); min-height: var(--h-control); }
 :is(.reason, .log) { margin: 0; border-radius: var(--radius-md); background: var(--bg-subtle); font-family: var(--mono); font-size: var(--f-12); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; cursor: text; }
 .reason { max-height: 24vh; margin-top: var(--s-8); overflow: hidden auto; padding: var(--s-8) var(--s-12); }
@@ -388,25 +402,37 @@ body:has(.ghost) { background: none; }
 .changes { margin: 0 0 var(--s-8); padding: var(--s-8) var(--s-12) var(--s-8) calc(var(--s-12) + 1.4rem); border-radius: var(--radius-md); background: var(--bg-subtle); font-size: var(--f-12); word-break: keep-all; overflow-wrap: anywhere; }
 .changes > li + li { margin-top: 2px; }
 
-.compare { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-8); }
-.compare > div { min-width: 0; padding: var(--s-12); border: 1px solid var(--border); border-radius: var(--radius-md); }
-.compare small { display: block; color: var(--text-secondary); font-size: var(--f-12); }
-.compare b { font-weight: 500; }
+/* 가져올 것과 이미 있는 것을 위아래로 놓아, 폴더와 날짜, 크기를 같은 자리에서 견주어 본다. */
+.dialog:has(.clash) { width: min(560px, calc(100vw - 32px)); }
+.dialog-body:has(> .clash) { container-type: inline-size; }
+.compare { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--s-4) var(--s-16); }
+.compare > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
+.compare small { color: var(--text-secondary); font-size: var(--f-12); font-variant-numeric: tabular-nums; }
+.compare b { font-weight: 400; }
 .compare i { color: var(--success); font-style: normal; font-size: var(--f-12); }
+/* 글자를 크게 해 두어 한 줄에 들어가지 않으면 나란히 놓는다. */
+@container (width < 44rem) {
+  .compare { grid-template-columns: 1fr 1fr; gap: var(--s-8); }
+  .compare > div { display: block; grid-column: auto; min-width: 0; padding: var(--s-8) var(--s-12); border: 1px solid var(--border); border-radius: var(--radius-md); }
+  .compare small { display: block; }
+}
 
 .clash { padding: var(--s-12) 0; border-top: 1px solid var(--border); }
 .clash:first-child { border-top: 0; padding-top: 0; }
-.clash > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px var(--s-8); margin-bottom: var(--s-8); font-weight: 500; }
+.clash:last-child { padding-bottom: 0; }
+.clash > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px var(--s-8); margin-bottom: var(--s-4); font-weight: 500; }
 .clash > header > .name { flex: 1 1 12rem; }
-.clash-all { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-8); margin-bottom: var(--s-16); }
+.clash-all { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-8); margin-bottom: var(--s-12); }
 
+/* 이름과 까닭. 한 줄에 들어가지 않을 때만 까닭이 아래로 내려간다. */
 .failure { display: flex; gap: var(--s-8); padding: 4px 0; }
 .failure > svg { margin-top: calc(1rem - 8px); color: var(--text-secondary); }
-.failure > div { min-width: 0; }
-.failure small { display: block; color: var(--danger); font-size: var(--f-12); overflow-wrap: anywhere; }
-.renames { height: min(15rem, 32vh); margin: var(--s-16) 0 0; overflow: hidden auto; padding: 4px 0; border: 1px solid var(--border); border-radius: var(--radius-md); list-style: none; transition: opacity var(--t-hover); }
+.failure > div { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 0 var(--s-12); min-width: 0; }
+.failure small { color: var(--danger); font-size: var(--f-12); overflow-wrap: anywhere; }
+/* 고른 만큼, 많아도 다섯 줄이 보인다. */
+.renames { height: calc(var(--rows) * (2rem + 8px) + 10px); max-height: 32vh; margin: var(--s-12) 0 0; overflow: hidden auto; padding: 4px 0; border: 1px solid var(--border); border-radius: var(--radius-md); list-style: none; transition: opacity var(--t-hover); }
 .renames[data-stale] { opacity: 0.5; }
-.renames > li:not(.note) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--s-8); min-height: 28px; padding: 0 var(--s-12); }
+.renames > li:not(.note) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--s-8); min-height: calc(2rem + 8px); padding: 0 var(--s-12); }
 .renames > li > :first-child:not(:only-child) { color: var(--text-secondary); }
 .renames > li > svg { color: var(--text-tertiary); }
 .renames > .note { margin: 0; padding: 4px var(--s-12); }

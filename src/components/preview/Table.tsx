@@ -11,7 +11,7 @@ import { host, nextId, toAppError } from '../../lib/host';
 import { menu } from '../../lib/menu';
 import { MOVE, play } from '../../lib/motion';
 import { firstFrom, fold, forms } from '../../lib/search';
-import { columnName, grouped, track } from '../../lib/table';
+import { columnName, columnWidths, grouped, track } from '../../lib/table';
 import { placeIn, useAsViewer, type Hits } from '../../state/preview';
 import { grow, useScale } from '../../state/scale';
 import { IconButton } from '../parts';
@@ -158,6 +158,7 @@ function blockOf({ whole, from, to }: Chosen, rows: number, columns: number): Ta
 // ── 크기 ──────────────────────────────────────────────────────
 
 const NARROWEST = 40;
+/** 다른 열이 밀려나지 않게, 자리가 모자랄 때 긴 글에 주는 너비 */
 const WIDEST = 320;
 /** 화면 밖으로 이만큼 더 그려 두어, 스크롤해도 빈 줄이 보이지 않는다. */
 const SPARE = 8;
@@ -235,23 +236,18 @@ function Sheet({ id, info, rows: ready, name, place, on, turn, onTrouble }: Shee
 
   // ── 열 너비
   const titles = useMemo(() => columns.map(({ title }, i) => (info.header ? title : columnName(i))), [columns]);
-  const natural = useMemo(() => {
+  const needs = useMemo(() => {
     const sample = [...ready.values()].flat().slice(0, 100);
     return columns.map((_, i) => {
       const widest = sample.reduce((most, { cells }) => Math.max(most, widthOf(cells[i] ?? '')), widthOf(titles[i]!, 600) + 20);
-      return inside(Math.ceil(widest) + 25, 64 * scale, WIDEST * scale);
+      return Math.max(Math.ceil(widest) + 25, 64 * scale);
     });
   }, [columns, scale]);
   const [own, setOwn] = useState(place.widths ?? null);
-  const widths = useMemo(() => {
-    if (own) return own.map((width) => Math.round(width * scale));
-    // 자리가 남으면 고르게 늘려 채운다.
-    const total = natural.reduce((sum, width) => sum + width, 0);
-    const space = room.width - numbers;
-    if (total >= space) return natural;
-    const wider = natural.map((width) => Math.floor((width * space) / total));
-    return wider.with(-1, wider.at(-1)! + space - wider.reduce((sum, width) => sum + width, 0));
-  }, [own, natural, room.width, numbers, scale]);
+  const widths = useMemo(
+    () => own?.map((width) => Math.round(width * scale)) ?? columnWidths(needs, WIDEST * scale, room.width - numbers),
+    [own, needs, room.width, numbers, scale],
+  );
   const lefts = useMemo(() => {
     const at = [0];
     for (const width of widths) at.push(at.at(-1)! + width);

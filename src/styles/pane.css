@@ -93,7 +93,8 @@
 .suggest-note > div { display: flex; flex-wrap: wrap; gap: var(--s-4); }
 .suggest-note > p { margin: 0; font-size: var(--f-12); word-break: keep-all; }
 
-.search { position: relative; flex: none; width: calc(32px + 16rem); margin-right: 4px; }
+/* 넓은 창에서는 함께 넓어진다. 오른쪽 패널이 오가도 그대로이게, 칸이 아니라 창의 너비를 따른다. */
+.search { position: relative; flex: none; width: clamp(32px + 16rem, 18vw, 36rem); margin-right: 4px; }
 .search > svg { position: absolute; top: 50%; left: 8px; color: var(--text-secondary); transform: translateY(-50%); pointer-events: none; }
 .search .field { padding: 0 8px 0 32px; }
 .search:is([data-filled], [data-asks]) .field { padding-right: 32px; }
@@ -194,12 +195,13 @@
 .status-lock { flex: none; border-radius: var(--radius-xs); }
 :is(.status-button, .status-lock):hover { text-decoration: underline; }
 
-/* 보던 중에 끊기면 목록 아래에 나온다. */
+/* 보던 중에 끊기면 목록 아래에 나온다. 버튼이 글에서 멀어지지 않게 든 것만큼만 넓다. */
 .notice {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--s-12);
+  width: fit-content;
+  max-width: calc(100% - 32px);
   margin: 4px 16px 0;
   padding: 4px 4px 4px 12px;
   border-radius: var(--radius-md);

@@ -74,7 +74,7 @@
 }
 
 .facts > .cut { flex: 0 1 auto; }
-.facts > .button { flex: none; min-height: 0; margin-left: auto; }
+.facts > .button { flex: none; min-height: 0; }
 .facts > .segmented { margin-left: -8px; }
 /* 지금 읽는 방법을 적은 글이면서, 누르면 바꾸는 버튼이다. */
 .fact { position: relative; flex: 0 1 auto; min-width: 3rem; padding: 2px 6px; margin: 0 -6px; border-radius: var(--radius-xs); white-space: nowrap; transition: background var(--t-hover), color var(--t-hover); }
@@ -144,7 +144,7 @@
 /* ── 표 ──────────────────────────────────────────────────── */
 
 .facts-own { display: flex; flex: 1; align-items: center; gap: var(--s-12); min-width: 0; }
-.facts-end { flex: 0 1 auto; margin-left: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.facts-end { flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 .sheet { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: none; }
 /* 제목은 위에, 줄 번호는 왼쪽에 붙어 있다. */
@@ -225,11 +225,13 @@
   padding: 0 var(--s-24) 0 calc(16px + var(--depth) * 24px);
   border-bottom: 1px solid var(--border);
 }
-.zip-row > svg { color: var(--text-secondary); }
-.zip-row > :is(.name, .cut) { flex: 1; }
+.zip-row svg { color: var(--text-secondary); }
+/* 안으로 들인 만큼 이름 칸을 줄여, 날짜와 크기는 줄마다 같은 자리에 놓인다. `--name`은 가장 긴 이름에 맞춘 너비다. */
+.zip-name { display: flex; flex: 0 1 max(12rem, var(--name) - var(--depth) * 24px); align-items: center; gap: var(--s-8); min-width: 0; }
 .zip-row > :is(.zip-when, .zip-size) { flex: none; color: var(--text-secondary); font-size: var(--f-12); white-space: nowrap; }
+.zip-when { width: 11rem; }
 .zip-size { width: 7rem; text-align: right; }
-.zip-row[data-mark] :is(.name, .cut) { flex: 0 1 auto; margin-right: auto; border-radius: 2px; background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.zip-row[data-mark] :is(.name, .cut) { border-radius: 2px; background: color-mix(in srgb, var(--accent) 20%, transparent); }
 .zip-row[data-mark="now"] :is(.name, .cut) { background: color-mix(in srgb, var(--accent) 48%, transparent); }
 @container pane (width < 40rem) { .zip-when { display: none; } }
 
@@ -366,7 +368,10 @@
   aspect-ratio: 252 / 193;
   border-radius: var(--radius-md);
   background: var(--bg-subtle);
+  transition: aspect-ratio var(--t-move) var(--ease);
 }
+/* 아이콘밖에 보여 줄 것이 없는 종류 */
+.small[data-low] { aspect-ratio: 252 / 96; }
 .small-take { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg-subtle); animation: appear var(--t-move) var(--ease); }
 .small-take[data-look="hidden"] { visibility: hidden; animation: none; }
 .small-take > svg { color: var(--text-tertiary); }

@@ -98,13 +98,17 @@ export function findProblems(): string[] {
     if (!node.textContent!.trim() || element.closest('script, style, [aria-hidden="true"], .skeleton, .textLayer, .shot')) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
+    const { fontSize, whiteSpace, display } = getComputedStyle(element);
+    // 줄 끝에 걸린 빈칸은 칸 밖에 놓이지만 보이지 않는다.
+    const end = whiteSpace === 'pre-wrap' && display === 'block' ? element.getBoundingClientRect().right : Infinity;
     for (const rect of range.getClientRects()) {
       // 줄 사이의 빈 곳은 빼고 글자가 있는 높이만 본다.
-      const trim = Math.max(0, (rect.height - Number.parseFloat(getComputedStyle(element).fontSize)) / 2);
-      const box = visible(element, { left: rect.left, right: rect.right, top: rect.top + trim, bottom: rect.bottom - trim }, true);
+      const trim = Math.max(0, (rect.height - Number.parseFloat(fontSize)) / 2);
+      const letters = { left: rect.left, right: Math.min(rect.right, end), top: rect.top + trim, bottom: rect.bottom - trim };
+      const box = visible(element, letters, true);
       if (!box) continue;
       items.push({ element, box, layer: layerOf(element) });
-      spills(element, { left: rect.left, right: rect.right, top: rect.top + trim, bottom: rect.bottom - trim });
+      spills(element, letters);
     }
   }
   for (const element of document.querySelectorAll('body *')) {
@@ -196,6 +200,55 @@ export function findLongTexts(): string[] {
     const around = [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth].map(Number.parseFloat);
     const room = around.reduce((room, one) => room - one, input.offsetWidth);
     if (shown(input) && pen.measureText(input.placeholder).width > room + 1) problems.push(`잘림: 빈칸의 “${input.placeholder}”`);
+  }
+  return problems;
+}
+
+/**
+ * 한 줄에 들어갈 것이 두 줄로 나뉘었거나, 입력 창 안이 비어 붕 떠 보이는 곳을 찾는다.
+ * 좁은 창과 큰 글자에서는 줄을 바꾸는 것이 맞으므로 넓은 창에서만 본다. 페이지 안에서 돈다.
+ */
+export function findLoose(): string[] {
+  const LINES = '.dialog > footer, .place, .checks, .clash-all, .setting > div, .dialog-body h3, .home-head, .home-start, .clean-sum, .disk-left';
+  /** 높이를 정해 둔 상자. 안이 덜 차 있어도 빈 자리로 보지 않는다. */
+  const FIXED = '.picker-list, .renames, .order, .log, .notices, .settings';
+  /** 이보다 큰 틈은 줄 사이의 여백으로 보이지 않는다. */
+  const GAP = 36;
+  const problems: string[] = [];
+  const shown = (element: Element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const nameOf = (element: Element) => `<${element.tagName.toLowerCase()}.${element.className}> “${element.textContent!.trim().replace(/\s+/g, ' ').slice(0, 40)}”`;
+  const boxOf = (node: Node) => {
+    if (node instanceof Element) return shown(node) ? node.getBoundingClientRect() : null;
+    if (!node.textContent!.trim() || !shown(node.parentElement!)) return null;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return range.getBoundingClientRect();
+  };
+  for (const line of document.querySelectorAll(LINES)) {
+    // 앱이 지은 말이 아니라 사용자의 파일 이름을 늘어놓은 것은 길면 아래로 내려간다.
+    if (line.matches('.setting > div') && !/[가-힣]{2}/.test(line.querySelector('small')?.textContent ?? '')) continue;
+    const boxes = [...line.childNodes].map(boxOf).filter((box) => box !== null && box.width > 0 && box.height > 0);
+    if (boxes.some((box) => box!.top > boxes[0]!.bottom - 1)) problems.push(`두 줄로 나뉨: ${nameOf(line)}`);
+  }
+  for (const pair of document.querySelectorAll('.entry-pair')) {
+    // 나란히 놓인 칸은 이름표와 입력칸의 높이까지 같다.
+    const fields = [...pair.children].map((entry) => ({ entry: entry.getBoundingClientRect().top, field: entry.querySelector('input')!.getBoundingClientRect().top }));
+    if (fields.some(({ entry, field }) => fields.some((other) => other.entry === entry && Math.abs(other.field - field) > 1))) problems.push(`나란한 칸이 어긋남: ${nameOf(pair)}`);
+  }
+  for (const dialog of document.querySelectorAll('.dialog')) {
+    const filled: { top: number; bottom: number }[] = [];
+    for (const element of dialog.querySelectorAll('*')) {
+      if (element.matches(`${FIXED}, button, input, svg, img`) || [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim())) {
+        const box = boxOf(element);
+        if (box && box.height > 0) filled.push(box);
+      }
+    }
+    const { top, bottom } = dialog.getBoundingClientRect();
+    let end = top;
+    for (const next of [...filled.sort((a, b) => a.top - b.top), { top: bottom, bottom }]) {
+      if (next.top - end > GAP) problems.push(`빈 자리: ${nameOf(dialog)} · 위에서 ${Math.round(end - top)}px부터 ${Math.round(next.top - end)}px`);
+      end = Math.max(end, next.bottom);
+    }
   }
   return problems;
 }

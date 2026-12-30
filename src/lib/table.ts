@@ -7,6 +7,21 @@ export function columnName(index: number): string {
   return name;
 }
 
+/**
+ * 열마다 보일 너비. 적힌 글에 맞추되 `most`까지만 넓힌다. 자리(`space`)가 남으면 그보다 긴 열을 조금 모자란 것부터 마저 넓히고, 그래도 남는 자리는 오른쪽에 둔다.
+ * 고르게 늘려 채우면 열이 몇 개 없는 표는 칸 사이가 벌어져 한 줄로 읽기 어렵다.
+ */
+export function columnWidths(needs: readonly number[], most: number, space: number): number[] {
+  const widths = needs.map((need) => Math.min(need, most));
+  let spare = Math.max(space - widths.reduce((sum, width) => sum + width, 0), 0);
+  for (const [need, i] of needs.map((need, i) => [need, i] as const).sort(([a], [b]) => a - b)) {
+    const more = Math.min(need - widths[i]!, spare);
+    widths[i]! += more;
+    spare -= more;
+  }
+  return widths;
+}
+
 /** `-1234567.5`를 `-1,234,567.5`로. 자릿수가 아무리 많아도 바뀌지 않게 글자인 채로 다룬다. */
 export function grouped(number: string): string {
   const [whole, ...rest] = number.split('.');

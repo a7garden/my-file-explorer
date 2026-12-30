@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { columnName, grouped, track } from './table';
+import { columnName, columnWidths, grouped, track } from './table';
 
 describe('표', () => {
   it('제목이 없는 열을 엑셀처럼 부른다', () => {
@@ -9,6 +9,17 @@ describe('표', () => {
   it('세 자리마다 쉼표를 넣고 소수는 그대로 둔다', () => {
     expect(['5', '1234', '-1234567.12345', '12345678901234567890'].map(grouped))
       .toEqual(['5', '1,234', '-1,234,567.12345', '12,345,678,901,234,567,890']);
+  });
+
+  it('열은 적힌 글에 맞추고, 남는 자리는 긴 글에만 준다', () => {
+    // 짧은 열은 자리가 남아도 벌어지지 않는다.
+    expect(columnWidths([80, 120, 64], 320, 1600)).toEqual([80, 120, 64]);
+    // 긴 열은 조금 모자란 것부터 다 보이게 넓힌다.
+    expect(columnWidths([80, 900, 400], 320, 1000)).toEqual([80, 520, 400]);
+    expect(columnWidths([80, 900, 400], 320, 2000)).toEqual([80, 900, 400]);
+    // 모자라면 넓히지 않고 옆으로 굴린다.
+    expect(columnWidths([80, 900, 400], 320, 500)).toEqual([80, 320, 320]);
+    expect(columnWidths([], 320, 500)).toEqual([]);
   });
 
   it('짧은 표는 스크롤한 만큼 그대로 움직인다', () => {

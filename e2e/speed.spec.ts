@@ -276,7 +276,7 @@ test('디스크에서 수만 개를 찾는 동안에도, 고르고 거를 때에
   await expect(kind('임시 파일')).toContainText('5,000개');
   await page.evaluate(() => Object.assign(window, {
     kindAt: (title: string) => document.querySelector(`.clean-line[aria-label="${title}"]`)!,
-    press: (row: Element, on = '.clean-text') => row.querySelector(on)!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })),
+    press: (row: Element, on = '.clean-note') => row.querySelector(on)!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })),
     type: (text: string) => {
       const input = document.querySelector<HTMLInputElement>('.toolbar .search input')!;
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);

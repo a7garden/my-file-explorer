@@ -40,13 +40,13 @@ async function fill(app: App) {
   await app.start({ EXPLORER_DATA: app.home });
 }
 
-const number = (page: Page) => page.locator('.clean-over > strong');
+const number = (page: Page) => page.locator('.clean-over strong');
 const kind = (page: Page, title: string) => page.locator('.list[data-mode="clean"]').getByRole('treeitem', { name: title, exact: true });
 const box = (page: Page, title: string) => kind(page, title).locator('[data-check]');
 const main = (page: Page, label = '비우기') => page.locator('.clean-over').getByRole('button', { name: label, exact: true });
 /** 갈래마다 고른 모양과 개수, 크기. 없는 갈래는 나오지 않는다. */
 const kinds = (page: Page) => page.locator('.clean-line[aria-level="1"]').evaluateAll((rows) => rows.map((row) =>
-  [row.getAttribute('aria-label'), row.getAttribute('aria-checked'), ...[...row.querySelectorAll('.clean-end > *')].map((one) => one.textContent)].join(' ')));
+  [row.getAttribute('aria-label'), row.getAttribute('aria-checked'), ...['.clean-many', '.clean-size'].map((one) => row.querySelector(one)?.textContent)].join(' ')));
 
 /** 디스크를 열고 메뉴에서 정리를 고른다. */
 async function choose(app: App) {

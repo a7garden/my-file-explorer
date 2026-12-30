@@ -2,11 +2,12 @@
 
 import type { PackPlan } from '../../bindings/core';
 import { toAppError } from '../../lib/host';
-import { core, placeName } from '../../state/core';
+import { join } from '../../lib/paths';
+import { core, shortPlace } from '../../state/core';
 import { openDialog, report, useUi, type Dialog as Open } from '../../state/ui';
 import { isClosed } from '../../zip';
 import { Fold } from '../Fold';
-import { Button } from '../parts';
+import { Button, PathName } from '../parts';
 
 /** 창에서 고쳐 적으면 되는 문제. 그 밖의 것은 창을 닫고 알린다. */
 export function toFix(error: unknown): { at: 'name' | 'dest'; text: string } | null {
@@ -30,15 +31,23 @@ export function askPlace(dialog: Open & { kind: 'pack' | 'merge' }, plan: (paths
   });
 }
 
-export function MakePlace({ dest, problem, onMove }: { dest: string; problem: string | null; onMove: () => void }) {
+interface PlaceProps {
+  label?: string;
+  dest: string;
+  /** 이름을 따로 묻지 않는 창에서는 만들 파일까지 적는다. */
+  file?: string;
+  problem?: string | null;
+  onMove: () => void;
+}
+
+/** 만들 곳을 한 줄로 */
+export function MakePlace({ label = '만들 곳', dest, file, problem = null, onMove }: PlaceProps) {
+  const place = shortPlace(core(), dest);
   return (
     <>
-      <h3>만들 곳</h3>
-      <div className="setting">
-        <div>
-          <span className="cut" data-tip={dest}>{placeName(core(), dest)}</span>
-          <small className="cut" data-tip={dest}>{dest}</small>
-        </div>
+      <div className="place">
+        <span>{label}</span>
+        <PathName text={file === undefined ? place : `${place} › ${file.normalize('NFC')}`} tip={file === undefined ? dest : join(dest, file)} />
         <Button onClick={onMove}>바꾸기</Button>
       </div>
       <Fold open={problem !== null}><p className="problem" role="alert">{problem}</p></Fold>

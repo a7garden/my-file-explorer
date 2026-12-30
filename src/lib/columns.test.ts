@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { Column } from '../bindings/core';
-import { moveEdge, nameWidth, wholeName, withWidths } from './columns';
+import { fitMost, fitWidth, moveEdge, nameWidth, wholeName, withWidths } from './columns';
 
 test('이름 칸은 가장 긴 이름에 맞추고, 짧은 이름만 있으면 늘 같은 너비다', () => {
   expect([0, 90, 319, 320].map((widest) => nameWidth(widest))).toEqual([320, 320, 320, 320]);
@@ -9,6 +9,18 @@ test('이름 칸은 가장 긴 이름에 맞추고, 짧은 이름만 있으면 �
   expect([200, 390, 410].map((widest) => nameWidth(widest, true))).toEqual([400, 400, 480]);
   // 유난히 긴 이름 하나가 나머지 줄을 벌려 놓지 않는다.
   expect([nameWidth(1234), nameWidth(1234, true), wholeName(1234)]).toEqual([640, 720, 1280]);
+  // 열 제목이 없는 목록은 끝을 따로 둔다.
+  expect([100, 241, 330, 999].map((widest) => fitWidth(widest, 240, 400))).toEqual([240, 320, 400, 400]);
+});
+
+test('이름을 견주는 화면에서는 유난히 긴 몇 개에 맞추지 않는다', () => {
+  const short = Array.from({ length: 95 }, () => 170);
+  expect(fitMost(short, 320, 560)).toBe(320);
+  // 백 개에 다섯까지는 긴 쪽이 줄어든다. 그보다 많으면 그것에 맞춘다.
+  expect(fitMost([...short, 600, 600, 600, 600, 600], 320, 560)).toBe(320);
+  expect(fitMost([...short, 390, 390, 390, 390, 390, 390], 320, 560)).toBe(400);
+  // 몇 개 되지 않으면 하나하나가 다 보여야 한다. 그래도 끝은 있다.
+  expect([fitMost([170, 390], 320, 560), fitMost([170, 900], 320, 560), fitMost([], 320, 560)]).toEqual([400, 560, 320]);
 });
 
 const sum = (widths: number[]) => widths.reduce((all, width) => all + width, 0);

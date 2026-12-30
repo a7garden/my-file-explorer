@@ -242,7 +242,7 @@ test('묶을 때 더 넣을 것과 저장할 곳을 고른다', async ({ app }) 
   await dialog.getByRole('button', { name: '선택' }).click();
   // 다녀와도 골라 둔 것이 그대로다.
   await expect(dialog.getByRole('checkbox', { name: 'Git 기록' })).toBeChecked();
-  await expect(dialog).toContainText(app.path('Documents'));
+  await expect(dialog.locator('.place [data-tip]')).toHaveAttribute('data-tip', app.path('Documents/shop.zip'));
   await dialog.getByRole('checkbox', { name: '비밀번호나 열쇠' }).click();
   await dialog.getByRole('button', { name: '묶기' }).click();
   await expect.poll(() => app.has('Documents/shop.zip')).toBe(true);

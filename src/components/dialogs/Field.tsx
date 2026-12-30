@@ -11,8 +11,10 @@ interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' |
   onChange: (value: string) => void;
   /** 안 되는 까닭. 바로 아래에 적는다. */
   problem?: string | null;
-  /** 문제가 없을 때 아래에 적는 안내 */
-  note?: string | null;
+  /** 이름 줄의 오른쪽 끝에 적는 말이나 버튼. 이름을 적고 Tab을 누르면 버튼이 아니라 다음 칸으로 가게, 버튼은 칸의 뒤에 둔다. */
+  aside?: ReactNode;
+  /** 바로 위에 이름이 있어 따로 적지 않을 때 */
+  bare?: boolean;
   /** 비밀번호처럼 가리고 적는 칸 */
   secret?: boolean;
   /** 칸의 오른쪽 끝에 놓는 버튼 */
@@ -21,19 +23,21 @@ interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' |
 }
 
 /** 이름이 위에 붙은 입력칸 하나 */
-export function Field({ label, value, onChange, problem = null, note = null, secret, button, ...rest }: Props) {
+export function Field({ label, value, onChange, problem = null, aside, bare, secret, button, ...rest }: Props) {
   const id = useId();
   const [seen, setSeen] = useState(false);
   const [capital, setCapital] = useState(false);
   const watchCapital = (event: KeyboardEvent) => secret && setCapital(event.getModifierState('CapsLock'));
-  const below = problem ?? (capital ? 'Caps Lock이 켜져 있습니다' : note);
+  const below = problem ?? (capital ? 'Caps Lock이 켜져 있습니다' : null);
+  const says = typeof aside === 'string';
+  const about = [says && `${id}-aside`, below !== null && `${id}-note`].filter(Boolean).join(' ');
   return (
     <div className="entry">
-      <label htmlFor={id}>{label}</label>
+      {!bare && <label htmlFor={id}>{label}</label>}
       <div data-button={secret || button ? '' : undefined}>
         <input
           id={id} className="field" type={secret && !seen ? 'password' : 'text'} value={value} spellCheck={false} autoComplete="off"
-          aria-invalid={problem !== null} aria-describedby={below === null ? undefined : `${id}-note`}
+          aria-label={bare ? label : undefined} aria-invalid={problem !== null} aria-describedby={about || undefined}
           onChange={(event) => onChange(event.target.value)} onKeyDown={watchCapital} onKeyUp={watchCapital} {...rest}
         />
         {secret && (
@@ -44,6 +48,7 @@ export function Field({ label, value, onChange, problem = null, note = null, sec
         )}
         {button}
       </div>
+      {says ? <small id={`${id}-aside`}>{aside}</small> : aside}
       <Fold open={below !== null}>
         <p id={`${id}-note`} className={problem === null ? 'note' : 'problem'} role={problem === null ? undefined : 'alert'}>{below}</p>
       </Fold>

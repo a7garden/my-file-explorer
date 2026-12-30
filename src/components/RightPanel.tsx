@@ -17,7 +17,7 @@ import { activePane, activeTab, folder, go, isBesides, LEFT, openClean, openSurv
 import { useUi, type At } from '../state/ui';
 import { isNarrow } from '../state/widths';
 import { unpack } from '../zip';
-import { Bar, Button, FileIcon, levelOf, LevelText } from './parts';
+import { Bar, Button, FileIcon, levelOf, LevelText, PathName } from './parts';
 import { SmallPreview } from './preview/SmallPreview';
 import { useEntry } from './useEntry';
 
@@ -107,8 +107,7 @@ function DiskCard({ disk, icon: Icon, first, onMenu }: DiskCardProps) {
         <button type="button" data-tip={disk.name} onClick={() => go(activePane().id, folder(disk.path))}><span className="cut">{disk.name}</span></button>
         <LevelText level={level} />
       </div>
-      <div className="disk-free">{diskSize(disk.free)}</div>
-      <div className="disk-note">사용 가능</div>
+      <div className="disk-left"><strong className="disk-free">{diskSize(disk.free)}</strong><small>사용 가능</small></div>
       <Bar value={used / disk.total} level={level} label={`${disk.name} 사용량`} />
       <div className="disk-total"><span>사용 {diskSize(used)}</span><span>전체 {diskSize(disk.total)}</span></div>
       <div className="disk-links">
@@ -152,9 +151,9 @@ function Info({ entry, here }: { entry: Entry; here: string | null }) {
             <>
               <dt>위치</dt>
               <dd>
-                {here && samePath(here, parent) ? parent : (
-                  <button type="button" className="link" data-tip={parent} onClick={() => act.revealIn(activePane().id, entry.path)}>
-                    {placeName(state, parent)}
+                {here && samePath(here, parent) ? <PathName text={parent} /> : (
+                  <button type="button" className="link" onClick={() => act.revealIn(activePane().id, entry.path)}>
+                    <PathName text={placeName(state, parent)} tip={parent} />
                   </button>
                 )}
               </dd>

@@ -1,7 +1,8 @@
 .home { padding: 16px calc(24px - var(--w-bar)) 32px 24px; }
 .home h2 { font-size: var(--f-16); font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
 
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: var(--s-8); margin: 13px 0 23px; }
+/* 한 줄에 넷, 둘, 하나로만 놓는다. 셋을 놓으면 마지막 하나가 따로 떨어진다. */
+.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 28rem)); gap: var(--s-8); margin: 13px 0 23px; }
 .folder-card {
   position: relative;
   display: flex;
@@ -24,13 +25,14 @@
 .folder-card .lines { line-height: 1.2; }
 .folder-card small { color: var(--text-secondary); font-size: var(--f-12); }
 
-.home-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-8); }
+.home-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-8) var(--s-16); }
 .home-group { padding: 10px 0 4px; color: var(--text-secondary); font-size: var(--f-11); line-height: 1.6364; }
 .recents > div:first-child > .home-group { padding-top: 4px; }
 
+/* 파일 목록처럼 시각과 폴더를 이름 바로 옆에 붙인다. `--name`은 보이는 것 가운데 가장 긴 이름에 맞춘 너비다. */
 .recent {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 13.6rem) minmax(8.4rem, auto);
+  grid-template-columns: minmax(0, var(--name)) 9.6rem minmax(9.6rem, 1fr);
   align-items: center;
   gap: var(--s-8);
   width: calc(100% + 16px);
@@ -44,12 +46,17 @@
 .recent[aria-selected="true"] { background: var(--accent-soft); transition-duration: 0s; }
 .recent .first > svg, .recent .first > img { color: var(--text-secondary); }
 .recent > small { color: var(--text-secondary); font-size: var(--f-12); }
-.recent > small:last-child { text-align: right; white-space: nowrap; }
+.recent > small:nth-child(2) { white-space: nowrap; }
 .home > .button { margin-top: var(--s-12); }
 .home-start { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-8) var(--s-16); margin-bottom: var(--s-24); word-break: keep-all; }
 .home-none { padding: var(--s-24) 0; color: var(--text-secondary); word-break: keep-all; }
 
-@container pane (width < 48rem) {
+@container pane (width < 80rem) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* 이름은 끝까지 남긴다. */
+@container pane (width < 56rem) {
   .recent { grid-template-columns: minmax(0, 1fr) auto; }
-  .recent > small:nth-child(2) { display: none; }
+  .recent > small:last-child { display: none; }
 }
+/* 모두 폴더라서, 좁으면 그림보다 이름과 새 소식을 남긴다. */
+@container pane (width < 40rem) { .folder-card > button:first-child > svg { display: none; } }
+@container pane (width < 30rem) { .cards { grid-template-columns: minmax(0, 1fr); } }

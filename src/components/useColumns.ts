@@ -1,13 +1,13 @@
 import { useMemo, useRef } from 'react';
 import type { Entry, ViewMode } from '../bindings/core';
-import { nameWidth, wholeName } from '../lib/columns';
+import { fitWidth, NAME_ROOM, nameWidth, wholeName } from '../lib/columns';
 import { fontOf, ruler } from '../lib/measure';
 import type { Group } from '../lib/sort';
 import type { Unfolded } from '../lib/unfold';
 import type { ListColumn } from './FileRow';
 
 /** 이름 앞뒤에 놓이는 것. 아이콘과 그 옆의 틈, 옆 열과의 틈이다. styles/list.css와 같다. */
-const BESIDE = 16 + 8 + 12;
+export const BESIDE = 16 + 8 + 12;
 const CHECK = 16 + 8;
 /** 트리에서 펼치는 화살표와 한 단계 */
 const TWIST = 24;
@@ -44,16 +44,16 @@ function useKept(now: ListColumn[]): ListColumn[] {
   return last.current;
 }
 
-interface Measured {
-  text: (entry: Entry) => string;
-  beside: (entry: Entry) => number;
+interface Measured<T> {
+  text: (one: T) => string;
+  beside: (one: T) => number;
   font: string;
   /** 글자 하나가 차지하는 가장 넓은 너비 */
   em: number;
 }
 
 /** 지금까지 나온 것 가운데 가장 넓은 것. 걸러서 보거나 긴 이름이 없어져도 열이 되돌아오지 않게, 이 목록을 보는 동안에는 줄이지 않는다. */
-function useWidest(groups: Group[] | null, shape: string, { text, beside, font, em }: Measured): number {
+function useWidest<T>(groups: readonly { entries: readonly T[] }[] | null, shape: string, { text, beside, font, em }: Measured<T>): number {
   const last = useRef({ shape, most: 0 });
   return useMemo(() => {
     let most = last.current.shape === shape ? last.current.most : 0;
@@ -68,6 +68,15 @@ function useWidest(groups: Group[] | null, shape: string, { text, beside, font, 
     last.current = { shape, most };
     return most;
   }, [groups, shape, text]);
+}
+
+/** 열 제목이 없는 목록의 이름 칸. `beside`는 이름의 앞뒤에 놓이는 것의 너비다. 홈의 최근 파일, 디스크 정리, 압축 파일의 미리보기에서 쓴다. */
+export function useNameWidth<T>(
+  entries: readonly T[], text: (one: T) => string, beside: (one: T) => number, scale: number, [least, most] = NAME_ROOM,
+): number {
+  const font = useMemo(() => fontOf(document.body), [scale]);
+  const groups = useMemo(() => [{ entries }], [entries]);
+  return fitWidth(useWidest(groups, `${scale}`, { text, font, em: 13 * scale, beside: (one) => beside(one) + SLACK }) / scale, least, most);
 }
 
 interface Table {

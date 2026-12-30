@@ -1,5 +1,5 @@
 import { Lock } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Archive as Contents } from '../../bindings/core';
 import { flatten, type Leaf } from '../../lib/archive';
 import { count, fileSize, when } from '../../lib/format';
@@ -11,10 +11,15 @@ import { placeIn, useAsViewer } from '../../state/preview';
 import { grow, useScale } from '../../state/scale';
 import { unpack } from '../../zip';
 import { Button, Name } from '../parts';
+import { useNameWidth } from '../useColumns';
 import { evenly, scrollToSee, useInView } from '../useInView';
 import { useSize } from '../useSize';
 import { Facts } from './Facts';
 import type { ViewerProps } from './viewer';
+
+const textOf = ({ name }: Leaf) => name;
+/** 안으로 들인 너비와 자물쇠. styles/preview.css와 같다. */
+const besideOf = ({ depth, locked }: Leaf) => depth * 24 + (locked ? 20 : 0);
 
 /** 압축 파일에 무엇이 들었는지. 파일로 풀어 놓지는 않는다. */
 export default function Archive({ entry, on, onReady, onTrouble }: ViewerProps) {
@@ -22,7 +27,9 @@ export default function Archive({ entry, on, onReady, onTrouble }: ViewerProps) 
   const [contents, setContents] = useState<Contents | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const rows = useMemo(() => flatten(contents?.entries ?? []), [contents]);
-  const height = grow(12, 20, useScale((state) => state.value));
+  const scale = useScale((state) => state.value);
+  const height = grow(12, 20, scale);
+  const name = useNameWidth(rows, textOf, besideOf, scale);
 
   useEffect(() => {
     const id = nextId();
@@ -93,7 +100,7 @@ export default function Archive({ entry, on, onReady, onTrouble }: ViewerProps) 
         ref={box} className="zip" role="list" aria-label={nameOf(entry.path)}
         onScroll={({ currentTarget }) => look((place.top = currentTarget.scrollTop))}
       >
-        <div className="zip-body" style={{ height: total }}>
+        <div className="zip-body" style={{ height: total, '--name': `${name / 10}rem` } as CSSProperties}>
           {rows.slice(from, to).map((leaf, i) => {
             const at = from + i;
             return <Row key={at} leaf={leaf} y={starts[at]!} mark={at === now ? 'now' : marked.has(at) ? 'found' : undefined} />;
@@ -108,10 +115,9 @@ export default function Archive({ entry, on, onReady, onTrouble }: ViewerProps) 
 function Row({ leaf, y, mark }: { leaf: Leaf; y: number; mark: 'now' | 'found' | undefined }) {
   const { icon: Icon } = kindOf(leaf);
   return (
-    <div className="zip-row" role="listitem" style={{ top: y, '--depth': leaf.depth } as React.CSSProperties} data-mark={mark}>
+    <div className="zip-row" role="listitem" style={{ top: y, '--depth': leaf.depth } as CSSProperties} data-mark={mark}>
       <Icon size={16} strokeWidth={1.5} />
-      <Name text={leaf.name} isDir={leaf.isDir} />
-      {leaf.locked && <Lock size={12} strokeWidth={1.5} aria-label="잠김" />}
+      <span className="zip-name"><Name text={leaf.name} isDir={leaf.isDir} />{leaf.locked && <Lock size={12} strokeWidth={1.5} aria-label="잠김" />}</span>
       <span className="zip-when">{leaf.modified ? when(Date.parse(leaf.modified)) : ''}</span>
       <span className="zip-size">{leaf.isDir ? '' : fileSize(leaf.size)}</span>
     </div>

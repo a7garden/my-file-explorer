@@ -20,6 +20,7 @@ import { explain } from '../lib/messages';
 import { outermost, parentOf, samePath } from '../lib/paths';
 import { cleaningAt, followCleaning, isCleaning, searchAgain, startClean, useClean, type Cleaning } from '../state/clean';
 import { core, shortPlace, useCore } from '../state/core';
+import { useSlotWidth } from '../state/panel';
 import { grow, useScale } from '../state/scale';
 import { registerList } from '../state/shown';
 import { focusPane, rememberScroll, scrollOf, setSelection, useTabs, type Pane } from '../state/tabs';
@@ -28,7 +29,8 @@ import { useDockRoom } from './Dock';
 import { Button, CheckBox, FileIcon, Name } from './parts';
 import { useCurtain } from './useCurtain';
 import { scrollToSee, useInView, type Long } from './useInView';
-import { useSize } from './useSize';
+import { useNameWidth } from './useColumns';
+import { useRoom } from './useSize';
 import { useSteady } from './useSteady';
 
 const ICONS: Record<CleanKind, Icon> = {
@@ -75,8 +77,10 @@ function Overview({ cleaning: { root, groups, searching, seen } }: { cleaning: C
   const nothing = !junk.count && !own.count;
   return (
     <header className="clean-over" role="region" aria-label="비울 자리">
-      <p className="cut">비울 자리{searching.length > 0 && <span role="status"> · {seen ? `찾는 중, 내 파일 ${count(seen)}개를 살펴봤습니다` : '찾는 중'}</span>}</p>
-      <strong>{fileSize(junk.bytes + own.bytes)}</strong>
+      <div className="clean-sum">
+        <p className="cut">비울 자리{searching.length > 0 && <span role="status"> · {seen ? `찾는 중, 내 파일 ${count(seen)}개를 살펴봤습니다` : '찾는 중'}</span>}</p>
+        <strong>{fileSize(junk.bytes + own.bytes)}</strong>
+      </div>
       <Button kind="primary" disabled={busy || nothing} onClick={() => void startClean(root)}>
         {busy ? '비우는 중' : own.count && !junk.count ? '휴지통으로 옮기기' : '비우기'}
       </Button>
@@ -115,7 +119,7 @@ type Line =
 
 const SECTION_KEYS = Object.keys(SECTIONS) as SectionKey[];
 const idOf = ({ id }: CleanItem) => id;
-/** 마우스가 이만큼 멈춰 있어야 줄을 치운다. 목록 위에 있으면 누르려던 참일 수 있어 더 기다린다. */
+/** 마우스와 키보드를 이만큼 쓰지 않아야 줄을 치운다. 마우스가 목록 위에 있으면 누르려던 참일 수 있어 더 기다린다. */
 const [CALM, CALM_ON_ROWS] = [700, 2500];
 
 /** 다 찾은 자리. 그때부터는 없는 갈래를 줄로 두지 않는다. */
@@ -135,29 +139,41 @@ function useTidied(searching: readonly CleanKind[], isCalm: () => boolean): Reco
 }
 
 const BOTTOM = 16;
+/** 이보다 좁으면 까닭을 이름의 아랫줄에 적는다. */
+const NARROW = 680;
+/** 이름 칸의 가장 좁은 너비와 넓은 너비. 갈래의 제목은 가장 좁아도 다 보인다. */
+const NAMES = [240, 400] as const;
 
 function Findings({ pane, cleaning }: { pane: Pane; cleaning: Cleaning }) {
   const { groups, choice, searching, open } = cleaning;
   const [scroller, rows] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
-  const { height } = useSize(scroller);
+  const { width, height } = useRoom(scroller, true);
   const scale = useScale((state) => state.value);
+  // 오른쪽 패널이 나오고 들어갈 때 줄의 높이까지 바뀌지 않게, 패널이 없을 때의 너비로 정한다.
+  const stacked = width + useSlotWidth() < NARROW * scale;
   const onWindows = useCore((state) => state.onWindows);
   const below = Math.max(useDockRoom(), BOTTOM);
   const { query } = pane;
   const filters = query.trim() !== '';
 
-  const lastMove = useRef(-CALM);
-  const tidied = useTidied(searching, () => performance.now() - lastMove.current > (scroller.current?.matches(':hover') ? CALM_ON_ROWS : CALM));
+  const lastUse = useRef(-CALM);
+  const tidied = useTidied(searching, () => performance.now() - lastUse.current > (scroller.current?.matches(':hover') ? CALM_ON_ROWS : CALM));
   const sections = useMemo(
     () => SECTION_KEYS.map((key) => ({ key, blocks: blocksOf(groups, key, { choice, open, searching, query, where: folderText }, tidied[key]) })),
     [groups, choice, open, searching, query, tidied.junk, tidied.own],
   );
   const sorted = useMemo(() => sections.flatMap(({ blocks }) => blocks.flatMap(({ group, open: wide }) => (wide ? group.items : []))), [sections]);
   const { entries: items, moved } = useSteady(sorted, true, searching.length > 0, query, idOf);
+  /** 쓰는 동안에는 줄을 옮기지 않는다. 누르자마자 옮기면 두 번 누를 때 다른 것이 열린다. */
+  const using = () => {
+    moved();
+    lastUse.current = performance.now();
+  };
+  const name = useNameWidth(items, titleOf, () => 0, scale, NAMES);
 
   /** 줄과, 줄마다 시작하는 자리. `heads`는 갈래의 제목이 몇 번째 줄부터 몇 번째 앞까지 위에 붙어 있을지 */
   const { lines, starts, heads, entries, lineOf, rowOf, strips } = useMemo(() => {
-    const [title, tall, line, note] = [grow(28, 36, scale), grow(16, 36, scale), grow(8, 36, scale), grow(16, 20, scale)];
+    const [title, line] = [grow(24, 20, scale), stacked ? grow(8, 36, scale) : grow(12, 20, scale)];
     const [lines, starts] = [[] as Line[], [0]];
     const heads: { from: number; to: number }[] = [];
     const add = (one: Line, size: number) => {
@@ -170,16 +186,16 @@ function Findings({ pane, cleaning }: { pane: Pane; cleaning: Cleaning }) {
       add({ type: 'title', title: SECTIONS[key].title, note: SECTIONS[key].note }, title);
       for (const block of blocks) {
         const from = lines.length;
-        add({ type: 'head', block }, tall);
+        add({ type: 'head', block }, line);
         if (block.open) for (const item of byKind.get(block.group.kind) ?? []) add({ type: 'item', item, group: block.group }, line);
         heads.push({ from, to: lines.length });
       }
       const text = filters ? '' : lacking(key, blocks);
-      if (text) add({ type: 'note', text }, note);
+      if (text) add({ type: 'note', text }, grow(12, 20, scale));
     }
     if (onWindows && !filters) {
       add({ type: 'title', title: 'Windows에서 할 일', note: 'Windows의 화면을 엽니다' }, title);
-      for (const chore of CHORES) add({ type: 'chore', chore }, tall);
+      for (const chore of CHORES) add({ type: 'chore', chore }, line);
     }
     const lineOf = lines.flatMap((one, at) => (one.type === 'head' || one.type === 'item' ? [at] : []));
     const entries = lineOf.map((at) => {
@@ -190,7 +206,7 @@ function Findings({ pane, cleaning }: { pane: Pane; cleaning: Cleaning }) {
     let next = 0;
     const strips = lines.map((one) => (one.type === 'item' ? { label: null, from: next++, count: 1 } : { label: labelOf(one), from: next, count: 0 }));
     return { lines, starts, heads, entries, lineOf, rowOf, strips };
-  }, [sections, items, filters, onWindows, scale]);
+  }, [sections, items, filters, onWindows, scale, stacked]);
   const findings = useMemo(() => items.map(entryOf), [items]);
 
   const all = starts.at(-1)!;
@@ -202,11 +218,11 @@ function Findings({ pane, cleaning }: { pane: Pane; cleaning: Cleaning }) {
   }, [height > 0]);
 
   const jumped = useRef(0);
-  const layout = { mode: 'clean', sideways: false, row: grow(8, 36, scale), strips, starts };
+  const layout = { mode: 'clean', sideways: false, row: grow(12, 20, scale), strips, starts };
   // 다 찾은 다음에 줄이 줄면 지웠거나 없어진 것이다. 그때도 접을 때처럼 아래의 것이 올라온다.
   const inside = ({ group, open: wide }: Block) => (wide ? `+${searching.length ? '' : group.items.length}` : '');
   const shown = sections.flatMap(({ blocks }) => blocks.map((block) => `${block.group.kind}${inside(block)}`)).join(' ');
-  useCurtain(rows, scroller, 0, { layout, entries: findings, open: shown, shape: `${query}|${scale}` }, jumped);
+  useCurtain(rows, scroller, 0, { layout, entries: findings, open: shown, shape: `${query}|${scale}|${stacked}` }, jumped);
 
   // ── 단축키가 찾아보는 것 ─────────────────────────────────────
 
@@ -329,7 +345,7 @@ function Findings({ pane, cleaning }: { pane: Pane; cleaning: Cleaning }) {
     const one = lines[at]!;
     const props = { className: 'strip', style, 'data-strip': strip };
     if (one.type === 'title') return <div key={one.title} {...props} role="none"><Title {...one} /></div>;
-    if (one.type === 'note') return <p key={one.text} {...props} className="strip clean-none">{one.text}</p>;
+    if (one.type === 'note') return <div key={one.text} {...props} role="none"><p className="clean-none cut">{one.text}</p></div>;
     if (one.type === 'chore') return <div key={one.chore.title} {...props} role="none"><Chore {...one.chore} /></div>;
     const index = rowOf.get(at)!;
     const entry = entries[index]!;
@@ -352,11 +368,16 @@ function Findings({ pane, cleaning }: { pane: Pane; cleaning: Cleaning }) {
 
   return (
     <div
-      className="list" data-mode="clean" data-keys={byKeys || undefined} onKeyDown={() => setByKeys(true)} onPointerDown={() => setByKeys(false)}
-      onPointerMove={() => {
-        moved();
-        lastMove.current = performance.now();
+      className="list" data-mode="clean" data-keys={byKeys || undefined} data-stacked={stacked || undefined} style={{ '--name': `${name / 10}rem` } as CSSProperties}
+      onKeyDown={() => {
+        using();
+        setByKeys(true);
       }}
+      onPointerDown={() => {
+        using();
+        setByKeys(false);
+      }}
+      onPointerMove={using}
     >
       <div
         ref={scroller} className="scroller" data-scroll tabIndex={0} role="tree" aria-multiselectable aria-label="지울 수 있는 것"
@@ -397,7 +418,8 @@ function Chore({ title, note, open }: (typeof CHORES)[number]) {
   return (
     <button type="button" className="row clean-line" onClick={() => void open().catch(report)}>
       <span className="clean-lead"><ExternalLink size={20} strokeWidth={1.5} /></span>
-      <span className="clean-text"><span className="cut">{title}</span><small className="whole"><span>{note}</span></small></span>
+      <span className="cut">{title}</span>
+      <small className="clean-note whole"><span>{note}</span></small>
     </button>
   );
 }
@@ -426,8 +448,9 @@ const Head = memo(function Head({ id, index, selected, cursor, group, open, sear
         <ChevronRight className="clean-turn" size={16} strokeWidth={1.5} />
         <Mark size={20} strokeWidth={1.5} />
       </span>
-      <span className="clean-text"><b className="cut">{title}</b><small className="whole"><span>{says}</span></small></span>
-      <span className="clean-end"><small>{many}</small><b>{size}</b></span>
+      <b className="cut">{title}</b>
+      <b className="clean-size">{size}</b>
+      <small className="clean-note whole">{many && <span className="clean-many">{many}</span>}<span>{says}</span></small>
     </div>
   );
 });
@@ -457,8 +480,9 @@ const Item = memo(function Item({ id, index, selected, cursor, item, picked }: R
         <span className="clean-check" data-check data-off={inUse || undefined}><CheckBox checked={picked} /></span>
         {isOwn(kind) || kind === 'temp' ? <FileIcon entry={entry} size={20} /> : <Mark size={20} strokeWidth={1.5} />}
       </span>
-      <span className="clean-text" data-tip={tip || undefined}><Name text={titleOf(item)} isDir={isDir} /><small className="cut">{note}</small></span>
-      <span className="clean-end"><span>{fileSize(bytes)}</span></span>
+      <Name text={titleOf(item)} isDir={isDir} />
+      <span className="clean-size">{fileSize(bytes)}</span>
+      <small className="clean-note cut" data-tip={tip || undefined} data-tip-short="">{note}</small>
     </div>
   );
 });

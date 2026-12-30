@@ -4,14 +4,14 @@ import type { JSHandle, Page } from '@playwright/test';
 import { expect, look, shown, test } from './app';
 import { docx } from './documents';
 import { pick } from './menus';
-import { HOME, LONG, LONGS, sample, SITE } from './sample';
+import { cleanOf, HOME, LONG, LONGS, sample, SITE } from './sample';
 import { job } from './scenes';
 import { connect, settled } from './shim';
 import { row } from './windows';
 
-/** 본보기 자료로 이 폴더를 연다. 시계를 멈추면 한 장면만 번쩍이는 것을 놓치므로 그대로 둔다. */
-async function open(page: Page, folder: string) {
-  const core = sample({ tabs: { folder } });
+/** 본보기 자료로 이 폴더나 홈을 연다. 시계를 멈추면 한 장면만 번쩍이는 것을 놓치므로 그대로 둔다. */
+async function open(page: Page, folder?: string, answers: Parameters<typeof sample>[1] = {}) {
+  const core = sample(folder === undefined ? {} : { tabs: { folder } }, answers);
   await connect(page, core);
   await page.goto('/');
   await page.waitForSelector('.shell');
@@ -62,12 +62,12 @@ async function film<T>(page: Page, eye: () => T, act: () => Promise<unknown>): P
 
 /** 무엇이 어디에 있는지. 보이지 않으면 null */
 type Spot = { what: string; x: number; y: number } | null;
-/** 한 장면에 6px 넘게 뛴 곳. 가장 멀리 미끄러지는 것도 1밀리초에 1.2px을 넘지 않으므로, 장면이 빠졌으면 그만큼은 뺀다. */
-const jumps = (frames: Frame<Spot[]>[]) => frames.flatMap(({ t, seen }, i) => seen.flatMap((now, n) => {
-  const [before, gap] = [frames[i - 1]?.seen[n], t - (frames[i - 1]?.t ?? 0)];
-  if (!before || before.what !== now?.what) return [];
+/** 한 장면에 6px 넘게 뛴 곳. 떠 있는 것은 1밀리초에 1.2px(`fastest`)보다 빨리 미끄러지지 않으므로, 장면이 빠졌으면 그만큼은 뺀다. */
+const jumps = (frames: Frame<Spot[]>[], fastest = 1.2) => frames.flatMap(({ t, seen }, i) => seen.flatMap((now) => {
+  const [before, gap] = [frames[i - 1]?.seen.find((one) => one && one.what === now?.what), t - (frames[i - 1]?.t ?? 0)];
+  if (!before || !now) return [];
   const [x, y] = [now.x - before.x, now.y - before.y].map(Math.round) as [number, number];
-  return Math.max(Math.abs(x), Math.abs(y)) > 6 + gap * 1.2 ? [`${now.what}: ${Math.round(gap)}ms 사이에 옆으로 ${x}, 아래로 ${y}`] : [];
+  return Math.max(Math.abs(x), Math.abs(y)) > 6 + gap * fastest ? [`${now.what}: ${Math.round(gap)}ms 사이에 옆으로 ${x}, 아래로 ${y}`] : [];
 }));
 
 /** 안에 든 것이 `over`만큼 넘쳐서 막대가 생기도록 창의 높이를 맞춘다. 음수면 그만큼 남는다. */
@@ -257,12 +257,13 @@ test('다음 워드 문서로 넘길 때, 아직 그리지 않은 빈 종이가 
   expect(seen.filter(({ seen }) => seen), '빈 종이가 보인 장면').toHaveLength(0);
 });
 
-/** 더보기에서 디스크 정리를 연다. */
-async function clean(page: Page) {
+/** 더보기에서 디스크 정리나 폴더 정리를 연다. */
+async function arrange(page: Page, what: '디스크 정리' | '폴더 정리') {
   await page.getByRole('button', { name: '더보기' }).first().click();
-  await pick(page, '정리와 용량', '디스크 정리');
-  await expect(page.locator('.clean-over')).toBeVisible();
+  await pick(page, '정리와 용량', what);
+  await expect(page.locator(what === '디스크 정리' ? '.clean-over' : '.tidy-row').first()).toBeVisible();
 }
+const clean = (page: Page) => arrange(page, '디스크 정리');
 
 test('디스크 정리에 들어가고 나와도 찾는 칸은 제자리에 있다', async ({ page }) => {
   await open(page, 'C:\\');
@@ -281,7 +282,7 @@ test('디스크 정리에서 고르고 빼도 남은 자리와 목록이 밀리�
   const check = page.getByRole('treeitem', { name: '똑같은 파일', exact: true }).locator('[data-check]');
   const own = page.locator('.clean-legend').getByText('휴지통으로 옮길 자리');
   const places = () => Promise.all([page.locator('.clean-legend > :last-child'), check].map((one) => one.boundingBox()));
-  // 좁으면 이름이 두 줄이 된다.
+  // 좁으면 까닭이 아랫줄로 간다.
   for (const width of [1280, 720]) {
     await page.setViewportSize({ width, height: 800 });
     await check.scrollIntoViewIfNeeded();
@@ -294,6 +295,71 @@ test('디스크 정리에서 고르고 빼도 남은 자리와 목록이 밀리�
     await expect(own).toBeHidden();
     expect(await places(), `창 ${width}에서 도로 뺀 다음`).toEqual(before);
   }
+});
+
+/** 고르면 오른쪽 패널이 나오고, 풀면 들어간다. 그동안 화면에 보이는 `parts`가 한 번에 뛴 곳을 모은다. 패널의 너비만큼 옮겨 가는 것은 1밀리초에 2.4px까지 간다. */
+async function hops(page: Page, parts: string, choose: () => Promise<unknown>, free = () => page.keyboard.press('Escape')) {
+  await slowly(page);
+  const panel = page.locator('.shell[data-panel]');
+  // 목록이 짧아지면 덜 그리므로, 몇 번째인지가 아니라 어느 줄의 몇 번째 칸인지로 알아본다.
+  const eye = `() => [...document.querySelectorAll('${parts}')].map((one) => {
+    const { x, y, bottom } = one.getBoundingClientRect();
+    const line = one.parentElement;
+    return bottom > 0 && y < innerHeight ? { what: line.textContent + ' ' + [...line.children].indexOf(one), x, y } : null;
+  })` as never as () => Spot[];
+  const out = await film(page, eye, async () => {
+    await choose();
+    await expect(panel).toHaveCount(1);
+  });
+  const back = await film(page, eye, async () => {
+    await free();
+    await expect(panel).toHaveCount(0);
+  });
+  expect(Math.min(out.length, back.length), '본 장면의 수').toBeGreaterThan(5);
+  return [...jumps(out, 2.4), ...jumps(back, 2.4)];
+}
+
+test('홈에서 최근 파일을 고르고 푸는 동안, 이름 옆의 시각과 폴더는 한 번에 뛰지 않는다', async ({ page }) => {
+  await open(page);
+  expect(await hops(page, '.home-head > *, .recent > small', () => page.locator('.recent').first().click())).toEqual([]);
+});
+
+test('디스크 정리에서 내 파일을 고르고 푸는 동안, 이름 옆의 크기와 까닭은 한 번에 뛰지 않는다', async ({ page }) => {
+  await open(page, 'C:\\');
+  await clean(page);
+  await page.getByRole('treeitem', { name: '똑같은 파일', exact: true }).click();
+  const note = page.locator('.clean-line[aria-level="2"] > .clean-note').first();
+  await expect(note).toBeVisible();
+  expect(await hops(page, '.clean-over > button, .clean-legend > li, .clean-size, .clean-note', () => note.click())).toEqual([]);
+});
+
+test('디스크 정리에서 누르자마자 없는 갈래를 치우느라 줄이 올라오지 않는다', async ({ page }) => {
+  // 하나만 없으면 그대로 두므로 둘을 비운다.
+  await open(page, 'C:\\', { clean_look: ({ since }: { since: number }) => cleanOf(since, since ? {} : { items: cleanOf().items.filter(({ kind }) => kind !== 'app') }) });
+  await clean(page);
+  const none = page.getByRole('treeitem', { name: '오류 보고', exact: true });
+  const [x, y] = await page.getByRole('treeitem', { name: '똑같은 파일', exact: true }).evaluate((one) => {
+    const { left, top } = one.getBoundingClientRect();
+    return [left + 200, top + 10] as const;
+  });
+  await page.mouse.move(x, y);
+  await expect(none).toBeVisible();
+  // 줄 위에서 가만히 있은 지 2.5초가 되면 치운다. 그 바로 앞에 누르면 그때부터 다시 기다린다.
+  await page.waitForTimeout(2200);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForTimeout(1000);
+  await expect(none).toBeVisible({ timeout: 1 });
+  await expect(none).toHaveCount(0);
+});
+
+test('폴더 정리에서 오른쪽 패널을 여닫는 동안, 화살표와 새 이름, 까닭은 한 번에 뛰지 않는다', async ({ page }) => {
+  await open(page, `${HOME}\\Downloads`);
+  // 패널이 나오면 ‘지금’ 칸까지 좁아지는 너비
+  await page.setViewportSize({ width: 1160, height: 800 });
+  await arrange(page, '폴더 정리');
+  const button = page.getByRole('button', { name: '오른쪽 패널', exact: true });
+  expect(await hops(page, '.tidy-tools > *, .tidy-heads > *, .tidy-arrow, .tidy-place, .tidy-to, .tidy-note', () => button.click(), () => button.click())).toEqual([]);
 });
 
 test('이름으로 가기에서 결과가 줄어 막대가 없어져도 오른쪽 글자는 밀리지 않는다', async ({ page }) => {

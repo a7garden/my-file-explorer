@@ -41,7 +41,8 @@ export function SmallPreview({ entry, shown, bare }: { entry: Entry; shown: bool
   const kind = entry.isDir ? 'none' : viewerOf(entry.name);
   const far = onServer(entry.path);
   const asks = (far || LARGE.includes(kind)) && wanted !== id && isTooBig(entry, isRemote(entry.path), far);
-  const still = asks || bare || !shotOf(entry);
+  const none = bare || !shotOf(entry);
+  const still = asks || none;
 
   const top = takes.at(-1);
   useEffect(() => {
@@ -67,7 +68,7 @@ export function SmallPreview({ entry, shown, bare }: { entry: Entry; shown: bool
   }, [top]);
 
   return (
-    <div className="small">
+    <div className="small" data-low={(none && !asks) || undefined}>
       {takes.map((take) => {
         const Shot = take.still ? undefined : shotOf(take.entry);
         return (

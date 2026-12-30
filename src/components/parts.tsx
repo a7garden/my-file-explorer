@@ -115,6 +115,10 @@ export function Name({ text, isDir = false }: { text: string; isDir?: boolean })
   );
 }
 
+/** 한 줄에 적는 위치. ‘문서 › 계약’도 되고 경로도 된다. 길면 앞쪽을 줄여 마지막 이름을 남긴다. */
+export const PathName = ({ text, tip = text }: { text: string; tip?: string }) =>
+  <span className="path-name" data-tip={tip} data-tip-short={tip === text ? undefined : ''}><bdi dir="ltr">{text}</bdi></span>;
+
 export function EntryName({ entry }: { entry: Pick<Entry, 'name' | 'isDir'> }) {
   const showExtensions = useCore((state) => state.settings.showExtensions);
   return <Name text={shownName(entry, showExtensions)} isDir={entry.isDir} />;

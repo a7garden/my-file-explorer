@@ -6,14 +6,25 @@ import type { Column, SortKey } from '../bindings/core';
 export type Widths = Partial<Record<SortKey, number | null>>;
 
 /** 이름 칸의 가장 좁은 너비와 넓은 너비, 더 긴 이름이 있을 때 넓히는 단위. 폴더를 옮길 때마다 옆의 열이 조금씩 흔들리지 않게 성큼 넓힌다. */
-const [NAME, LONG_NAME] = [320, 640];
+export const NAME_ROOM: readonly [least: number, most: number] = [320, 640];
+const [NAME, LONG_NAME] = NAME_ROOM;
 const STEP = 80;
 /** 끌어서 좁히고 넓힐 수 있는 끝 */
 const [NARROW, WIDE] = [64, 480];
 const NARROW_NAME = 120;
 
+/** 가장 긴 것에 맞춘 너비. `least`보다 좁지 않고 `most`보다 넓지 않다. */
+export const fitWidth = (widest: number, least: number, most: number) => Math.min(Math.max(least, Math.ceil(widest / STEP) * STEP), most);
+
+/** 거의 모두가 들어가는 너비. 스무 개에 하나까지는 유난히 긴 것으로 보고, 그것 때문에 나머지를 벌려 놓지 않는다. */
+export function fitMost(widths: readonly number[], least: number, most: number): number {
+  let room = least;
+  while (room < most && widths.filter((width) => width > room).length > widths.length / 20) room += STEP;
+  return Math.min(room, most);
+}
+
 /** 가장 긴 이름이 다 보이는 너비. 트리에서는 펼치면 이름이 안으로 밀리므로 한 단계 넓게 시작한다. */
-export const wholeName = (widest: number, tree = false) => Math.max(NAME + (tree ? STEP : 0), Math.ceil(widest / STEP) * STEP);
+export const wholeName = (widest: number, tree = false) => fitWidth(widest, NAME + (tree ? STEP : 0), Infinity);
 
 /** 저절로 정하는 이름 칸의 너비. 유난히 긴 이름 하나 때문에 나머지 줄이 벌어지지 않게 끝을 둔다. */
 export const nameWidth = (widest: number, tree = false) => Math.min(wholeName(widest, tree), LONG_NAME + (tree ? STEP : 0));

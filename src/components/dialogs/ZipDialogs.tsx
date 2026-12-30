@@ -99,12 +99,11 @@ export function PackDialog(dialog: Open & { kind: 'pack' }) {
       <Fold open={locks}>
         <div className="under">
           <Field
-            ref={second} label="비밀번호" secret value={password} autoFocus={dialog.password === null}
+            ref={second} label="비밀번호" bare secret value={password} autoFocus={dialog.password === null}
             problem={at('password') ?? (isPlain(password) ? null : '영문, 숫자, 기호로만 적어 주세요')}
             onChange={edit(setPassword)}
           />
-          <p className="note">Windows의 압축 폴더로는 풀리지 않습니다</p>
-          <p className="note">안에 든 파일의 이름은 누구나 볼 수 있습니다</p>
+          <p className="note">Windows의 압축 폴더로는 풀리지 않고, 파일 이름은 누구나 볼 수 있습니다</p>
         </div>
       </Fold>
     </Dialog>

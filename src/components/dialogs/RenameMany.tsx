@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { undoAction } from '../../actions';
 import type { Entry, Renaming } from '../../bindings/core';
 import { count } from '../../lib/format';
@@ -18,6 +18,8 @@ const WAYS: { value: Renaming['how']; label: string }[] = [
 ];
 /** 미리 보여 주는 수. 이보다 많이 읽어 보는 사람은 없다. */
 const MOST = 300;
+/** 굴리지 않고 보이는 수. 적게 골랐으면 그만큼만 자리를 둔다. */
+const SHOWN = 5;
 /** 이보다 많이 고르면, 치는 동안에는 묻지 않고 손을 멈춘 다음에 묻는다. */
 const MANY = 500;
 
@@ -75,7 +77,13 @@ export function RenameMany({ entries }: { entries: Pick<Entry, 'path' | 'name' |
     <Dialog
       title={`${count(entries.length)}개의 이름을 한꺼번에 변경`} wide start={first} onSubmit={() => ready && !busy && void submit()}
       body={way === 'number' ? '뒤에 번호가 붙고, 확장자는 그대로입니다' : '겹치는 이름에는 번호가 붙고, 확장자는 그대로입니다'}
-      footer={<><Cancel /><Button type="submit" kind="primary" disabled={busy || !ready}>변경</Button></>}
+      footer={
+        <>
+          <span data-start="" className="note" aria-live="polite">{sum}</span>
+          <Cancel />
+          <Button type="submit" kind="primary" disabled={busy || !ready}>변경</Button>
+        </>
+      }
     >
       <Segmented
         label="바꾸는 방법" value={way} options={WAYS}
@@ -110,13 +118,15 @@ export function RenameMany({ entries }: { entries: Pick<Entry, 'path' | 'name' |
         )}
       </div>
       <Fold open={problem !== null}><p className="problem" role="alert">{problem}</p></Fold>
-      <ul className="renames" aria-label="바뀔 이름" tabIndex={changes.length ? 0 : undefined} data-stale={problem !== null || undefined}>
+      <ul
+        className="renames" aria-label="바뀔 이름" tabIndex={changes.length ? 0 : undefined} data-stale={problem !== null || undefined}
+        style={{ '--rows': Math.min(entries.length, SHOWN) } as CSSProperties}
+      >
         {changes.slice(0, MOST).map(({ path, name, isDir, to: next }) => (
           <li key={path}><Name text={name} isDir={isDir} /><ArrowRight size={14} strokeWidth={1.5} /><Name text={next} isDir={isDir} /></li>
         ))}
         {changes.length > MOST && <li className="note">외 {count(changes.length - MOST)}개</li>}
       </ul>
-      <p className="note" aria-live="polite">{sum}&nbsp;</p>
     </Dialog>
   );
 }

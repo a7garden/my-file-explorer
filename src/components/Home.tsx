@@ -1,5 +1,5 @@
 import { Star } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import * as act from '../actions';
 import type { Entry, FrequentFolder, RecentItem } from '../bindings/core';
 import { watchDrag } from '../drag';
@@ -11,11 +11,14 @@ import { nameOf } from '../lib/paths';
 import { openFrequentMenu, openRecentMenu } from '../menus';
 import { useCore } from '../state/core';
 import { refreshHome, usePlaces } from '../state/places';
+import { grow, useScale } from '../state/scale';
 import { registerList } from '../state/shown';
 import { folder, go, isShown, openTab, rememberScroll, scrollOf, searchDeep, setSelection, type Pane } from '../state/tabs';
 import { openDialog, type At } from '../state/ui';
 import { useDockRoom } from './Dock';
 import { Button, EntryName, FileIcon, IconButton, Segmented } from './parts';
+import { BESIDE, useNameWidth } from './useColumns';
+import { useSize } from './useSize';
 
 const at = (event: { clientX: number; clientY: number }): At => ({ x: event.clientX, y: event.clientY });
 
@@ -23,8 +26,10 @@ const KINDS: { value: KindGroup | 'all'; label: string }[] = [
   { value: 'all', label: '전체' }, { value: 'document', label: '문서' }, { value: 'image', label: '이미지' }, { value: 'media', label: '미디어' },
 ];
 
+/** 처음에 보이는 수. 창이 높으면 아래가 비지 않게 더 보인다. */
 const FIRST = 12;
 const MOST = 200;
+const nameIn = ({ name }: Entry) => name;
 
 const asEntry = (item: RecentItem): Entry => ({
   name: item.name, path: item.path, isDir: false, size: item.size, modified: item.time, created: 0,
@@ -58,8 +63,20 @@ export function Home({ pane }: { pane: Pane }) {
     () => (recent ?? []).filter((item) => (kind === 'all' || kindOf({ name: item.name, isDir: false }).group === kind) && (!wanted || fits(wanted, asEntry(item)))),
     [recent, kind, wanted],
   );
-  const shown = useMemo(() => files.slice(0, all || query ? MOST : FIRST), [files, all, query]);
+  const [first, setFirst] = useState(FIRST);
+  const shown = useMemo(() => files.slice(0, all || query ? MOST : first), [files, all, query, first]);
   const entries = useMemo(() => shown.map(asEntry), [shown]);
+  const scale = useScale((state) => state.value);
+  const name = useNameWidth(entries, nameIn, () => BESIDE, scale);
+  const { height } = useSize(scroller);
+  const more = !all && !query && files.length > shown.length;
+  useLayoutEffect(() => {
+    if (!home.current || !height || !more) return;
+    const row = grow(12, 20, scale);
+    // 줄을 더하면 날짜의 제목도 하나 늘 수 있어서, 그만큼은 남겨 둔다.
+    const left = height - home.current.offsetTop - home.current.offsetHeight - row;
+    if (left >= row) setFirst(shown.length + Math.floor(left / row));
+  }, [height, more, shown.length, scale]);
 
   const start = useRef(scrollOf(pane.id));
   useEffect(() => {
@@ -100,7 +117,7 @@ export function Home({ pane }: { pane: Pane }) {
         onContextMenu={(event) => event.preventDefault()}
       >
         {recent && frequent && (
-          <div ref={home} className="home" style={room ? { paddingBottom: room } : undefined}>
+          <div ref={home} className="home" style={{ '--name': `${name / 10}rem`, paddingBottom: room || undefined } as CSSProperties}>
             {noFavorites && !query && (
               <div className="home-start">
                 <p>자주 가는 폴더를 등록하면 여기서 바로 열 수 있습니다</p>
@@ -135,7 +152,7 @@ export function Home({ pane }: { pane: Pane }) {
                 </div>
               )}
             </div>
-            {!query && files.length > shown.length && !all && <Button onClick={() => setAll(true)}>더 보기</Button>}
+            {more && <Button onClick={() => setAll(true)}>더 보기</Button>}
           </div>
         )}
       </div>
@@ -168,8 +185,8 @@ function RecentRow({ pane, item, index }: { pane: Pane; item: RecentItem; index:
       }}
     >
       <span className="first"><FileIcon entry={entry} /><EntryName entry={entry} /></span>
-      <small className="cut" data-tip={item.folder} data-tip-short="">{where}</small>
       <small data-tip={fullDate(item.time)} data-tip-short="">{whenInGroup(item.time)}</small>
+      <small className="cut" data-tip={item.folder} data-tip-short="">{where}</small>
     </div>
   );
 }

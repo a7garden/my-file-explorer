@@ -31,21 +31,23 @@ function install(label: string) {
   const calls: { cmd: string; args: unknown }[] = [];
   let next = 1;
   // 리눅스는 오른쪽 버튼을 누를 때 메뉴를 띄우지만 Windows는 뗄 때 띄운다.
-  let held = false;
-  window.addEventListener('contextmenu', (event) => {
-    if (!held || !event.isTrusted) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  }, true);
-  window.addEventListener('pointerdown', (event) => void (held = event.button === 2), true);
-  window.addEventListener('pointerup', (event) => {
-    if (!held || event.button !== 2) return;
-    held = false;
-    const { clientX, clientY, shiftKey, ctrlKey } = event;
-    setTimeout(() => document.elementFromPoint(clientX, clientY)?.dispatchEvent(
-      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX, clientY, shiftKey, ctrlKey }),
-    ));
-  }, true);
+  if (!navigator.userAgent.includes('Windows')) {
+    let held = false;
+    window.addEventListener('contextmenu', (event) => {
+      if (!held || !event.isTrusted) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+    window.addEventListener('pointerdown', (event) => void (held = event.button === 2), true);
+    window.addEventListener('pointerup', (event) => {
+      if (!held || event.button !== 2) return;
+      held = false;
+      const { clientX, clientY, shiftKey, ctrlKey } = event;
+      setTimeout(() => document.elementFromPoint(clientX, clientY)?.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX, clientY, shiftKey, ctrlKey }),
+      ));
+    }, true);
+  }
   const own: Record<string, (args: Record<string, unknown>) => unknown> = {
     'plugin:event|listen': ({ event, handler }) => {
       const name = event as string;
@@ -91,6 +93,14 @@ function install(label: string) {
 export const settled = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations()
   .filter((animation) => animation.effect!.getComputedTiming().endTime !== Infinity)
   .map((animation) => animation.finished.catch(() => {}))).then(() => {}));
+
+/** 창의 크기를 바꾸고, 그에 맞춰 다 놓일 때까지 기다린다. */
+export async function resize(page: Page, width: number, height = 800) {
+  await page.setViewportSize({ width, height });
+  // 바쁜 컴퓨터에서는 다음 장면이 한참 뒤에 그려진다. 시계를 멈추면 requestAnimationFrame은 장면과 따로 돌아서, 움직임이 끝나는 것으로 안다.
+  await page.evaluate(() => document.body.animate([], 60).finished.then(() => {}));
+  await settled(page);
+}
 
 export async function connect(page: Page, core: Core, label = 'w1') {
   await page.exposeFunction('__core', (cmd: string, args: Record<string, unknown>) =>

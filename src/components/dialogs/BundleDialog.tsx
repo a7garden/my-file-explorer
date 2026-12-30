@@ -9,6 +9,7 @@ import { closeDialog, openDialog, type Dialog as Open } from '../../state/ui';
 import { Fold } from '../Fold';
 import { Button, CheckRow, useLate } from '../parts';
 import { Cancel, Dialog } from './Dialog';
+import { MakePlace } from './MakeFile';
 
 /** 비밀 파일은 이만큼만 이름을 적는다. */
 const MOST = 6;
@@ -34,11 +35,19 @@ export function BundleDialog(dialog: Open & { kind: 'bundle' }) {
     kind: 'pickFolder', title: '어디에 저장할까요?', action: '선택', start: now.dest, back,
     done: (dest) => back({ plan: { ...now, dest } }),
   });
+  const sum = plan && add(add(plan.contents, extras.git && plan.git), extras.secrets && plan.secret);
   return (
     <Dialog
       title={`‘${brief(name, 24)}’ 묶기`} onClose={close} onSubmit={() => plan && bundle(plan, extras)}
       body={plan || !late ? '다른 사람에게 보내기 좋게 zip 하나로 묶습니다' : '들어갈 파일을 살펴보는 중입니다'}
-      start={plan ? main : cancel} footer={<><Cancel ref={cancel} onClick={close} /><Button ref={main} type="submit" kind="primary" disabled={!plan}>묶기</Button></>}
+      start={plan ? main : cancel}
+      footer={
+        <>
+          <span data-start="" className="note" role="status">{sum && `파일 ${count(sum.files)}개, 묶기 전 크기 ${fileSize(sum.size)}`}</span>
+          <Cancel ref={cancel} onClick={close} />
+          <Button ref={main} type="submit" kind="primary" disabled={!plan}>묶기</Button>
+        </>
+      }
     >
       <Fold open={plan !== null}>{plan && <Choice plan={plan} extras={extras} onChange={setExtras} onMove={() => change(plan)} />}</Fold>
     </Dialog>
@@ -52,18 +61,16 @@ interface ChoiceProps {
   onMove: () => void;
 }
 
-function Choice({ plan: { contents, leftOut, links, git, secrets, secret, dest, file }, extras, onChange, onMove }: ChoiceProps) {
-  const { files, size } = add(add(contents, extras.git && git), extras.secrets && secret);
+function Choice({ plan: { leftOut, links, git, secrets, dest, file }, extras, onChange, onMove }: ChoiceProps) {
   const some = secrets.slice(0, MOST).join(', ');
   return (
     <>
       {leftOut.length > 0 && (
         <>
-          <h3>빼는 것</h3>
+          <h3>빼는 것<small>받은 사람이 빌드하거나 내려받으면 다시 생깁니다</small></h3>
           <ul className="left-out">
             {leftOut.map((item) => <li key={item.name}>{item.name.normalize('NFC')}{item.count > 1 && <small>{count(item.count)}곳</small>}</li>)}
           </ul>
-          <p className="note">받은 사람이 빌드하거나 내려받으면 다시 생깁니다</p>
         </>
       )}
       {links > 0 && <p className="note">다른 곳을 가리키는 링크 {count(links)}개도 뺍니다</p>}
@@ -81,15 +88,7 @@ function Choice({ plan: { contents, leftOut, links, git, secrets, secret, dest, 
           onChange={(on) => onChange({ ...extras, secrets: on })}
         />
       )}
-      <h3>저장할 곳</h3>
-      <div className="setting">
-        <div>
-          <span className="cut" data-tip={file}>{file.normalize('NFC')}</span>
-          <small className="cut" data-tip={dest}>{dest}</small>
-        </div>
-        <Button onClick={onMove}>바꾸기</Button>
-      </div>
-      <p className="note" role="status">파일 {count(files)}개, 묶기 전 크기 {fileSize(size)}</p>
+      <MakePlace label="저장할 곳" dest={dest} file={file} onMove={onMove} />
     </>
   );
 }

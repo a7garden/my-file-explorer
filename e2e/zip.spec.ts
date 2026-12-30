@@ -115,7 +115,7 @@ test('비밀번호를 걸어 만들고, 풀 때는 맞을 때까지 그 자리�
   await choose(app, ['견적'], '압축하기');
   await dialog(app).getByRole('checkbox', { name: '비밀번호 걸기' }).click();
   await expect(field(app, '비밀번호')).toBeFocused();
-  await expect(dialog(app)).toContainText('Windows의 압축 폴더로는 풀리지 않습니다');
+  await expect(dialog(app)).toContainText('Windows의 압축 폴더로는 풀리지 않고, 파일 이름은 누구나 볼 수 있습니다');
   await page.keyboard.press('Enter');
   await expect(dialog(app).getByRole('alert')).toHaveText('비밀번호를 적어 주세요');
   await field(app, '비밀번호').fill('비밀 1!');
@@ -201,7 +201,7 @@ test('이름과 만들 곳이 적혀 있어 Enter만 눌러도 되고, 바로 �
   await dialog(app).getByLabel('폴더', { exact: true }).fill(app.path('B'));
   await dialog(app).getByRole('button', { name: '선택' }).click();
   await expect(field(app, '이름')).toHaveValue('보고서.zip');
-  await expect(dialog(app)).toContainText(app.path('B'));
+  await expect(dialog(app).locator('.place [data-tip]')).toHaveAttribute('data-tip', app.path('B'));
   await dialog(app).getByRole('button', { name: '압축하기' }).click();
   await expect(app.toast()).toContainText('‘보고서.zip’으로 압축했습니다');
   expect(app.has('A/메모.txt')).toBe(true);

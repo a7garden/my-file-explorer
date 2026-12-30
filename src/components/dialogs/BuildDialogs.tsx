@@ -59,6 +59,12 @@ export function ObstacleDialog({ project, goal, obstacle, tries }: Open & { kind
       title={title} body={body} start={main} onSubmit={() => (carry ? chooseFolder(carry, [project.path]) : void again())}
       footer={
         <>
+          {command && core().onWindows && (
+            <span data-start=""><Button icon={SquareTerminal} onClick={() => openTerminal(project.path)}>터미널에서 열기</Button></span>
+          )}
+          {site && (
+            <span data-start=""><Button icon={ExternalLink} onClick={() => void host.openWebsite(site.url).catch(report)}>{site.label}</Button></span>
+          )}
           <Cancel />
           {carry
             ? <Button ref={main} type="submit" kind="primary" icon={FolderOpen}>{carry === 'move' ? '옮길 폴더 고르기' : '복사할 폴더 고르기'}</Button>
@@ -66,15 +72,9 @@ export function ObstacleDialog({ project, goal, obstacle, tries }: Open & { kind
         </>
       }
     >
-      {!carry && (
+      {!carry && (command || tries > 0) && (
         <>
           {command && <Command text={command} copies />}
-          {command && core().onWindows && (
-            <div className="helps"><Button icon={SquareTerminal} onClick={() => openTerminal(project.path)}>터미널에서 열기</Button></div>
-          )}
-          {site && (
-            <div className="helps"><Button icon={ExternalLink} onClick={() => void host.openWebsite(site.url).catch(report)}>{site.label}</Button></div>
-          )}
           <Fold open={still}><p className="problem" role="alert">아직 찾지 못했습니다</p></Fold>
         </>
       )}

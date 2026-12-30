@@ -32,6 +32,9 @@ test('주소에 따라 접속하는 법을 알리고, SSH 키로 들어간다', 
   }
   // 주소에 적은 아이디를 옮겨 적는다.
   await expect(field(page, '아이디')).toHaveValue('minji');
+  // 비밀번호 위에 있는 버튼을 거치지 않고 다음 칸으로 간다.
+  await field(page, '아이디').press('Tab');
+  await expect(field(page, '비밀번호')).toBeFocused();
   await button(page, 'SSH 키로 로그인').click();
   await expect(field(page, '비밀번호')).toHaveCount(0);
   // 키를 고르지 않고 누르면 그 칸으로 간다.

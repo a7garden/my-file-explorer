@@ -102,7 +102,7 @@ export function SettingsDialog({ start = 'view' }: { start?: SettingsTab }) {
         {toggle('showExtensions', '파일 확장자 보기')}
         {toggle('showHidden', '숨긴 항목 보기')}
         <Fold open={settings.showHidden}>
-          {toggle('showProtected', '보호된 시스템 파일 보기', '지우거나 바꾸면 컴퓨터가 켜지지 않을 수 있습니다')}
+          {toggle('showProtected', '보호된 시스템 파일 보기', '바꾸면 컴퓨터가 켜지지 않을 수 있습니다')}
         </Fold>
         {toggle('showCheckboxes', '선택 확인란')}
         {toggle('compact', '간단히 보기', '목록의 줄 사이를 좁힙니다')}
@@ -147,7 +147,7 @@ export function SettingsDialog({ start = 'view' }: { start?: SettingsTab }) {
     records: (
       <>
         <div className="setting">
-          <div>최근 기록<small>최근 파일과 찾은 말. 파일 자체는 지워지지 않습니다</small></div>
+          <div>최근 기록<small>최근 파일과 찾은 말. 파일은 지워지지 않습니다</small></div>
           <Button
             onClick={() => void ask(
               { title: '최근 파일과 찾은 말을 모두 잊습니다', body: '파일 자체는 지워지지 않습니다', action: '기록 지우기' },
