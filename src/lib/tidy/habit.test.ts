@@ -93,3 +93,11 @@ test('말로도 이 폴더의 관례를 고른다', () => {
   expect(hear('나눠 온 대로 정리해 줘')?.set.split).toBe('habit');
   expect(hear('이 폴더 관례대로 나눠 줘')?.set.split).toBe('habit');
 });
+
+test('적어 두는 정리법은 실제로 따른 방법이다', () => {
+  const made = (list: string[]) => plan(factsOf(tree(list)), { ...FIRST_WISH, split: 'habit' });
+  expect(made(['계약서/', '회의록/', '임대 계약서.pdf', '임원 회의록.hwp']).chosen).toBe('use');
+  expect(made(['사진/', '음악/', '여행 사진.jpg', '좋은 노래.mp3']).chosen).toBe('kind');
+  expect(made(['IMG_20261101_1.jpg', 'IMG_20261102_1.jpg']).chosen).toBe('auto');
+  expect(plan(factsOf(tree(['보고서.docx'])), { ...FIRST_WISH, split: 'use' }).chosen).toBe('use');
+});

@@ -116,6 +116,8 @@ export interface Plan {
   /** 규칙마다 바뀌는 수 */
   counts: Partial<Record<Rule, number>>;
   steps: TidyPlan;
+  /** '이 폴더 관례'가 따라 해석한 정리법. 다른 정리법은 고른 것과 같다. */
+  chosen: Split;
 }
 
 const lower = (name: string) => name.normalize('NFC').toLowerCase();
@@ -235,6 +237,8 @@ class Draft {
   private readonly tops: number[];
   private readonly holders: Set<number>;
   private readonly titles = new Map<string, Title>();
+  /** '이 폴더 관례'가 따라 쓴 정리법. 정리할 때마다 있던 폴더를 새로 세어 정한다. */
+  private chosen: Split = 'auto';
   /** 폴더마다 안에서 쓰는 이름. 넣을 수 없는 폴더와 곧 바뀔 이름은 null */
   private readonly used = new Map<string, Map<string, string | null>>();
   /** 여기에 넣지 않으면 비어서 없어질 폴더의 열쇠. 없앤 다음에 이름을 바꾸므로 이 이름은 다른 폴더가 써도 된다. */
@@ -504,6 +508,7 @@ class Draft {
     const old: Known = { spots: known, at: new Map(known.map((spot) => [spot.path, spot])), homeOf: homesIn(known) };
     // 이 폴더의 관례를 따르겠다고 하면, 있던 폴더가 무엇으로 나눠 왔는지 본다.
     const split = this.wish.split === 'habit' ? conventionOf(known) : this.wish.split;
+    this.chosen = split;
     const settled = (item: Item) => this.isSettled(item.lead ? this.items[item.lead.at]! : item, old, split);
     const loose = this.items.filter((item) => movable(item) && (item.file.folder === 0 || (this.scope === 'all' && !settled(item))));
     const loosened = new Set(loose);
@@ -987,7 +992,7 @@ class Draft {
     return {
       style: this.style, scope: this.scope, items: this.items, outside: new Set([...this.outside].map(({ at }) => at)),
       unpicked: new Set([...this.unpicked].map(({ at }) => at)),
-      places, homes: this.keys, changes, counts, steps,
+      places, homes: this.keys, changes, counts, steps, chosen: this.chosen,
     };
   }
 }
