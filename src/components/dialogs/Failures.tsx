@@ -17,10 +17,10 @@ const CAN_ELEVATE = ['copy', 'move', 'trash', 'delete'];
 /** 다시 해도 똑같이 되지 않는 일 */
 const HOPELESS = ['intoItself', 'notInBin'];
 
-/** 압축하고 바꾸고 합칠 때는 고른 것을, 풀 때는 zip을 읽기만 한다. 만들 곳에서 생긴 문제가 아니면 읽지 못한 것이다. */
+/** 압축하고 바꾸고 묶고 빼낼 때는 고른 것을, 풀 때는 zip을 읽기만 한다. 만들 곳에서 생긴 문제가 아니면 읽지 못한 것이다. */
 const isUnread = (job: Job, { path, error }: Failure) =>
   ['accessDenied', 'inUse', 'notFound'].includes(error.code)
-  && (['unpack', 'takeOut'].includes(job.kind) ? isArchive(path) : ['bundle', 'pack', 'convert', 'merge'].includes(job.kind) && !samePath(path, job.dest ?? ''));
+  && (['unpack', 'takeOut'].includes(job.kind) ? isArchive(path) : ['bundle', 'pack', 'convert', 'merge', 'extract'].includes(job.kind) && !samePath(path, job.dest ?? ''));
 
 /** 다 하지 못한 일. 끝난 것과 실패한 것을 나누어 알리고, 실패한 것만 다시 시도한다. */
 export function Failures({ id }: { id: number }) {
@@ -43,10 +43,11 @@ export function Failures({ id }: { id: number }) {
   };
   const done = job.filesDone;
   // 하나라도 읽지 못하면 만들지 않으므로, 일부만 된 것이 없다.
-  const packing = ['bundle', 'pack', 'merge'].includes(job.kind);
+  const packing = ['bundle', 'pack', 'merge', 'extract'].includes(job.kind);
   const unpacking = job.kind === 'unpack' || job.kind === 'takeOut';
   const isFinal = isLeftAlone(job) || failures.every((failure) => HOPELESS.includes(failure.error.code));
-  const body = job.kind === 'merge' ? (failures.every(({ path }) => samePath(path, job.dest ?? '')) ? undefined : '합칠 수 없는 파일이 있어 만들지 않았습니다')
+  const body = job.kind === 'extract' ? undefined
+    : job.kind === 'merge' ? (failures.every(({ path }) => samePath(path, job.dest ?? '')) ? undefined : '넣을 수 없는 파일이 있어 만들지 않았습니다')
     : packing ? (failures.some((failure) => isUnread(job, failure)) ? '읽을 수 없는 파일이 있어 zip을 만들지 않았습니다' : undefined)
     : has('noRecycleBin') ? '휴지통이 없는 곳이라 완전히 삭제하면 되돌릴 수 없습니다'
     : unpacking ? [done > 0 && `파일 ${count(done)}개는 ${job.kind === 'unpack' ? '풀었습니다' : '꺼냈습니다'}`, job.links > 0 && linksText(job.links)].filter(Boolean).join(' · ') || undefined

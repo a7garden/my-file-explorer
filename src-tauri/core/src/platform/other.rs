@@ -506,9 +506,13 @@ pub fn pixels(bytes: &[u8], format: PictureFormat, longest: Option<u32>) -> Resu
     shrunk(bytes, most).map(Some).ok_or_else(|| AppError::unsupported("Windows에서만 풀 수 있는 사진입니다"))
 }
 
-pub fn jpeg((pixels, width, height): &Pixels) -> Result<Vec<u8>> {
+pub fn pages(bytes: &[u8], most: u32, take: &mut (dyn FnMut(Pixels) -> Result<()> + Send)) -> Result<()> {
+    take(shrunk(bytes, most).ok_or_else(|| AppError::unsupported("Windows에서만 풀 수 있는 사진입니다"))?)
+}
+
+pub fn jpeg((pixels, width, height): &Pixels, quality: u8) -> Result<Vec<u8>> {
     let mut made = Vec::new();
-    jpeg_encoder::Encoder::new(&mut made, 92)
+    jpeg_encoder::Encoder::new(&mut made, quality)
         .encode(pixels, *width as u16, *height as u16, jpeg_encoder::ColorType::Bgra)
         .map_err(|error| AppError::other(error.to_string()))?;
     Ok(made)

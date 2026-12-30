@@ -1,7 +1,7 @@
 /** PDF.js로 PDF를 연다. 파일은 필요한 자리만 골라 읽고, 문서에 든 스크립트와 인터넷 주소는 쓰지 않는다. */
 
 import {
-  getDocument, GlobalWorkerOptions, PasswordException, PDFDataRangeTransport, PDFWorker, TextLayer,
+  getDocument, GlobalWorkerOptions, PasswordException, PDFDataRangeTransport, PDFWorker, PermissionFlag, TextLayer,
   type PDFDocumentProxy, type PDFPageProxy,
 } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
@@ -68,6 +68,12 @@ class Pdf implements Paged {
   async size(index: number) {
     const { width, height } = (await this.page(index)).getViewport({ scale: PIXELS });
     return { width, height };
+  }
+
+  /** 핵심이 PDF를 열 때(`convert::pdf::open`)와 같은 기준이다. */
+  async isSealed() {
+    const allowed = await this.document.getPermissions();
+    return allowed !== null && !allowed.has(PermissionFlag.MODIFY_CONTENTS) && !allowed.has(PermissionFlag.ASSEMBLE);
   }
 
   async draw(index: number, canvas: HTMLCanvasElement, scale: number, signal: AbortSignal) {

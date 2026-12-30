@@ -4,7 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { BuildGoal } from '../src/bindings/core';
 import { APP, bundleOf, HOME, LONG, LONGS, planOf, sample, SITE } from './sample';
 import { buildJob, conflict, job } from './scenes';
-import { expectMenu, OPENS, SENDS, SHIFTS } from './menus';
+import { expectMenu, OPENS, pick, SENDS, SHIFTS } from './menus';
 import { connect, settled } from './shim';
 import { at, calls, open, problem, row, side } from './windows';
 
@@ -18,7 +18,7 @@ test('누른 곳에 맞는 우클릭 메뉴가 나온다', async ({ page }) => {
   await row(page, '코드').click({ button: 'right' });
   await expectMenu(page, [
     '열기', '새 탭에서 열기', ['다른 방법으로 열기', ['새 창에서 열기', '나란히 열기', '터미널에서 열기']],
-    SENDS, '압축하기', ['정리와 용량', ['폴더 정리', '용량 살펴보기', '크기 계산']], '즐겨찾기 등록',
+    [SENDS[0], [...SENDS[1], '같은 구성으로 새 폴더']], '압축하기', ['정리와 용량', ['폴더 정리', '용량 살펴보기', '크기 계산']], '즐겨찾기 등록',
     '경로 복사', '속성', 'Windows 메뉴',
   ], often);
   await row(page, '기획안.docx').click();
@@ -34,7 +34,7 @@ test('누른 곳에 맞는 우클릭 메뉴가 나온다', async ({ page }) => {
   await page.getByRole('button', { name: '더보기' }).click();
   await expectMenu(page, [
     '새로 만들기', ['고르기', ['모두 선택', '선택 반전']], tidy, ['다른 방법으로 열기', ['터미널에서 열기', '기본 탐색기로 열기']],
-    '이름으로 가기', '나란히 보기', ['창', ['새 창', '모든 창 닫기']], '설정',
+    '이름으로 가기', '나란히 보기', ['창', ['새 창', '모든 창 닫기']], '단축키 안내', '설정',
   ], here);
   await side(page, '작업 SSD').click({ button: 'right' });
   await expectMenu(page, ['열기', '새 탭에서 열기', OPENS, '용량 살펴보기', '디스크 정리', '즐겨찾기 등록', '속성', 'Windows 메뉴']);
@@ -824,6 +824,103 @@ test('완전 삭제는 몇 개인지 알리고 확인한 뒤에 한다', async (
   await page.keyboard.press('Shift+Delete');
   await dialog.getByRole('button', { name: '삭제' }).click();
   await expect.poll(async () => (await calls(page, 'delete')).length).toBe(1);
+});
+
+test('프로젝트 폴더는 고친 구성대로 만들고, 따라 만든 것은 그 구성을 건드리지 않는다', async ({ page }) => {
+  let taken = true;
+  const { errors } = await open(page, at(SITE), {
+    new_folders: ({ dir, name }: { dir: string; name: string }) =>
+      taken ? Promise.reject(problem('alreadyExists', `${dir}\\${name}`, '같은 이름이 이미 있습니다')) : `${dir}\\${name}`,
+    folder_tree: () => ({ folders: ['화면', '글', '화면/2안', '화면/10안'], isCut: false }),
+  });
+  const box = page.getByRole('dialog');
+  const name = box.getByLabel('이름', { exact: true });
+  const folders = box.getByLabel('폴더 이름');
+  const written = () => folders.evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value));
+  const button = (at: number, label: string) => box.locator('.branches > li').nth(at).getByRole('button', { name: label });
+  const openNew = async () => {
+    await page.getByRole('button', { name: '더보기' }).click();
+    await pick(page, '새로 만들기', '프로젝트 폴더');
+  };
+  await openNew();
+  await expect(name).toBeFocused();
+  await page.keyboard.type('카페 새 단장');
+  expect(await written()).toEqual(['기획과 제안', '계약과 견적', '견적서', '회의록', '보고서', '자료']);
+
+  // 고치고, 안에 넣고, 안에 든 것까지 뺀다. 빼면 그 자리에 온 줄의 같은 버튼으로 가서 이어서 뺄 수 있다.
+  await folders.nth(3).fill('회의');
+  await button(5, '안에 폴더 추가').click();
+  await page.keyboard.type('사진');
+  await button(1, '빼기').click();
+  expect(await written()).toEqual(['기획과 제안', '회의', '보고서', '자료', '사진']);
+  await expect(button(1, '빼기')).toBeFocused();
+  // 아래 칸에는 안쪽 폴더까지 한 번에 적고, Enter를 누르면 이어서 적는다.
+  const more = box.getByLabel('폴더 추가', { exact: true });
+  await more.fill('도면/평면도');
+  await more.press('Enter');
+  await expect(more).toBeFocused();
+  await expect(more).toHaveValue('');
+  await page.keyboard.type('납품');
+
+  // 쓸 수 없는 이름은 만들기 전에 그 줄에서 알린다.
+  await folders.nth(2).fill('보고서?');
+  await box.getByRole('button', { name: '만들기' }).click();
+  await expect(box.getByRole('alert')).toContainText('쓸 수 없');
+  await expect(folders.nth(2)).toBeFocused();
+  expect(await calls(page, 'new_folders')).toEqual([]);
+  await page.keyboard.press('End');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Enter');
+  await expect(box.getByText('같은 이름이 이미 있습니다')).toBeVisible();
+  await expect(name).toBeFocused();
+  expect(await calls(page, 'set_settings')).toEqual([]);
+  taken = false;
+  await page.keyboard.type('카페 2호점');
+  await page.keyboard.press('Enter');
+  await expect(box).toHaveCount(0);
+  const inside = ['기획과 제안', '회의', '보고서', '자료', '자료/사진', '도면', '도면/평면도', '납품'];
+  expect((await calls(page, 'new_folders')).at(-1)).toEqual({ dir: SITE, name: '카페 2호점', inside });
+  expect(await calls(page, 'set_settings')).toEqual([{ settings: expect.objectContaining({ projectFolders: inside }) }]);
+
+  // 다른 폴더를 따라 만들 때는 그 폴더의 이름에서 시작하고, 적어 둔 구성은 그대로다.
+  await row(page, '코드').click({ button: 'right' });
+  await pick(page, '다른 폴더로', '같은 구성으로 새 폴더');
+  await expect(box).toContainText('‘코드’와 같은 구성으로 새 폴더');
+  await expect(name).toHaveValue('코드');
+  expect(await written()).toEqual(['글', '화면', '2안', '10안']);
+  await page.keyboard.type('코드 새 판');
+  await page.keyboard.press('Enter');
+  await expect(box).toHaveCount(0);
+  expect((await calls(page, 'new_folders')).at(-1)).toEqual({ dir: SITE, name: '코드 새 판', inside: ['글', '화면', '화면/2안', '화면/10안'] });
+  expect(await calls(page, 'set_settings')).toHaveLength(1);
+  await openNew();
+  expect(await written()).toEqual(['기획과 제안', '회의', '보고서', '자료', '사진', '도면', '평면도', '납품']);
+  expect(errors).toEqual([]);
+});
+
+test('단축키 안내는 F1과 더보기와 이름으로 가기에서 열리고, 닫으면 하던 자리로 돌아온다', async ({ page }) => {
+  await open(page, at(SITE));
+  const box = page.getByRole('dialog', { name: '단축키 안내' });
+  const list = page.getByRole('textbox', { name: '파일 목록' });
+  await row(page, '일정.xlsx').click();
+  await page.keyboard.press('F1');
+  await expect(box).toContainText('이름으로 가기Ctrl+K');
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(list).toBeFocused();
+  await expect(row(page, '일정.xlsx')).toHaveAttribute('aria-selected', 'true');
+
+  await page.getByRole('button', { name: '더보기' }).click();
+  await pick(page, '단축키 안내');
+  await expect(box).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(box).toHaveCount(0);
+
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('단축키');
+  await expect(page.locator('#jump-list')).toContainText('단축키 안내');
+  await page.keyboard.press('Enter');
+  await expect(box).toBeVisible();
 });
 
 test('사라지는 모습은 잠깐만 남고, 누를 수도 읽을 수도 없다', async ({ page }) => {

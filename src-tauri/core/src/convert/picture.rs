@@ -9,6 +9,9 @@ use exif::{experimental::Writer, Context, Field, In, Reader, Tag, Value};
 use png::{BitDepth, ColorType, Compression, Encoder, Info};
 use std::{fs, io::Cursor, path::Path};
 
+/// 눈으로는 원본과 가릴 수 없는 정도. 100이면 가장 좋지만 파일이 몇 배로 커진다
+const QUALITY: u8 = 92;
+
 /// 위에서부터 적은 BGRA와 가로, 세로
 pub type Pixels = (Vec<u8>, u32, u32);
 
@@ -38,22 +41,24 @@ pub fn extension(format: PictureFormat) -> &'static str {
 /// 바꾼 사진의 내용. 이미 그 형식이고 줄일 것도 없으면 화질이 나빠지지 않도록 다시 누르지 않고 그대로 돌려준다.
 pub fn convert(path: &Path, order: Order) -> Result<Vec<u8>> {
     let bytes = fs::read(path)?;
-    let pixels = platform::pixels(&bytes, order.format, order.longest).map_err(|error| match error.code {
-        ErrorCode::Unsupported => error,
-        // Windows가 알려 주는 까닭은 영어이거나 숫자뿐이다.
-        _ => AppError::unsupported(match missing(&bytes) {
-            Some(name) => format!("{name} 확장이 없거나 손상된 사진입니다"),
-            None => "손상되었거나 사진이 아니라서 바꿀 수 없습니다".into(),
-        }),
-    })?;
+    let pixels = platform::pixels(&bytes, order.format, order.longest).map_err(|error| reason(&bytes, error))?;
     let Some(mut pixels) = pixels else { return Ok(bytes) };
     let taken = record(&bytes);
     match order.format {
         PictureFormat::Jpeg => {
             on_white(&mut pixels.0);
-            Ok(with_record(platform::jpeg(&pixels)?, taken))
+            Ok(with_record(platform::jpeg(&pixels, QUALITY)?, taken))
         }
         PictureFormat::Png => png(pixels, taken).ok_or_else(|| AppError::other("사진을 적지 못했습니다")),
+    }
+}
+
+/// 풀지 못한 까닭. Windows가 알려 주는 것은 영어이거나 숫자뿐이라 알아듣게 고친다.
+pub(super) fn reason(bytes: &[u8], error: AppError) -> AppError {
+    match (error.code, missing(bytes)) {
+        (ErrorCode::Unsupported | ErrorCode::Cancelled, _) => error,
+        (_, Some(name)) => AppError::unsupported(format!("{name} 확장이 없거나 손상된 사진입니다")),
+        (_, None) => AppError::unsupported("손상되었거나 사진이 아니라서 읽을 수 없습니다"),
     }
 }
 
@@ -68,7 +73,7 @@ fn missing(bytes: &[u8]) -> Option<&'static str> {
 }
 
 /// 비치는 데를 흰색으로 채운다. JPG에는 비치는 데가 없어서 그냥 두면 검게 나온다.
-fn on_white(pixels: &mut [u8]) {
+pub(super) fn on_white(pixels: &mut [u8]) {
     // 투명도를 적지 않는 프로그램은 모두 0으로 남겨 둔다.
     if pixels.chunks_exact(4).all(|pixel| pixel[3] == 0) {
         return;

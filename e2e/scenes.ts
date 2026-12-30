@@ -664,6 +664,59 @@ export const SCENES: Record<string, Scene> = {
     await page.getByRole('dialog').getByLabel('이름', { exact: true }).press('Enter');
     await expect(page.getByRole('alert').filter({ hasText: '같은 이름이 이미 있습니다' })).toBeVisible();
   } },
+  '사진과 PDF를 묶기': { boot: open(LONGS), act: async (page) => {
+    await row(page, `${LONG}.jpg`).click();
+    await row(page, `${LONG}.pdf`).click({ modifiers: ['ControlOrMeta'] });
+    // 맨 아래 것은 글자가 크면 화면 밖에 있으므로 키로 가서 더한다.
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Control+Space');
+    await row(page, '큰 그림.png').click({ button: 'right' });
+    await pick(page, 'PDF로 묶기');
+    await page.getByRole('button', { name: '오른쪽으로 돌리기' }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: '2장' }).click();
+  } },
+  '사진 한 장을 PDF로': { boot: open(PICTURES), act: async (page) => {
+    await row(page, '고양이.jpg').click({ button: 'right' });
+    await pick(page, 'PDF로 만들기');
+    await expect(page.locator('.order .miniature')).toHaveCount(1);
+  } },
+  'PDF 쪽 빼내기': { boot: open(LONGS), act: async (page) => {
+    await row(page, `${LONG}.pdf`).click({ button: 'right' });
+    await pick(page, 'PDF 쪽 빼내기');
+    await page.getByRole('checkbox', { name: '2쪽', exact: true }).click();
+    await page.getByRole('checkbox', { name: '4쪽', exact: true }).click({ modifiers: ['Shift'] });
+    await page.getByRole('dialog').getByLabel('쪽', { exact: true }).fill('2-4, 200');
+    await expect(page.getByRole('alert').filter({ hasText: '128쪽까지 있습니다' })).toBeVisible();
+    await expect(page.locator('.leaf canvas').first()).toBeVisible();
+  } },
+  '늦게 열리는 PDF의 쪽 빼내기': { boot: open(LONGS), answers: { preview_bytes: () => new Promise((_, fail) => setTimeout(fail, 3000, problem('inUse', LONGS))) }, act: async (page) => {
+    await row(page, `${LONG}.pdf`).click({ button: 'right' });
+    await pick(page, 'PDF 쪽 빼내기');
+    await expect(page.locator('.leaves')).toContainText('쪽을 읽는 중');
+    await expect(page.locator('.leaves')).toContainText('사용하고 있어 볼 수 없습니다');
+  } },
+  '새 프로젝트 폴더': { boot: open(SITE), act: async (page) => {
+    await page.getByRole('button', { name: '더보기' }).first().click();
+    await item(page, '새로 만들기').hover();
+    await item(page, '프로젝트 폴더').click();
+    await page.getByRole('dialog').getByLabel('이름', { exact: true }).fill(LONG);
+    await page.getByRole('dialog').getByLabel('폴더 추가', { exact: true }).last().fill('사진');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('alert').filter({ hasText: '같은 이름이 이미 있습니다' })).toBeVisible();
+  } },
+  '같은 구성으로 새 폴더': { boot: open(`${HOME}\\Documents`), act: async (page) => {
+    await row(page, LONG).click({ button: 'right' });
+    await item(page, '다른 폴더로').hover();
+    await item(page, '같은 구성으로 새 폴더').click();
+    await page.getByRole('dialog').getByLabel('폴더 이름').nth(1).fill('계약:');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('alert').filter({ hasText: '문자는 쓸 수 없습니다' })).toBeVisible();
+  } },
+  '단축키 안내': { act: async (page) => {
+    await page.keyboard.press('F1');
+    await expect(page.getByRole('dialog')).toContainText('단축키 안내');
+  } },
   '합칠 수 없는 PDF': {
     boot: { ...open(PDFS), jobs: [job({ kind: 'merge', phase: 'done', count: 2, firstName: `${LONG}.pdf`, dest: PDFS, failures: [
       { path: `${PDFS}\\${LONG}.pdf`, name: `${LONG}.pdf`, error: { code: 'unsupported', message: '암호가 걸려 있어 합칠 수 없습니다', path: null, program: null } },

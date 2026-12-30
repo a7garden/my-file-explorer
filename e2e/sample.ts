@@ -256,6 +256,7 @@ export const SETTINGS: Settings = {
   motion: true, rightPanel: true, panelPreview: true, panelInfo: true, checkUpdates: true, startFolder: null, restoreWindows: true, defaultView: VIEW,
   columnWidth: 240, sideWidth: 240, panelWidth: 320, listMode: 'details', iconMode: 'large',
   sidebar: (['favorites', 'connections', 'places'] as const).map((id) => ({ id, collapsed: false, hidden: false })),
+  projectFolders: ['기획과 제안', '계약과 견적', '계약과 견적/견적서', '회의록', '보고서', '자료'],
 };
 
 /** 새 버전이 나와 있을 때 */
@@ -472,6 +473,8 @@ export function sample(change: Partial<Boot> = {}, answers: Answers = {}): Core 
     pack: () => Promise.reject({ code: 'alreadyExists', message: '같은 이름이 이미 있습니다', path: null, program: null }),
     plan_merge: ({ paths, dest }: { paths: string[]; dest: string | null }) => ({ name: `${LONG}.pdf`, dest: dest ?? paths[0]!.slice(0, paths[0]!.lastIndexOf('\\')) }),
     merge_pdfs: () => Promise.reject({ code: 'alreadyExists', message: '같은 이름이 이미 있습니다', path: null, program: null }),
+    folder_tree: () => ({ folders: [LONG, '계약', '회의록', '계약/견적서', `계약/${LONG}`, `계약/${LONG}/2026`], isCut: true }),
+    new_folders: () => Promise.reject({ code: 'alreadyExists', message: '같은 이름이 이미 있습니다', path: null, program: null }),
     unpack: ({ paths }: { paths: string[] }) => Promise.reject({ code: 'locked', message: '', path: paths[0], program: null }),
     unlock: () => false,
     drop_tab: () => 'left',

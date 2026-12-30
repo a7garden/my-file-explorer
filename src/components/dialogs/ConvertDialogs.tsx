@@ -1,15 +1,17 @@
-/** 사진의 형식과 크기를 고르는 창과, PDF를 합칠 차례를 정하는 창 */
+/** 사진의 형식과 크기를 고르는 창과, 사진과 PDF를 하나로 묶을 차례를 정하는 창 */
 
-import { ChevronDown, ChevronUp } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronUp, RotateCw } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { isLocked } from '../../actions';
-import type { PictureFormat } from '../../bindings/core';
+import type { Entry, PictureFormat } from '../../bindings/core';
 import { convertPictures } from '../../convert';
 import { brief, count } from '../../lib/format';
 import { host } from '../../lib/host';
+import { isPhoto } from '../../lib/kinds';
 import { extOf, nameOf, splitName } from '../../lib/paths';
 import { closeDialog, report, type Dialog as Open } from '../../state/ui';
 import { Button, IconButton, Name, Segmented } from '../parts';
+import { Picture } from '../Thumb';
 import { Cancel, Dialog } from './Dialog';
 import { Field } from './Field';
 import { askPlace, MakePlace, toFix } from './MakeFile';
@@ -46,21 +48,38 @@ export function ConvertDialog({ paths }: { paths: string[] }) {
   );
 }
 
+/** 한 쪽에 놓을 사진의 수 */
+const PER = ['1', '2', '4'].map((per) => ({ value: per, label: `${per}장` }));
+
+/** 무엇을 하는 창인지. 사진이 섞여 있으면 종이에 놓아 묶고, PDF뿐이면 이어 붙인다. */
+function mergeWords(order: Entry[], photos: number): { title: string; body: string; action: string } {
+  const [first, ...others] = order;
+  if (!others.length) return { title: `‘${brief(first!.name, 20)}’ PDF로 만들기`, body: '원본은 그대로 두고 A4 종이에 맞춰 놓습니다', action: '만들기' };
+  if (!photos) return { title: `PDF ${count(order.length)}개 합치기`, body: '위에서부터 차례대로 이어 붙입니다', action: '합치기' };
+  const what = photos === order.length ? `사진 ${count(photos)}장` : `파일 ${count(order.length)}개`;
+  return { title: `${what} PDF로 묶기`, body: '위에서부터 차례대로 A4 종이에 놓습니다', action: '묶기' };
+}
+
 export function MergeDialog(dialog: Open & { kind: 'merge' }) {
   const { paths, plan } = dialog;
   const [order, setOrder] = useState(dialog.order);
+  const [turns, setTurns] = useState(dialog.turns);
+  const [per, setPer] = useState(dialog.per);
   const [typed, setTyped] = useState(dialog.name);
   const [problem, setProblem] = useState<ReturnType<typeof toFix>>(null);
   const [busy, setBusy] = useState(false);
   const first = useRef<HTMLInputElement>(null);
   const name = typed ?? plan.name;
+  const photos = order.filter((entry) => isPhoto(entry.name)).length;
+  const { title, body, action } = mergeWords(order, photos);
   const at = (place: 'name' | 'dest') => (problem?.at === place ? problem.text : null);
+  const isTouched = typed !== null || per !== 1 || Object.keys(turns).length > 0 || order.some(({ path }, i) => path !== paths[i]);
 
   const submit = async () => {
     if (busy) return;
     setBusy(true);
     try {
-      await host.mergePdfs(order, plan.dest, name);
+      await host.mergePdfs(order.map(({ path }) => path), order.map(({ path }) => (turns[path] ?? 0) % 4), per, plan.dest, name);
       closeDialog();
     } catch (error) {
       setBusy(false);
@@ -74,67 +93,103 @@ export function MergeDialog(dialog: Open & { kind: 'merge' }) {
   };
   return (
     <Dialog
-      title={`PDF ${count(paths.length)}개 합치기`} body="위에서부터 차례대로 이어 붙입니다" start={first}
-      keep={typed !== null || order !== paths || busy} onSubmit={() => void submit()}
-      footer={<><Cancel /><Button type="submit" kind="primary" disabled={busy}>합치기</Button></>}
+      title={title} body={body} start={first} keep={isTouched || busy} onSubmit={() => void submit()}
+      footer={<><Cancel /><Button type="submit" kind="primary" disabled={busy}>{action}</Button></>}
     >
-      <Order paths={order} onChange={setOrder} />
+      <Order entries={order} turns={turns} onMove={setOrder} onTurn={(path) => setTurns({ ...turns, [path]: (turns[path] ?? 0) + 1 })} />
+      {photos > 1 && (
+        <div className="setting">
+          <div>한 쪽에 놓을 사진</div>
+          <Segmented label="한 쪽에 놓을 사진" value={String(per)} options={PER} onChange={(value) => setPer(Number(value))} />
+        </div>
+      )}
       <Field
         ref={first} label="이름" value={name} problem={at('name')} onChange={(value) => { setTyped(value); setProblem(null); }}
         onFocus={(event) => event.target.setSelectionRange(0, splitName(name, false)[0].length)}
       />
-      <MakePlace dest={plan.dest} problem={at('dest')} onMove={() => askPlace({ ...dialog, order, name: typed }, host.planMerge)} />
+      <MakePlace dest={plan.dest} problem={at('dest')} onMove={() => askPlace({ ...dialog, order, turns, per, name: typed }, host.planMerge)} />
     </Dialog>
   );
 }
 
+interface OrderProps {
+  entries: Entry[];
+  /** 사진마다 오른쪽으로 돌린 횟수. 한 바퀴를 넘어도 이어서 세어야 거꾸로 돌아가 보이지 않는다. */
+  turns: Record<string, number>;
+  onMove: (entries: Entry[]) => void;
+  onTurn: (path: string) => void;
+}
+
 /** 끌거나 화살표를 눌러 차례를 바꾸는 목록. 바뀐 자리가 바로 보인다. */
-function Order({ paths, onChange }: { paths: string[]; onChange: (paths: string[]) => void }) {
+function Order({ entries, turns, onMove, onTurn }: OrderProps) {
   const list = useRef<HTMLUListElement>(null);
   const [held, setHeld] = useState<string | null>(null);
   /** 방금 옮긴 것과 누른 버튼. 자리를 옮기면 버튼이 포커스를 잃는다. */
-  const moved = useRef<{ path: string; button: number | null } | null>(null);
-  const move = (path: string, to: number, button: number | null) => {
-    if (to < 0 || to >= paths.length || paths[to] === path) return;
-    const rest = paths.filter((other) => other !== path);
-    moved.current = { path, button };
-    onChange([...rest.slice(0, to), path, ...rest.slice(to)]);
+  const moved = useRef<{ path: string; button: string | null } | null>(null);
+  const move = (from: number, to: number, button: string | null) => {
+    const entry = entries[from]!;
+    if (to < 0 || to >= entries.length || to === from) return;
+    const rest = entries.filter((other) => other !== entry);
+    moved.current = { path: entry.path, button };
+    onMove([...rest.slice(0, to), entry, ...rest.slice(to)]);
   };
   useLayoutEffect(() => {
     if (!moved.current) return;
     const { path, button } = moved.current;
     moved.current = null;
-    const row = list.current!.children[paths.indexOf(path)]!;
+    const row = list.current!.children[entries.findIndex((entry) => entry.path === path)]!;
     row.scrollIntoView({ block: 'nearest' });
-    if (button !== null) row.querySelectorAll('button')[button]!.focus();
-  }, [paths]);
+    if (button !== null) row.querySelector<HTMLElement>(`[aria-label="${button}"]`)!.focus();
+  }, [entries]);
   const drop = () => setHeld(null);
   return (
     <ul
-      ref={list} className="order" aria-label="합칠 차례" data-held={held !== null || undefined}
+      ref={list} className="order" aria-label="이을 차례" data-held={held !== null || undefined}
       onPointerDown={(event) => {
         const row = (event.target as Element).closest('li');
-        if (event.button !== 0 || !row || (event.target as Element).closest('button')) return;
+        if (event.button !== 0 || !row || entries.length < 2 || (event.target as Element).closest('button')) return;
         event.preventDefault();
         // 줄은 자리를 옮기면서 화면에서 잠깐 빠지므로, 포인터는 목록이 붙잡는다.
         event.currentTarget.setPointerCapture(event.pointerId);
-        setHeld(paths[[...event.currentTarget.children].indexOf(row)]!);
+        setHeld(entries[[...event.currentTarget.children].indexOf(row)]!.path);
       }}
       onPointerMove={({ clientY }) => {
         if (held === null) return;
         const under = [...list.current!.children].findIndex((row) => clientY < row.getBoundingClientRect().bottom);
-        move(held, under < 0 ? paths.length - 1 : under, null);
+        move(entries.findIndex(({ path }) => path === held), under < 0 ? entries.length - 1 : under, null);
       }}
       onPointerUp={drop} onPointerCancel={drop} onLostPointerCapture={drop}
     >
-      {paths.map((path, i) => (
-        <li key={path} data-held={path === held || undefined}>
-          <small>{i + 1}</small>
-          <Name text={nameOf(path)} />
-          <IconButton icon={ChevronUp} label="위로" small aria-disabled={i === 0} onClick={() => move(path, i - 1, 0)} />
-          <IconButton icon={ChevronDown} label="아래로" small aria-disabled={i === paths.length - 1} onClick={() => move(path, i + 1, 1)} />
+      {entries.map((entry, i) => (
+        <li key={entry.path} data-held={entry.path === held || undefined}>
+          {entries.length > 1 && <small>{i + 1}</small>}
+          <Turned entry={entry} turns={turns[entry.path] ?? 0} list={list} />
+          <Name text={entry.name} />
+          {isPhoto(entry.name) && <IconButton icon={RotateCw} label="오른쪽으로 돌리기" small onClick={() => onTurn(entry.path)} />}
+          {entries.length > 1 && (
+            <>
+              <IconButton icon={ChevronUp} label={UP} small aria-disabled={i === 0} onClick={() => move(i, i - 1, UP)} />
+              <IconButton icon={ChevronDown} label={DOWN} small aria-disabled={i === entries.length - 1} onClick={() => move(i, i + 1, DOWN)} />
+            </>
+          )}
         </li>
       ))}
     </ul>
   );
+}
+
+const UP = '위로';
+const DOWN = '아래로';
+
+/** 돌린 대로 보이는 작은 그림. 수백 장을 골랐을 때 모두 읽지 않게, 목록에서 보일 때가 되어야 그린다. */
+function Turned({ entry, turns, list }: { entry: Entry; turns: number; list: RefObject<HTMLElement | null> }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    if (seen) return;
+    const observer = new IntersectionObserver(([now]) => now!.isIntersecting && setSeen(true), { root: list.current, rootMargin: '100%' });
+    observer.observe(box.current!);
+    return () => observer.disconnect();
+  }, [seen]);
+  return <span ref={box} className="turned" style={{ rotate: `${turns * 90}deg` }}>{seen && <Picture entry={entry} box={40} icon={20} />}</span>;
 }

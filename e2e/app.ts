@@ -67,7 +67,15 @@ class Host implements Core {
   }
 
   invoke = (window: string, cmd: string, args: Record<string, unknown> = {}) => this.ask({ window, cmd, args });
-  file = (path: string, range: string | null) => this.ask({ file: path, range }) as Promise<Reply>;
+  /** 미리보기를 달라고 했을 때 이름이 바뀌었거나 지워져서 없던 파일의 주소. 곧바로 되돌리면 다시 생기므로 그때 적어 둔다. */
+  readonly gone = new Set<string>();
+  file = async (path: string, range: string | null) => {
+    const isThere = () => existsSync(decodeURIComponent(path.slice(1)));
+    const wasThere = isThere();
+    const reply = await this.ask({ file: path, range }) as Reply;
+    if (!wasThere || !isThere()) this.gone.add(path);
+    return reply;
+  };
   runAgain = (folder: string) => this.ask({ again: folder });
 
   listen(window: string, handle: Listener) {
@@ -155,7 +163,7 @@ export class App {
   /** 미리보기를 읽으려는 사이에 이름이 바뀌거나 지워진 파일. 읽지 못하는 것이 맞고, 화면에는 아이콘이 나온다. */
   private isGone(url: string) {
     const { hostname, pathname } = new URL(url || 'about:blank');
-    return hostname === 'preview.localhost' && !existsSync(decodeURIComponent(pathname.slice(1)));
+    return hostname === 'preview.localhost' && this.host.gone.has(pathname);
   }
 
   invoke = (cmd: string, args: Record<string, unknown> = {}, window = 'w1') => this.host.invoke(window, cmd, args);

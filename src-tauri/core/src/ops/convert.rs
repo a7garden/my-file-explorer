@@ -1,4 +1,4 @@
-//! 사진 변환과 PDF 합치기. 늘 새 파일을 만들고 원본은 읽기만 한다.
+//! 사진 변환, PDF로 묶기, PDF 쪽 빼내기. 늘 새 파일을 만들고 원본은 읽기만 한다.
 
 use super::{
     archive::new_folder,
@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     archive::pack::Progress,
-    convert::{pdf, picture},
+    convert::{at_once, pages, pdf, picture},
     error::{At, Result},
     paths, platform,
 };
@@ -20,8 +20,6 @@ use std::{
     thread,
 };
 
-/// 이보다 큰 사진은 여럿을 함께 바꾸지 않는다
-const HUGE: u64 = 24 << 20;
 /// 여러 장을 바꾸면 이 이름의 새 폴더에 모은다
 const FOLDER: &str = "변환한 사진";
 
@@ -42,10 +40,24 @@ impl Convert {
     }
 }
 
-/// 차례대로 이어 하나로 만들 PDF들
+/// 차례대로 이어 PDF 하나로 만들 사진과 PDF
 #[derive(Clone)]
 pub struct Merge {
     pub items: Vec<PathBuf>,
+    /// 사진마다 오른쪽으로 몇 번 돌릴지. 적지 않은 것은 그대로다
+    pub turns: Vec<u8>,
+    /// 한 쪽에 놓을 사진의 수. 1, 2, 4 가운데 하나다
+    pub per: usize,
+    pub dest: PathBuf,
+    pub name: String,
+}
+
+/// PDF에서 빼낼 쪽
+#[derive(Clone)]
+pub struct Extract {
+    pub item: PathBuf,
+    /// 1부터 센다
+    pub pages: Vec<u32>,
     pub dest: PathBuf,
     pub name: String,
 }
@@ -63,9 +75,18 @@ impl Engine {
         self.start(window, Spec::Merge(order))
     }
 
+    pub fn extract(self: &Arc<Self>, window: &str, order: Extract) -> u64 {
+        self.start(window, Spec::Extract(order))
+    }
+
     pub(super) fn run_merge(&self, job: &Arc<Job>, order: &Merge, actions: &mut Vec<Action>) -> Result<(), Flow> {
-        let write = |to: &Path, progress: Progress| pdf::merge(&order.items, to, progress);
+        let write = |to: &Path, progress: Progress| pdf::merge(&order.items, &order.turns, order.per, to, progress);
         self.write_one(job, &order.dest, &order.name, order.items.iter().map(size), write, actions)
+    }
+
+    pub(super) fn run_extract(&self, job: &Arc<Job>, order: &Extract, actions: &mut Vec<Action>) -> Result<(), Flow> {
+        let write = |to: &Path, progress: Progress| pages::extract(&order.item, &order.pages, to, progress);
+        self.write_one(job, &order.dest, &order.name, [size(&order.item)].into_iter(), write, actions)
     }
 
     pub(super) fn run_convert(&self, job: &Arc<Job>, order: &Convert, actions: &mut Vec<Action>) -> Result<(), Flow> {
@@ -121,14 +142,11 @@ impl Engine {
         made: &mut Vec<PathBuf>,
         left: &mut Vec<PathBuf>,
     ) -> Result<(), Flow> {
-        // 큰 사진은 푸는 동안 메모리를 수백 MB씩 쓴다.
-        let at_once = thread::available_parallelism().map_or(1, |cores| (cores.get() / 2).clamp(1, 4));
         let mut finished = 0;
         let mut at = 0;
         while at < order.items.len() {
             self.checkpoint(job)?;
-            // 아주 큰 것은 한 장으로도 몇 GB를 쓰므로 하나씩 한다.
-            let count = sizes[at..].iter().take(at_once).take_while(|size| **size < HUGE).count().max(1);
+            let count = at_once(sizes[at..].iter().copied());
             let (items, sizes) = (&order.items[at..at + count], &sizes[at..at + count]);
             at += count;
             let ready: Vec<Option<Vec<u8>>> = thread::scope(|scope| {

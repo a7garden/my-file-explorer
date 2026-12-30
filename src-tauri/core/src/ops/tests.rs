@@ -1048,6 +1048,52 @@ fn a_new_folder_takes_everything_chosen_or_nothing() {
 }
 
 #[test]
+fn project_folders_are_made_and_undone_together() {
+    let lab = Lab::new();
+    lab.write("C/메모.txt", "");
+    let inside = ["계약/견적서", "회의록", "자료"].map(String::from);
+    let make = |name: &str| lab.engine.new_folders(&lab.path("C"), name, &inside);
+    assert_eq!(make(" 새 홈페이지 ").unwrap(), lab.path("C/새 홈페이지"));
+    let after = [
+        "메모.txt",
+        "새 홈페이지/",
+        "새 홈페이지/계약/",
+        "새 홈페이지/계약/견적서/",
+        "새 홈페이지/자료/",
+        "새 홈페이지/회의록/",
+    ];
+    assert_eq!(lab.tree("C"), after);
+    assert_eq!(lab.engine.history().undo.as_deref(), Some("새 프로젝트 폴더"));
+    lab.undo();
+    assert_eq!(lab.tree("C"), ["메모.txt"]);
+    lab.redo();
+    assert_eq!(lab.tree("C"), after);
+
+    // 이미 있는 폴더에 섞어 넣지 않고, 이름 하나라도 쓸 수 없으면 아무것도 남기지 않는다.
+    assert_eq!(make("새 홈페이지").unwrap_err().code, ErrorCode::AlreadyExists);
+    assert_eq!(make("").unwrap_err().code, ErrorCode::InvalidName);
+    let odd = ["자료".to_string(), "견적?".to_string()];
+    let error = lab.engine.new_folders(&lab.path("C"), "다른 일", &odd).unwrap_err();
+    assert_eq!((error.code, lab.tree("C").len()), (ErrorCode::InvalidName, after.len()));
+    assert_eq!(lab.engine.new_folders(&lab.path("C/없음"), "일", &inside).unwrap_err().code, ErrorCode::NotFound);
+}
+
+#[test]
+fn what_was_put_in_a_project_folder_goes_to_the_trash_with_it() {
+    if platform::on_wine() {
+        return;
+    }
+    let lab = Lab::new();
+    let inside = ["계약/견적서", "자료"].map(String::from);
+    lab.engine.new_folders(&lab.path("C"), "일", &inside).unwrap();
+    lab.write("C/일/자료/메모.txt", "메모");
+    lab.undo();
+    assert!(lab.tree("C").is_empty());
+    lab.redo();
+    assert_eq!(lab.tree("C"), ["일/", "일/계약/", "일/계약/견적서/", "일/자료/", "일/자료/메모.txt"]);
+}
+
+#[test]
 fn copied_text_becomes_a_file_named_after_the_moment() {
     let lab = Lab::new();
     let paste = |text: &str| lab.engine.new_file_with(&lab.path("C"), "글자", ".txt", text.as_bytes()).unwrap();
@@ -2388,7 +2434,8 @@ fn pdfs_become_one_and_undo_takes_only_that_away() {
     write_book(&lab.path("D/별첨.pdf"), &["three"]);
     let merge = |items: &[&str]| {
         let items = items.iter().map(|item| lab.path(item)).collect();
-        lab.engine.merge("main", Merge { items, dest: lab.path("C"), name: "합침.pdf".into() })
+        lab.engine
+            .merge("main", Merge { items, turns: Vec::new(), per: 1, dest: lab.path("C"), name: "합침.pdf".into() })
     };
     let job = lab.done(merge(&["D/별첨.pdf", "C/계약서.pdf"]));
     assert_eq!((job.kind, job.count), (JobKind::Merge, 2));
@@ -2396,6 +2443,13 @@ fn pdfs_become_one_and_undo_takes_only_that_away() {
     assert_eq!(read_book(&lab.path("C/합침.pdf")), ["three", "one", "two"]);
     lab.undo();
     assert_eq!((lab.tree("C"), lab.tree("D")), (vec!["계약서.pdf".to_string()], vec!["별첨.pdf".to_string()]));
+
+    // 사진도 함께 넣는다.
+    put_picture(&lab, "D/도장.png");
+    lab.done(merge(&["C/계약서.pdf", "D/도장.png"]));
+    assert_eq!(read_book(&lab.path("C/합침.pdf")), ["one", "two", ""]);
+    lab.undo();
+    fs::remove_file(lab.path("D/도장.png")).unwrap();
 
     // 하나라도 합칠 수 없으면 만들지 않는다. 빼먹은 채로 합친 것을 다 들어 있다고 믿으면 안 된다.
     lab.write("C/가짜.pdf", "깨진 것");
@@ -2406,4 +2460,28 @@ fn pdfs_become_one_and_undo_takes_only_that_away() {
     write_book(&lab.path("C/가짜.pdf"), &["fixed"]);
     lab.done(lab.engine.retry(id).unwrap());
     assert_eq!(read_book(&lab.path("C/합침.pdf")), ["one", "two", "fixed", "three"]);
+}
+
+#[test]
+fn some_pages_become_a_new_file() {
+    let lab = Lab::new();
+    lab.write("C/계약서.pdf", "");
+    write_book(&lab.path("C/계약서.pdf"), &["one", "two", "three"]);
+    let take = |pages: &[u32], name: &str| {
+        let (item, dest) = (lab.path("C/계약서.pdf"), lab.path("C"));
+        lab.engine.extract("main", Extract { item, pages: pages.to_vec(), dest, name: name.into() })
+    };
+    let job = lab.done(take(&[1, 3], "계약서 1, 3쪽.pdf"));
+    assert_eq!((job.kind, job.count, job.first_name.as_str()), (JobKind::Extract, 1, "계약서.pdf"));
+    assert_eq!(job.results, [paths::display(&lab.path("C/계약서 1, 3쪽.pdf"))]);
+    assert_eq!(read_book(&lab.path("C/계약서 1, 3쪽.pdf")), ["one", "three"]);
+    assert_eq!(read_book(&lab.path("C/계약서.pdf")), ["one", "two", "three"]);
+    assert_eq!(lab.engine.history().undo.as_deref(), Some("쪽 빼내기"));
+    lab.undo();
+    assert_eq!(lab.tree("C"), ["계약서.pdf"]);
+
+    // 그사이에 쪽이 줄었으면 엉뚱한 쪽을 빼지 않고 알린다.
+    let job = lab.engine.wait(take(&[4], "넷째.pdf"));
+    assert_eq!(job.failures.iter().map(|failure| failure.name.as_str()).collect::<Vec<_>>(), ["계약서.pdf"]);
+    assert_eq!(lab.tree("C"), ["계약서.pdf"]);
 }

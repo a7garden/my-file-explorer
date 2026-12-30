@@ -52,10 +52,15 @@ export interface Paged {
   notes?(page: number): string;
   /** 발표할 때 건너뛰는 슬라이드인지 */
   hidden?(page: number): boolean;
+  /** 보기만 하고 고치지는 못하게 막아 둔 문서인지 */
+  isSealed?(): Promise<boolean>;
 }
 
 /** 암호가 걸려 열 수 없는 문서 */
 export class LockedError extends Error {}
+
+/** 볼 수는 있어도 고치지 못하게 막아 둔 문서 */
+export class SealedError extends Error {}
 
 /** 뒤에서 마저 놓는 문서. 쪽이 늘 때마다 보는 화면에 알린다. */
 export abstract class Growing {

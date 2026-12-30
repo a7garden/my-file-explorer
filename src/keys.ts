@@ -1,4 +1,7 @@
-/** 단축키. 원래 탐색기와 같고 Alt+1~9, Alt+V, Ctrl+Shift+T, Ctrl+Shift+H, Ctrl+G, Ctrl+B, Ctrl+K만 더했다. 한글 입력 중에도 되도록 글자 대신 자리로 알아본다. */
+/**
+ * 단축키. 원래 탐색기와 같고 Alt+1~9, Alt+V, Ctrl+Shift+T, Ctrl+Shift+H, Ctrl+G, Ctrl+B, Ctrl+K, F1만 더했다. 한글 입력 중에도 되도록 글자 대신 자리로 알아본다.
+ * 키를 더하면 안내(lib/shortcuts.ts)에도 적는다.
+ */
 
 import * as act from './actions';
 import type { ViewMode } from './bindings/core';
@@ -14,7 +17,7 @@ import { focusList, shownList } from './state/shown';
 import * as tabs from './state/tabs';
 import { applyTidy, redoWish, undoWish } from './state/tidy';
 import { expandTo } from './state/tree';
-import { useUi, type At } from './state/ui';
+import { openDialog, useUi, type At } from './state/ui';
 import { editRow, leaveRows, openRowMenu } from './tidy';
 
 type Run = (event: KeyboardEvent) => void;
@@ -46,6 +49,7 @@ const ANYWHERE: Record<string, Run> = {
   'Alt+KeyD': () => typePath(),
   'Ctrl+KeyK': () => useUi.setState({ jumping: true }),
   F4: () => typePath(),
+  F1: () => openDialog({ kind: 'shortcuts' }),
   'Alt+ArrowLeft': () => back(),
   'Alt+ArrowRight': () => tabs.step(pane().id, 1),
   'Alt+ArrowUp': () => (isPreviewing() ? closePreview() : tabs.goUp(pane().id)),

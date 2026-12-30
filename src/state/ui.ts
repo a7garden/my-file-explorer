@@ -65,8 +65,13 @@ export type Dialog =
   /** 만들 곳을 고르고 돌아왔을 때 적던 것이 그대로 있게, 고친 이름과 건 비밀번호를 함께 둔다. */
   | { kind: 'pack'; paths: string[]; plan: PackPlan; name: string | null; password: string | null }
   | { kind: 'convert'; paths: string[] }
-  /** `order`는 합칠 차례다. */
-  | { kind: 'merge'; paths: string[]; order: string[]; plan: PackPlan; name: string | null }
+  /** `order`는 이을 차례, `turns`는 사진마다 오른쪽으로 돌린 횟수, `per`는 한 쪽에 놓을 사진의 수다. */
+  | { kind: 'merge'; paths: string[]; order: Entry[]; turns: Record<string, number>; per: number; plan: PackPlan; name: string | null }
+  /** `pages`는 빼낼 쪽을 적은 글이다. */
+  | { kind: 'extract'; paths: string[]; entry: Entry; pages: string; plan: PackPlan; name: string | null }
+  /** `like`는 구성을 따라 만들 폴더의 이름이다. 그 폴더에 든 것이 많아 일부만 가져왔으면 `isCut`이다. */
+  | { kind: 'newFolders'; dir: string; inside: string[]; like: string | null; isCut: boolean }
+  | { kind: 'shortcuts' }
   | { kind: 'settings'; tab?: SettingsTab }
   | { kind: 'notices' }
   | { kind: 'closing' };

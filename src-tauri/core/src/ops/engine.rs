@@ -5,7 +5,7 @@
 use super::{
     archive::{Pack, Unpack},
     clean::Picks,
-    convert::{Convert, Merge},
+    convert::{Convert, Extract, Merge},
     history::{Action, History, Step},
     look::{far_entry, Eyes},
     plan::{Item, Mode, Node, NodeKind, Pair, Plan, Planner, Target},
@@ -112,6 +112,7 @@ pub(super) enum Spec {
     Clean(Arc<Scan>, Picks),
     Convert(Convert),
     Merge(Merge),
+    Extract(Extract),
 }
 
 impl Spec {
@@ -132,6 +133,7 @@ impl Spec {
             Spec::Clean(..) => JobKind::Clean,
             Spec::Convert(_) => JobKind::Convert,
             Spec::Merge(_) => JobKind::Merge,
+            Spec::Extract(_) => JobKind::Extract,
         }
     }
 
@@ -144,6 +146,7 @@ impl Spec {
             Spec::Pack(Pack { items, dest, .. })
             | Spec::Convert(Convert { items, dest, .. })
             | Spec::Merge(Merge { items, dest, .. }) => items.iter().chain([dest]).cloned().collect(),
+            Spec::Extract(Extract { item, dest, .. }) => vec![item.clone(), dest.clone()],
             _ => self.changed(),
         }
     }
@@ -159,9 +162,10 @@ impl Spec {
             Spec::Build(order) => vec![order.folder.clone()],
             Spec::Bundle { dest, .. } => vec![dest.clone()],
             Spec::Unpack(list) => list.iter().map(|one| one.dest.clone()).collect(),
-            Spec::Pack(Pack { dest, .. }) | Spec::Convert(Convert { dest, .. }) | Spec::Merge(Merge { dest, .. }) => {
-                vec![dest.clone()]
-            }
+            Spec::Pack(Pack { dest, .. })
+            | Spec::Convert(Convert { dest, .. })
+            | Spec::Merge(Merge { dest, .. })
+            | Spec::Extract(Extract { dest, .. }) => vec![dest.clone()],
             Spec::Tidy(steps) => vec![steps.root.clone()],
             Spec::Clean(scan, _) => vec![scan.root().to_path_buf()],
         }
@@ -464,9 +468,12 @@ impl Engine {
             Spec::Delete(_) => Some(Spec::Delete(failed)),
             Spec::Tidy(_) | Spec::Unpack(_) | Spec::Convert(_) => job.again.lock().take(),
             // 이미 지운 것과 휴지통에서 이미 꺼낸 것은 번호가 있어도 듣지 않는다.
-            Spec::Bundle { .. } | Spec::Pack(_) | Spec::Merge(_) | Spec::Clean(..) | Spec::Restore(_) => {
-                Some(job.spec.clone())
-            }
+            Spec::Bundle { .. }
+            | Spec::Pack(_)
+            | Spec::Merge(_)
+            | Spec::Extract(_)
+            | Spec::Clean(..)
+            | Spec::Restore(_) => Some(job.spec.clone()),
             Spec::Apply(step, _) => {
                 let actions = std::mem::take(&mut *job.undone.lock());
                 Some(Spec::Apply(Step { actions, ..step.clone() }, pairs))
@@ -522,7 +529,8 @@ impl Engine {
             | Spec::Tidy(_)
             | Spec::Clean(..)
             | Spec::Convert(_)
-            | Spec::Merge(_) => return Err(AppError::unsupported("다시 시도할 수 없는 일입니다")),
+            | Spec::Merge(_)
+            | Spec::Extract(_) => return Err(AppError::unsupported("다시 시도할 수 없는 일입니다")),
         }
         remove_at(&mut job.retry.lock(), &picked);
         remove_at(&mut job.view.lock().failures, &picked);
@@ -645,6 +653,11 @@ impl Engine {
                 dest = Some(paths::display(to));
                 volumes = self.volumes_of(items.iter().chain([to]).map(|path| &**path));
                 (items.len(), items.first().map(|item| paths::file_name(item)))
+            }
+            Spec::Extract(Extract { item, dest: to, .. }) => {
+                dest = Some(paths::display(to));
+                volumes = vec![self.volumes.of(item), self.volumes.of(to)];
+                (1, Some(paths::file_name(item)))
             }
             Spec::Tidy(steps) => {
                 volumes.push(self.volumes.of(&steps.root));
@@ -1067,6 +1080,7 @@ impl Engine {
             Spec::Pack(order) => self.run_pack(job, order, actions),
             Spec::Convert(order) => self.run_convert(job, order, actions),
             Spec::Merge(order) => self.run_merge(job, order, actions),
+            Spec::Extract(order) => self.run_extract(job, order, actions),
             Spec::Tidy(steps) => self.run_tidy(job, steps, actions),
             Spec::Clean(scan, picks) => self.run_clean(job, scan, picks, actions),
         }
@@ -1711,7 +1725,7 @@ impl Engine {
     /// 적어 둔 일을 거꾸로 되돌리고, 그것을 다시 되돌릴 일을 적는다.
     fn run_apply(&self, job: &Arc<Job>, step: &Step, pairs: &[Pair], actions: &mut Vec<Action>) -> Result<(), Flow> {
         self.begin(job, (step.actions.len() + pairs.len()) as u64);
-        let alone = step.actions.len() == 1;
+        let alone = step.actions.iter().all(|action| matches!(action, Action::FolderMade(_)));
         for pair in pairs {
             if let Some(error) = self.pass(job, || self.move_back(job, pair, actions))? {
                 self.fail(job, &pair.from, error);
@@ -1966,6 +1980,7 @@ fn label(kind: JobKind) -> &'static str {
         JobKind::Tidy => "폴더 정리",
         JobKind::Clean => "디스크 정리",
         JobKind::Convert => "사진 변환",
-        JobKind::Merge => "PDF 합치기",
+        JobKind::Merge => "PDF 만들기",
+        JobKind::Extract => "쪽 빼내기",
     }
 }

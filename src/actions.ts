@@ -576,15 +576,20 @@ function backToList(pane: Pane) {
   showLargest(pane.id, false);
 }
 
+/** `dir`에 새로 만든 것을 고른다. */
+async function showMade(dir: string, path: string, since: number, then?: () => void) {
+  const pane = activePane();
+  backToList(pane);
+  // 트리에서 접혀 있는 폴더 안에 만들었으면 펼쳐서 보여 준다.
+  if (shownList(pane.id)?.nodes?.get(dir)?.open === false) await unfold(pane.id, [dir]);
+  selectWhenListed(dir, [path], since, then);
+}
+
 async function make(dir: string, create: () => Promise<string>) {
   const since = pickCount();
   try {
     const path = await create();
-    const pane = activePane();
-    backToList(pane);
-    // 트리에서 접혀 있는 폴더 안에 만들었으면 펼쳐서 보여 준다.
-    if (shownList(pane.id)?.nodes?.get(dir)?.open === false) await unfold(pane.id, [dir]);
-    selectWhenListed(dir, [path], since, () => void startRename(activePane().id, path));
+    await showMade(dir, path, since, () => void startRename(activePane().id, path));
   } catch (error) {
     report(error);
   }
@@ -603,6 +608,32 @@ export async function newFolderWith(chosen: string[]) {
 }
 
 export const newShortcut = (dir: string) => void host.newShortcut(dir).catch(report);
+
+/** 새 프로젝트를 시작할 때 쓰는 폴더들을 만드는 창. 지난번에 만든 구성에서 시작한다. */
+export const askProjectFolders = (dir: string) =>
+  openDialog({ kind: 'newFolders', dir, inside: core().settings.projectFolders, like: null, isCut: false });
+
+/** `path`에 든 폴더들과 같은 구성으로 `dir`에 새로 만드는 창 */
+export async function askLike(path: string, name: string, dir: string) {
+  try {
+    const { folders, isCut } = await host.folderTree(path);
+    if (folders.length) openDialog({ kind: 'newFolders', dir, inside: folders, like: name, isCut });
+    else notify('안에 든 폴더가 없습니다');
+  } catch (error) {
+    report(error);
+  }
+}
+
+/** 폴더들을 한 번에 만들고, 맨 바깥 폴더를 골라 둔다. 못 만들면 까닭을 던진다. */
+export async function newFolders(dir: string, name: string, inside: string[]) {
+  const since = pickCount();
+  const path = await host.newFolders(dir, name, inside);
+  const pane = activePane();
+  const isNear = samePath(folderOf(pane) ?? '', dir) || isBesides(pane, dir) || shownList(pane.id)?.nodes?.has(dir);
+  if (isNear) await showMade(dir, path, since);
+  // 찾은 결과에서 고른 폴더의 옆처럼, 보고 있지 않던 곳에 만들었다.
+  else go(pane.id, folder(dir), [path]);
+}
 
 /** 권한이 없으면 관리자 권한으로 할지 묻고, 그러자고 하면 Windows의 확인 창을 거쳐 이어서 한다. */
 async function asAdmin<T>(path: string, work: (admin: boolean) => Promise<T>): Promise<T> {

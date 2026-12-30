@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { copied, expect, test } from './app';
 import { png } from './made';
@@ -181,6 +182,94 @@ test('고른 것을 새 폴더 하나로 묶고, 이름을 짓고, 한 번에 �
   await expect.poll(() => app.selected()).toEqual(['새 폴더']);
   expect(inside('새 폴더')).toEqual(['가 (2).txt', '가.txt']);
   await expect(page.getByPlaceholder(/찾기/)).toHaveValue('');
+});
+
+/** 프로젝트 폴더를 만드는 창에 늘어선 폴더. 안쪽 폴더는 앞에 `-`를 붙인다. */
+const branchesOf = (page: Page) => page.getByRole('dialog').locator('.branches > li[data-id]').evaluateAll((rows) =>
+  rows.map((row) => '-'.repeat(Number(getComputedStyle(row).getPropertyValue('--depth'))) + row.querySelector('input')!.value));
+
+test('프로젝트 폴더를 구성대로 한 번에 만들고, 고친 구성은 다음에도 나온다', async ({ app }) => {
+  app.files({ 'A/가.txt': '' });
+  await app.start();
+  const { page } = app;
+  const box = page.getByRole('dialog');
+  const more = box.getByLabel('폴더 추가', { exact: true });
+  const line = (name: string) => box.locator('.branches > li').filter({ has: page.locator(`input[value="${name}"]`) });
+  await app.go(app.path('A'));
+  await page.getByRole('button', { name: '더보기' }).click();
+  await app.pick('새로 만들기', '프로젝트 폴더');
+  await expect(box.getByLabel('이름', { exact: true })).toBeFocused();
+  expect(await branchesOf(page)).toEqual(['기획과 제안', '계약과 견적', '회의록', '보고서', '자료']);
+  // 이름을 적지 않으면 만들지 않는다.
+  await page.keyboard.press('Enter');
+  await expect(box.getByRole('alert')).toContainText('이름을 입력해 주세요');
+  await page.keyboard.type('카페 새 단장');
+
+  // 빼면 그다음 줄의 같은 버튼으로 가서, 이어서 뺄 수 있다.
+  await line('기획과 제안').hover();
+  await line('기획과 제안').getByRole('button', { name: '빼기' }).click();
+  await expect(line('계약과 견적').getByRole('button', { name: '빼기' })).toBeFocused();
+  await line('계약과 견적').getByRole('button', { name: '안에 폴더 추가' }).click();
+  await page.keyboard.type('견적서');
+  await more.click();
+  await page.keyboard.type('사진');
+  await page.keyboard.press('Enter');
+  await expect(more).toBeFocused();
+  // 넣지 않고 만들기를 눌러도 적던 것까지 만든다.
+  await page.keyboard.type('도면');
+  expect(await branchesOf(page)).toEqual(['계약과 견적', '-견적서', '회의록', '보고서', '자료', '사진']);
+  await box.getByRole('button', { name: '만들기' }).click();
+  await expect(box).toHaveCount(0);
+  await expect.poll(() => app.selected()).toEqual(['카페 새 단장']);
+  expect(readdirSync(app.path('A/카페 새 단장')).sort()).toEqual(['계약과 견적', '도면', '보고서', '사진', '자료', '회의록'].sort());
+  expect(app.has('A/카페 새 단장/계약과 견적/견적서')).toBe(true);
+
+  // 한 번에 되돌리고 다시 만든다.
+  await page.keyboard.press('Control+z');
+  await expect(app.row('카페 새 단장')).toHaveCount(0);
+  await page.keyboard.press('Control+y');
+  await expect(app.row('카페 새 단장')).toBeVisible();
+  expect(app.has('A/카페 새 단장/계약과 견적/견적서')).toBe(true);
+
+  await page.getByRole('button', { name: '더보기' }).click();
+  await app.pick('새로 만들기', '프로젝트 폴더');
+  expect(await branchesOf(page)).toEqual(['계약과 견적', '-견적서', '회의록', '보고서', '자료', '사진', '도면']);
+  await page.keyboard.type('카페 새 단장');
+  await page.keyboard.press('Enter');
+  await expect(box.getByRole('alert')).toContainText('같은 이름이 이미 있습니다');
+});
+
+test('안에 든 폴더만 똑같이 새로 만든다', async ({ app }) => {
+  app.files({ '행사/2025 봄/계약/견적서/가.pdf': '가', '행사/2025 봄/사진/': '', '행사/2025 봄/.숨김/': '', '행사/2025 봄/메모.txt': '글', '행사/빈 폴더/': '' });
+  await app.start();
+  const { page } = app;
+  const box = page.getByRole('dialog');
+  await app.go(app.path('행사'));
+  await app.row('빈 폴더').click({ button: 'right' });
+  await app.pick('다른 폴더로', '같은 구성으로 새 폴더');
+  await expect(app.toast()).toContainText('안에 든 폴더가 없습니다');
+
+  // 찾은 결과에서 고른 것이면, 만든 곳으로 데려다준다.
+  await app.go(app.home);
+  await page.keyboard.press('Control+f');
+  await page.getByPlaceholder(/찾기/).fill('2025 봄');
+  await page.keyboard.press('Enter');
+  await app.row('2025 봄').click({ button: 'right' });
+  await app.pick('다른 폴더로', '같은 구성으로 새 폴더');
+  await expect(box).toContainText('‘2025 봄’과 같은 구성으로 새 폴더');
+  await expect(box.getByLabel('이름', { exact: true })).toHaveValue('2025 봄');
+  expect(await branchesOf(page)).toEqual(['계약', '-견적서', '사진']);
+  await page.keyboard.type('2026 봄');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => app.selected()).toEqual(['2026 봄']);
+  await expect.poll(() => app.names()).toEqual(['2025 봄', '2026 봄', '빈 폴더']);
+  expect(readdirSync(app.path('행사/2026 봄')).sort()).toEqual(['계약', '사진']);
+  expect(readdirSync(app.path('행사/2026 봄/계약/견적서'))).toEqual([]);
+
+  // 따라 만든 구성은 프로젝트 폴더의 구성을 바꾸지 않는다.
+  await page.getByRole('button', { name: '더보기' }).click();
+  await app.pick('새로 만들기', '프로젝트 폴더');
+  expect(await branchesOf(page)).toEqual(['기획과 제안', '계약과 견적', '회의록', '보고서', '자료']);
 });
 
 test('같은 이름이 여러 개면 모아서 묻고 따로 고를 수 있다', async ({ app }) => {

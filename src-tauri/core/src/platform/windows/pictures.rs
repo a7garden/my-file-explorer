@@ -8,11 +8,11 @@ use crate::{
 };
 use std::{fs, path::Path};
 use windows::{
-    core::GUID,
+    core::{Interface, GUID},
     Foundation::{PropertyType, PropertyValue},
     Graphics::Imaging::{
         BitmapAlphaMode, BitmapDecoder, BitmapEncoder, BitmapInterpolationMode, BitmapPixelFormat, BitmapPropertySet,
-        BitmapTransform, BitmapTypedValue, ColorManagementMode, ExifOrientationMode,
+        BitmapTransform, BitmapTypedValue, ColorManagementMode, ExifOrientationMode, IBitmapFrame,
     },
     Storage::Streams::{DataReader, DataWriter, InMemoryRandomAccessStream},
     Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED},
@@ -20,8 +20,6 @@ use windows::{
 
 /// 화면에 내보내는 사진의 가장 긴 변. 더 크면 줄인다.
 const LONGEST: u32 = 4096;
-/// 눈으로는 원본과 가릴 수 없는 정도. 1이면 가장 좋지만 파일이 몇 배로 커진다
-const QUALITY: f32 = 0.92;
 
 /// 찍은 방향대로 돌리고 색을 맞춘 BMP를 만든다. 아이폰 사진(HEIC)은 Windows에 HEIF와 HEVC 확장이 있어야 풀린다.
 pub fn decode_picture(path: &Path) -> Result<Vec<u8>> {
@@ -57,18 +55,43 @@ pub fn pixels(bytes: &[u8], format: PictureFormat, longest: Option<u32>) -> Resu
     })
 }
 
-/// JPG로 적는다. `pixels`는 위에서부터 적은 BGRA다.
-pub fn jpeg(pixels: &Pixels) -> Result<Vec<u8>> {
-    encode(BitmapEncoder::JpegEncoderId, &[pixels])
+/// 든 사진을 긴 쪽이 `most`를 넘지 않게 풀어 `take`에 넘긴다. 여러 쪽을 스캔한 TIF면 한 장씩 모두 넘긴다.
+pub fn pages(bytes: &[u8], most: u32, take: &mut (dyn FnMut(Pixels) -> Result<()> + Send)) -> Result<()> {
+    apart(|| {
+        let picture = open(bytes)?;
+        let codec = picture.DecoderInformation()?.CodecId()?;
+        let count = picture.FrameCount()?;
+        if codec == BitmapDecoder::TiffDecoderId()? {
+            for at in 0..count {
+                take(decode(&picture.GetFrameAsync(at)?.join()?, most, BitmapAlphaMode::Straight)?)?;
+            }
+            return Ok(());
+        }
+        let can_move = codec == BitmapDecoder::GifDecoderId()? || codec == BitmapDecoder::WebpDecoderId()?;
+        if can_move && count > 1 {
+            return Err(AppError::unsupported("움직이는 사진은 넣을 수 없습니다"));
+        }
+        take(decode(&picture, most, BitmapAlphaMode::Straight)?)
+    })
 }
 
-fn encode(kind: impl FnOnce() -> windows::core::Result<GUID> + Send, pages: &[&Pixels]) -> Result<Vec<u8>> {
+/// JPG로 적는다. `pixels`는 위에서부터 적은 BGRA이고, `quality`는 100이 가장 좋다.
+pub fn jpeg(pixels: &Pixels, quality: u8) -> Result<Vec<u8>> {
+    encode(BitmapEncoder::JpegEncoderId, &[pixels], quality)
+}
+
+fn encode(
+    kind: impl FnOnce() -> windows::core::Result<GUID> + Send,
+    pages: &[&Pixels],
+    quality: u8,
+) -> Result<Vec<u8>> {
     apart(|| {
         let kind = kind()?;
         let options = BitmapPropertySet::new()?;
         // TIFF에는 화질이 없다.
         if kind != BitmapEncoder::TiffEncoderId()? {
-            let quality = BitmapTypedValue::Create(&PropertyValue::CreateSingle(QUALITY)?, PropertyType::Single)?;
+            let quality = PropertyValue::CreateSingle(f32::from(quality) / 100.0)?;
+            let quality = BitmapTypedValue::Create(&quality, PropertyType::Single)?;
             options.Insert(&"ImageQuality".into(), &quality)?;
         }
         let stream = InMemoryRandomAccessStream::new()?;
@@ -117,7 +140,9 @@ fn open(bytes: &[u8]) -> Result<BitmapDecoder> {
     Ok(BitmapDecoder::CreateAsync(&stream)?.join()?)
 }
 
-fn decode(picture: &BitmapDecoder, most: u32, alpha: BitmapAlphaMode) -> Result<Pixels> {
+/// `picture`는 파일이거나 그 안의 한 장이다.
+fn decode(picture: &impl Interface, most: u32, alpha: BitmapAlphaMode) -> Result<Pixels> {
+    let picture: IBitmapFrame = picture.cast()?;
     let (width, height) = (picture.PixelWidth()?, picture.PixelHeight()?);
     let shrink = |side: u32| {
         let longest = width.max(height).max(1);
@@ -151,9 +176,14 @@ fn decode(picture: &BitmapDecoder, most: u32, alpha: BitmapAlphaMode) -> Result<
 mod tests {
     use super::*;
     use crate::{
-        convert::picture::{convert, tests::sample, Order},
+        convert::{
+            pdf,
+            photos::tests::taken,
+            picture::{convert, tests::sample, Order},
+        },
         error::ErrorCode,
     };
+    use lopdf::Document;
 
     const JPG: Order = Order { format: PictureFormat::Jpeg, longest: None };
 
@@ -171,7 +201,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let source = pixels(&sample(640, 320), PictureFormat::Jpeg, None).unwrap().unwrap();
         // HEVC 확장이 없는 컴퓨터에서는 만들어 볼 수 없다.
-        let Ok(heic) = encode(BitmapEncoder::HeifEncoderId, &[&source]) else {
+        let Ok(heic) = encode(BitmapEncoder::HeifEncoderId, &[&source], 92) else {
             eprintln!("HEIC를 적을 수 없는 컴퓨터라 건너뜀");
             return;
         };
@@ -194,14 +224,18 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let page = pixels(&sample(80, 40), PictureFormat::Jpeg, None).unwrap().unwrap();
         let path = tmp.path().join("스캔.tif");
-        fs::write(&path, encode(BitmapEncoder::TiffEncoderId, &[&page]).unwrap()).unwrap();
+        fs::write(&path, tiff(&[&page])).unwrap();
         assert!(same(&convert(&path, JPG).unwrap(), PictureFormat::Jpeg));
-        fs::write(&path, encode(BitmapEncoder::TiffEncoderId, &[&page, &page]).unwrap()).unwrap();
+        fs::write(&path, tiff(&[&page, &page])).unwrap();
         let error = convert(&path, JPG).unwrap_err();
         assert_eq!(
             (error.code, error.message.as_str()),
             (ErrorCode::Unsupported, "여러 장이 든 파일은 바꿀 수 없습니다")
         );
+    }
+
+    fn tiff(pages: &[&Pixels]) -> Vec<u8> {
+        encode(BitmapEncoder::TiffEncoderId, pages, 92).unwrap()
     }
 
     #[test]
@@ -220,11 +254,59 @@ mod tests {
     /// 돌려서 보라고 적은 JPG를 바꾼다.
     fn convert_sideways(dir: &Path, order: Order) -> Vec<u8> {
         let page = pixels(&sample(80, 40), PictureFormat::Jpeg, None).unwrap().unwrap();
-        let jpeg = jpeg(&page).unwrap();
+        let jpeg = jpeg(&page, 92).unwrap();
         // 항목 하나짜리 기록. 방향(0x0112)은 6이다.
         let turn = b"\xFF\xE1\x00\x22Exif\0\0MM\0\x2A\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
         let path = dir.join("누운 사진.jpg");
         fs::write(&path, [&jpeg[..2], turn, &jpeg[2..]].concat()).unwrap();
         convert(&path, order).unwrap()
+    }
+
+    /// 사진들을 묶어 만든 PDF에 든 그림
+    fn bound(dir: &Path, files: &[(&str, Vec<u8>)]) -> Vec<Vec<u8>> {
+        let paths: Vec<_> = files.iter().map(|(name, _)| dir.join(name)).collect();
+        paths.iter().zip(files).for_each(|(path, (_, bytes))| fs::write(path, bytes).unwrap());
+        let to = dir.join("묶음");
+        let failed = pdf::merge(&paths, &[], 1, &to, &mut |_, _| true).unwrap();
+        assert!(failed.is_empty(), "{failed:?}");
+        let made = Document::load(&to).unwrap();
+        let picture = |page| {
+            let list = made.get_page_images(page).unwrap();
+            assert_eq!(list.len(), 1);
+            list[0].content.to_vec()
+        };
+        made.page_iter().map(picture).collect()
+    }
+
+    #[test]
+    fn a_jpg_put_in_a_document_keeps_its_look_but_not_its_record() {
+        let tmp = tempfile::tempdir().unwrap();
+        let decoded = |bytes: &[u8]| pixels(bytes, PictureFormat::Png, None).unwrap().unwrap();
+        let (upright, lying, mirrored) = (taken(200, 100, 1), taken(200, 100, 6), taken(200, 100, 2));
+        let made = bound(tmp.path(), &[("a.jpg", upright.clone()), ("b.jpg", lying), ("c.jpg", mirrored.clone())]);
+        // 돌리는 것은 PDF가 하므로, 누운 사진도 점은 하나도 바뀌지 않는다.
+        assert!(decoded(&made[0]) == decoded(&upright) && made[0] == made[1] && made[0].len() < upright.len());
+        assert!(!made.iter().any(|bytes| bytes.windows(6).any(|part| part == b"secret")));
+        // 뒤집힌 것은 풀어서 바로잡는다. 원래는 오른쪽으로 갈수록 붉다.
+        let (made, before) = (decoded(&made[2]), decoded(&mirrored));
+        assert!(color_at(&made, 10, 50)[2] > color_at(&made, 190, 50)[2] + 100, "{:?}", color_at(&made, 10, 50));
+        assert!(is_near(color_at(&made, 10, 50), color_at(&before, 10, 50)));
+    }
+
+    #[test]
+    fn every_page_of_a_scan_gets_its_own_page() {
+        let tmp = tempfile::tempdir().unwrap();
+        let page = |side: u32| pixels(&sample(side, 40), PictureFormat::Jpeg, None).unwrap().unwrap();
+        let (a, b, c) = (page(80), page(60), page(100));
+        assert_eq!(bound(tmp.path(), &[("스캔.tif", tiff(&[&a, &b, &c])), ("한 장.tif", tiff(&[&b]))]).len(), 4);
+    }
+
+    #[test]
+    fn a_large_photo_shrinks_to_what_the_paper_shows() {
+        let tmp = tempfile::tempdir().unwrap();
+        let made = bound(tmp.path(), &[("큰 사진.jpg", taken(4000, 3000, 6))]);
+        let (_, width, height) = pixels(&made[0], PictureFormat::Png, None).unwrap().unwrap();
+        // 풀면서 바로 세운다.
+        assert!((3500..3700).contains(&height) && width * 4 / 3 <= height + 2 && width < height, "{width} × {height}");
     }
 }

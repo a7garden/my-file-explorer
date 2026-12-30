@@ -431,6 +431,8 @@ pub struct Settings {
     /// 목록으로 볼 때와 아이콘으로 볼 때 마지막에 고른 모양. 다른 보기에 다녀와도 그 모양으로 돌아온다
     pub list_mode: ViewMode,
     pub icon_mode: ViewMode,
+    /// 프로젝트 폴더를 만들 때 안에 함께 만들 폴더. 안쪽 폴더는 `계약/견적서`처럼 적는다
+    pub project_folders: Vec<String>,
 }
 
 impl Default for Settings {
@@ -459,8 +461,21 @@ impl Default for Settings {
             panel_width: 320,
             list_mode: ViewMode::Details,
             icon_mode: ViewMode::Large,
+            // 폴더 정리가 문서를 나눠 담는 이름과 같게 두어, 나중에 정리하면 이 폴더들로 들어간다.
+            project_folders: ["기획과 제안", "계약과 견적", "회의록", "보고서", "자료"].map(String::from).into(),
         }
     }
+}
+
+/// 폴더 안에 든 폴더들의 이름
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "core.ts")]
+pub struct FolderTree {
+    /// 안쪽 폴더는 `계약/견적서`처럼 적는다
+    pub folders: Vec<String>,
+    /// 너무 많아서 일부만 적었는지
+    pub is_cut: bool,
 }
 
 /// 글자를 적은 방식
@@ -672,8 +687,10 @@ pub enum JobKind {
     Clean,
     /// 사진의 형식과 크기 바꾸기
     Convert,
-    /// PDF 합치기
+    /// 사진과 PDF를 PDF 하나로 묶기
     Merge,
+    /// PDF에서 쪽 빼내기
+    Extract,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]

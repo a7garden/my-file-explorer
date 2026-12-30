@@ -1,15 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Heading, Paged, PageSize } from '../../lib/paged';
 import { Segmented } from '../parts';
 import { evenly, scrollToSee, useInView } from '../useInView';
 import { useSize } from '../useSize';
 import { grow, useScale } from '../../state/scale';
+import { PAGE_WIDTH, SmallPage, useSmallPages } from './SmallPages';
 
-const WIDTH = 112;
 /** 맨 위와 맨 아래에 비워 두는 자리 */
 const EDGE = 12;
-/** 그려 둔 축소판. 다시 올라가도 새로 그리지 않는다. */
-const KEPT = 200;
 
 interface Props {
   doc: Paged;
@@ -47,11 +45,9 @@ export function Thumbs({ outline, ...rest }: Props) {
 
 function Pictures({ doc, count, edition, now, usual, open, unit, onGo }: Omit<Props, 'outline'>) {
   const box = useRef<HTMLDivElement>(null);
-  const kept = useMemo(() => new Map<number, HTMLCanvasElement>(), [edition]);
-  /** 문서를 보는 데 방해되지 않게 한 장씩 그린다. */
-  const line = useRef(Promise.resolve());
+  const draw = useSmallPages(doc, edition);
   const scale = useScale((state) => state.value);
-  const height = Math.round((WIDTH * usual.height) / usual.width);
+  const height = Math.round((PAGE_WIDTH * usual.height) / usual.width);
   const each = height + grow(16, 20, scale);
   const starts = useMemo(() => evenly(count, each), [count, each]);
   const total = EDGE + starts.at(-1)! + EDGE;
@@ -63,21 +59,6 @@ function Pictures({ doc, count, edition, now, usual, open, unit, onGo }: Omit<Pr
     if (open && room) box.current!.scrollTop = scrollToSee(long, now, box.current!.scrollTop);
   }, [now, open, room > 0]);
 
-  const draw = (page: number, signal: AbortSignal) => {
-    const ready = kept.get(page);
-    if (ready) return Promise.resolve(ready);
-    const work = line.current.then(async () => {
-      signal.throwIfAborted();
-      const canvas = document.createElement('canvas');
-      const { width } = await doc.size(page);
-      await doc.draw(page, canvas, (WIDTH / width) * window.devicePixelRatio, signal);
-      kept.set(page, canvas);
-      if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
-      return canvas;
-    });
-    line.current = work.then(() => {}, () => {});
-    return work;
-  };
   return (
     <div ref={box} className="thumbs-list" onScroll={({ currentTarget }) => look(currentTarget.scrollTop)}>
       <div style={{ height: total, position: 'relative' }}>
@@ -100,23 +81,17 @@ interface ThumbProps {
   y: number;
   height: number;
   now: boolean;
-  draw: (page: number, signal: AbortSignal) => Promise<HTMLCanvasElement>;
+  draw: ReturnType<typeof useSmallPages>;
   onGo: (page: number) => void;
 }
 
-function Thumb({ page, edition, label, hidden, y, height, now, draw, onGo }: ThumbProps) {
-  const paper = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const stop = new AbortController();
-    draw(page, stop.signal).then((canvas) => stop.signal.aborted || paper.current?.replaceChildren(canvas), () => {});
-    return () => stop.abort();
-  }, [edition]);
+function Thumb({ page, label, hidden, y, now, onGo, ...paper }: ThumbProps) {
   return (
     <button
       type="button" className="thumb" tabIndex={now ? 0 : -1} aria-label={hidden ? `${label}, 숨김` : label} aria-current={now ? 'page' : undefined}
       style={{ top: y }} onClick={() => onGo(page)}
     >
-      <span ref={paper} className="thumb-paper" data-hidden={hidden || undefined} style={{ width: WIDTH, height }} />
+      <SmallPage page={page} hidden={hidden} {...paper} />
       <small>{page + 1}{hidden && ' · 숨김'}</small>
     </button>
   );
@@ -129,7 +104,7 @@ function Outline({ headings, now, onGo }: { headings: Heading[]; now: number; on
       {headings.map(({ title, depth, page }, i) => (
         <button
           key={i} type="button" className="outline" data-tip={title} disabled={page === null} aria-current={i === current || undefined}
-          style={{ '--depth': Math.min(depth, 4) } as React.CSSProperties} onClick={() => onGo(page!)}
+          style={{ '--depth': Math.min(depth, 4) } as CSSProperties} onClick={() => onGo(page!)}
         >
           <span className="cut">{title}</span>
         </button>

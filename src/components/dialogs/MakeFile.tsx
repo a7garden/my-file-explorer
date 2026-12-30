@@ -17,7 +17,7 @@ export function toFix(error: unknown): { at: 'name' | 'dest'; text: string } | n
 }
 
 /** 만들 곳을 고르게 하고, 적던 창으로 돌아온다. 고치지 않은 이름은 그 폴더에서 쓸 수 있는 것으로 바꾼다. */
-export function askPlace(dialog: Open & { kind: 'pack' | 'merge' }, plan: (paths: string[], dest: string) => Promise<PackPlan>) {
+export function askPlace(dialog: Open & { kind: 'pack' | 'merge' | 'extract' }, plan: (paths: string[], dest: string) => Promise<PackPlan>) {
   const back = (dest: string) => openDialog({ ...dialog, plan: { ...dialog.plan, dest } });
   openDialog({
     kind: 'pickFolder', title: '어디에 만들까요?', action: '선택', start: dialog.plan.dest, back: () => back(dialog.plan.dest),

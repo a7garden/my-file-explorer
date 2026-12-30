@@ -1,8 +1,12 @@
-//! PDF 여러 개를 하나로 합친다.
+//! 사진과 PDF 여러 개를 PDF 하나로 묶는다.
 //!
-//! 쪽만 옮기지 않고 링크, 목차, 적어 넣은 양식, 첨부한 파일, 켜고 끄는 층까지 함께 잇는다. 하나라도 빠질 것 같으면 합치지
+//! 쪽만 옮기지 않고 링크, 목차, 적어 넣은 양식, 첨부한 파일, 켜고 끄는 층까지 함께 잇는다. 하나라도 빠질 것 같으면 묶지
 //! 않고 까닭을 알린다.
 
+use super::{
+    at_once,
+    photos::{self, Photo},
+};
 use crate::{
     archive::pack::Progress,
     error::{AppError, ErrorCode, Result},
@@ -17,50 +21,93 @@ use std::{
 };
 
 /// 나무처럼 이어진 목록을 따라 내려가는 깊이. 이보다 깊으면 잘못 만든 파일이다
-const DEEPEST: usize = 64;
+pub(super) const DEEPEST: usize = 64;
 
 /// 쪽마다 따로 적지 않고 위에서 물려받을 수 있는 것
 const INHERITED: [&[u8]; 4] = [b"MediaBox", b"CropBox", b"Resources", b"Rotate"];
 
-/// `files`를 차례대로 이어 `to`에 적는다. 하나라도 합칠 수 없으면 적지 않고, 그 파일과 까닭을 돌려준다.
-pub fn merge(files: &[PathBuf], to: &Path, progress: Progress) -> Result<Vec<(PathBuf, AppError)>> {
-    let mut merged = Merged::new();
-    let mut failed = Vec::new();
-    for (index, path) in files.iter().enumerate() {
-        if !progress(index, 0) {
+/// PDF인지. 나머지는 사진으로 읽는다.
+fn is_pdf(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+}
+
+/// `files`를 차례대로 이어 `to`에 적는다. 사진은 `turns`만큼 오른쪽으로 돌려 한 쪽에 `per`장씩 놓는다.
+/// 하나라도 묶을 수 없으면 적지 않고, 그 파일과 까닭을 돌려준다.
+pub fn merge(
+    files: &[PathBuf],
+    turns: &[u8],
+    per: usize,
+    to: &Path,
+    progress: Progress,
+) -> Result<Vec<(PathBuf, AppError)>> {
+    // 사진만 묶을 때는 `IMG_0001` 같은 이름만 늘어놓게 되어 목차를 만들지 않는다.
+    let has_titles = files.iter().any(|path| is_pdf(path));
+    let (mut merged, mut failed) = (Merged::new(), Vec::new());
+    // 다음 쪽에 놓으려고 모으는 사진과 그 이름
+    let mut sheet = Vec::new();
+    let mut at = 0;
+    while at < files.len() {
+        if !progress(at, 0) {
             return Err(AppError::cancelled());
         }
-        match open(path) {
-            // 합칠 수 없는 것이 있으면, 또 무엇이 그런지만 마저 본다.
-            Ok(_) if !failed.is_empty() => {}
-            Ok(document) => merged.add(document, paths::split_name(&paths::file_name(path), false).0),
-            // 디스크가 빠졌으면 돌아온 다음에 처음부터 다시 한다.
-            Err(error) if error.code == ErrorCode::Disconnected => return Err(error.at(path)),
-            Err(error) => failed.push((path.clone(), error.at(path))),
+        let photos = files[at..].iter().take_while(|path| !is_pdf(path));
+        let count = at_once(photos.map(|path| path.metadata().map_or(0, |meta| meta.len())));
+        let turn = |at: usize| turns.get(at).copied().unwrap_or(0);
+        let list: Vec<_> = (at..at + count).map(|at| (files[at].as_path(), turn(at))).collect();
+        at += count;
+        // 묶을 수 없는 것이 있으면, 또 무엇이 그런지만 마저 본다.
+        if is_pdf(list[0].0) {
+            match open(list[0].0, "합칠 수 없습니다") {
+                Ok(document) if failed.is_empty() => {
+                    merged.add_sheet(&mut sheet, per, has_titles);
+                    merged.add(document, Some(stem(list[0].0)));
+                }
+                Ok(_) => {}
+                Err(error) => fail(&mut failed, list[0].0, error)?,
+            }
+            continue;
+        }
+        let read = photos::read_all(&list, photos::longest(per), &mut || progress(at - count, 0));
+        for (&(path, _), read) in list.iter().zip(read) {
+            for photo in read.or_else(|error| fail(&mut failed, path, error).map(|()| Vec::new()))? {
+                if failed.is_empty() {
+                    sheet.push((photo, stem(path)));
+                }
+                if sheet.len() >= per {
+                    merged.add_sheet(&mut sheet, per, has_titles);
+                }
+            }
         }
     }
     if !failed.is_empty() {
         return Ok(failed);
     }
+    merged.add_sheet(&mut sheet, per, has_titles);
     // 적는 동안에는 멈출 수 없다. 멈추라고 한 것은 여기서 본다.
     if !progress(files.len().saturating_sub(1), 0) {
         return Err(AppError::cancelled());
     }
-    let pages = merged.pages;
-    let mut document = merged.finish();
-    let mut out = BufWriter::new(File::create(to)?);
-    document.save_modern(&mut out)?;
-    out.flush()?;
-    out.get_ref().sync_all()?;
-    drop(document);
-    // 적은 것을 다시 읽어, 빠진 쪽이 없는 것을 보고 나서야 이름을 준다.
-    if !Document::load(to).is_ok_and(|made| made.page_iter().count() == pages) {
-        return Err(AppError::other("합친 문서가 온전하지 않아 만들지 않았습니다"));
-    }
+    merged.write(to)?;
     Ok(failed)
 }
 
-fn open(path: &Path) -> Result<Document> {
+/// 묶을 수 없는 파일을 적어 둔다. 디스크가 빠졌으면 돌아온 다음에 처음부터 다시 한다.
+fn fail(failed: &mut Vec<(PathBuf, AppError)>, path: &Path, error: AppError) -> Result<()> {
+    if matches!(error.code, ErrorCode::Disconnected | ErrorCode::Cancelled) {
+        return Err(error.at(path));
+    }
+    failed.push((path.to_path_buf(), error.at(path)));
+    Ok(())
+}
+
+/// 목차에 적을 이름
+fn stem(path: &Path) -> String {
+    paths::split_name(&paths::file_name(path), false).0.to_string()
+}
+
+/// 빠짐없이 읽은 문서. 다루면 안 되거나 다룰 수 없으면 `cannot`으로 끝나는 까닭을 돌려준다.
+pub(super) fn open(path: &Path, cannot: &str) -> Result<Document> {
+    let because = |why: &str| AppError::unsupported(format!("{why} {cannot}"));
     // 읽지 못하는 까닭이 파일의 내용인지 디스크인지 가린다.
     let file = File::open(path)?;
     let document = Document::load_from(file).map_err(|error| match error {
@@ -69,22 +116,22 @@ fn open(path: &Path) -> Result<Document> {
     })?;
     // 잠금을 풀었으면 이 표시가 지워진다.
     if document.trailer.has(b"Encrypt") {
-        return Err(AppError::unsupported("암호가 걸려 있어 합칠 수 없습니다"));
+        return Err(because("암호가 걸려 있어"));
     }
     if let Some(lock) = &document.encryption_state {
         if !lock.permissions().intersects(Permissions::MODIFIABLE | Permissions::ASSEMBLABLE) {
-            return Err(AppError::unsupported("고치지 못하게 막아 둔 문서라 합칠 수 없습니다"));
+            return Err(because("고치지 못하게 막아 둔 문서라"));
         }
     }
     if document.catalog().is_ok_and(|catalog| catalog.get(b"NeedsRendering").and_then(Object::as_bool).unwrap_or(false))
     {
-        return Err(AppError::unsupported("어도비 프로그램에서만 열리는 양식이라 합칠 수 없습니다"));
+        return Err(because("어도비 프로그램에서만 열리는 양식이라"));
     }
     if document.page_iter().next().is_none() {
         return Err(AppError::unsupported("읽을 수 있는 쪽이 없습니다"));
     }
     if !is_whole(&document) {
-        return Err(AppError::unsupported("일부가 손상되어 있어 합칠 수 없습니다"));
+        return Err(because("일부가 손상되어 있어"));
     }
     Ok(document)
 }
@@ -134,7 +181,7 @@ fn is_whole(document: &Document) -> bool {
 }
 
 /// 안에서 가리키는 것 모두
-fn references(object: &Object, found: &mut Vec<ObjectId>) {
+pub(super) fn references(object: &Object, found: &mut Vec<ObjectId>) {
     match object {
         Object::Reference(id) => found.push(*id),
         Object::Array(list) => list.iter().for_each(|one| references(one, found)),
@@ -157,11 +204,11 @@ fn walk(object: &mut Object, look: &mut dyn FnMut(&mut Object)) {
 }
 
 /// 가리키는 것까지 따라가 사전을 얻는다.
-fn dict<'a>(document: &'a Document, of: &'a Dictionary, key: &[u8]) -> Option<&'a Dictionary> {
+pub(super) fn dict<'a>(document: &'a Document, of: &'a Dictionary, key: &[u8]) -> Option<&'a Dictionary> {
     document.dereference(of.get(key).ok()?).ok()?.1.as_dict().ok()
 }
 
-fn array<'a>(document: &'a Document, of: &'a Dictionary, key: &[u8]) -> Option<&'a Vec<Object>> {
+pub(super) fn array<'a>(document: &'a Document, of: &'a Dictionary, key: &[u8]) -> Option<&'a Vec<Object>> {
     document.dereference(of.get(key).ok()?).ok()?.1.as_array().ok()
 }
 
@@ -216,7 +263,7 @@ fn places(document: &Document) -> HashMap<Vec<u8>, Object> {
 }
 
 /// 이름으로 가리킨 링크와 목차를 자리로 바꾼다.
-fn name_to_place(document: &mut Document) {
+pub(super) fn name_to_place(document: &mut Document) {
     let places = places(document);
     if places.is_empty() {
         return;
@@ -240,14 +287,43 @@ fn name_to_place(document: &mut Document) {
     document.objects.values_mut().for_each(|object| walk(object, &mut fix));
 }
 
+/// 쪽이 위에서 물려받는 것을 쪽마다 적는다. 다른 자리로 옮겨도 크기와 방향이 그대로다.
+pub(super) fn settle(document: &mut Document, pages: &[ObjectId]) {
+    for &page in pages {
+        let found = INHERITED.map(|key| inherited(document, page, key));
+        let Ok(page) = document.get_dictionary_mut(page) else { continue };
+        for (key, value) in INHERITED.into_iter().zip(found) {
+            match value {
+                Some(value) => page.set(key, value),
+                None if key == b"MediaBox" => page.set(key, vec![0.into(), 0.into(), 612.into(), 792.into()]),
+                None => {}
+            }
+        }
+    }
+}
+
+/// 목차의 줄들을 `parent` 아래에 차례대로 잇는다.
+pub(super) fn chain(document: &mut Document, lines: &[ObjectId], parent: ObjectId) {
+    for (at, id) in lines.iter().enumerate() {
+        let Ok(line) = document.get_dictionary_mut(*id) else { continue };
+        line.set("Parent", parent);
+        for (key, beside) in [("Prev", at.checked_sub(1)), ("Next", Some(at + 1))] {
+            match beside.and_then(|at| lines.get(at)) {
+                Some(beside) => line.set(key, *beside),
+                None => drop(line.remove(key.as_bytes())),
+            }
+        }
+    }
+}
+
 /// 이어 붙이는 중인 문서
-struct Merged {
+pub(super) struct Merged {
     document: Document,
     root: ObjectId,
     /// 파일마다 하나씩인 쪽 묶음
     parts: Vec<Object>,
     pages: usize,
-    /// 파일마다 하나씩인 목차의 줄
+    /// 목차와 그 맨 윗줄. 이름을 준 파일마다 한 줄씩이다
     outlines: ObjectId,
     chapters: Vec<ObjectId>,
     fields: Vec<Object>,
@@ -269,7 +345,7 @@ struct Layers {
 }
 
 impl Merged {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let mut document = Document::with_version("1.5");
         let (root, outlines) = (document.new_object_id(), document.new_object_id());
         Self {
@@ -287,21 +363,23 @@ impl Merged {
         }
     }
 
-    fn add(&mut self, mut document: Document, title: &str) {
+    /// 모아 둔 사진으로 한 쪽을 만든다.
+    fn add_sheet(&mut self, sheet: &mut Vec<(Photo, String)>, per: usize, has_titles: bool) {
+        if sheet.is_empty() {
+            return;
+        }
+        let (photos, mut names): (Vec<_>, Vec<_>) = std::mem::take(sheet).into_iter().unzip();
+        names.dedup();
+        self.add(photos::page(photos, per), has_titles.then(|| names.join(", ")));
+    }
+
+    /// 문서를 뒤에 잇는다. `title`을 주면 목차에 그 줄을 더하고, 문서의 목차를 그 아래에 둔다.
+    pub(super) fn add(&mut self, mut document: Document, title: Option<String>) {
         name_to_place(&mut document);
         let pages: Vec<ObjectId> = document.page_iter().collect();
+        settle(&mut document, &pages);
         for &page in &pages {
-            let found = INHERITED.map(|key| inherited(&document, page, key));
             if let Ok(page) = document.get_dictionary_mut(page) {
-                for (key, value) in INHERITED.into_iter().zip(found) {
-                    match value {
-                        Some(value) => page.set(key, value),
-                        None if key == b"MediaBox" => {
-                            page.set(key, vec![0.into(), 0.into(), 612.into(), 792.into()]);
-                        }
-                        None => {}
-                    }
-                }
                 page.remove(b"StructParents");
             }
         }
@@ -357,25 +435,22 @@ impl Merged {
         ids
     }
 
-    /// 파일 이름을 목차의 한 줄로 넣고, 원래 목차를 그 아래에 둔다.
-    fn add_chapter(&mut self, catalog: &Dictionary, title: &str, first: ObjectId) {
-        let chapter = self.document.new_object_id();
-        let mut line = dictionary! {
-            "Title" => text_string(title), "Parent" => self.outlines,
-            "Dest" => vec![first.into(), "Fit".into()],
-        };
+    /// 목차를 잇는다.
+    fn add_chapter(&mut self, catalog: &Dictionary, title: Option<String>, first: ObjectId) {
         let tops =
             dict(&self.document, catalog, b"Outlines").map(|root| lines(&self.document, root)).unwrap_or_default();
+        let Some(title) = title else {
+            self.chapters.extend(tops);
+            return;
+        };
+        let chapter = self.document.new_object_id();
+        let mut line = dictionary! { "Title" => text_string(&title), "Dest" => vec![first.into(), "Fit".into()] };
         if let (Some(&from), Some(&to)) = (tops.first(), tops.last()) {
             line.set("First", from);
             line.set("Last", to);
             // 접어 둔다. 음수는 펼치면 보일 줄의 수다.
             line.set("Count", -(tops.len() as i64));
-            for top in tops {
-                if let Ok(top) = self.document.get_dictionary_mut(top) {
-                    top.set("Parent", chapter);
-                }
-            }
+            chain(&mut self.document, &tops, chapter);
         }
         self.document.objects.insert(chapter, line.into());
         self.chapters.push(chapter);
@@ -477,22 +552,28 @@ impl Merged {
         self.layers.locked.extend(locked);
     }
 
+    /// `to`에 적고, 적은 것을 다시 읽어 빠진 쪽이 없는지 본다.
+    pub(super) fn write(self, to: &Path) -> Result<()> {
+        let pages = self.pages;
+        let mut document = self.finish();
+        let mut out = BufWriter::new(File::create(to)?);
+        document.save_modern(&mut out)?;
+        out.flush()?;
+        out.get_ref().sync_all()?;
+        drop(document);
+        if !Document::load(to).is_ok_and(|made| made.page_iter().count() == pages) {
+            return Err(AppError::other("만든 문서가 온전하지 않아 남기지 않았습니다"));
+        }
+        Ok(())
+    }
+
     fn finish(self) -> Document {
         let Self { mut document, root, parts, pages, outlines, chapters, fields, form, mut attached, layers, .. } =
             self;
         document
             .objects
             .insert(root, dictionary! { "Type" => "Pages", "Kids" => parts, "Count" => pages as i64 }.into());
-        for (at, chapter) in chapters.iter().enumerate() {
-            if let Ok(line) = document.get_dictionary_mut(*chapter) {
-                if let Some(before) = at.checked_sub(1) {
-                    line.set("Prev", chapters[before]);
-                }
-                if let Some(next) = chapters.get(at + 1) {
-                    line.set("Next", *next);
-                }
-            }
-        }
+        chain(&mut document, &chapters, outlines);
         let mut catalog = dictionary! { "Type" => "Catalog", "Pages" => root };
         if let (Some(&first), Some(&last)) = (chapters.first(), chapters.last()) {
             document.objects.insert(
@@ -556,8 +637,8 @@ fn inherited(document: &Document, page: ObjectId, key: &[u8]) -> Option<Object> 
     None
 }
 
-/// 목차의 맨 윗줄들
-fn lines(document: &Document, root: &Dictionary) -> Vec<ObjectId> {
+/// `root` 바로 아래에 있는 목차의 줄들
+pub(super) fn lines(document: &Document, root: &Dictionary) -> Vec<ObjectId> {
     let mut found = BTreeMap::new();
     let mut next = root.get(b"First").and_then(Object::as_reference).ok();
     while let Some(id) = next {
@@ -578,16 +659,17 @@ fn lines(document: &Document, root: &Dictionary) -> Vec<ObjectId> {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use crate::convert::picture::tests::sample;
     use lopdf::{EncryptionState, EncryptionVersion};
 
     /// 쪽마다 제 글을 적은 문서. 크기와 돌린 방향은 쪽이 아니라 위에 적는다.
-    struct Book {
-        document: Document,
-        pages: Vec<ObjectId>,
+    pub struct Book {
+        pub document: Document,
+        pub pages: Vec<ObjectId>,
         root: ObjectId,
     }
 
-    fn book(texts: &[&str]) -> Book {
+    pub fn book(texts: &[&str]) -> Book {
         let mut document = Document::with_version("1.4");
         let tree = document.new_object_id();
         let font =
@@ -628,11 +710,15 @@ pub mod tests {
     }
 
     impl Book {
-        fn catalog(&mut self) -> &mut Dictionary {
+        pub fn root(&self) -> ObjectId {
+            self.root
+        }
+
+        pub fn catalog(&mut self) -> &mut Dictionary {
             self.document.get_dictionary_mut(self.root).unwrap()
         }
 
-        fn save(&mut self, dir: &Path, name: &str) -> PathBuf {
+        pub fn save(&mut self, dir: &Path, name: &str) -> PathBuf {
             let path = dir.join(name);
             self.document.save(&path).unwrap();
             path
@@ -640,16 +726,20 @@ pub mod tests {
     }
 
     fn join(dir: &Path, files: &[PathBuf]) -> (Document, Vec<(PathBuf, AppError)>) {
+        join_with(dir, files, &[], 1)
+    }
+
+    fn join_with(dir: &Path, files: &[PathBuf], turns: &[u8], per: usize) -> (Document, Vec<(PathBuf, AppError)>) {
         let to = dir.join("합침");
-        let failed = merge(files, &to, &mut |_, _| true).unwrap();
+        let failed = merge(files, turns, per, &to, &mut |_, _| true).unwrap();
         (if failed.is_empty() { Document::load(&to).unwrap() } else { Document::new() }, failed)
     }
 
-    fn text(document: &Document, page: u32) -> String {
+    pub fn text(document: &Document, page: u32) -> String {
         document.extract_text(&[page]).unwrap().trim().to_string()
     }
 
-    fn title(line: &Dictionary) -> String {
+    pub fn title(line: &Dictionary) -> String {
         lopdf::decode_text_string(line.get(b"Title").unwrap()).unwrap()
     }
 
@@ -715,7 +805,7 @@ pub mod tests {
         assert!(lines_of(&made, chapters[1]).is_empty());
     }
 
-    fn lines_of<'a>(document: &'a Document, root: &Dictionary) -> Vec<&'a Dictionary> {
+    pub fn lines_of<'a>(document: &'a Document, root: &Dictionary) -> Vec<&'a Dictionary> {
         lines(document, root).into_iter().map(|id| document.get_dictionary(id).unwrap()).collect()
     }
 
@@ -870,7 +960,7 @@ pub mod tests {
         assert_eq!((off.len(), name.as_str().unwrap()), (1, &b"hidden"[..]));
     }
 
-    fn lock(book: &mut Book, user: &str, permissions: Permissions) {
+    pub fn lock(book: &mut Book, user: &str, permissions: Permissions) {
         book.document
             .trailer
             .set("ID", vec![Object::string_literal("1234567890123456"), Object::string_literal("1234567890123456")]);
@@ -940,12 +1030,71 @@ pub mod tests {
         assert_eq!(broken("/Count 2", "/Count 2"), None);
     }
 
+    /// 사진을 쪽마다 몇 장 놓았는지. PDF에서 온 쪽은 0이다
+    fn photos_on(document: &Document) -> Vec<usize> {
+        let on = |page| {
+            let list = dict(document, document.get_dictionary(page).unwrap(), b"Resources").unwrap();
+            dict(document, list, b"XObject").map_or(0, Dictionary::len)
+        };
+        document.page_iter().map(on).collect()
+    }
+
+    #[test]
+    fn photos_and_documents_go_in_one_file_in_the_given_order() {
+        let tmp = tempfile::tempdir().unwrap();
+        let photo = |name: &str| {
+            let path = tmp.path().join(name);
+            std::fs::write(&path, sample(80, 40)).unwrap();
+            path
+        };
+        let files = [
+            photo("앞면.png"),
+            photo("뒷면.png"),
+            photo("통장.png"),
+            book(&["one", "two"]).save(tmp.path(), "신청서.PDF"),
+            photo("도장.png"),
+        ];
+        let titles = |made: &Document| -> Vec<String> {
+            let root = dict(made, made.catalog().unwrap(), b"Outlines");
+            root.map(|root| lines_of(made, root).into_iter().map(title).collect()).unwrap_or_default()
+        };
+        // PDF를 만나면 덜 찬 쪽도 거기에서 끝난다.
+        let (made, failed) = join_with(tmp.path(), &files, &[], 2);
+        assert!(failed.is_empty(), "{failed:?}");
+        assert_eq!(photos_on(&made), [2, 1, 0, 0, 1]);
+        assert_eq!(titles(&made), ["앞면, 뒷면", "통장", "신청서", "도장"]);
+        let (made, _) = join(tmp.path(), &files);
+        assert_eq!(photos_on(&made), [1, 1, 1, 0, 0, 1]);
+        // 사진뿐이면 이름만 늘어선 목차를 만들지 않는다.
+        let (made, _) = join_with(tmp.path(), &files[..3], &[0, 1], 4);
+        assert_eq!((photos_on(&made), titles(&made)), (vec![3], Vec::new()));
+    }
+
+    #[test]
+    fn a_photo_that_cannot_be_read_is_named_and_nothing_is_made() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (good, fake) = (tmp.path().join("사진.png"), tmp.path().join("가짜.png"));
+        std::fs::write(&good, sample(8, 8)).unwrap();
+        std::fs::write(&fake, b"not a picture").unwrap();
+        let files = [good.clone(), fake, good, tmp.path().join("없음.png"), tmp.path().join("없음.pdf")];
+        let (_, failed) = join_with(tmp.path(), &files, &[], 2);
+        let failed: Vec<_> = failed.iter().map(|(path, error)| (paths::file_name(path), error.code)).collect();
+        let expected = [
+            ("가짜.png", ErrorCode::Unsupported),
+            ("없음.png", ErrorCode::NotFound),
+            ("없음.pdf", ErrorCode::NotFound),
+        ];
+        assert_eq!(failed, expected.map(|(name, code)| (name.to_string(), code)));
+        assert!(!tmp.path().join("합침").exists());
+    }
+
     #[test]
     fn stops_when_told() {
         let tmp = tempfile::tempdir().unwrap();
         let files = [book(&["one"]).save(tmp.path(), "가.pdf"), book(&["two"]).save(tmp.path(), "나.pdf")];
         let to = tmp.path().join("합침");
-        assert_eq!(merge(&files, &to, &mut |index, _| index == 0).unwrap_err().code, ErrorCode::Cancelled);
+        let stopped = merge(&files, &[], 1, &to, &mut |index, _| index == 0).unwrap_err();
+        assert_eq!(stopped.code, ErrorCode::Cancelled);
         assert!(!to.exists());
     }
 }

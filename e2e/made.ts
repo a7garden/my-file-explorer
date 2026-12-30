@@ -7,6 +7,9 @@ import { crc32, deflateSync } from 'node:zlib';
 /** 3초짜리 160 × 90 영상. 소리는 없다. mp4는 특허가 걸린 형식이라 리눅스의 크로미엄에서는 나오지 않는다. */
 export const video = (ext: 'webm' | 'mp4' = 'webm') => readFileSync(join(import.meta.dirname, `files/walk.${ext}`));
 
+/** 암호 없이 열리지만 인쇄만 허락한 세 쪽짜리 PDF */
+export const sealed = () => readFileSync(join(import.meta.dirname, 'files/sealed.pdf'));
+
 interface PdfOptions {
   /** 목차의 제목과 쪽. 0부터 센다. */
   outline?: [title: string, page: number][];

@@ -310,7 +310,7 @@ body:has(.ghost) { background: none; }
 .entry:not(:first-child), .entry-pair { margin-top: var(--s-12); }
 /* 켜면 나오는 칸. 앞머리를 켠 것의 이름에 맞춘다. */
 .under { padding: var(--s-4) 0 0 calc(16px + var(--s-12)); }
-.entry-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--s-12); }
+.entry-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); align-items: start; gap: var(--s-12); }
 .entry-pair > .entry { margin-top: 0; }
 /* 짝이 없는 마지막 칸은 한 줄을 다 쓴다. */
 .entry-pair > .entry:last-child:nth-child(odd) { grid-column: 1 / -1; }
@@ -436,11 +436,48 @@ body:has(.ghost) { background: none; }
 .renames > li > :first-child:not(:only-child) { color: var(--text-secondary); }
 .renames > li > svg { color: var(--text-tertiary); }
 .renames > .note { margin: 0; padding: 4px var(--s-12); }
-.order { max-height: min(15rem, 32vh); margin: 0; overflow: hidden auto; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-md); list-style: none; cursor: grab; touch-action: none; }
+/* 다섯 줄이 보인다. */
+.order { max-height: min(calc(5 * 48px + 10px), 40vh); margin: 0; overflow: hidden auto; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-md); list-style: none; cursor: grab; touch-action: none; }
 .order[data-held] { cursor: grabbing; }
-.order > li { display: flex; align-items: center; gap: var(--s-4); min-height: var(--h-control); padding: 0 4px 0 var(--s-8); border-radius: var(--radius-sm); }
+.order > li { display: flex; align-items: center; gap: var(--s-4); min-height: 48px; padding: 0 4px 0 var(--s-8); border-radius: var(--radius-sm); }
+.turned { flex: none; width: 40px; height: 40px; margin-right: 4px; transition: rotate var(--t-move) var(--ease); }
 .order > li > small { flex: none; min-width: 1.75em; color: var(--text-tertiary); font-size: var(--f-12); font-variant-numeric: tabular-nums; }
 .order > li > .name { flex: 1; }
 .order > li:hover { background: var(--bg-hover); }
 .order > li[data-held] { background: var(--accent-soft); }
 .order[data-held] > li:not([data-held]) { background: none; }
+.order + .setting { margin-top: var(--s-8); }
+
+/* 쪽을 고르는 창. 두 줄 남짓 보인다. */
+.leaves { height: min(26rem, 44vh); overflow: hidden auto; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-subtle); }
+.leaves[data-empty] { display: grid; place-content: center; padding: var(--s-16); color: var(--text-secondary); text-align: center; word-break: keep-all; }
+.leaves > div { position: relative; }
+.leaves > div > div { position: absolute; inset-inline: 6px; display: grid; grid-template-columns: repeat(var(--columns), 1fr); }
+.leaf { position: relative; display: grid; justify-items: center; gap: 4px; justify-self: center; border-radius: var(--radius-xs); }
+.leaf > .check { position: absolute; top: 4px; right: 4px; }
+.leaf > small { color: var(--text-secondary); font-size: var(--f-11); font-variant-numeric: tabular-nums; }
+.leaf:hover > .thumb-paper { outline-color: var(--text-tertiary); }
+.leaf[aria-checked="true"] > .thumb-paper { outline: 2px solid var(--accent); }
+.leaf[aria-checked="true"] > small { color: var(--text-primary); font-weight: 600; }
+
+/* 한 번에 만들 폴더. 이름을 바로 고칠 수 있고, 가리킨 줄에만 버튼이 나온다. 여덟 줄이 보인다. */
+.branches { max-height: min(calc(8 * var(--h-control) + 10px), 40vh); margin: 0; overflow: hidden auto; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-md); list-style: none; }
+.branches > li { display: flex; align-items: center; gap: var(--s-4); min-height: var(--h-control); padding: 0 4px 0 calc(var(--s-8) + var(--depth, 0) * 20px); border-radius: var(--radius-sm); }
+.branches > li:is(:hover, :focus-within) { background: var(--bg-hover); }
+.branches > li > svg { flex: none; color: var(--text-secondary); }
+.branches > li > input { flex: 1; min-width: 4rem; text-overflow: ellipsis; height: calc(4px + 2rem); padding: 0 4px; border: 0; background: none; color: inherit; outline: none; }
+.branches > li > input::placeholder { color: var(--text-tertiary); }
+.branches > li > input[aria-invalid="true"] { color: var(--danger); }
+.branches > li > .icon-button { opacity: 0; }
+.branches > li:is(:hover, :focus-within) > .icon-button { opacity: 1; }
+
+/* 단축키 안내. 굴리지 않고 한눈에 보게 넓게 펴고, 좁으면 줄이 줄어든다. */
+.dialog:has(.guide) { width: min(960px, calc(100vw - 32px)); }
+.guide { columns: 26rem 3; column-gap: var(--s-32); }
+.guide > section { break-inside: avoid; padding-bottom: var(--s-12); }
+.guide h3 { margin-top: 0; }
+.guide dl { margin: 0; }
+.guide dl > div { display: flex; align-items: center; justify-content: space-between; gap: var(--s-12); min-height: calc(6px + 2rem); }
+.guide dl > div + div { border-top: 1px solid var(--border); }
+.guide dd { display: flex; flex: none; gap: 4px; margin: 0; }
+.guide kbd { padding: 1px 6px; border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--bg-subtle); color: var(--text-secondary); font: inherit; font-size: var(--f-12); white-space: nowrap; }

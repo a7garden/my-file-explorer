@@ -135,7 +135,8 @@ const VERB: Record<Job['kind'], [doing: string, done: string, failed: string]> =
   tidy: ['정리 중', '정리했습니다', '정리하지 못했습니다'],
   clean: ['비우는 중', '비웠습니다', '비우지 못했습니다'],
   convert: ['변환 중', '변환했습니다', '변환하지 못했습니다'],
-  merge: ['합치는 중', '합쳤습니다', '합치지 못했습니다'],
+  merge: ['PDF로 만드는 중', '만들었습니다', 'PDF를 만들지 못했습니다'],
+  extract: ['쪽을 빼내는 중', '만들었습니다', '쪽을 빼내지 못했습니다'],
 };
 
 /** 되돌리기와 다시 실행은 무엇을 했는지 이름 대신 일로 말한다. 디스크 정리는 여러 곳의 것을 한꺼번에 비워서 부를 이름이 없다. */
@@ -168,10 +169,10 @@ export function doing(job: Job): [what: string, doing: string] {
 /** 디스크 정리에서 찾은 뒤에 바뀐 것뿐인지. 일부러 지우지 않은 것이다. */
 export const isLeftAlone = (job: Job) => job.kind === 'clean' && job.failures.every(({ error }) => error.code === 'verifyFailed');
 
-/** 다 하지 못한 일의 제목. ‘3개를 복사하지 못했습니다’. 하나라도 읽지 못하면 만들지 않으므로, 묶고 압축하고 합치는 일은 개수를 세지 않는다. */
+/** 다 하지 못한 일의 제목. ‘3개를 복사하지 못했습니다’. 하나라도 읽지 못하면 만들지 않으므로, 파일 하나를 만드는 일은 개수를 세지 않는다. */
 export function notDone(job: Job): string {
   const failed = isLeftAlone(job) ? '그대로 두었습니다' : VERB[job.kind][2];
-  return ['bundle', 'pack', 'merge'].includes(job.kind) ? failed : `${count(job.failures.length)}개를 ${failed}`;
+  return ['bundle', 'pack', 'merge', 'extract'].includes(job.kind) ? failed : `${count(job.failures.length)}개를 ${failed}`;
 }
 
 /** 다른 곳을 가리키는 링크는 푼 자리 밖을 건드릴 수 있어 zip에 넣지도, 풀지도 않는다. */
@@ -191,7 +192,8 @@ export function finished(job: Job): string {
   if (['copy', 'move', 'unpack', 'takeOut'].includes(job.kind) && !job.results.length && !job.links) return '바뀐 것이 없습니다';
   if (job.kind === 'tidy') return `‘${brief(job.firstName)}’ 폴더를 ${verb}`;
   const without = job.links ? ` · ${linksText(job.links)}` : '';
-  const isOne = ['bundle', 'pack', 'merge'].includes(job.kind) || (job.kind === 'convert' && job.count === 1);
+  if (job.kind === 'merge' || job.kind === 'extract') return `${quoted(brief(nameOf(job.results[0] ?? '')), object)} ${verb}`;
+  const isOne = ['bundle', 'pack'].includes(job.kind) || (job.kind === 'convert' && job.count === 1);
   if (isOne) return `${quoted(brief(nameOf(job.results[0] ?? '')), toward)} ${verb}${without}`;
   const what = job.count === 1 ? `‘${brief(job.firstName)}’` : `${count(job.count)}개`;
   if (job.kind === 'unpack') return `${what}의 ${verb}${without}`;

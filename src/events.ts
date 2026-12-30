@@ -72,7 +72,7 @@ function finishJobs(jobs: Job[]) {
     if (job.phase === 'done' || job.filesDone > 0 || job.kind !== 'copy') {
       const undoes = canUndo && job.phase === 'done' ? { label: '실행 취소', run: undo, undoes: job.id } : undefined;
       // 묶은 파일은 보통 프로젝트 폴더의 바깥에 생기고, 압축은 다른 폴더에 풀기도 한다. 보이지 않으면 거기로 데려다준다.
-      const goes = ['bundle', 'unpack', 'takeOut', 'pack', 'convert', 'merge'].includes(job.kind) && job.results.length > 0 && !isInView(job);
+      const goes = ['bundle', 'unpack', 'takeOut', 'pack', 'convert', 'merge', 'extract'].includes(job.kind) && job.results.length > 0 && !isInView(job);
       notify(finished(job), goes ? { label: '폴더에서 보기', run: () => showResults(job) } : undoes);
     }
     selectResults(job);

@@ -436,6 +436,19 @@ export type FileBrief = { path: string, name: string, isDir: boolean, size: numb
 export type FolderSize = { id: number, bytes: number, files: number, folders: number, done: boolean, };
 
 /**
+ * 폴더 안에 든 폴더들의 이름
+ */
+export type FolderTree = { 
+/**
+ * 안쪽 폴더는 `계약/견적서`처럼 적는다
+ */
+folders: Array<string>, 
+/**
+ * 너무 많아서 일부만 적었는지
+ */
+isCut: boolean, };
+
+/**
  * 폴더 하나를 보여 주는 방식
  */
 export type FolderView = { mode: ViewMode, sort: SortKey, descending: boolean, group: SortKey | null, columns: Array<Column>, };
@@ -490,7 +503,7 @@ build: BuildProgress | null,
  */
 cleaned: Cleaned | null, };
 
-export type JobKind = "copy" | "move" | "trash" | "delete" | "restore" | "undo" | "redo" | "build" | "bundle" | "unpack" | "takeOut" | "pack" | "tidy" | "clean" | "convert" | "merge";
+export type JobKind = "copy" | "move" | "trash" | "delete" | "restore" | "undo" | "redo" | "build" | "bundle" | "unpack" | "takeOut" | "pack" | "tidy" | "clean" | "convert" | "merge" | "extract";
 
 export type JobPhase = "preparing" | "needsDecision" | "waiting" | "running" | "paused" | "disconnected" | "diskFull" | "done" | "cancelled";
 
@@ -713,7 +726,11 @@ sideWidth: number, panelWidth: number,
 /**
  * 목록으로 볼 때와 아이콘으로 볼 때 마지막에 고른 모양. 다른 보기에 다녀와도 그 모양으로 돌아온다
  */
-listMode: ViewMode, iconMode: ViewMode, };
+listMode: ViewMode, iconMode: ViewMode, 
+/**
+ * 프로젝트 폴더를 만들 때 안에 함께 만들 폴더. 안쪽 폴더는 `계약/견적서`처럼 적는다
+ */
+projectFolders: Array<string>, };
 
 /**
  * 엑셀 파일에 든 시트 하나

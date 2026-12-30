@@ -15,8 +15,9 @@ use explorer_core::{
     listing::{self, to_path, to_place},
     model::{
         Address, AddressKind, Asked, Boot, ButtonArea, Connection, ConnectionDraft, CoreEvent, Decision, Entry,
-        FolderSize, FolderView, FrequentFolder, ListingPart, LoginDraft, NewTemplate, Programs, RecentItem, Renaming,
-        Resolved, SearchProgress, Settings, ShortcutTarget, SurveyView, TrashEntry, ViewChange, VisitedFolder,
+        FolderSize, FolderTree, FolderView, FrequentFolder, ListingPart, LoginDraft, NewTemplate, Programs, RecentItem,
+        Renaming, Resolved, SearchProgress, Settings, ShortcutTarget, SurveyView, TrashEntry, ViewChange,
+        VisitedFolder,
     },
     ops::{
         self,
@@ -810,6 +811,18 @@ fn new_folder_with(app: Shared, paths: Vec<String>, dir: String) -> Result<Strin
     Ok(paths::display(&app.engine.new_folder_with(&list, &dir)?))
 }
 
+/// `name` 폴더와 그 안의 폴더들을 한 번에 만든다. 안쪽 폴더는 `계약/견적서`처럼 적는다.
+#[tauri::command]
+fn new_folders(app: Shared, dir: String, name: String, inside: Vec<String>) -> Result<String> {
+    Ok(paths::display(&app.engine.new_folders(&change_dir_anywhere(&app, &dir)?, &name, &inside)?))
+}
+
+/// 폴더 안에 든 폴더들의 이름. 같은 구성으로 새 폴더를 만들 때 쓴다.
+#[tauri::command]
+fn folder_tree(app: Shared, path: String) -> Result<FolderTree> {
+    ops::folder_tree(&reach(&app, &path)?)
+}
+
 #[tauri::command]
 fn new_file(app: Shared, dir: String, ext: String) -> Result<String> {
     Ok(paths::display(&app.engine.new_file(&change_dir_anywhere(&app, &dir)?, &ext)?))
@@ -1174,7 +1187,7 @@ fn apart<R: Runtime>(
     /// 나중에 부른 것이 이겨야 하는 일. 모두 금방 끝나므로 한 스레드에서 부른 차례대로 한다.
     const IN_TURN: [&str; 5] = ["save_tabs", "watch", "set_settings", "set_view", "set_every_view"];
     /// 되돌릴 수 있는 일. 부르는 대로 적어 두어서, 바로 이어서 되돌리면 이것이 끝나기를 기다린다.
-    const UNDOABLE: [&str; 17] = [
+    const UNDOABLE: [&str; 18] = [
         "transfer",
         "send_shelf",
         "paste",
@@ -1185,6 +1198,7 @@ fn apart<R: Runtime>(
         "rename_many",
         "new_folder",
         "new_folder_with",
+        "new_folders",
         "new_file",
         "bundle",
         "unpack",
@@ -1292,6 +1306,8 @@ fn all<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
         plan_names,
         new_folder,
         new_folder_with,
+        new_folders,
+        folder_tree,
         new_file,
         new_shortcut,
         new_templates,
@@ -1363,6 +1379,7 @@ fn all<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
         convert::convert_pictures,
         convert::plan_merge,
         convert::merge_pdfs,
+        convert::extract_pages,
         tidy::tidy_look,
         tidy::tidy_details,
         tidy::tidy_same,

@@ -21,6 +21,7 @@ import type {
   Decision,
   Encoding,
   Entry,
+  FolderTree,
   FolderView,
   FrequentFolder,
   LoginDraft,
@@ -236,6 +237,10 @@ export const host = {
   newFolder: (dir: string, admin: boolean) => ask<string>('new_folder', { dir, admin }),
   /** `paths`를 모두 넣은 새 폴더를 `dir`에 만든다. */
   newFolderWith: (paths: string[], dir: string) => ask<string>('new_folder_with', { paths, dir }),
+  /** `name` 폴더와 그 안의 폴더들을 한 번에 만든다. 안쪽 폴더는 `계약/견적서`처럼 적는다. */
+  newFolders: (dir: string, name: string, inside: string[]) => ask<string>('new_folders', { dir, name, inside }),
+  /** 폴더 안에 든 폴더들의 이름 */
+  folderTree: (path: string) => ask<FolderTree>('folder_tree', { path }),
   newFile: (dir: string, ext: string) => ask<string>('new_file', { dir, ext }),
   newShortcut: (dir: string) => ask<void>('new_shortcut', { dir }),
   newTemplates: () => invoke<NewTemplate[]>('new_templates'),
@@ -278,12 +283,17 @@ export const host = {
   planPack: (paths: string[], dest: string | null) => ask<PackPlan>('plan_pack', { paths, dest }),
   pack: (paths: string[], dest: string, name: string, password: string | null) => ask<void>('pack', { paths, dest, name, password }),
 
-  // 사진 변환과 PDF 합치기
+  // 사진 변환, PDF로 묶기, PDF 쪽 빼내기
   /** `dest`가 없으면 원본의 옆이다. */
   convertPictures: (paths: string[], format: PictureFormat, longest: number | null, dest: string | null) =>
     ask<void>('convert_pictures', { paths, format, longest, dest }),
   planMerge: (paths: string[], dest: string | null) => ask<PackPlan>('plan_merge', { paths, dest }),
-  mergePdfs: (paths: string[], dest: string, name: string) => ask<void>('merge_pdfs', { paths, dest, name }),
+  /** 사진은 `turns`만큼 오른쪽으로 돌려 한 쪽에 `per`장씩 놓는다. */
+  mergePdfs: (paths: string[], turns: number[], per: number, dest: string, name: string) =>
+    ask<void>('merge_pdfs', { paths, turns, per, dest, name }),
+  /** 쪽은 1부터 센다. `auto`는 사람이 적지 않은 이름이라는 뜻이다. 그런 이름이 이미 있으면 번호를 붙인다. */
+  extractPages: (path: string, pages: number[], dest: string, name: string, auto: boolean) =>
+    ask<void>('extract_pages', { path, pages, dest, name, auto }),
 
   // 휴지통
   trashEntries: () => invoke<TrashEntry[]>('trash_entries'),

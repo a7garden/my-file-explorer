@@ -14,10 +14,13 @@ import { Cancel, Dialog, Scrim } from './Dialog';
 import { Failures } from './Failures';
 import { checkFolder, FolderPicker } from './FolderPicker';
 import { LoginDialog } from './LoginDialog';
+import { NewFolders } from './NewFolders';
 import { Notices } from './Notices';
+import { PagesDialog } from './PagesDialog';
 import { RenameMany } from './RenameMany';
 import { AskServer, AskUpload } from './ServerDialogs';
 import { SettingsDialog } from './SettingsDialog';
+import { ShortcutGuide } from './ShortcutGuide';
 import { PackDialog, Unlock } from './ZipDialogs';
 import { Installing } from '../Update';
 import { Button } from '../parts';
@@ -95,6 +98,12 @@ function One({ dialog }: { dialog: Open }) {
       return <ConvertDialog paths={dialog.paths} />;
     case 'merge':
       return <MergeDialog {...dialog} />;
+    case 'extract':
+      return <PagesDialog {...dialog} />;
+    case 'newFolders':
+      return <NewFolders {...dialog} />;
+    case 'shortcuts':
+      return <ShortcutGuide />;
     case 'settings':
       return <SettingsDialog start={dialog.tab} />;
     case 'closing':

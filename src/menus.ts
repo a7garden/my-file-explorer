@@ -8,7 +8,8 @@
 import {
   AppWindow, Archive, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, ArrowUpDown, BrushCleaning, Calculator, CalendarDays, ChartBarDecreasing, Check, ChevronDown,
   ChevronsDownUp, ChevronsUpDown, ChevronUp, ClipboardPaste, Columns2, Combine, Compass, Copy, CopyPlus, Download, ExternalLink,
-  FileSymlink, FilePlus, FolderArchive, FolderInput, FolderOpen, FolderOutput, FolderPlus, FolderSearch, Group, History, Image, ImageDown, Inbox, LayoutGrid, Link, ListChecks, Network,
+  FileOutput, FileSymlink, FilePlus, FolderArchive, FolderInput, FolderOpen, FolderOutput, FolderPlus, FolderSearch, FolderTree, Group, History, Image, ImageDown, Inbox, Keyboard, LayoutGrid, Link,
+  ListChecks, Network,
   PanelRightClose, Pencil, Pin, PinOff, Plus, RefreshCw, RotateCcw, Rows3, Ruler, ScanSearch, Scissors, Search, Settings2, Shapes, ShieldCheck, SlidersHorizontal,
   Package, PackageOpen, ScrollText, Smartphone, SquareArrowOutUpRight, SquareTerminal, Star, StarOff, Store, Trash2, Undo2, Unplug, WandSparkles, X, Ellipsis, Eye, EyeOff, ZoomIn, ZoomOut,
 } from 'lucide-react';
@@ -18,13 +19,13 @@ import type {
   TrashEntry, ViewMode,
 } from './bindings/core';
 import { build, planBundle } from './build';
-import { askMerge } from './convert';
+import { askMerge, askPages } from './convert';
 import { CHOICES, conditionOf, isAsking, isSame, read, withCondition } from './lib/asked';
 import { host } from './lib/host';
 import { toward } from './lib/format';
 import { isProgram, isShortcut, isArchive, isPhoto, kindOf } from './lib/kinds';
 import { drawer, handy, menu, type Maybe, type MenuEntry, type MenuItem } from './lib/menu';
-import { extOf, isLinux, nameOf, onServer, parentOf, samePath, serverOf, volumeOf } from './lib/paths';
+import { extOf, isLinux, onServer, parentOf, samePath, serverOf, volumeOf } from './lib/paths';
 import { hasPreview } from './lib/preview';
 import { GOALS, KINDS } from './lib/projects';
 import { directionOf, SORT_KEYS, startsDescending } from './lib/views';
@@ -178,14 +179,25 @@ const packItem = (paths: string[]): MenuItem | false => !isPackedIn(paths) && !i
   label: '압축하기', icon: FolderArchive, also: ['압축 파일 만들기', 'zip'], run: () => void askPack(paths),
 };
 
-/** 고른 것이 모두 사진이거나 모두 PDF일 때만 나온다. */
-const remakeItem = (paths: string[]): MenuItem | false => !isPackedIn(paths) && !isFar(paths) && (
-  paths.every((path) => isPhoto(nameOf(path))) ? {
-    label: '사진 변환', icon: ImageDown, also: ['jpg', 'png', '크기 줄이기', 'heic', '사진 줄이기'], run: () => openDialog({ kind: 'convert', paths }),
-  } : paths.length > 1 && paths.every((path) => extOf(nameOf(path)) === 'pdf') && {
-    label: 'PDF 합치기', icon: Combine, also: ['pdf 병합', '하나로'], run: () => void askMerge(paths),
+/** 고른 것이 사진이나 PDF뿐일 때 나온다. 섞어 골랐으면 PDF 하나로 묶는 것만 할 수 있다. */
+function remakeItems(entries: Entry[]): MenuItem[] {
+  const paths = entries.map(({ path }) => path);
+  const photos = entries.filter(({ name, isDir }) => !isDir && isPhoto(name)).length;
+  const papers = entries.filter(({ name, isDir }) => !isDir && extOf(name) === 'pdf').length;
+  if (photos + papers < entries.length || isPackedIn(paths) || isFar(paths)) return [];
+  if (!photos) {
+    return [papers > 1
+      ? { label: 'PDF 합치기', icon: Combine, also: ['pdf 병합', '하나로'], run: () => void askMerge(entries) }
+      : { label: 'PDF 쪽 빼내기', icon: FileOutput, also: ['pdf 나누기', 'pdf 분할', '페이지 추출'], run: () => void askPages(entries[0]!) }];
   }
-);
+  const bundle = {
+    label: photos + papers > 1 ? 'PDF로 묶기' : 'PDF로 만들기', icon: Combine, also: ['사진 pdf', 'pdf 만들기', 'pdf 합치기', '스캔', '하나로'],
+    run: () => void askMerge(entries),
+  };
+  return papers ? [bundle] : [{
+    label: '사진 변환', icon: ImageDown, also: ['jpg', 'png', '크기 줄이기', 'heic', '사진 줄이기'], run: () => openDialog({ kind: 'convert', paths }),
+  }, bundle];
+}
 
 /** 즐겨찾기와 최근에 옮긴 폴더가 먼저 나온다. 압축 파일 안의 것은 꺼내기만 하고, 그때는 압축 파일이 있는 폴더가 맨 먼저다. */
 export async function elsewhere(paths: string[]): Promise<MenuItem | false> {
@@ -252,6 +264,14 @@ const wrapItem = (paths: string[]): MenuItem | false => !locked(paths) && {
   label: '고른 것으로 새 폴더', icon: FolderInput, keys: 'Ctrl+G', run: () => void act.newFolderWith(paths),
 };
 
+/** 안에 든 폴더들만 똑같이 만든다. 옆에 만들므로, 그 자리에 만들 수 있을 때만 나온다. */
+const likeItem = ({ path, name }: Entry): MenuItem | false => {
+  const dir = parentOf(path);
+  return dir !== null && !act.isSealed(dir) && !isFar([path]) && {
+    label: '같은 구성으로 새 폴더', icon: FolderTree, also: ['폴더 구조 복사', '빈 폴더 복사'], run: () => void act.askLike(path, name, dir),
+  };
+};
+
 const trashItem = (paths: string[]): MenuItem | false => !locked(paths) && {
   label: paths.some(isRemote) ? '삭제' : '휴지통으로 이동', short: '삭제', icon: Trash2, keys: 'Delete', run: () => act.trashFiles(paths),
 };
@@ -313,7 +333,7 @@ async function fileMenu(pane: Pane, entry: Entry, at: At | null) {
     core().onWindows && program?.others,
     tabs.isScattered(pane) && { label: '들어 있는 폴더 열기', icon: FolderOpen, run: () => act.revealIn(pane.id, entry.path) },
     '-',
-    download(paths), ...rest, send, remakeItem(paths), !isArchive(entry.name) && packItem(paths),
+    download(paths), ...rest, send, ...remakeItems([entry]), !isArchive(entry.name) && packItem(paths),
     '-',
     copyPath(paths), properties(paths), windowsMenu(pane, at),
   );
@@ -326,7 +346,7 @@ async function folderMenu(pane: Pane, entry: Entry, at: At | null) {
   if (place.kind === 'trash') return placeMenu(place);
   // 트리에서는 그 안을 바로 보고 있으므로 거기에 새로 만들 수도 있다.
   const node = shownList(pane.id)?.nodes?.get(entry.path);
-  const [project, send] = await Promise.all([findProject(entry.path), sendItems(paths, wrapItem(paths))]);
+  const [project, send] = await Promise.all([findProject(entry.path), sendItems(paths, wrapItem(paths), likeItem(entry))]);
   const { top, rest } = basics(pane, paths);
   return menu(
     ...top,
@@ -368,7 +388,7 @@ async function manyMenu(pane: Pane, entries: Entry[], at: At | null) {
     '-',
     // 여러 개를 골랐을 때 가장 쓸모 있는 일이라 서랍에 넣지 않는다.
     wrapItem(paths), tidyChosen(pane, entries),
-    download(paths), ...rest, await sendItems(paths), entries.every((entry) => !entry.isDir) && remakeItem(paths), packItem(paths),
+    download(paths), ...rest, await sendItems(paths), ...remakeItems(entries), packItem(paths),
     '-',
     copyPath(paths), properties(paths), windowsMenu(pane, at),
   );
@@ -470,6 +490,7 @@ async function newItems(dir: string): Promise<MenuItem | false> {
     label: '새로 만들기', icon: FilePlus,
     items: menu(
       { label: '폴더', icon: FolderPlus, keys: 'Ctrl+Shift+N', run: () => void act.newFolder(dir) },
+      { label: '프로젝트 폴더', icon: FolderTree, also: ['폴더 여러 개', '폴더 구성'], run: () => act.askProjectFolders(dir) },
       core().onWindows && !onServer(dir) && { label: '바로 가기', icon: FileSymlink, run: () => act.newShortcut(dir) },
       '-',
       ...kinds.map(({ ext, name }): MenuItem => ({
@@ -604,6 +625,7 @@ async function moreItems(pane: Pane, jump?: MenuItem): Promise<MenuEntry[]> {
       { label: '모든 창 닫기', icon: X, run: () => void tabs.closeWindow(true) },
     ),
     '-',
+    { label: '단축키 안내', icon: Keyboard, keys: 'F1', also: ['도움말', '키보드'], run: () => openDialog({ kind: 'shortcuts' }) },
     { label: '설정', icon: Settings2, run: () => openDialog({ kind: 'settings' }) },
   );
 }
