@@ -122,8 +122,12 @@ test('Alt+숫자로 열고, 자주 여는 폴더는 홈에서 제안한다', asy
   }
   await app.side('홈').click();
   const card = app.page.locator('.folder-card').filter({ hasText: '자료' });
-  await card.getByRole('button', { name: '즐겨찾기 등록' }).click();
+  const add = card.getByRole('button', { name: '즐겨찾기 등록', pressed: false });
+  await add.click();
   await expect(app.side('자료')).toBeVisible();
+  await card.getByRole('button', { name: '즐겨찾기 해제', pressed: true }).click();
+  await expect(app.side('자료')).toHaveCount(0);
+  await expect(add).toBeVisible();
 });
 
 test('즐겨찾기를 모두 빼면 홈에서 등록을 권한다', async ({ app }) => {
