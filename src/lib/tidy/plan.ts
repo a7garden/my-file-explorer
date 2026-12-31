@@ -99,6 +99,8 @@ export interface Change {
 }
 
 export interface Plan {
+  /** 따른 정리법. ‘하던 대로’였으면 있던 폴더를 보고 정한 것 */
+  split: Split;
   style: Style;
   scope: Scope;
   /** 파일의 번호 차례대로 */
@@ -119,8 +121,6 @@ export interface Plan {
   /** 규칙마다 바뀌는 수 */
   counts: Partial<Record<Rule, number>>;
   steps: TidyPlan;
-  /** 실제로 따른 정리법. ‘이 폴더 관례’가 아니면 고른 것과 같음 */
-  chosen: Split;
 }
 
 const lower = (name: string) => name.normalize('NFC').toLowerCase();
@@ -246,8 +246,6 @@ class Draft {
   private readonly tops: number[];
   private readonly holders: Set<number>;
   private readonly titles = new Map<string, Title>();
-  /** ‘이 폴더 관례’가 있던 폴더를 보고 따른 정리법 */
-  private chosen: Split = 'auto';
   /** 폴더마다 안에서 쓰는 이름. 넣을 수 없는 폴더와 곧 바뀔 이름은 null */
   private readonly used = new Map<string, Map<string, string | null>>();
   /** 여기에 넣지 않으면 비어서 없어질 폴더의 열쇠. 이 이름은 다른 폴더가 써도 됨 */
@@ -515,9 +513,7 @@ class Draft {
     const movable = (item: Item) => !item.left && !this.outside.has(item) && !this.placeByHand(item) && !(this.out.size && isWithin(this.out, this.pathOf(item)));
     // 짝이 있는 것은 앞장서는 파일이 가는 대로 감
     const old: Known = { spots: known, at: new Map(known.map((spot) => [spot.path, spot])), homeOf: homesIn(known) };
-    const split = this.wish.split === 'habit' ? conventionOf(known) : this.wish.split;
-    this.chosen = split;
-    const settled = (item: Item) => this.isSettled(item.lead ? this.items[item.lead.at]! : item, old, split);
+    const settled = (item: Item) => this.isSettled(item.lead ? this.items[item.lead.at]! : item, old);
     const loose = this.items.filter((item) => movable(item) && (item.file.folder === 0 || (this.scope === 'all' && !settled(item))));
     const loosened = new Set(loose);
     const stays = new Map<string, Item[]>();
@@ -623,12 +619,13 @@ class Draft {
   }
 
   /** 하위 폴더에 든 것도 꺼낼 때, 이미 맞는 자리에 있어서 두는 것 */
-  private isSettled(item: Item, known: Known, split: Split): boolean {
+  private isSettled(item: Item, known: Known): boolean {
     const home = this.homeOf(item);
     const spot = known.at.get(this.keys[this.tops[item.file.folder]!]!);
     if (!spot || spot.vague || this.hint.loose.has(item.at)) return false;
     // 이전 버전은 새것이 있는 폴더를 따라간 것. 이름만 보면 다른 폴더가 맞을 수 있음
     if (this.asked('older').length && home !== spot.path && isOlderFolder(this.spots[item.file.folder]!.label, '')) return true;
+    const { split } = this.wish;
     // 뜻이 같은 폴더는 많이 든 쪽으로 합침. 그 안에 폴더를 또 나눠 두었으면 나눈 대로 둠
     const isBest = (test: (spot: Spot) => boolean) => home !== spot.path || known.spots.find((one) => !one.vague && test(one)) === spot;
     const day = this.dayOf(item);
@@ -1008,9 +1005,9 @@ class Draft {
       else if (by && by !== 'hand' && by !== 'nested' && name !== was) add(by);
     });
     return {
-      style: this.style, scope: this.scope, items: this.items, outside: new Set([...this.outside].map(({ at }) => at)),
+      split: this.wish.split, style: this.style, scope: this.scope, items: this.items, outside: new Set([...this.outside].map(({ at }) => at)),
       unpicked: new Set([...this.unpicked].map(({ at }) => at)),
-      places, homes: this.keys, changes, counts, steps, chosen: this.chosen,
+      places, homes: this.keys, changes, counts, steps,
     };
   }
 }
@@ -1063,8 +1060,9 @@ function nestedNow({ look }: Facts, { off, hand, only }: Wish): Set<number> {
 const isSameStyle = (a: Style, b: Style) => a.shape === b.shape && a.place === b.place && a.gap === b.gap && a.inner === b.inner;
 
 export function plan(facts: Facts, asked: Wish): Plan {
+  const split = asked.split === 'habit' ? conventionOf(facts.look) : asked.split;
   // 이름을 그대로 두기로 했으면 고른 짜임도, 붙일 날짜도 쓰지 않음
-  const wish: Wish = isStill(asked.off) ? { ...asked, forms: [], stamp: false } : asked;
+  const wish: Wish = { ...asked, split, ...(isStill(asked.off) && { forms: [], stamp: false }) };
   let style = styleIn(itemsOf(facts.look), wish);
   for (let turn = 0; turn < 4; turn += 1) {
     const made = drafted(facts, wish, style);

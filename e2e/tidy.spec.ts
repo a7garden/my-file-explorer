@@ -404,6 +404,17 @@ test('정리하기를 잇달아 눌러도 한 번만 정리한다', async ({ pag
   await expect(page.locator('.tidy')).toHaveCount(0);
 });
 
+test('하던 대로 정리하면 나눠 온 방법을 이어 가고, 그 정리법을 적어 둔다', async ({ page }) => {
+  await tidyOf(page, { tidy_look: () => lookOf(['임대 계약서.pdf', '주간 회의록.hwp', '하늘상사 영수증.pdf'], ['계약서', '회의록']), tidy: () => null });
+  await page.getByRole('button', { name: '정리법, 알아서' }).click();
+  await page.getByRole('radio', { name: /^하던 대로/ }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: '정리법, 하던 대로' })).toBeVisible();
+  await expect.poll(() => names(page, '영수증')).toEqual(['하늘상사 영수증.pdf']);
+  await page.getByRole('button', { name: '이대로 정리하기' }).click();
+  await expect.poll(async () => (await calls(page, 'set_tidy_wish')).map((args) => JSON.parse((args as { wish: string }).wish).split)).toEqual(['use']);
+});
+
 test('바뀔 이름을 손으로 고치고, 뺄 것은 빼고, 마음이 바뀌면 처음 제안으로 돌아간다', async ({ app }) => {
   mess(app);
   await app.start();

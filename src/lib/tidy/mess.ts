@@ -66,7 +66,7 @@ export function messy(seed: number, mixed = false): Tree {
   return all;
 }
 
-/** 씨앗마다 폴더 하나를 두 번 정리해 봄. 잃는 파일이 없고, 두 번째에는 바꿀 것이 없어야 함 */
+/** 씨앗마다 폴더 하나를 두 번 정리해 봄. 잃는 파일이 없고, 따른 정리법으로 다시 열면 바꿀 것이 없어야 함 */
 export function tidyTwice(from: number, to: number, wishes: Partial<Wish>[], mixed = false) {
   for (let seed = from; seed <= to; seed += 1) {
     const more = wishes[seed % wishes.length]!;
@@ -83,7 +83,7 @@ export function tidyTwice(from: number, to: number, wishes: Partial<Wish>[], mix
     }
     for (const { item, name, why } of first.changes.values()) if (name !== item.file.name && !why.length) throw fail(`까닭이 없다: ${name}`);
     if (filesIn(after) !== filesIn(before) - first.steps.copies.length) throw fail('잃은 파일이 있다', after);
-    const { steps } = plan(factsOf(after, name), wish(more));
+    const { steps } = plan(factsOf(after, name), wish({ ...more, split: first.split }));
     if (Object.values(steps).flat().length) throw fail(`두 번째에 ${JSON.stringify(steps)}`, after);
   }
 }

@@ -13,7 +13,7 @@ const DATED: Partial<Wish> = { style: { shape: 'dash', place: 'front', gap: ' ' 
 
 test('정리법마다 다른 짜임으로 두 번 정리해도 바꿀 것이 없다', () => {
   // 낱말의 차례가 뒤섞인 이름으로 봄
-  const others: [Split, Partial<Wish>][] = [['auto', {}], ['use', {}], ['section', {}], ['topic', DATED], ['month', DATED], ['event', {}], ['topic', { forms: ['kind', 'pad'] }], ['year', { ...DATED, asks: OLDER }]];
+  const others: [Split, Partial<Wish>][] = [['auto', {}], ['habit', {}], ['use', {}], ['section', {}], ['topic', DATED], ['month', DATED], ['event', {}], ['topic', { forms: ['kind', 'pad'] }], ['year', { ...DATED, asks: OLDER }]];
   const ways = [...others.flatMap(([split, more]) => (['here', 'names', 'all'] as const).map((scope) => way(split, { ...more, scope }))), way('topic', { ...DATED, off: ['gap', 'copy'] }), way('event', { off: ['camera'], scope: 'all' })];
   tidyTwice(1001, 1600, ways, true);
   // ‘카페하루’ 폴더로 모으면서 이름은 ‘카페 하루’로 띄어 쓰던 곳들

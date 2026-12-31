@@ -492,11 +492,12 @@ test('정리법을 바꾸면 거기에 맞는 이름의 짜임까지 함께 바�
 });
 
 test('정리법은 누구나 쓸 만한 몇 가지만 보여 준다', () => {
-  const shown = (list: string[], now: Split = 'auto') => waysFor(plan(factsOf(tree(list)), wish()).items, now).map((split) => WAYS[split].label);
-  const always = ['알아서', '이 폴더 관례', '문서 종류별', '프로젝트별', '월별', '연도별', '파일 형식별'];
+  const shown = (list: string[], now: Split = 'auto') => waysFor(factsOf(tree(list)).look, now).map((split) => WAYS[split].label);
+  const always = ['알아서', '문서 종류별', '프로젝트별', '월별', '연도별', '파일 형식별'];
   expect(shown(['메모.txt'])).toEqual([...always, '이름만 맞추기']);
-  // 말로 부탁한 것은 고른 동안에만 보이고, ‘찍은 날끼리’는 사진이 많을 때만 보임
+  // 말로 부탁한 것은 고른 동안에만, ‘하던 대로’는 나눠 온 방법이 뚜렷할 때만, ‘찍은 날끼리’는 사진이 많을 때만 보임
   expect(shown(['메모.txt'], 'topic')).toContain('주제별');
+  expect(shown(['계약서/', '회의록/', '메모.txt'])).toEqual(['알아서', '하던 대로', ...always.slice(1), '이름만 맞추기']);
   expect(shown(Array.from({ length: 20 }, (_, n) => `IMG_${1000 + n}.JPG`))).toEqual([...always, '찍은 날끼리', '이름만 맞추기']);
 });
 
