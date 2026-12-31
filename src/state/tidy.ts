@@ -190,8 +190,8 @@ export async function applyTidy(paneId: string, root: string) {
   applying.add(key);
   try {
     await host.tidy(root, made.steps);
-    // 다음에 이 폴더를 정리할 때 다시 고르지 않아도 됨. 적어 두지 못했어도 정리는 된 것
-    if (!wish.only) void host.setTidyWish(root, packed(wish)).catch(() => {});
+    // 다음에 다시 고르지 않아도 되게, 실제로 따른 방법을 적어 둠. 적어 두지 못했어도 정리는 된 것
+    if (!wish.only) void host.setTidyWish(root, packed({ ...wish, split: made.chosen })).catch(() => {});
     endTidy(paneId, true);
   } catch (error) {
     report(error);

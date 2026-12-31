@@ -16,6 +16,7 @@ interface Way {
 /** 고르는 곳에 놓는 차례대로 */
 export const WAYS: Record<Split, Way> = {
   auto: { label: '알아서', folders: '있던 폴더에 넣고, 모이는 것만 새 폴더로', forms: [] },
+  habit: { label: '이 폴더 관례', folders: '이 폴더가 나눠 온 방법대로', forms: [] },
   use: { label: '문서 종류별', folders: '계약서, 회의록, 보고서처럼', forms: [] },
   section: { label: '프로젝트별', folders: '이름 맨 앞에 적은 프로젝트마다', forms: ['lead'] },
   topic: { label: '주제별', folders: '이름에 되풀이되는 말마다', forms: [] },
