@@ -454,7 +454,7 @@ export function sample(change: Partial<Boot> = {}, answers: Answers = {}): Core 
       return { default: name ? { id: name, name } : null, others: [{ id: 'n', name: '메모장' }, { id: 'v', name: 'Visual Studio Code' }] };
     },
     move_targets: () => ['D:\\백업', `${SITE}\\코드`],
-    new_templates: () => [{ ext: '.txt', name: '텍스트 문서' }, { ext: '.hwp', name: '한글 문서' }, { ext: '.docx', name: 'Microsoft Word 문서' }],
+    new_templates: () => [{ ext: '.txt', name: '텍스트 문서' }, { ext: '.md', name: '마크다운 문서' }, { ext: '.hwp', name: '한글 문서' }, { ext: '.docx', name: 'Microsoft Word 문서' }],
     survey_look: ({ dir }: { dir: string }) => surveyOf(dir),
     tidy_look: () => untidyOf(),
     tidy_details: ({ paths }: { paths: string[] }): TidyDetail[] => paths.map((path) => ({ taken: null, filmed: null, title: path === '문서1.docx' ? LONG : null, lead: null })),

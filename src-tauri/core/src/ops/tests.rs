@@ -987,6 +987,10 @@ fn new_items_get_free_names() {
     assert_eq!(names(lab.engine.new_folder(&lab.path("C"), None).unwrap()), "새 폴더");
     assert_eq!(names(lab.engine.new_folder(&lab.path("C"), None).unwrap()), "새 폴더 (2)");
     assert_eq!(names(lab.engine.new_file(&lab.path("C"), ".txt").unwrap()), "새 텍스트 문서.txt");
+    let markdown = lab.engine.new_file(&lab.path("C"), ".MD").unwrap();
+    assert_eq!(fs::read(&markdown).unwrap(), b"");
+    assert_eq!(names(markdown), "새 마크다운 문서.md");
+    lab.undo();
     lab.undo();
     lab.undo();
     assert_eq!(lab.tree("C"), ["새 폴더/"]);

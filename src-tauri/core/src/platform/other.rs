@@ -440,7 +440,7 @@ pub fn shortcut_target(_path: &Path) -> Option<ShortcutTarget> {
 }
 
 pub fn new_templates() -> Vec<NewTemplate> {
-    vec![NewTemplate { ext: ".txt".into(), name: "텍스트 문서".into() }]
+    super::empty_templates()
 }
 
 pub fn create_from_template(_ext: &str, to: &Path) -> Result<()> {
