@@ -330,9 +330,11 @@ fn shortcuts_lead_to_their_target() {
 }
 
 #[test]
-fn text_documents_can_always_be_made() {
+fn empty_documents_can_always_be_made() {
     let templates = new_templates();
     assert_eq!((templates[0].ext.as_str(), templates[0].name.as_str()), (".txt", "텍스트 문서"));
+    assert_eq!((templates[1].ext.as_str(), templates[1].name.as_str()), (".md", "마크다운 문서"));
+    assert!(!templates[2..].iter().any(|t| t.ext.eq_ignore_ascii_case(".md") || t.name == "마크다운 문서"));
     let (_tmp, root) = lab();
     create_from_template(".TXT", &root.join("새 텍스트 문서.txt")).unwrap();
     assert_eq!(fs::read(root.join("새 텍스트 문서.txt")).unwrap(), b"");
