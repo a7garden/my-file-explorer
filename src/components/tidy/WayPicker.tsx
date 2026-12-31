@@ -3,6 +3,7 @@
 import { ChevronDown } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { useEffect, useReducer, useRef, useState } from 'react';
+import { useSoftWidth } from '../../lib/motion';
 import { DEEP_SAYS } from '../../lib/tidy/ask';
 import type { Facts } from '../../lib/tidy/plan';
 import { WAYS, waysFor, withWay } from '../../lib/tidy/ways';
@@ -14,12 +15,13 @@ import { Picks } from './Picks';
 export function WayPicker({ tidying: { root, wish, read }, facts }: { tidying: Tidying; facts: Facts }) {
   const [open, setOpen] = useState(false);
   const { label } = WAYS[wish.split];
+  const wide = useSoftWidth<HTMLButtonElement>(label);
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   useEffect(() => (read === 1 ? foresee(facts, wish, waysFor(facts.look, wish.split), redraw) : undefined), [facts, wish, read]);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
-        <button type="button" className="tidy-drop" aria-label={`정리법, ${label}`}><small>정리법</small>{label}<ChevronDown size={14} strokeWidth={1.5} /></button>
+        <button ref={wide} type="button" className="tidy-drop" aria-label={`정리법, ${label}`}><small>정리법</small>{label}<ChevronDown size={14} strokeWidth={1.5} /></button>
       </Popover.Trigger>
       <Popover.Portal><Ways root={root} wish={wish} facts={facts} shut={() => setOpen(false)} /></Popover.Portal>
     </Popover.Root>

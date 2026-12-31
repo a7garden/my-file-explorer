@@ -19,6 +19,7 @@ import { showResults } from './build';
 import { Ghost } from './components/Ghost';
 import { forgetDrag, listenOutsideDrops, wasDrag } from './drag';
 import { catchUp, listenToCore } from './events';
+import { askVisited } from './goals';
 import { listenToKeys } from './keys';
 import { appWindow, host } from './lib/host';
 import { broughtText } from './lib/messages';
@@ -72,6 +73,7 @@ async function start() {
   requestIdleCallback(() => {
     setStage();
     askAhead();
+    void askVisited();
     checkShelf();
   }, { timeout: 2000 });
   // 새 버전이라는 것보다 내 파일이 어디 있는지를 먼저 알림

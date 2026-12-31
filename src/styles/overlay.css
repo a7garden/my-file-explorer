@@ -169,8 +169,8 @@
 .shelf-open > b { min-width: 1.2rem; margin: 0 2px 0 var(--s-8); font-weight: 600; font-variant-numeric: tabular-nums; }
 .shelf-open > svg:last-child { transition: rotate var(--t-move) var(--ease); }
 .shelf-open[data-state="open"] > svg:last-child { rotate: 180deg; }
-.slip { display: grid; grid-template-columns: 1fr; transition: grid-template-columns var(--t-move) var(--ease), opacity var(--t-move) var(--ease); }
-.slip[data-shut] { grid-template-columns: 0fr; opacity: 0; }
+.slip { display: grid; grid-template-columns: 1fr; transition: grid-template-columns var(--t-move) var(--ease), opacity var(--t-move) var(--ease), visibility var(--t-move); }
+.slip[data-shut] { visibility: hidden; grid-template-columns: 0fr; opacity: 0; }
 .slip > span { min-width: 0; overflow: clip; overflow-clip-margin: 2px; }
 .slip > span > span { display: flex; align-items: center; gap: 4px; width: max-content; }
 .shelf-open .slip > span > span { padding-left: var(--s-8); }
@@ -236,6 +236,8 @@
 .job[data-full] > small { min-width: 0; }
 .job > div:last-child { display: flex; flex: none; align-items: center; margin-left: auto; }
 .job .button { min-height: 24px; padding: 0 var(--s-8); font-size: var(--f-12); white-space: nowrap; }
+/* ‘외 1건’과 ‘접기’의 너비가 같음 */
+.job .slip .button { min-width: calc(16px + 3.6rem); }
 .job[data-build] { min-height: calc(12px + 3.4rem); }
 .build-text { flex: 1 1 0; min-width: 0; line-height: 1.7rem; }
 .build-text > p { display: flex; gap: 0.4em; min-width: 0; font-weight: 500; font-size: var(--f-12); }

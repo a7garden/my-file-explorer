@@ -7,7 +7,7 @@ import { pick } from './menus';
 import { cleanOf, HOME, LONG, LONGS, sample, SITE } from './sample';
 import { job } from './scenes';
 import { connect, settled } from './shim';
-import { row } from './windows';
+import { row, side } from './windows';
 
 /** 본보기 자료로 폴더나 홈 열기. 한 장면만 번쩍이는 것도 보려고 시계는 멈추지 않음 */
 async function open(page: Page, folder?: string, answers: Parameters<typeof sample>[1] = {}) {
@@ -375,4 +375,173 @@ test('이름으로 가기에서 결과가 줄어 막대가 없어져도 오른�
   await expect.poll(() => barred(page, '.jump-list'), '몇 개만 남으면 막대가 없다').toBe(false);
   await calm(page);
   expect(await end()).toBe(before);
+});
+
+/** `parts`에 맞는 것들의 자리. 이름이나 적힌 글로 알아보고, 글이 바뀌는 것이면(`byTurn`) 몇 번째인지로 알아봄 */
+const spotsOf = (parts: string, byTurn = false) => `() => [...document.querySelectorAll('${parts}')].map((one, i) => {
+  const { x, y } = one.getBoundingClientRect();
+  return { what: ${byTurn ? "i + 1 + '번째'" : "one.getAttribute('aria-label') ?? one.textContent"}, x, y };
+})` as never as () => Spot[];
+
+test('홈과 폴더, 휴지통을 오가도 찾는 칸은 제자리에 있다', async ({ page }) => {
+  await open(page, SITE);
+  const search = page.getByRole('search');
+  const place = await search.boundingBox();
+  for (const [name, label] of [['홈', '파일과 폴더 찾기'], ['휴지통', '휴지통에서 찾기'], ['다운로드', '이 폴더에서 찾기']] as const) {
+    await side(page, name).click();
+    await expect(search.getByRole('textbox', { name: label })).toBeVisible();
+    expect(await search.boundingBox(), name).toEqual(place);
+  }
+});
+
+test('안쪽 폴더로 들어가도 경로의 앞 이름은 흐려지지 않고, 별은 새 자리까지 미끄러진다', async ({ page }) => {
+  // 나온 폴더가 골라져 패널이 나와도 경로가 다 들어가는 너비
+  await page.setViewportSize({ width: 1700, height: 800 });
+  await open(page, SITE);
+  const names = page.locator('.pane .crumbs > button');
+  const first = (await names.first().textContent())!;
+  await slowly(page);
+  const look = `(${spotsOf('.pane .crumbs > button, .pane .star')})()`;
+  const eye = `() => {
+    const name = document.querySelector('.pane .crumbs > button');
+    return { spots: ${look}, first: name.textContent === '${first}' ? Number(getComputedStyle(name).opacity) : 0 };
+  }`;
+  for (const [what, act, last] of [['상위 폴더', 'Alt+ArrowUp', 'Projects'], ['안쪽 폴더', 'Alt+ArrowLeft', '홈페이지 리뉴얼']] as const) {
+    const seen = await film(page, eye as never as () => { spots: Spot[]; first: number }, async () => {
+      await page.keyboard.press(act);
+      await expect(names.last()).toHaveText(last);
+    });
+    expect(Math.min(...seen.map(({ seen }) => seen.first)), `${what}: 앞 이름의 진하기`).toBe(1);
+    expect(jumps(seen.map(({ t, seen }) => ({ t, seen: seen.spots }))), what).toEqual([]);
+  }
+});
+
+test('이름으로 가기를 처음 열어도, 첫 장면에 나온 목록이 바뀌지 않는다', async ({ page }) => {
+  await open(page, SITE);
+  await calm(page);
+  // 한가할 때 미리 읽는 것들이 끝날 때까지
+  await page.evaluate(() => new Promise((done) => requestIdleCallback(() => setTimeout(done, 50))));
+  const seen = await film(page, () => [...document.querySelectorAll('.jump-row > .cut:first-of-type')].map((one) => one.textContent).join(), () => page.keyboard.press('Control+k'));
+  expect(kinds(seen.map(({ seen }) => seen).filter(Boolean)), '나온 목록').toHaveLength(1);
+});
+
+test('다른 작업이 들어오고 끝나도, 진행 막대의 남은 시간은 한 번에 뛰지 않는다', async ({ page }) => {
+  const core = await open(page, SITE);
+  const tell = (...jobs: ReturnType<typeof job>[]) => core.emit({ type: 'jobs', data: jobs });
+  const [mine, other] = [job({ id: 1 }), job({ id: 2, firstName: '회의록.docx' })];
+  tell(mine);
+  await expect(page.locator('.jobs')).toBeVisible();
+  await slowly(page);
+  const rest = page.getByRole('button', { name: '외 1건' });
+  const steps = {
+    들어오기: async () => {
+      tell(mine, other);
+      await expect(rest).toBeVisible();
+    },
+    펼치기: () => rest.click(),
+    접기: () => page.getByRole('button', { name: '접기', exact: true }).click(),
+    끝나기: async () => {
+      tell(mine);
+      await expect(rest).toBeHidden();
+    },
+  };
+  for (const [what, act] of Object.entries(steps)) expect(jumps(await film(page, spotsOf('.jobs > .job > small'), act)), what).toEqual([]);
+});
+
+test('다음 문서를 여는 프로그램의 이름이 길거나 짧아도, 찾는 칸과 더보기는 한 번에 뛰지 않는다', async ({ page }) => {
+  await open(page, LONGS);
+  await row(page, `${LONG}.js`).click();
+  await page.keyboard.press('Space');
+  await expect(shown(page)).toBeVisible({ timeout: 15_000 });
+  await slowly(page);
+  const button = page.locator('.preview .open-with > .button').first();
+  for (const key of ['ArrowDown', 'ArrowUp']) {
+    const before = (await button.textContent())!;
+    const seen = await film(page, spotsOf('.preview > .toolbar > :is(.search, [aria-label="더보기"])'), async () => {
+      await page.keyboard.press(key);
+      await expect(button).not.toHaveText(before);
+    });
+    expect(jumps(seen), key).toEqual([]);
+  }
+});
+
+test('엑셀에서 여러 칸을 고르고 풀 때, 배율 버튼은 한 번에 뛰지 않는다', async ({ page }) => {
+  await open(page, LONGS);
+  await row(page, `${LONG}.xlsx`).click();
+  await page.keyboard.press('Space');
+  const pill = page.getByRole('toolbar', { name: '고른 칸과 배율' });
+  await expect(pill).toBeVisible({ timeout: 15_000 });
+  await slowly(page);
+  const eye = spotsOf('.pill > :is([aria-label="축소"], [aria-label="확대"])');
+  const on = await film(page, eye, async () => {
+    await page.keyboard.press('Control+a');
+    await expect(pill).toContainText('합계');
+  });
+  const off = await film(page, eye, async () => {
+    await page.keyboard.press('ArrowDown');
+    await expect(pill).not.toContainText('합계');
+  });
+  expect([...jumps(on), ...jumps(off)]).toEqual([]);
+});
+
+test('그림을 확대해 배율의 글자가 바뀌어도, 확대와 축소 버튼은 제자리에 있다', async ({ page }) => {
+  await open(page, LONGS);
+  await row(page, `${LONG}.jpg`).click();
+  await page.keyboard.press('Space');
+  const pill = page.getByRole('toolbar', { name: '배율' });
+  await expect(pill).toContainText('화면에 맞춤');
+  await calm(page);
+  const places = () => Promise.all(['축소', '확대'].map((name) => pill.getByRole('button', { name }).boundingBox()));
+  const before = await places();
+  await page.keyboard.press('+');
+  await expect(pill).toContainText('%');
+  await calm(page);
+  expect(await places()).toEqual(before);
+});
+
+test('폴더 정리에서 정리법과 이름 규칙을 바꿔도, 옆의 버튼은 한 번에 뛰지 않는다', async ({ page }) => {
+  await open(page, `${HOME}\\Downloads`);
+  await arrange(page, '폴더 정리');
+  await slowly(page);
+  for (const name of ['정리법', '이름 규칙']) {
+    await page.locator('.tidy-tools').getByRole('button', { name }).click();
+    const sheet = page.getByRole('dialog', { name });
+    await calm(page);
+    const seen = await film(page, spotsOf('.tidy-tools > *', true), () => sheet.getByRole('radio').last().click());
+    expect(jumps(seen), name).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+  }
+});
+
+test('나란히 보기를 켜고 꺼도, 위쪽 막대의 버튼과 이름은 한 번에 뛰지 않는다', async ({ page }) => {
+  await open(page, SITE);
+  await slowly(page);
+  const eye = spotsOf('.pane:not(.pane + .pane) :is(.view-open, [aria-label="상위 폴더"], [aria-label="더보기"], .crumbs > button)');
+  for (const [what, panes] of [['나란히 보기', 2], ['나란히 보기 끝내기', 1]] as const) {
+    await page.getByRole('button', { name: '더보기' }).first().click();
+    const seen = await film(page, eye, async () => {
+      await pick(page, what);
+      await expect(page.locator('.pane')).toHaveCount(panes);
+    });
+    // 창의 절반을 지나므로 빠름
+    expect(jumps(seen, 5), what).toEqual([]);
+  }
+});
+
+test('다음 문서로 넘겨 찾는 칸이 없어지고 생겨도, 미리보기의 제목은 제자리에 있다', async ({ page }) => {
+  await open(page, LONGS);
+  await row(page, `${LONG}.js`).click();
+  await page.keyboard.press('Space');
+  const preview = page.locator('.preview');
+  await expect(preview.getByRole('search')).toBeVisible();
+  await calm(page);
+  const place = async () => Math.round((await preview.getByRole('heading').first().boundingBox())!.x);
+  const before = await place();
+  for (const searches of [true, false, true]) {
+    await page.keyboard.press('ArrowDown');
+    await expect(preview.getByRole('search')).toBeVisible({ visible: searches });
+    await calm(page);
+    expect(await place()).toBe(before);
+  }
 });

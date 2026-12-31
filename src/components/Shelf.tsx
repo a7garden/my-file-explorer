@@ -2,7 +2,7 @@
 
 import { ArrowDownToLine, ChevronUp, Copy, Inbox, X } from 'lucide-react';
 import { Popover } from 'radix-ui';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as act from '../actions';
 import type { Entry, TransferMode } from '../bindings/core';
 import { wasDrag, watchDrag } from '../drag';
@@ -10,16 +10,11 @@ import { fadeAway, play, sinkAway } from '../lib/motion';
 import { parentOf } from '../lib/paths';
 import { placeName, useCore } from '../state/core';
 import { activePane, useTabs } from '../state/tabs';
-import { Button, EntryName, FileIcon, IconButton } from './parts';
+import { Button, EntryName, FileIcon, IconButton, Slip } from './parts';
 import { Sheet } from './Sheet';
 
 /** 펼쳤을 때 보여 주는 수 */
 const MOST = 200;
-
-/** 옆으로 접히는 자리. 접는 동안 안의 글자는 줄지 않고 잘려 나감 */
-const Slip = ({ open, children }: { open: boolean; children: ReactNode }) => (
-  <span className="slip" data-shut={open ? undefined : ''} inert={!open}><span><span>{children}</span></span></span>
-);
 
 /** 화면 아래의 막대. 넣을 수 있는 폴더를 보고 있지 않거나 `small`이면 수만 보임 */
 export function Shelf({ small }: { small: boolean }) {

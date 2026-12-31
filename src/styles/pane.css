@@ -48,7 +48,7 @@
   white-space: nowrap;
   transition: background var(--t-hover), opacity var(--t-move) var(--ease);
 }
-@starting-style { .pane[data-motion] .crumbs button { opacity: 0; } }
+@starting-style { .pane[data-motion] :is(.crumbs > *, .star) { opacity: 0; } }
 .crumbs button:hover { background: var(--bg-hover); }
 .crumbs button[aria-current] {
   flex: 0 1 auto;
@@ -59,7 +59,7 @@
   font-size: var(--f-14);
   font-weight: 600;
 }
-.crumbs > svg { color: var(--text-tertiary); }
+.crumbs > svg { color: var(--text-tertiary); transition: opacity var(--t-move) var(--ease); }
 .path-space { flex: 1 1 0; align-self: stretch; min-width: 0; cursor: text; }
 .path .field { margin-right: 4px; animation: appear var(--t-hover); }
 
@@ -259,5 +259,6 @@
   background: var(--bg-subtle);
 }
 .slow { animation: appear var(--t-move) 1s both; }
-.path-room { display: flex; flex: 1; align-items: center; min-width: 0; height: 100%; }
+/* 왼쪽에서 오는 이름이 앞의 버튼 위에 겹치지 않음 */
+.path-room { display: flex; flex: 1; align-items: center; min-width: 0; height: 100%; clip-path: inset(0 -100vw 0 0); }
 .crumbs .icon-button { height: var(--h-compact); }

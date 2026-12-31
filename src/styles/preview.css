@@ -23,8 +23,9 @@
 
 .preview > .toolbar { position: relative; flex: none; }
 .preview .crumbs { gap: 0; }
-.preview .crumbs > button { flex: 0 1 auto; min-width: 2rem; }
-.preview .crumbs > h1 { flex: 0 1 auto; min-width: 6rem; padding: 0 4px; font-size: var(--f-14); font-weight: 600; line-height: 1.5; }
+/* 폴더 이름의 너비는 창 너비로만 정해짐. 찾는 칸이 들고 나도 제목은 제자리 */
+.preview .crumbs > button { flex: 0 1 auto; min-width: 2rem; max-width: 16cqw; }
+.preview .crumbs > h1 { flex: 0 1000 auto; min-width: 6rem; padding: 0 4px; font-size: var(--f-14); font-weight: 600; line-height: 1.5; }
 /* 좁으면 폴더 이름을 빼서 파일 이름에 자리를 줌 */
 @container pane (width < 40rem) {
   .preview .crumbs > :is(button, svg) { display: none; }
@@ -556,3 +557,5 @@ mark { color: inherit; }
   transition: background var(--t-hover);
 }
 .pill-label:hover { background: var(--bg-hover); }
+/* ‘화면에 맞춤’과 ‘100%’의 너비가 같음 */
+.pill-label[data-wide] { min-width: calc(16px + 6.2rem); }

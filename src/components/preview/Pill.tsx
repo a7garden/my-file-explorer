@@ -1,8 +1,9 @@
-import { Minus, Plus } from 'lucide-react';
+import { Copy, Minus, Plus } from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { count } from '../../lib/format';
 import { menu } from '../../lib/menu';
-import { useRelay } from '../../lib/motion';
+import { useRelay, useSlide } from '../../lib/motion';
 import { nextZoom } from '../../lib/preview';
 import { previewed, useTabs } from '../../state/tabs';
 import { openMenu, under } from '../../state/ui';
@@ -11,6 +12,8 @@ import { IconButton } from '../parts';
 
 interface Props {
   label: string;
+  /** 막대에 적힌 말. 바뀌면 옆의 버튼이 새 자리까지 미끄러짐 */
+  says?: string[];
   children: ReactNode;
 }
 
@@ -25,8 +28,9 @@ export function Pill(props: Props) {
 /** 다음 문서의 막대가 이 안에 오면, 위에 떠 있는 것들은 내려왔다 올라가지 않음 */
 const SOON = 400;
 
-function Box({ label, children }: Props) {
+function Box({ label, says = [], children }: Props) {
   const box = useRelay<HTMLDivElement>('viewer');
+  useSlide(box, ':scope > *', 'x', says.join(), { hugs: true });
   // 문서를 다 읽으면 들어오고 다른 문서로 넘기면 나감. 그때마다 알림과 진행 막대가 비켜 줌
   const slide = useDockSlot((state) => state.slide);
   const fresh = useRef(true);
@@ -41,6 +45,24 @@ function Box({ label, children }: Props) {
   }, []);
   return <div ref={box} className="pill" data-viewer="" role="toolbar" aria-label={label}>{children}</div>;
 }
+
+interface Sums {
+  /** 숫자가 든 칸의 수 */
+  count: number;
+  sum: string;
+  average: string;
+}
+
+/** 여러 칸을 골랐을 때 적을 말. 숫자가 없으면 고른 칸의 수만 적음 */
+export const tally = (cells: number, sums: Sums | null) =>
+  (sums?.count ? [`개수 ${count(sums.count)}`, `합계 ${sums.sum}`, `평균 ${sums.average}`] : [`${count(cells)}칸 선택`]);
+
+export const Tally = ({ says, onCopy }: { says: string[]; onCopy: () => void }) => (
+  <>
+    {says.map((say, i) => <span key={i} className="pill-fact">{say}</span>)}
+    <IconButton icon={Copy} label="복사" keys="Ctrl+C" onClick={onCopy} />
+  </>
+);
 
 interface ZoomsProps {
   /** 100%일 때를 1로 한 배율 */
@@ -60,7 +82,7 @@ export function Zooms({ scale, least, most, fit, onZoom }: ZoomsProps) {
     <>
       <IconButton icon={Minus} label="축소" keys="−" disabled={scale <= least} onClick={() => onZoom(nextZoom(scale, -1, most, least))} />
       <button
-        type="button" className="pill-label" aria-haspopup="menu"
+        type="button" className="pill-label" aria-haspopup="menu" data-wide={fit && ''}
         onClick={(event) => openMenu(under(event.currentTarget), menu(
           fit && { label: fit.label, checked: fit.on, keys: 'Ctrl+0', run: () => onZoom(null) },
           '-',

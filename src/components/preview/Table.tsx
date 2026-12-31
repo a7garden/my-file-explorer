@@ -14,10 +14,9 @@ import { firstFrom, fold, forms } from '../../lib/search';
 import { columnName, columnWidths, grouped, track } from '../../lib/table';
 import { placeIn, useAsViewer, type Hits } from '../../state/preview';
 import { grow, useScale } from '../../state/scale';
-import { IconButton } from '../parts';
 import { useSize } from '../useSize';
 import { EncodingFact, Fact, Facts, TwoViews } from './Facts';
-import { Pill } from './Pill';
+import { Pill, Tally, tally } from './Pill';
 import { Source } from './Source';
 import type { ViewerProps } from './viewer';
 
@@ -429,6 +428,7 @@ function Sheet({ id, info, rows: ready, name, place, on, turn, onTrouble }: Shee
     };
   }, [block]);
 
+  const says = tally(cells, sum && { count: sum.count, sum: grouped(sum.sum), average: grouped(sum.average) });
   const copy = async (titled: boolean, what = block, said = `${count(cells)}칸을 복사했습니다`) => {
     if (!what) return;
     try {
@@ -566,16 +566,7 @@ function Sheet({ id, info, rows: ready, name, place, on, turn, onTrouble }: Shee
       {rows === 0 && <div className="empty"><p>제목만 있고 내용이 없습니다</p></div>}
       {on && sorting && <Pill label="정렬"><span className="pill-text">정렬하는 중</span></Pill>}
       {on && !sorting && cells > 1 && (
-        <Pill label="고른 칸">
-          {sum && sum.count > 0 ? (
-            <>
-              <span className="pill-fact">개수 {count(sum.count)}</span>
-              <span className="pill-fact">합계 {grouped(sum.sum)}</span>
-              <span className="pill-fact">평균 {grouped(sum.average)}</span>
-            </>
-          ) : <span className="pill-fact">{`${count(cells)}칸 선택`}</span>}
-          <IconButton icon={Copy} label="복사" keys="Ctrl+C" onClick={() => void copy(chosen!.whole === 'columns')} />
-        </Pill>
+        <Pill label="고른 칸" says={says}><Tally says={says} onCopy={() => void copy(chosen!.whole === 'columns')} /></Pill>
       )}
     </>
   );

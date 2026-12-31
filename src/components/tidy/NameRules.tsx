@@ -3,6 +3,7 @@
 import { ChevronDown } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { useState } from 'react';
+import { useSoftWidth } from '../../lib/motion';
 import { LOOK_KEYS, lookOf, LOOKS, patternOf, renaming, styled, withLook, type Look } from '../../lib/tidy/looks';
 import type { Style } from '../../lib/tidy/names';
 import { wishFor, type Tidying } from '../../state/tidy';
@@ -20,10 +21,11 @@ export function NameRules(props: RulesProps) {
   const [open, setOpen] = useState(false);
   const look = lookOf(props.tidying.wish, props.style);
   const label = look ? LOOKS[look].label : patternOf(props.style);
+  const wide = useSoftWidth<HTMLButtonElement>(label);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
-        <button type="button" className="tidy-drop" aria-label={`이름 규칙, ${label}`}><small>이름 규칙</small>{label}<ChevronDown size={14} strokeWidth={1.5} /></button>
+        <button ref={wide} type="button" className="tidy-drop" aria-label={`이름 규칙, ${label}`}><small>이름 규칙</small>{label}<ChevronDown size={14} strokeWidth={1.5} /></button>
       </Popover.Trigger>
       <Popover.Portal><Rules {...props} shut={() => setOpen(false)} /></Popover.Portal>
     </Popover.Root>
