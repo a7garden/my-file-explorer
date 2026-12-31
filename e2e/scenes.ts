@@ -1,4 +1,4 @@
-/** 겹침 검사와 눈으로 보는 비교에 함께 쓰는 화면들. 이름은 아주 길게, 상태는 여러 가지로 둔다. */
+/** 겹침 검사와 눈으로 보는 비교에 쓰는 화면들. 이름은 아주 길게 둠 */
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,7 +10,7 @@ import {
 import { item, pick } from './menus';
 import { problem, row } from './windows';
 
-/** 가장 새 버전의 바뀐 점. 진짜 적은 것이 한 줄씩 들어가는지 본다. */
+/** 가장 새 버전의 바뀐 점. 진짜 적은 것이 한 줄씩 들어가는지 봄 */
 const NEWEST = readFileSync(join(import.meta.dirname, '../CHANGELOG.md'), 'utf8').split(/^## /m)[1]!.split('\n').filter((line) => line.startsWith('- ')).join('\n');
 
 const visit = (path: string | null, kind = 'folder', open: string[] = []) =>
@@ -20,7 +20,7 @@ export const job = (more: Partial<Job>): Job => ({
   id: 1, kind: 'copy', phase: 'running', window: 'w1', count: 4, firstName: '강의 1편.mp4', dest: 'D:\\', filesDone: 1, filesTotal: 4, progress: 0.62,
   etaSecs: 20, verifying: false, conflicts: [], failures: [], results: [], build: null, cleaned: null, links: 0, ...more,
 });
-/** 빌드. `made`는 만든 파일의 이름이고, `why`는 실패한 까닭이다. */
+/** 빌드. `made`는 만든 파일의 이름이고, `why`는 실패한 까닭 */
 export const buildJob = (more: Partial<Job>, build: Partial<BuildProgress> = {}, made: string[] = [], why?: string): Job => job({
   kind: 'build', count: 1, firstName: 'budget-app', dest: null, filesDone: 0, filesTotal: 0, progress: 0, etaSecs: null,
   results: made.map((name) => `${APP}\\build\\app\\outputs\\flutter-apk\\${name}`),
@@ -37,7 +37,7 @@ const SHELF = [...entriesOf(`${HOME}\\Documents`).slice(0, 3), ...entriesOf(LONG
 
 export interface Scene {
   boot?: Partial<Boot>;
-  /** 이 명령에는 이렇게 답한다. */
+  /** 이 명령에는 이렇게 답함 */
   answers?: Record<string, (args: never) => unknown>;
   act?: (page: Page) => Promise<void>;
 }
@@ -45,7 +45,7 @@ export interface Scene {
 const open = (path: string): Partial<Boot> => ({ tabs: { folder: path } });
 /** 양옆 패널의 너비를 바꾸어 둔 것 */
 const sized = (sideWidth: number, panelWidth: number): Partial<Boot> => ({ settings: { ...SETTINGS, sideWidth, panelWidth } });
-/** 용량을 살펴보는 칸. `largest`면 큰 파일만 본다. */
+/** 용량을 살펴보는 칸. `largest`면 큰 파일만 봄 */
 const weighing = (root: string, largest = false) => {
   const pane = visit(root);
   return { ...pane, visits: [{ ...pane.visits[0]!, survey: { root, largest, order: { sort: 'size', descending: true, group: null } } }] };
@@ -63,7 +63,7 @@ const setting = async (page: Page, tab?: string) => {
 };
 const OFFICE = '\\\\FILES\\공용';
 const fail = (code: AppError['code'], path = OFFICE, message = '') => () => Promise.reject(problem(code, path, message));
-/** 두 번째 것은 이름이 아주 길고 끊겨 있다. */
+/** 두 번째 것은 이름이 아주 길고 끊겨 있음 */
 const wordy = CONNECTIONS.map((item) => (item.path === OFFICE ? { ...item, name: `${LONG} 공용 저장소`, broken: true } : item));
 const fillConnect = async (page: Page) => {
   await page.getByRole('button', { name: '주소 연결' }).click();
@@ -79,7 +79,7 @@ const asking = (question: Question) => async (page: Page) => {
 };
 const PRINT = 'SHA256:uNiVztksCsDhcc0u9e8BgrJXVGDCYf4gR9qGqVx6Z1k';
 const serving = [...CONNECTIONS, { ...SERVED, name: `${LONG} 서버` }];
-/** 이름으로 가기를 열고 적는다. 긴 이름의 파일을 골라 두어, 명령에도 그 이름이 나온다. */
+/** 이름으로 가기를 열고 적음. 긴 이름의 파일을 골라 두어, 명령에도 그 이름이 나옴 */
 const jump = (text: string, first?: string): Scene => ({
   boot: open(`${HOME}\\Documents`),
   act: async (page) => {
@@ -91,7 +91,7 @@ const jump = (text: string, first?: string): Scene => ({
   },
 });
 const view = (n: number) => async (page: Page) => page.keyboard.press(`Control+Shift+${n}`);
-/** 이름이 긴 파일을 크게 미리 본다. */
+/** 이름이 긴 파일을 크게 미리 봄 */
 const look = (ext: string, more?: (page: Page) => Promise<unknown>): Scene => ({
   boot: open(LONGS),
   act: async (page) => {
@@ -101,7 +101,7 @@ const look = (ext: string, more?: (page: Page) => Promise<unknown>): Scene => ({
     await more?.(page);
   },
 });
-/** 위쪽 막대의 ‘프로젝트’에서 고른다. */
+/** 위쪽 막대의 ‘프로젝트’에서 고름 */
 const inProject = (label: string) => async (page: Page) => {
   await page.getByRole('button', { name: '프로젝트', exact: true }).click();
   await page.locator('.menu-item', { hasText: label }).first().click();
@@ -121,14 +121,14 @@ const small = (ext: string): Scene => ({
   boot: open(LONGS),
   act: async (page) => {
     await row(page, `${LONG}.${ext}`).click();
-    // 글자가 크면 자리가 좁아서 패널이 저절로 나오지 않는다.
+    // 글자가 크면 자리가 좁아서 패널이 저절로 나오지 않음
     const narrow = await page.evaluate(() => innerWidth < 1080 * (parseFloat(getComputedStyle(document.documentElement).fontSize) / 16));
     if (narrow) await page.getByRole('button', { name: '오른쪽 패널', exact: true }).click();
     await expect(page.locator('.small-take[data-look="ready"]')).toBeVisible();
   },
 });
 
-/** 이름이 긴 파일의 메뉴에서 압축하기를 고른다. */
+/** 이름이 긴 파일의 메뉴에서 압축하기를 고름 */
 const packing = async (page: Page) => {
   await row(page, `${LONG}.jpg`).click({ button: 'right' });
   await pick(page, '압축하기');
@@ -156,7 +156,7 @@ const clean = (act?: (page: Page) => Promise<unknown>, more: Scene = {}): Scene 
     await act?.(page);
   },
 });
-/** 갈래를 펼친다. 자리가 좁으면 아래로 내려가서 누른다. */
+/** 갈래를 펼침. 자리가 좁으면 아래로 내려가서 누름 */
 const unfold = (...titles: string[]) => async (page: Page) => {
   const list = page.locator('.list[data-mode="clean"] > .scroller');
   for (const title of titles) {
@@ -240,7 +240,7 @@ export const SCENES: Record<string, Scene> = {
       ...open(KINDS), folderViews: { [KINDS.toLowerCase()]: { mode: 'columns', order: { sort: 'name', descending: false, group: 'kind' } } },
     },
     act: async (page) => {
-      // 줄의 가운데에는 ‘모두 선택’이 놓일 수 있다.
+      // 줄의 가운데에는 ‘모두 선택’이 놓일 수 있음
       await page.locator('.group[data-group] > .cut').nth(1).click();
       await page.locator('.group[data-group]').nth(3).hover();
       await expect(page.locator('[data-group-all]').nth(2)).toHaveCSS('opacity', '1');
@@ -375,7 +375,7 @@ export const SCENES: Record<string, Scene> = {
   '정리법을 고르는 중': tidy(async (page) => {
     await tidied(page);
     await page.getByRole('button', { name: /^정리법/ }).click();
-    // 정리법마다의 결과는 한가할 때 셈한다.
+    // 정리법마다의 결과는 한가할 때 셈함
     await expect(page.getByRole('radio', { name: /^월별/ })).not.toContainText('처럼');
     await page.getByRole('radio', { name: /^문서 종류별/ }).click();
     await expect(page.getByRole('radio', { name: /^문서 종류별/ })).toBeChecked();
@@ -667,7 +667,7 @@ export const SCENES: Record<string, Scene> = {
   '사진과 PDF를 묶기': { boot: open(LONGS), act: async (page) => {
     await row(page, `${LONG}.jpg`).click();
     await row(page, `${LONG}.pdf`).click({ modifiers: ['ControlOrMeta'] });
-    // 맨 아래 것은 글자가 크면 화면 밖에 있으므로 키로 가서 더한다.
+    // 맨 아래 것은 글자가 크면 화면 밖에 있으므로 키로 가서 더함
     await page.keyboard.press('Control+End');
     await page.keyboard.press('Control+Space');
     await row(page, '큰 그림.png').click({ button: 'right' });
@@ -786,7 +786,7 @@ export const SCENES: Record<string, Scene> = {
     await expect(page.locator('.thumb canvas').first()).toBeVisible();
   }),
   '미리보기 · 엑셀': look('xlsx', async (page) => {
-    // 컴퓨터가 바쁘면 표가 자판을 받기 전에 누르게 된다.
+    // 컴퓨터가 바쁘면 표가 자판을 받기 전에 누르게 됨
     await expect(async () => {
       await page.keyboard.press('Control+a');
       await expect(page.locator('.pill')).toContainText('평균', { timeout: 1_000 });
@@ -802,7 +802,7 @@ export const SCENES: Record<string, Scene> = {
   '미리보기 · 영상': look('mov'),
   '미리보기 · 열 수 없는 파일': look('psd'),
   '미리보기 · 큰 파일': { boot: open(LONGS), act: async (page) => {
-    // 글자가 크면 아래쪽에 있어 바로 보이지 않는다.
+    // 글자가 크면 아래쪽에 있어 바로 보이지 않음
     await row(page, `${LONG}.jpg`).click();
     await page.keyboard.press('End');
     await expect(row(page, '큰 그림.png')).toHaveAttribute('aria-selected', 'true');

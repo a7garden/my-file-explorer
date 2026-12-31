@@ -1,6 +1,5 @@
-//! 문서에서 글만 꺼낸다. 화면의 엔진이 모양을 그리지 못한 워드와 파워포인트 문서를 볼 때 쓴다.
-//!
-//! 글꼴, 그림, 자리는 버리고 문단과 표의 차례만 지킨다. 필드 코드처럼 문서에서 보이지 않는 글은 뺀다.
+//! 문서에서 글만 꺼냄. 화면의 엔진이 모양을 그리지 못한 워드와 파워포인트에 씀
+//! 문단과 표의 차례만 지키고, 글꼴, 그림, 자리와 보이지 않는 글은 뺌
 
 use super::{markup, text};
 use crate::{
@@ -17,7 +16,7 @@ use std::{
 };
 use zip::ZipArchive;
 
-/// 압축을 풀었을 때 이보다 큰 부분은 읽지 않는다.
+/// 압축을 풀었을 때 이보다 큰 부분은 읽지 않음
 const MOST_BYTES: u64 = 256 << 20;
 
 type Parts = Result<Vec<WordsPart>>;
@@ -133,14 +132,14 @@ fn slide(at: usize, lines: Vec<String>) -> WordsPart {
     named(format!("슬라이드 {at}"), lines)
 }
 
-/// 문단마다 한 줄. 표는 한 줄이 한 줄이 되고, 칸은 탭으로 나눈다.
+/// 문단마다 한 줄. 표는 한 줄이 한 줄이 되고, 칸은 탭으로 나눔
 pub(crate) fn paragraphs(xml: &str) -> Vec<String> {
     let mut lines = Lines::default();
     // 표 안의 표까지 몇 겹인지
     let (mut tables, mut old) = (0usize, 0usize);
     for piece in markup::pieces(xml) {
         match piece.tag.as_str() {
-            // 새 모양을 모르는 프로그램에게 주는, 같은 글이 한 번 더 들어 있다.
+            // 새 모양을 모르는 프로그램에게 주는, 같은 글이 한 번 더 들어 있음
             "fallback" => old += 1,
             "/fallback" => old = old.saturating_sub(1),
             _ if old > 0 => {}
@@ -162,7 +161,7 @@ pub(crate) fn paragraphs(xml: &str) -> Vec<String> {
     lines.all
 }
 
-/// 글이 있는 줄만 모은다.
+/// 글이 있는 줄만 모음
 #[derive(Default)]
 struct Lines {
     all: Vec<String>,
@@ -200,14 +199,14 @@ fn long(bytes: &[u8], at: usize) -> Option<usize> {
     Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?) as usize)
 }
 
-/// 워드 97부터의 doc. 글이 여러 조각으로 나뉘어 있고, 조각의 차례는 따로 적혀 있다.
+/// 워드 97부터의 doc. 글이 여러 조각으로 나뉘어 있고, 조각의 차례는 따로 적혀 있음
 fn from_doc(file: &mut CompoundFile<File>) -> Option<Parts> {
     let main = stream(file, "WordDocument")?;
     let flags = short(&main, 0x0A)?;
     if flags & 0x0100 != 0 {
         return Some(Err(locked()));
     }
-    // 워드 95까지는 적는 방법이 다르다.
+    // 워드 95까지는 적는 방법이 다름
     if short(&main, 2)? < 0xC1 {
         return Some(Err(unknown()));
     }
@@ -215,7 +214,7 @@ fn from_doc(file: &mut CompoundFile<File>) -> Option<Parts> {
     let (at, size) = (long(&main, 0x1A2)?, long(&main, 0x1A6)?);
     let list = table.get(at..at.checked_add(size)?)?;
     let mut at = 0;
-    // 조각의 목록 앞에 서식이 있을 수 있다.
+    // 조각의 목록 앞에 서식이 있을 수 있음
     while *list.get(at)? == 1 {
         at += 3 + usize::from(short(list, at + 1)?);
     }
@@ -223,7 +222,7 @@ fn from_doc(file: &mut CompoundFile<File>) -> Option<Parts> {
     let list = list.get(at + 5..)?;
     let count = size.saturating_sub(4) / 12;
     let marks = table_paragraphs(&main, &table).unwrap_or_default();
-    // 표 안에서는 문단이 바뀌어도 같은 칸이고, 줄이 끝나는 표시는 칸이 끝나는 표시와 같은 글자다.
+    // 표 안에서는 문단이 바뀌어도 같은 칸이고, 줄 끝과 칸 끝의 표시가 같은 글자
     let told_apart = |letter: u16, at: usize| {
         let mark = marks.range(..=at).next_back().filter(|(_, (end, _))| at < *end);
         match (letter, mark) {
@@ -248,7 +247,7 @@ fn from_doc(file: &mut CompoundFile<File>) -> Option<Parts> {
     }
     let mut parts = Vec::new();
     let mut from = 0;
-    // 본문 뒤에 이 차례로 이어져 있다. 이름이 없는 것(머리글, 메모)은 본문을 읽는 데 방해가 되어 뺀다.
+    // 본문 뒤에 이 차례로 이어져 있음. 이름이 없는 것(머리글, 메모)은 읽는 데 방해가 되어 뺌
     let kinds = [Some(""), Some("각주"), None, None, None, Some("미주"), Some("글상자")];
     for (kind, title) in kinds.into_iter().enumerate() {
         let to = from + long(&main, 0x4C + kind * 4)?;
@@ -265,14 +264,14 @@ fn from_doc(file: &mut CompoundFile<File>) -> Option<Parts> {
     Some(Ok(parts))
 }
 
-/// 표에 든 문단이 파일에서 놓인 곳. 시작하는 자리마다 (끝나는 자리, 표의 줄이 끝나는 곳인지)
+/// 표에 든 문단이 파일에서 놓인 곳. 시작하는 자리마다 (끝나는 자리, 표의 줄이 끝나는지)
 fn table_paragraphs(main: &[u8], table: &[u8]) -> Option<BTreeMap<usize, (usize, bool)>> {
     let mut out = BTreeMap::new();
     let (at, size) = (long(main, 0x102)?, long(main, 0x106)?);
     let list = table.get(at..at.checked_add(size)?)?;
     let count = size.saturating_sub(4) / 8;
     for page in 0..count {
-        // 문단의 서식은 512바이트씩 나누어 적혀 있다. 앞에는 문단의 자리가, 뒤에는 서식이 있다.
+        // 문단의 서식은 512바이트씩 나누어 적혀 있음. 앞에는 문단의 자리가, 뒤에는 서식이 있음
         let at = (long(list, (count + 1 + page) * 4)? & 0x3F_FFFF) * 512;
         let page = main.get(at..at + 512)?;
         let count = usize::from(page[511]);
@@ -289,7 +288,7 @@ fn table_paragraphs(main: &[u8], table: &[u8]) -> Option<BTreeMap<usize, (usize,
                 match kind {
                     0x2416 => inside = value != 0,
                     0x2417 => ends = value != 0,
-                    // 너무 길어 다른 곳에 적은 서식. 열이 많은 표의 줄 끝에서 나온다.
+                    // 너무 길어 다른 곳에 적은 서식. 열이 많은 표의 줄 끝에서 나옴
                     0x6645 | 0x6646 => ends = true,
                     _ => {}
                 }
@@ -307,7 +306,7 @@ fn properties(bytes: &[u8]) -> impl Iterator<Item = (u16, u8)> + '_ {
     let mut at = 0;
     std::iter::from_fn(move || {
         let (kind, first) = (short(bytes, at)?, *bytes.get(at + 2)?);
-        // 값의 길이는 종류에 적혀 있다.
+        // 값의 길이는 종류에 적혀 있음
         let size = match (kind >> 13, kind) {
             (0 | 1, _) => 1,
             (2 | 4 | 5, _) => 2,
@@ -323,7 +322,7 @@ fn properties(bytes: &[u8]) -> impl Iterator<Item = (u16, u8)> + '_ {
 
 fn doc_lines(text: &str) -> Vec<String> {
     let mut lines = Lines::default();
-    // 필드마다 지금 코드를 지나고 있는지. 결과만 보인다
+    // 필드마다 지금 코드를 지나고 있는지. 결과만 보임
     let mut fields: Vec<bool> = Vec::new();
     for letter in text.chars() {
         match letter {
@@ -350,7 +349,7 @@ fn doc_lines(text: &str) -> Vec<String> {
     lines.all
 }
 
-/// 파워포인트 문서는 상자 안에 상자가 든 모양이다.
+/// 파워포인트 문서는 상자 안에 상자가 든 모양
 #[derive(Clone, Copy)]
 struct Boxed<'a> {
     kind: u16,
@@ -366,7 +365,7 @@ impl<'a> Boxed<'a> {
         let head = short(bytes, at)?;
         let size = long(bytes, at + 4)?;
         let from = at + 8;
-        // 파일이 잘렸으면 있는 데까지만 본다.
+        // 파일이 잘렸으면 있는 데까지만 봄
         let data = bytes.get(from..from.checked_add(size)?.min(bytes.len()))?;
         Some(Self { kind: short(bytes, at + 2)?, outer: head & 0xF == 0xF, instance: head >> 4, data })
     }
@@ -383,7 +382,7 @@ impl<'a> Boxed<'a> {
     fn text(self) -> Option<String> {
         match self.kind {
             0x0FA0 => Some(UTF_16LE.decode_without_bom_handling(self.data).0.into_owned()),
-            // 모두 영어면 한 바이트씩 적는다.
+            // 모두 영어면 한 바이트씩 적음
             0x0FA8 => Some(self.data.iter().map(|byte| char::from(*byte)).collect()),
             _ => None,
         }
@@ -396,7 +395,7 @@ fn from_ppt(file: &mut CompoundFile<File>) -> Option<Parts> {
         return Some(Err(locked()));
     }
     let all = stream(file, "PowerPoint Document")?;
-    // 저장할 때마다 바뀐 것만 뒤에 붙인 파일이라, 나중에 저장한 것부터 거슬러 가며 자리를 모은다.
+    // 저장할 때마다 바뀐 것만 뒤에 붙인 파일이라, 나중 것부터 거슬러 가며 자리를 모음
     let mut places: HashMap<usize, usize> = HashMap::new();
     let mut edit = long(&user, 16)?;
     let mut document = None;
@@ -438,16 +437,16 @@ fn from_ppt(file: &mut CompoundFile<File>) -> Option<Parts> {
         if let Some(slide) = at(id) {
             collect(slide, &outline, &mut texts, 0);
         }
-        // 그림에서 글을 찾지 못했으면 개요의 글이라도 보여 준다.
+        // 그림에서 글을 찾지 못했으면 개요의 글이라도 보여 줌
         let texts = if texts.is_empty() { outline } else { texts };
         let lines = texts.iter().flat_map(|text| text.split('\r')).map(|line| line.replace('\x0B', "\n"));
-        // 별표 하나는 쪽 번호나 날짜가 들어갈 자리다.
+        // 별표 하나는 쪽 번호나 날짜가 들어갈 자리
         slide(number, lines.filter(|line| !matches!(line.trim(), "" | "*")).collect())
     });
     Some(Ok(parts.collect()))
 }
 
-/// 슬라이드에 놓인 글상자의 글. 개요에도 나오는 글은 몇 번째인지만 적혀 있다.
+/// 슬라이드에 놓인 글상자의 글. 개요에도 나오는 글은 몇 번째인지만 적혀 있음
 fn collect(from: Boxed, outline: &[String], texts: &mut Vec<String>, depth: usize) {
     for item in from.inside() {
         if item.kind == 0x0F9E {
@@ -485,12 +484,12 @@ mod tests {
         let lines = vec![
             "가을 야유회 기획안",
             "10월 셋째 주 토요일에 북한산 둘레길을 걷습니다.",
-            // 필드의 코드(주소)는 빠지고 결과만 남는다.
+            // 필드의 코드(주소)는 빠지고 결과만 남음
             "자세한 안내는 안내문을 봅니다.",
             "항목\t금액\t메모",
             "버스\t320,000",
             "점심 (도시락)\t450,000\t30명",
-            // 칸을 합친 줄은 칸 수가 다르다.
+            // 칸을 합친 줄은 칸 수가 다름
             "합계\t770,000",
             "비가 오면 다음 주로 미룹니다.",
         ];

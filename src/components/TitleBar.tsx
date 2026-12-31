@@ -50,7 +50,7 @@ export function TitleBar() {
     strip.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
   useLayoutEffect(reveal, [active]);
-  // 고른 탭의 흰 바탕은 탭 사이를 미끄러져 다니고, 탭도 새 자리까지 미끄러진다.
+  // 고른 탭의 흰 바탕은 탭 사이를 미끄러져 다니고, 탭도 새 자리까지 미끄러짐
   const mark = useMark(strip, '[aria-selected="true"]', [tabs, active, stripAt]);
   useSlide(strip, '.tab', 'x', tabs.map((tab) => tab.id).join('|'), reveal);
 
@@ -92,7 +92,7 @@ function WindowButtons() {
   }, []);
   useEffect(() => {
     const button = maximize.current!;
-    // 창의 크기가 바뀌어도 오른쪽 끝에서 떨어진 만큼은 같아서, 글자 크기를 따라 버튼이 커질 때만 다시 알린다.
+    // 창의 크기가 바뀌어도 오른쪽 끝에서 떨어진 만큼은 같아, 버튼이 커질 때만 다시 알림
     const watcher = new ResizeObserver(() => {
       const { right, top, width, height } = button.getBoundingClientRect();
       void host.coverMaximize({ right: document.documentElement.getBoundingClientRect().right - right, top, width, height }).catch(() => {});
@@ -101,7 +101,7 @@ function WindowButtons() {
     return () => watcher.disconnect();
   }, []);
   return (
-    // 창을 내리거나 키워도 적고 있던 칸은 그대로 두게 포커스를 옮기지 않는다.
+    // 창을 내리거나 키워도 적고 있던 칸은 그대로 두게 포커스를 옮기지 않음
     <div className="window-buttons" onMouseDown={(event) => event.preventDefault()}>
       <button type="button" tabIndex={-1} aria-label="최소화" onClick={() => void appWindow.minimize()}><Minus size={16} strokeWidth={1.25} /></button>
       <button

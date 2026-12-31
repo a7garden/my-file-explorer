@@ -1,4 +1,4 @@
-/** Windows의 글자 크기 설정. 화면은 `--ts`로, 목록의 줄 높이 계산은 여기 있는 값으로 맞춘다. */
+/** Windows의 글자 크기 설정. 화면은 `--ts`로, 목록의 줄 높이는 여기 있는 값으로 맞춤 */
 
 import { create } from 'zustand';
 import { appWindow } from '../lib/host';
@@ -7,7 +7,7 @@ export const useScale = create<{ value: number }>()(() => ({ value: 1 }));
 
 export const textScale = () => useScale.getState().value;
 
-/** 웹뷰가 이미 키워 놓은 만큼은 빼고 키운다. */
+/** 웹뷰가 이미 키워 놓은 만큼은 빼고 키움 */
 export async function applyTextScale(windows: number) {
   const monitor = await appWindow.scaleFactor().catch(() => window.devicePixelRatio);
   const already = window.devicePixelRatio / monitor;

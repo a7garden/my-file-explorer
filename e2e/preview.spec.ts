@@ -17,7 +17,7 @@ test('스페이스바로 크게 열고, 닫으면 보던 목록의 그 자리로
   await app.go(app.path('A'));
   await app.row('메모 001.txt').click();
   for (let i = 0; i < 3; i++) await page.keyboard.press('PageDown');
-  // 부드럽게 넘어가던 목록이 멈춘 다음에 본다.
+  // 부드럽게 넘어가던 목록이 멈춘 다음에 봄
   let at = -1;
   await expect.poll(async () => at === (at = await scroller(page, '.list .scroller'))).toBe(true);
   const [name] = await app.selected();
@@ -31,7 +31,7 @@ test('스페이스바로 크게 열고, 닫으면 보던 목록의 그 자리로
     expect(await app.selected()).toEqual([name]);
     expect(await scroller(page, '.list .scroller')).toBe(at);
   }
-  // 다시 목록에서 화살표를 쓸 수 있다.
+  // 다시 목록에서 화살표를 쓸 수 있음
   await page.keyboard.press('ArrowDown');
   await expect.poll(async () => (await app.selected())[0]).not.toBe(name);
 
@@ -113,7 +113,7 @@ test('그림을 화면에 맞추고, 확대하고, 끌어서 옮긴다', async (
 
   await page.keyboard.press('Control+0');
   await expect(page.locator('.pill')).toContainText('화면에 맞춤');
-  // 작은 그림은 억지로 키우지 않는다.
+  // 작은 그림은 억지로 키우지 않음
   await page.keyboard.press('ArrowRight');
   await expect(facts(page)).toHaveText('80 × 60');
   await app.settled();
@@ -177,7 +177,7 @@ test('CSV를 표로 보고, 정렬하고, 더하고, 복사한다', async ({ app
   await heading.click();
   await expect(cell(1, 2)).toHaveText('37');
 
-  // 끌어서 고르면 아래에 합계가 나온다.
+  // 끌어서 고르면 아래에 합계가 나옴
   const [from, to] = [(await cell(0, 2).boundingBox())!, (await cell(2, 2).boundingBox())!];
   await page.mouse.move(from.x + 10, from.y + 10);
   await page.mouse.down();
@@ -187,7 +187,7 @@ test('CSV를 표로 보고, 정렬하고, 더하고, 복사한다', async ({ app
   await expect(page.locator('.pill')).toContainText('합계 111');
   await expect(page.locator('.pill')).toContainText('평균 37');
   expect(await copied(page)).toBe('0\r\n37\r\n74');
-  // 첫 Esc는 고른 칸을 놓고, 다음 Esc가 닫는다.
+  // 첫 Esc는 고른 칸을 놓고, 다음 Esc가 닫음
   await page.keyboard.press('Escape');
   await expect(page.locator('.pill')).toHaveCount(0);
 
@@ -227,7 +227,7 @@ test('마크다운을 꾸며서 보여 주고, 스크립트와 바깥 그림은 
   await expect(article).toContainText('바깥');
   expect(await page.evaluate(() => (window as never as { bad?: number }).bad)).toBeUndefined();
 
-  // 링크는 바로 가지 않고 무엇을 할지 묻는다.
+  // 링크는 바로 가지 않고 무엇을 할지 물음
   await article.getByText('홈페이지').click();
   await expect(app.menu('브라우저로 열기')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -256,7 +256,7 @@ test('PDF의 쪽을 넘기고, 목차와 축소판으로 가고, 찾고, 복사�
   const number = pill.getByLabel('쪽 번호');
   await expect(pill).toContainText('/ 31');
   await expect(page.locator('.paper canvas').first()).toBeVisible();
-  // 글꼴이 들어 있지 않은 문서라, 다른 글꼴로 보여 준다고 한 번 알린다.
+  // 글꼴이 들어 있지 않은 문서라, 다른 글꼴로 보여 준다고 한 번 알림
   await expect(app.toast()).toContainText('모양이 다를 수 있습니다');
   await expect(page.locator('.paper[aria-label="1쪽"] .textLayer')).toContainText('1번째 쪽입니다');
   await page.keyboard.press('Escape');
@@ -270,7 +270,7 @@ test('PDF의 쪽을 넘기고, 목차와 축소판으로 가고, 찾고, 복사�
   await page.keyboard.press('Enter');
   await expect(number).toHaveValue('20');
   await expect(page.locator('.paper[aria-label="20쪽"] canvas')).toBeVisible();
-  // 멀리 있는 쪽은 그려 두지 않는다.
+  // 멀리 있는 쪽은 그려 두지 않음
   expect(await page.locator('.paper').count()).toBeLessThan(8);
 
   await search(page, '동백꽃을 본');
@@ -298,7 +298,7 @@ test('PDF의 쪽을 넘기고, 목차와 축소판으로 가고, 찾고, 복사�
   expect(text).toContain('1번째 쪽입니다');
   expect(text).toContain('동백꽃을 본 곳');
 
-  // 닫았다가 다시 열면 보던 쪽이다.
+  // 닫았다가 다시 열면 보던 쪽
   await page.keyboard.press('Space');
   await expect(page.locator('.preview')).toHaveCount(0);
   await page.keyboard.press('Space');
@@ -326,7 +326,7 @@ test('열 수 없는 문서는 까닭을 말하고, 다음 파일로 넘어갈 �
   await expect(said).toHaveCount(0);
   await page.keyboard.press('ArrowRight');
   await expect(shown(page)).toContainText('끝');
-  // 브라우저가 스스로 적는 기록은 앱의 오류가 아니다.
+  // 브라우저가 스스로 적는 기록은 앱의 오류가 아님
   app.problems = app.problems.filter((text) => !text.includes('Failed to load resource'));
 });
 
@@ -358,7 +358,7 @@ test('영상과 소리를 재생하고, 넘기거나 닫으면 멈춘다', async
   await expect.poll(async () => (await state()).time).toBeGreaterThan(0.2);
   await page.getByLabel('재생 위치').fill('2');
   await expect.poll(async () => (await state()).time).toBeGreaterThanOrEqual(2);
-  // 막대를 만진 뒤에도 단축키가 그대로 된다.
+  // 막대를 만진 뒤에도 단축키가 그대로 됨
   const played = await media.elementHandle();
   await page.getByLabel('재생 위치').press('Escape');
   await expect(page.locator('.preview')).toHaveCount(0);
@@ -417,7 +417,7 @@ test('폴더를 고르면 안에 든 것이 보이고, 누르면 들어간다', 
   await expect(small.locator('.small-take[data-look="icon"]')).toHaveCount(1);
   await expect(lines).toHaveCount(0);
 
-  // 단으로 볼 때는 안이 옆 단에 나와 있다.
+  // 단으로 볼 때는 안이 옆 단에 나와 있음
   await page.keyboard.press('Control+Shift+0');
   await app.row('여행').click();
   await expect(page.locator('.step')).not.toHaveCount(1);
@@ -468,7 +468,7 @@ test('오른쪽 패널에 첫 쪽이 보이고, 누르면 크게 열린다', asy
   await page.keyboard.press('Escape');
   await expect(page.locator('.preview')).toHaveCount(0);
 
-  // 미리보기와 정보를 따로 끈다. 둘 다 끄면 패널이 접힌다.
+  // 미리보기와 정보를 따로 끔. 둘 다 끄면 패널이 접힘
   const info = page.locator('.panel dl');
   await page.keyboard.press('Alt+p');
   await expect(small).toHaveCount(0);
@@ -486,7 +486,7 @@ test('오른쪽 패널에 첫 쪽이 보이고, 누르면 크게 열린다', asy
 });
 
 test('스캔한 PDF를 넘겨 보면, 지나간 쪽의 그림은 놓아준다', async ({ page }) => {
-  // 엔진이 풀어 둔 그림을 놓을 때마다 센다.
+  // 엔진이 풀어 둔 그림을 놓을 때마다 셈
   await page.addInitScript(() => {
     const { close } = ImageBitmap.prototype;
     Object.assign(window, { __freed: 0 });
@@ -507,9 +507,9 @@ test('스캔한 PDF를 넘겨 보면, 지나간 쪽의 그림은 놓아준다', 
     await pill.getByRole('button', { name: '다음 쪽' }).click();
     await expect(page.locator(`.paper[aria-label="${i}쪽"] canvas`)).toBeVisible();
   }
-  // 방금 본 몇 쪽은 배율을 바꿀 때 바로 다시 그리려고 남겨 둔다.
+  // 방금 본 몇 쪽은 배율을 바꿀 때 바로 다시 그리려고 남겨 둠
   await expect.poll(() => page.evaluate(() => (window as unknown as { __freed: number }).__freed)).toBeGreaterThanOrEqual(count - 7);
-  // 놓아준 쪽도 돌아가면 다시 그린다.
+  // 놓아준 쪽도 돌아가면 다시 그림
   await page.keyboard.press('Home');
   const middle = await page.locator('.paper[aria-label="1쪽"] canvas').evaluate((canvas: HTMLCanvasElement) =>
     canvas.getContext('2d')!.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[0]!);
@@ -534,7 +534,7 @@ test('큰 파일은 묻고 나서 읽고, 다른 컴퓨터의 것은 얼마나 �
   await expect(view.locator('.picture img')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(view).toHaveCount(0);
-  // 크게 본 것과 상관없이, 작은 것은 거기서 따로 묻는다.
+  // 크게 본 것과 상관없이, 작은 것은 거기서 따로 물음
   await small.getByRole('button', { name: LOAD }).click();
   await expect(small.locator('.small-take[data-look="ready"] img')).toBeVisible();
   await expect(small.getByRole('button', { name: LOAD })).toHaveCount(0);
@@ -546,7 +546,7 @@ test('큰 파일은 묻고 나서 읽고, 다른 컴퓨터의 것은 얼마나 �
   await page.keyboard.press('Space');
   await expect(view).toContainText('44.1MB를 내려받아야 볼 수 있습니다');
   expect(await calls(page, 'preview_bytes')).toEqual([]);
-  // 영상은 보는 만큼만 읽지만, 다른 컴퓨터의 큰 영상은 묻는다.
+  // 영상은 보는 만큼만 읽지만, 다른 컴퓨터의 큰 영상은 물음
   await page.keyboard.press('Escape');
   await row(page, '가족 모임.mov').click();
   await page.keyboard.press('Space');

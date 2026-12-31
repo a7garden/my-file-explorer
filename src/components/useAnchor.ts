@@ -1,11 +1,9 @@
 /**
- * 목록이 어떻게 바뀌든 보던 것은 화면의 그 자리에 있다.
- *
- * - 보기, 크기, 너비를 바꾸면 고른 것이 그대로 있다. 고른 것이 보이지 않으면 맨 위에 보이던 것이고, Ctrl+휠이면 가리키던 것이다.
- * - 보고 있는 자리보다 위에 파일이 생기거나 지워져도 보던 줄은 밀리지 않는다.
- * - 정렬하거나 거르면 처음부터 보여 준다. 거르기를 지우면 그 안에서 고른 것이 그 자리에 있고, 고르지 않았으면 거르기 전의 자리로 돌아간다.
- *
- * 펼치고 접을 때는 `useCurtain`이 맡는다.
+ * 목록이 어떻게 바뀌든 보던 것을 화면의 그 자리에 둠
+ * - 보기, 크기, 너비를 바꾸면 고른 것, 고른 것이 보이지 않으면 맨 위의 것, Ctrl+휠이면 가리킨 것
+ * - 위에 파일이 생기거나 지워져도 보던 줄은 밀리지 않음
+ * - 정렬하거나 거르면 처음부터. 거르기를 지우면 그 안에서 고른 것이나 거르기 전의 자리로 돌아감
+ * 펼치고 접을 때는 `useCurtain`이 맡음
  */
 
 import { useLayoutEffect, useRef, type RefObject } from 'react';
@@ -15,7 +13,7 @@ import { stopGlide } from '../lib/glide';
 import { sameShape } from '../lib/layout';
 import { restOf, scrollOf } from '../state/tabs';
 
-/** Ctrl+휠을 굴리며 가리킨 것. 마우스를 움직이지 않고 이어서 굴리면 처음에 가리킨 것 그대로다. */
+/** Ctrl+휠을 굴리며 가리킨 것. 마우스를 움직이지 않으면 처음에 가리킨 것 그대로 */
 export interface Pointed {
   path: string | null;
   x: number;
@@ -23,10 +21,10 @@ export interface Pointed {
   fresh: boolean;
 }
 
-/** 보기를 바꾸면 목록을 통째로 새로 그릴 때도 있다. 그때 넘겨줄 것 */
+/** 보기를 바꾸면 목록을 통째로 새로 그릴 때도 있음. 그때 넘겨줄 것 */
 const left = new Map<string, { dir: string | null; mode: ViewMode; hold: Hold | null }>();
 
-/** 이 폴더를 다른 모양으로 보다가 왔으면, 보던 것이 있던 자리. 한 번만 꺼낸다. */
+/** 이 폴더를 다른 모양으로 보다가 왔으면, 보던 것이 있던 자리. 한 번만 꺼냄 */
 export function takeLeft(pane: string, dir: string | null, now: Sight): number | null {
   const from = left.get(pane);
   left.delete(pane);
@@ -34,8 +32,8 @@ export function takeLeft(pane: string, dir: string | null, now: Sight): number |
 }
 
 /**
- * 스크롤을 옮겨야 하면 옮겨 갈 자리를 돌려준다. 그 자리의 줄을 이번에 함께 그려야 빈 곳이 보이지 않는다.
- * `owner`는 보고 있는 목록일 때만 있고, `follows`는 옆 단처럼 고른 것을 늘 보여 주어야 하는 목록인지
+ * 스크롤을 옮겨야 하면 옮겨 갈 자리를 돌려줌. 그 자리의 줄을 함께 그려야 빈 곳이 보이지 않음
+ * `owner`는 보고 있는 목록일 때만 있고, `follows`는 옆 단처럼 고른 것을 늘 보여 주는 목록인지
  */
 export function useAnchor(
   scroller: RefObject<HTMLElement | null>, now: Sight, placed: RefObject<boolean>, pointed: RefObject<Pointed | null>,
@@ -46,7 +44,7 @@ export function useAnchor(
   const kept = useRef<{ hold: Hold | null; cursor: string | null; scrolled: number } | null>(null);
   const before = last.current;
 
-  /** 지금 붙잡아야 할 것. 스스로 스크롤하지 않았으면 앞서 붙잡은 것 그대로라, 이리저리 바꾸어 보아도 조금씩 밀리지 않는다. */
+  /** 지금 붙잡아야 할 것. 스스로 스크롤하지 않았으면 앞서 붙잡은 것 그대로라 조금씩 밀리지 않음 */
   const grab = (sight: Sight, scrolled: number): Hold | null => {
     const { current } = kept;
     if (!pointed.current?.fresh && current && current.cursor === sight.cursor && Math.abs(current.scrolled - scrolled) < 1) return current.hold;
@@ -72,7 +70,7 @@ export function useAnchor(
       kept.current = { hold, cursor: now.cursor, scrolled: to ?? 0 };
       return to;
     }
-    // 맨 위를 보고 있으면 새로 생긴 것이 위에서 나온다.
+    // 맨 위를 보고 있으면 새로 생긴 것이 위에서 나옴
     const drift = before.entries === now.entries || before.open !== now.open || scrolled < 1 ? 0 : driftOf(before, now, scrolled);
     return drift ? Math.min(Math.max(scrolled + drift, 0), now.most) : null;
   };

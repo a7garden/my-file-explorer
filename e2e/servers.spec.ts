@@ -1,4 +1,4 @@
-/** SFTP, FTP, WebDAV 서버. 서버와 주고받는 것은 핵심에서 시험하고, 여기서는 화면이 묻고 답하는 것을 본다. */
+/** SFTP, FTP, WebDAV 서버. 주고받기는 핵심이 시험하고, 여기서는 묻고 답하는 화면을 봄 */
 
 import { expect, test, type Page } from '@playwright/test';
 import type { Question } from '../src/bindings/core';
@@ -11,7 +11,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const served = (more = {}) => ({ ...at(SERVER), connections: [...CONNECTIONS, { ...SERVED, ...more }] });
 const PRINT = 'SHA256:uNiVztksCsDhcc0u9e8BgrJXVGDCYf4gR9qGqVx6Z1k';
 
-/** 답할 때까지 기다리는 접속. 접속은 답을 받은 다음에야 끝난다. */
+/** 답할 때까지 기다리는 접속. 접속은 답을 받은 다음에야 끝남 */
 function waiting() {
   let done = (_: unknown) => {};
   let fail = (_: unknown) => {};
@@ -30,14 +30,14 @@ test('주소에 따라 접속하는 법을 알리고, SSH 키로 들어간다', 
     await expect(page.getByText(note, { exact: true })).toBeVisible();
     await expect(button(page, 'SSH 키로 로그인')).toHaveCount(address.startsWith('sftp') ? 1 : 0);
   }
-  // 주소에 적은 아이디를 옮겨 적는다.
+  // 주소에 적은 아이디를 옮겨 적음
   await expect(field(page, '아이디')).toHaveValue('minji');
-  // 비밀번호 위에 있는 버튼을 거치지 않고 다음 칸으로 간다.
+  // 비밀번호 위에 있는 버튼을 거치지 않고 다음 칸으로 감
   await field(page, '아이디').press('Tab');
   await expect(field(page, '비밀번호')).toBeFocused();
   await button(page, 'SSH 키로 로그인').click();
   await expect(field(page, '비밀번호')).toHaveCount(0);
-  // 키를 고르지 않고 누르면 그 칸으로 간다.
+  // 키를 고르지 않고 누르면 그 칸으로 감
   await button(page, '연결').last().click();
   await expect(field(page, 'SSH 키 파일')).toBeFocused();
   expect(await calls(page, 'add_connection')).toEqual([]);
@@ -77,7 +77,7 @@ test('서버를 믿을지 묻고, 답하면 하던 접속이 이어진다', asyn
   await expect(page.getByRole('dialog')).toHaveCount(1);
   await expect(field(page, '비밀번호')).toBeFocused();
 
-  // 전과 다르면 지문을 본 다음에야 연결할 수 있고, Enter만 눌러서는 넘어가지 않는다.
+  // 전과 다르면 지문을 본 다음에야 연결할 수 있고, Enter만 눌러서는 넘어가지 않음
   await ask({ kind: 'changedServer', fingerprint: PRINT });
   await expect(asked).toContainText('서버가 전과 다릅니다');
   await expect(asked).not.toContainText(PRINT);
@@ -100,7 +100,7 @@ test('서버를 믿을지 묻고, 답하면 하던 접속이 이어진다', asyn
   await page.keyboard.press('Enter');
   await expect.poll(answers).toContainEqual({ task, answer: 'encrypt' });
 
-  // 그만두면 적던 창으로 돌아간다. 잘못 적은 것이 아니므로 까닭도 적지 않는다.
+  // 그만두면 적던 창으로 돌아감. 잘못 적은 것이 아니므로 까닭도 적지 않음
   await ask({ kind: 'unknownCertificate', fingerprint: PRINT });
   await expect(asked).toContainText('확인할 수 없는 인증서입니다');
   await expect(asked.getByRole('button', { name: '취소' })).toBeFocused();
@@ -151,12 +151,12 @@ test('서버의 폴더에서는 여기에서 할 수 있는 것만 메뉴에 나
   for (const gone of ['압축하기', '터미널에서 열기', '폴더 정리', '속성', 'Windows 메뉴']) await expect(item(page, gone)).toHaveCount(0);
   await page.keyboard.press('Escape');
 
-  // 여러 개의 이름은 하나씩 바꾼다.
+  // 여러 개의 이름은 하나씩 바꿈
   await row(page, '일기.txt').click();
   await row(page, 'Website').click({ modifiers: ['Control'] });
   await page.keyboard.press('F2');
   await expect(page.locator('.toast')).toContainText('서버에 있는 것은 하나씩 바꿀 수 있습니다');
-  // 휴지통이 없으므로 늘 묻고 지운다.
+  // 휴지통이 없으므로 늘 묻고 지움
   await page.keyboard.press('Delete');
   await expect(page.getByRole('dialog')).toContainText('삭제');
   expect(await calls(page, 'trash')).toEqual([]);
@@ -193,7 +193,7 @@ test('서버에서 연 파일을 고치면 올릴지 묻고, 그사이 서버의
   edited('a', '일기.txt');
   await expect(dialog).toContainText('‘일기.txt’를 고쳤습니다');
   await expect(dialog).toContainText(`${SERVER}/일기.txt`);
-  // 둘을 고쳤으면 차례로 묻는다. 묻는 동안 또 저장해도 한 번만 묻는다.
+  // 둘을 고쳤으면 차례로 물음. 묻는 동안 또 저장해도 한 번만 물음
   edited('b', '사용 설명서.pdf');
   edited('a', '일기.txt');
   await button(page, '올리기').click();

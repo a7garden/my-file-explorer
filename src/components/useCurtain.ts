@@ -1,9 +1,7 @@
 /**
- * 목록에서 폴더나 묶음을 펼치고 접을 때, 아래에 있던 것이 통째로 밀려 내려가고 올라온다.
- *
- * 줄은 이미 다 바뀐 자리에 있다. 펼칠 때는 그 위를 앞의 모습으로 덮어 두었다가 밀어 내리고,
- * 접을 때는 앞의 모습을 깔아 두고 바뀐 모습을 그 위로 밀어 올린다.
- * 안에 든 것이 화면보다 길어도 보이는 데까지만 움직여서, 얼마가 들었든 빠르기가 고르다.
+ * 폴더나 묶음을 펼치고 접을 때, 아래에 있던 것이 통째로 밀려 내려가고 올라옴
+ * 줄은 이미 바뀐 자리에 있고, 앞의 모습으로 덮었다가 밀어 내리거나 그 위로 바뀐 모습을 밀어 올림
+ * 안에 든 것이 화면보다 길어도 보이는 데까지만 움직여 빠르기가 고름
  */
 
 import { useLayoutEffect, useRef, type RefObject } from 'react';
@@ -13,23 +11,23 @@ import { PANEL, play, shade, still } from '../lib/motion';
 import { openingOf, type Opening } from '../state/tabs';
 import { lineAt } from './useInView';
 
-/** 줄이 놓인 자리. `count`가 0이면 묶음의 제목처럼 이름만 있는 줄이다. */
+/** 줄이 놓인 자리. `count`가 0이면 묶음의 제목처럼 이름만 있는 줄 */
 interface Rows {
   mode: string;
   sideways: boolean;
   /** 줄 하나의 높이 */
   row: number;
   strips: readonly { label: string | null; from: number; count: number }[];
-  /** 줄마다 시작하는 자리. 마지막은 전체 길이다. */
+  /** 줄마다 시작하는 자리. 마지막은 전체 길이 */
   starts: readonly number[];
 }
 
 interface Lines {
   layout: Rows;
   entries: Entry[];
-  /** 무엇을 펼쳐 두었는지. 이것이 바뀌었을 때만 움직인다. */
+  /** 무엇을 펼쳐 두었는지. 이것이 바뀌었을 때만 움직임 */
   open: string;
-  /** 정렬처럼 줄이 통째로 바뀌는 것. 함께 바뀌었으면 움직이지 않는다. */
+  /** 정렬처럼 줄이 통째로 바뀌는 것. 함께 바뀌었으면 움직이지 않음 */
   shape: string;
 }
 
@@ -49,7 +47,7 @@ interface Running extends Before {
   stop: () => void;
 }
 
-/** 번호는 밀리므로 무엇이 놓인 줄인지로 알아본다. */
+/** 번호는 밀리므로 무엇이 놓인 줄인지로 알아봄 */
 function sameLine(a: Lines, b: Lines, i: number): boolean {
   const [one, other] = [a.layout.strips[i]!, b.layout.strips[i]!];
   return one.label === other.label && one.count === other.count && (!one.count || a.entries[one.from] === b.entries[other.from]);
@@ -86,12 +84,12 @@ function driftOf(before: Lines, after: Lines, top: number): number {
   return heightOf(after.layout) - heightOf(before.layout);
 }
 
-/** 펼친 폴더 안의 것이 적어도 이만큼은 보이게 한다. */
+/** 펼친 폴더 안의 것이 적어도 이만큼은 보이게 함 */
 const PEEK = 8;
 
 /**
- * `roof`는 위쪽 막대와 열 제목에 가린 높이. `jumped`에는 펼치거나 접기 직전에 스크롤을 옮긴 만큼을 적어 둔다.
- * 덮어서 움직이면 참을 돌려준다. 그때는 줄마다 따로 미끄러지지 않아야 한다.
+ * `roof`는 위쪽 막대와 열 제목에 가린 높이. `jumped`는 직전에 스크롤을 옮긴 만큼
+ * 덮어서 움직이면 참을 돌려줌. 그때는 줄마다 따로 미끄러지지 않아야 함
  */
 export function useCurtain(
   rows: RefObject<HTMLElement | null>, scroller: RefObject<HTMLElement | null>, roof: number, now: Lines, jumped: RefObject<number>,
@@ -106,13 +104,13 @@ export function useCurtain(
     const adds = now.layout.strips.length > before.layout.strips.length;
     const over = now.layout.strips[from - 1];
     const opening = adds && over?.count ? openingOf(now.entries[over.from]!.path) : null;
-    // 사용자가 펼친 것만 움직인다. 앱을 켜거나 돌아와서 펼쳐 둔 것이 하나씩 읽히는 것은 그냥 나온다.
+    // 사용자가 펼친 것만 움직임. 펼쳐 둔 것이 하나씩 읽히는 것은 그냥 나옴
     if (over && (!adds || !over.count || opening)) {
       const first = running.current;
-      // 움직이는 동안 보일 줄만 베낀다. 스크롤을 옮겼으면 옮기기 전에 보이던 데까지다.
+      // 움직이는 동안 보일 줄만 베낌. 스크롤을 옮겼으면 옮기기 전에 보이던 데까지
       const [view, { starts, row }] = [scroller.current!, before.layout];
       const to = lineAt(starts, view.scrollTop - jumped.current + view.clientHeight - rows.current.offsetTop + row * PEEK) + 1;
-      // 여러 폴더를 한꺼번에 펼치면 읽는 대로 하나씩 나온다. 앞의 것이 덜 끝났으면 한 번의 움직임으로 합친다.
+      // 여러 폴더를 한꺼번에 펼치면 하나씩 나옴. 앞의 것이 덜 끝났으면 한 번의 움직임으로 합침
       next.current = first && opening && first.opening === opening
         ? { ...first, from: Math.min(from, first.from), copies: [...copy(rows.current, from, first.from), ...first.copies] }
         : { lines: before, from, copies: copy(rows.current, from, to), scrolled: view.scrollTop, opening };
@@ -134,21 +132,21 @@ export function useCurtain(
     const grown = heightOf(layout) - heightOf(made.lines.layout);
     const [adds, height] = [grown > 0, Math.abs(grown)];
     const seen = { top: view.scrollTop + roof - list.offsetTop, bottom: view.scrollTop + view.clientHeight - list.offsetTop };
-    // 줄이 줄어 스크롤이 당겨졌으면 목록 전체도 그만큼 미끄러져 내려온다.
+    // 줄이 줄어 스크롤이 당겨졌으면 목록 전체도 그만큼 미끄러져 내려옴
     const pulled = Math.max(made.scrolled - view.scrollTop, 0);
-    // 화면 맨 아래의 폴더나 묶음을 펼쳤으면 안에 든 것이 보이게 올린다. 그것이 위로 사라질 만큼 올리지는 않는다.
+    // 화면 맨 아래의 것을 펼쳤으면 안에 든 것이 보이게 올림. 그것이 위로 사라질 만큼은 아님
     const peek = layout.row * PEEK;
     const hidden = Math.min(start + Math.min(height, peek) - seen.bottom, layout.starts[from - 1]! - seen.top);
     if (adds && (!opening || opening.paths.size === 1) && hidden > 0) glide(view, view.scrollTop + hidden);
 
-    // 올리는 중에 새로 보일 자리까지 덮는다.
+    // 올리는 중에 새로 보일 자리까지 덮음
     const room = adds ? Math.min(seen.bottom + peek, heightOf(layout)) - start : seen.bottom - start + pulled;
-    // 보고 있는 자리보다 아래에서 바뀌었으면 보이는 것은 그대로다. 위에서 바뀌었으면 보던 줄이 밀리지 않게 스크롤을 옮긴다.
+    // 보고 있는 자리보다 위에서 바뀌었으면 보던 줄이 밀리지 않게 스크롤을 옮김
     if (room <= 0 || start > seen.bottom + peek) return;
     const was = made.scrolled + roof - list.offsetTop;
     if (start <= was) return void (view.scrollTop = made.scrolled + driftOf(made.lines, last.current, was));
 
-    // 앞의 것이 덜 끝났으면 거기서 이어 간다.
+    // 앞의 것이 덜 끝났으면 거기서 이어 감
     const first = running.current;
     const already = first && first.lines === made.lines ? new DOMMatrix(getComputedStyle(first.cover).transform).f : 0;
     first?.stop();

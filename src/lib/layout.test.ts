@@ -25,7 +25,7 @@ describe('목록의 자리', () => {
     ]);
     expect(stepFrom(layout, 1, 0, 1, 3)).toBe(2);
     expect(stepFrom(layout, 2, 0, -1, 3)).toBe(1);
-    // 옆으로 넘어가는 보기에서는 제목만 있는 칸이 하나 남는다.
+    // 옆으로 넘어가는 보기에서는 제목만 있는 칸이 하나 남음
     expect(makeLayout('list', groups, room).strips.map(({ label, count }) => [label, count])).toEqual([['오늘', 2], ['어제', 0], ['올해', 1]]);
   });
 

@@ -1,19 +1,16 @@
-/**
- * 브라우저에서 화면을 띄울 때 Tauri를 대신하는 것.
- * 명령은 `__core`로 넘기고(진짜 핵심이나 본보기 자료), 창에 관한 것만 여기서 흉내 낸다.
- */
+/** 브라우저에서 Tauri를 대신함. 명령은 `__core`로 넘기고 창에 관한 것만 흉내 냄 */
 
 import type { Page } from '@playwright/test';
 
 export interface Core {
   invoke(window: string, cmd: string, args: Record<string, unknown>): Promise<unknown>;
-  /** 이 창에 보내는 알림을 받는다. */
+  /** 이 창에 보내는 알림을 받음 */
   listen(window: string, handle: (event: string, payload: unknown) => void): void;
-  /** `preview` 주소로 그림이나 영상을 달라고 했을 때. `path`는 주소에 적힌 그대로다. */
+  /** `preview` 주소로 그림이나 영상을 요청했을 때. `path`는 주소에 적힌 그대로 */
   file(path: string, range: string | null): Promise<Reply>;
 }
 
-/** 글자가 아닌 답. 화면에는 `ArrayBuffer`로 간다. */
+/** 글자가 아닌 답. 화면에는 `ArrayBuffer`로 감 */
 export class Raw {
   constructor(readonly base64: string) {}
 }
@@ -30,7 +27,7 @@ function install(label: string) {
   const listeners = new Map<string, Set<number>>();
   const calls: { cmd: string; args: unknown }[] = [];
   let next = 1;
-  // 리눅스는 오른쪽 버튼을 누를 때 메뉴를 띄우지만 Windows는 뗄 때 띄운다.
+  // 리눅스는 오른쪽 버튼을 누를 때 메뉴를 띄우지만 Windows는 뗄 때 띄움
   if (!navigator.userAgent.includes('Windows')) {
     let held = false;
     window.addEventListener('contextmenu', (event) => {
@@ -89,15 +86,15 @@ function install(label: string) {
   });
 }
 
-/** 움직임이 모두 끝날 때까지 기다린다. 움직이는 중에는 자리를 잴 수 없다. */
+/** 움직임이 모두 끝날 때까지 기다림. 움직이는 중에는 자리를 잴 수 없음 */
 export const settled = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations()
   .filter((animation) => animation.effect!.getComputedTiming().endTime !== Infinity)
   .map((animation) => animation.finished.catch(() => {}))).then(() => {}));
 
-/** 창의 크기를 바꾸고, 그에 맞춰 다 놓일 때까지 기다린다. */
+/** 창의 크기를 바꾸고, 그에 맞춰 다 놓일 때까지 기다림 */
 export async function resize(page: Page, width: number, height = 800) {
   await page.setViewportSize({ width, height });
-  // 바쁜 컴퓨터에서는 다음 장면이 한참 뒤에 그려진다. 시계를 멈추면 requestAnimationFrame은 장면과 따로 돌아서, 움직임이 끝나는 것으로 안다.
+  // 시계를 멈추면 requestAnimationFrame이 장면과 따로 돌아, 움직임이 끝나는 것으로 확인
   await page.evaluate(() => document.body.animate([], 60).finished.then(() => {}));
   await settled(page);
 }

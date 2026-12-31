@@ -1,4 +1,4 @@
-//! 디스크와 네트워크 드라이브.
+//! 디스크와 네트워크 드라이브
 
 use super::from_wide;
 use crate::{
@@ -48,7 +48,7 @@ pub fn disks() -> Vec<Disk> {
         thread::spawn(move || tx.send((index, read(disk))));
     }
     drop(tx);
-    // 제때 답하지 않은 디스크는 끊긴 것으로 보여 준다.
+    // 제때 답하지 않은 디스크는 끊긴 것으로 보여 줌
     let until = Instant::now() + PATIENCE;
     while let Ok((index, disk)) = rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
         out[index] = disk;
@@ -110,7 +110,7 @@ fn read(mut disk: Disk) -> Disk {
 pub fn disk_signature() -> u64 {
     letters().into_iter().fold(0, |sum: u64, letter| {
         let root = HSTRING::from(format!("{letter}:\\"));
-        // 카드 리더처럼 자리는 그대로이고 안의 카드만 바뀌는 것도 알아챈다.
+        // 카드 리더처럼 자리는 그대로이고 안의 카드만 바뀌는 것도 알아챔
         let serial = match unsafe { GetDriveTypeW(&root) } {
             DRIVE_REMOVABLE | DRIVE_CDROM => serial_of(&root).unwrap_or(1),
             _ => 0,
@@ -125,7 +125,7 @@ fn serial_of(root: &HSTRING) -> Option<u32> {
     Some(serial)
 }
 
-/// 경로가 들어 있는 디스크. 정션을 거치면 실제로 저장되는 디스크를 찾는다.
+/// 경로가 들어 있는 디스크. 정션을 거치면 실제로 저장되는 디스크를 찾음
 pub fn volume_of(path: &Path) -> Volume {
     let there = path.ancestors().find(|p| p.exists()).unwrap_or(path);
     let real = there.canonicalize().unwrap_or_else(|_| there.to_path_buf());
@@ -146,7 +146,7 @@ pub fn volume_alive(volume: &Volume) -> bool {
     volume.root.is_dir() && volume_id(&volume.root.to_string_lossy()) == volume.id
 }
 
-/// `C:`처럼 경로가 시작하는 드라이브와 그 종류. 공유 폴더의 주소에는 없다.
+/// `C:`처럼 경로가 시작하는 드라이브와 그 종류. 공유 폴더의 주소에는 없음
 fn drive_of(path: &Path) -> Option<(String, u32)> {
     let Some(Component::Prefix(prefix)) = path.components().next() else { return None };
     let (Prefix::Disk(letter) | Prefix::VerbatimDisk(letter)) = prefix.kind() else { return None };
@@ -155,21 +155,21 @@ fn drive_of(path: &Path) -> Option<(String, u32)> {
     Some((drive, kind))
 }
 
-/// 그 드라이브가 지금 있는지. USB를 빼면 Windows는 ‘경로를 찾을 수 없음’이라고만 알린다.
+/// 그 드라이브가 지금 있는지. USB를 빼면 Windows는 ‘경로를 찾을 수 없음’이라고만 알림
 pub fn is_connected(path: &Path) -> bool {
     !matches!(drive_of(path), Some((_, DRIVE_NO_ROOT_DIR)))
 }
 
-/// 다른 컴퓨터에 있는지. 공유 폴더의 주소이거나 네트워크 드라이브다.
+/// 다른 컴퓨터에 있는지. 공유 폴더의 주소이거나 네트워크 드라이브
 pub fn is_far(path: &Path) -> bool {
     paths::share(path).is_some() || matches!(drive_of(path), Some((_, DRIVE_REMOTE)))
 }
 
-/// ‘안전하게 제거’로 꺼낼 수 있는 디스크에 있는지. Windows가 깔린 디스크는 꺼낼 일이 없다.
+/// ‘안전하게 제거’로 꺼낼 수 있는 디스크에 있는지. Windows가 깔린 디스크는 아님
 pub fn is_ejectable(path: &Path) -> bool {
     let Some((drive, kind)) = drive_of(path) else { return false };
     match kind {
-        // 빼 둔 디스크도 다시 꽂을 수 있다.
+        // 빼 둔 디스크도 다시 꽂을 수 있음
         DRIVE_REMOVABLE | DRIVE_CDROM | DRIVE_NO_ROOT_DIR => return true,
         DRIVE_FIXED if std::env::var("SystemDrive").is_ok_and(|system| system.eq_ignore_ascii_case(&drive)) => {
             return false
@@ -177,7 +177,7 @@ pub fn is_ejectable(path: &Path) -> bool {
         DRIVE_FIXED => {}
         _ => return false,
     }
-    // 외장 하드와 SSD도 Windows는 고정 디스크라고 알려 준다. 그래서 디스크에 직접 물어본다.
+    // 외장 하드와 SSD도 Windows는 고정 디스크라고 알려 주어 디스크에 직접 물어봄
     let Ok(volume) = OpenOptions::new().access_mode(0).open(format!(r"\\.\{drive}")) else { return false };
     let (mut info, mut size) = (STORAGE_HOTPLUG_INFO::default(), 0);
     let asked = unsafe {
@@ -195,7 +195,7 @@ pub fn is_ejectable(path: &Path) -> bool {
     asked.is_ok() && (info.MediaRemovable || info.MediaHotplug || info.DeviceHotplug)
 }
 
-/// 네트워크 폴더가 잠깐 안에 답하는지. 내 컴퓨터의 디스크는 묻지 않는다.
+/// 네트워크 폴더가 잠깐 안에 답하는지. 내 컴퓨터의 디스크는 묻지 않음
 pub fn responds(path: &Path) -> bool {
     let Some(Component::Prefix(prefix)) = path.components().next() else { return true };
     let remote = match prefix.kind() {

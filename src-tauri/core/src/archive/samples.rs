@@ -1,4 +1,4 @@
-//! 시험에 쓰는 압축 파일. 7z와 rar는 라이브러리로, 나머지는 다른 프로그램이 만든 것처럼 한 바이트씩 적어 만든다.
+//! 시험에 쓰는 압축 파일. 7z와 rar는 라이브러리로, 나머지는 바이트를 직접 적어 만듦
 
 use crate::platform;
 use std::{
@@ -19,16 +19,15 @@ fn ticks() -> u64 {
     (since.as_secs() + 11_644_473_600) * 10_000_000
 }
 
-/// 이름과 내용. 이름이 `/`로 끝나면 폴더다.
+/// 이름과 내용. 이름이 `/`로 끝나면 폴더
 pub type Item<'a> = (&'a str, &'a [u8]);
 
-/// 만드는 방법
 #[derive(Debug, Clone, Copy, Default)]
 pub struct How<'a> {
-    /// 여러 파일을 이어 붙여 누른다
+    /// 여러 파일을 이어 붙여 누름
     pub is_solid: bool,
     pub password: Option<&'a str>,
-    /// 이름까지 잠근다
+    /// 이름까지 잠금
     pub hides_names: bool,
 }
 
@@ -37,7 +36,7 @@ pub fn seven_z(items: &[Item], how: How) -> Vec<u8> {
     let mut writer = ArchiveWriter::new(Cursor::new(Vec::new())).unwrap();
     if let Some(password) = how.password {
         let mut lock = AesEncoderOptions::new(password.into());
-        // 원래대로 하면 비밀번호를 한 번 맞춰 볼 때마다 오래 걸린다.
+        // 원래대로 하면 비밀번호를 한 번 맞춰 볼 때마다 오래 걸림
         lock.num_cycles_power = 6;
         writer.set_content_methods(vec![lock.into(), EncoderMethod::LZMA2.into()]);
     }
@@ -91,7 +90,7 @@ pub fn rar_parts(items: &[Item], how: How, size: usize) -> Vec<Vec<u8>> {
     rar_with(items, how).volume_size(Some(size)).build_volumes(None).unwrap()
 }
 
-/// 누르지 않은 alz. 이름은 한글 Windows의 옛 글자로 적는다.
+/// 누르지 않은 alz. 이름은 한글 Windows의 옛 글자로 적음
 pub fn alz(items: &[Item]) -> Vec<u8> {
     let [year, month, day, hour, minute, second] = TIME.map(u32::from);
     let time = ((year - 1980) << 25) | (month << 21) | (day << 16) | (hour << 11) | (minute << 5) | (second / 2);
@@ -103,7 +102,7 @@ pub fn alz(items: &[Item]) -> Vec<u8> {
         out.extend((name.len() as u16).to_le_bytes());
         out.push(if is_dir { 0x10 } else { 0x20 });
         out.extend(time.to_le_bytes());
-        // 크기를 몇 바이트로 적는지. 폴더에는 크기가 없다
+        // 크기를 몇 바이트로 적는지. 폴더에는 크기가 없음
         out.extend([if is_dir { 0 } else { 0x40 }, 0]);
         if !is_dir {
             out.extend([0, 0]);
@@ -158,7 +157,7 @@ pub fn egg(items: &[Item], is_solid: bool) -> Vec<u8> {
     out
 }
 
-/// tar에 적는 앞머리. `kind`는 종류를 나타내는 글자다.
+/// tar에 적는 앞머리. `kind`는 종류를 나타내는 글자
 pub fn tar_head(name: &[u8], size: u64, kind: u8) -> [u8; 512] {
     let mut head = [0; 512];
     let mut put = |at: usize, text: &[u8]| head[at..at + text.len()].copy_from_slice(text);
@@ -176,7 +175,7 @@ pub fn tar_head(name: &[u8], size: u64, kind: u8) -> [u8; 512] {
     sealed(head)
 }
 
-/// 앞머리를 고친 다음에 더한 값을 다시 적는다.
+/// 앞머리를 고친 다음에 더한 값을 다시 적음
 pub fn sealed(mut head: [u8; 512]) -> [u8; 512] {
     head[148..156].fill(b' ');
     let sum: u32 = head.iter().map(|byte| u32::from(*byte)).sum();
@@ -184,7 +183,7 @@ pub fn sealed(mut head: [u8; 512]) -> [u8; 512] {
     head
 }
 
-/// 앞머리와 내용. 자리가 남으면 채운다.
+/// 앞머리와 내용. 자리가 남으면 채움
 pub fn tar_item(head: [u8; 512], data: &[u8]) -> Vec<u8> {
     let pad = data.len().wrapping_neg() % 512;
     [&head[..], data, &vec![0; pad]].concat()
@@ -217,8 +216,7 @@ pub fn xz(data: &[u8]) -> Vec<u8> {
     out.finish().unwrap()
 }
 
-/// zip이 스스로 나눈 것. `cuts`에서 자르고, 목록에는 몇 번째 파일의 어디인지를 적는다. `is_wide`면 4GB가 넘을 때처럼
-/// 자리와 크기를 따로 적는다.
+/// zip이 스스로 나눈 것을 `cuts`에서 잘라 만듦. `is_wide`면 4GB가 넘을 때처럼 크기를 따로 적음
 pub fn spanned(whole: &[u8], cuts: &[usize], is_wide: bool) -> Vec<Vec<u8>> {
     let at32 = |data: &[u8], at: usize| u32::from_le_bytes(data[at..at + 4].try_into().unwrap());
     let at16 = |data: &[u8], at: usize| usize::from(u16::from_le_bytes(data[at..at + 2].try_into().unwrap()));
@@ -228,7 +226,7 @@ pub fn spanned(whole: &[u8], cuts: &[usize], is_wide: bool) -> Vec<Vec<u8>> {
     };
     let end = whole.len() - 22;
     let from = at32(whole, end + 16) as usize;
-    // 맨 앞에는 나누었다는 표시가 붙어서 모두 네 칸씩 밀린다.
+    // 맨 앞에는 나누었다는 표시가 붙어서 모두 네 칸씩 밀림
     let mut out = [b"PK\x07\x08", &whole[..from]].concat();
     let (list_at, mut at, mut count) = (out.len(), from, 0u64);
     while at < end {
@@ -273,7 +271,7 @@ pub fn spanned(whole: &[u8], cuts: &[usize], is_wide: bool) -> Vec<Vec<u8>> {
     [0].iter().chain(cuts).zip(ends).map(|(from, to)| out[*from..to].to_vec()).collect()
 }
 
-/// 모든 형식으로 만든 것. 앞은 붙일 이름이다.
+/// 모든 형식으로 만든 것. 앞은 붙일 이름
 pub fn every(items: &[Item]) -> Vec<(&'static str, Vec<u8>)> {
     let solid = How { is_solid: true, ..How::default() };
     vec![

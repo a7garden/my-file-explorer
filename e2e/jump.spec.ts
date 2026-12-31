@@ -27,7 +27,7 @@ test('초성으로 찾아 가고, 아무것도 적지 않고 Enter를 누르면 
   await app.go(app.path('일/가계부'));
   await app.side('홈').click();
 
-  // 홈에서는 방금 보던 폴더부터 나온다.
+  // 홈에서는 방금 보던 폴더부터 나옴
   await page.keyboard.press('Control+k');
   await expect(picked(page)).toHaveText('가계부');
   await expect.poll(() => names(page)).toEqual(expect.arrayContaining(['가계부', '사진 원본', '다운로드', '문서', '휴지통']));
@@ -50,7 +50,7 @@ test('초성으로 찾아 가고, 아무것도 적지 않고 Enter를 누르면 
     await page.keyboard.press('Enter');
     await expect(here(app)).toHaveText(name);
   }
-  // 목록으로 포커스가 돌아와 바로 키보드를 쓸 수 있다.
+  // 목록으로 포커스가 돌아와 바로 키보드를 쓸 수 있음
   await find(page, 'ㄱㄱㅂ');
   await page.keyboard.press('Escape');
   await expect(box(page)).toHaveCount(0);
@@ -108,7 +108,7 @@ test('화살표와 마우스로 고르고, 바깥을 누르거나 다시 누르�
   await expect(all.first()).toHaveAttribute('aria-selected', 'true');
   await all.nth(2).hover();
   await expect(all.nth(2)).toHaveAttribute('aria-selected', 'true');
-  // 글자를 치면 다시 맨 위부터다. 마우스가 가만히 있으면 그 밑으로 들어온 줄이 골라지지 않는다.
+  // 글자를 치면 다시 맨 위부터. 마우스가 가만히 있으면 그 밑으로 들어온 줄이 골라지지 않음
   await input(page).fill('ㅁ');
   await expect(all.first()).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Control+k');
@@ -116,7 +116,7 @@ test('화살표와 마우스로 고르고, 바깥을 누르거나 다시 누르�
   await page.keyboard.press('Control+k');
   await page.mouse.click(700, 600);
   await expect(box(page)).toHaveCount(0);
-  // 메뉴에서 열어도 바로 적을 수 있다.
+  // 메뉴에서 열어도 바로 적을 수 있음
   await page.getByRole('button', { name: '더보기' }).click();
   await app.menu('이름으로 가기').click();
   await expect(input(page)).toBeFocused();
@@ -135,7 +135,7 @@ test('지운 폴더는 빼고, 이름을 바꾼 폴더는 새 이름으로 나�
   await page.locator('.rename').fill('새 이름');
   await page.keyboard.press('Enter');
   await expect(app.row('새 이름')).toBeVisible();
-  // 다른 프로그램이 지운 것도 뺀다.
+  // 다른 프로그램이 지운 것도 뺌
   rmSync(app.path('작업/지울 폴더'), { recursive: true });
   await page.keyboard.press('Control+k');
   await expect.poll(async () => (await names(page)).slice(0, 3)).toEqual(['남길 폴더', '새 이름', '바탕화면']);
@@ -160,17 +160,17 @@ test('이름으로 명령을 부르고, 고른 파일에 하는 일은 그 파�
 
   await find(page, '새 폴더');
   await expect(picked(page)).toHaveText('새 폴더');
-  // ‘새로 만들기’ 안에도 있지만 같은 일이라 한 번만 나온다.
+  // ‘새로 만들기’ 안에도 있지만 같은 일이라 한 번만 나옴
   expect(await names(page)).not.toContain('새로 만들기: 폴더');
   await page.keyboard.press('Enter');
-  // 새 폴더의 이름을 바로 적는다. 목록이 포커스를 도로 가져가지 않는다.
+  // 새 폴더의 이름을 바로 적음. 목록이 포커스를 도로 가져가지 않음
   await expect(page.locator('.rename')).toBeFocused();
   await page.locator('.rename').fill('정리');
   await page.keyboard.press('Enter');
   await expect(app.row('정리')).toBeVisible();
 
   await app.row('보고서.txt').click();
-  // 옮길 폴더는 옮긴다는 말까지 쳐야 나온다.
+  // 옮길 폴더는 옮긴다는 말까지 쳐야 나옴
   await page.keyboard.press('Control+k');
   await input(page).fill('다운');
   await expect.poll(() => names(page)).toEqual(['다운로드', '이 폴더에서 ‘다운’ 찾기', '컴퓨터 전체에서 ‘다운’ 찾기']);
@@ -203,7 +203,7 @@ test('경로를 적으면 안의 폴더가 이어서 나오고, 맞는 곳이 �
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(here(app)).toHaveText('제주');
-  // 적은 그대로도 연다. 파일이면 그 폴더에서 골라 준다.
+  // 적은 경로 그대로도 열림. 파일이면 그 폴더에서 골라 줌
   await find(page, app.path('작업/안쪽/가계부 2026.txt'));
   await page.keyboard.press('Enter');
   await expect(here(app)).toHaveText('안쪽');

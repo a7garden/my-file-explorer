@@ -9,7 +9,7 @@ import { IconButton } from './parts';
 interface Props {
   view: FolderView;
   columns: ListColumn[];
-  /** 자리가 넉넉할 때 이름 칸의 너비와, 유난히 긴 이름이 잘려 있으면 그것까지 다 보이는 너비 */
+  /** 자리가 넉넉할 때 이름 칸의 너비와, 잘린 긴 이름까지 다 보이는 너비 */
   name: number;
   whole: number | null;
   /** 트리로 볼 때, 하나라도 펼쳐 두었는지와 한꺼번에 펼치고 접는 일 */
@@ -18,7 +18,7 @@ interface Props {
   onResize?: (widths: Widths) => void;
 }
 
-/** 열 제목. 누르면 정렬하고, 열 사이의 경계를 끌면 너비가 바뀐다. */
+/** 열 제목. 누르면 정렬하고, 열 사이의 경계를 끌면 너비가 바뀜 */
 export function ColumnHeader({ view, columns, name, whole, folds, onSort, onResize }: Props) {
   const title = (key: ListColumn['key'] | 'name', label: string) => (
     <button type="button" disabled={key === 'where'} onClick={() => key !== 'where' && onSort(key)}>
@@ -37,12 +37,12 @@ export function ColumnHeader({ view, columns, name, whole, folds, onSort, onResi
     const cells = [...grip.closest('.columns')!.querySelectorAll('.column')].map((cell) => cell.getBoundingClientRect());
     const before = [cells[0]!.width / scale, ...columns.map((column) => column.width)];
     const spare = Math.max((grip.closest('.columns')!.getBoundingClientRect().right - 8 - cells.at(-1)!.right) / scale, 0);
-    // 마지막 열의 오른쪽 끝은 그 옆이 비어 있을 때만 잡힌다.
+    // 마지막 열의 오른쪽 끝은 그 옆이 비어 있을 때만 잡힘
     if (at === keys.length && spare < 1) return;
     const more = Math.max(name - before[0]!, 0);
     const from = event.clientX;
     let now = before;
-    // 끄는 동안에는 화면만 바꾸고, 놓으면 기억한다.
+    // 끄는 동안에는 화면만 바꾸고, 놓으면 기억함
     const show = (widths: number[], own: number) => {
       list.style.setProperty('--name', `${own / 10}rem`);
       list.style.setProperty('--values', widths.slice(1).map((width) => `${width / 10}rem`).join(' '));
@@ -60,7 +60,7 @@ export function ColumnHeader({ view, columns, name, whole, folds, onSort, onResi
       columns.forEach(({ key }, i) => {
         if (key !== 'where' && now[i + 1] !== before[i + 1]) changed[key] = now[i + 1]!;
       });
-      // 자리가 모자라 줄어 있던 이름이 그 안에서 늘고 준 것은 정한 것이 아니다.
+      // 자리가 모자라 줄어 있던 이름이 그 안에서 늘고 준 것은 정한 것이 아님
       if (at === 1 && (now[0]! < before[0]! - 1 || now[0]! > name)) changed.name = now[0]!;
       if (Object.keys(changed).length) onResize!(changed);
     };
@@ -70,8 +70,8 @@ export function ColumnHeader({ view, columns, name, whole, folds, onSort, onResi
     grip.addEventListener('pointercancel', up);
   };
   /**
-   * `at`번째 열의 왼쪽 경계. 두 번 누르면 왼쪽 열이 처음 너비로 돌아가고, 잘린 이름이 있으면 그것까지 다 보인다.
-   * 위치는 저절로 맞추므로 그 양쪽은 끌지 않는다.
+   * `at`번째 열의 왼쪽 경계. 두 번 누르면 처음 너비로 돌아가거나 잘린 이름까지 다 보임
+   * 위치 열은 저절로 맞추므로 그 양쪽은 끌지 않음
    */
   const edge = (at: number) => {
     const left = keys[at - 1]!;

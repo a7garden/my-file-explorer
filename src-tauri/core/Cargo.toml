@@ -9,31 +9,31 @@ rust-version.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 parking_lot.workspace = true
-# tar와 함께 쓰는 bz2를 푼다. zip이 쓰는 것과 같은 것이다.
+# tar와 함께 쓰는 bz2 풀기. zip이 쓰는 것과 같은 라이브러리
 bzip2 = "0.6"
-# 웹 주소(WebDAV)로 파일을 보낼 때, 읽는 대로 조금씩 넘긴다.
+# 웹 주소(WebDAV)로 파일을 보낼 때, 읽는 대로 조금씩 넘김
 bytes = "1"
 calamine = "0.41"
 cfb = "0.17"
-# zip에 한 번 더 적어 둔 이름이 맞는지 본다. zip이 쓰는 것과 같은 것이다.
+# zip에 한 번 더 적어 둔 이름이 맞는지 봄. zip이 쓰는 것과 같은 라이브러리
 crc32fast = "1"
 csv = "1.4"
 encoding_rs = "0.8"
-# 한글 문서(hwp)의 본문을 푼다. zip이 쓰는 것과 같은 것이다.
+# 한글 문서(hwp)의 본문 풀기. zip이 쓰는 것과 같은 라이브러리
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 http-body = "1"
 httpdate = "1"
 kamadak-exif = "0.6"
-# tar와 함께 쓰는 xz를 푼다. zip이 쓰는 것과 같은 것이다.
+# tar와 함께 쓰는 xz 풀기. zip이 쓰는 것과 같은 라이브러리
 lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "xz"] }
-# PDF 안의 글을 읽고, 여러 PDF를 합친다.
+# PDF 안의 글을 읽고, 여러 PDF를 합침
 lopdf = { version = "0.48", default-features = false }
 md-5 = "0.11"
 notify = "9"
 png = "0.18"
 quick-xml = "0.42"
 rars = { version = "0.13", default-features = false, features = ["encryption", "parallel"] }
-# 암호화는 어디서나 ring으로 한다. aws-lc는 만들 때 다른 도구가 더 필요하다.
+# 암호화는 어디서나 ring으로 함. aws-lc는 만들 때 다른 도구가 더 필요함
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 russh = { version = "0.67", default-features = false, features = [
@@ -50,10 +50,10 @@ russh = { version = "0.67", default-features = false, features = [
   "key-rsa",
   "ring",
 ] }
-# 오래된 서버는 이름을 UTF-8로 적지 않아서, 받은 바이트를 그대로 다룬다.
+# 오래된 서버는 이름을 UTF-8로 적지 않아서, 받은 바이트를 그대로 다룸
 russh-sftp = { version = "4", features = ["raw-string"] }
 rustls = { version = "0.23", default-features = false, features = ["logging", "ring", "std", "tls12"] }
-# 인증서를 믿을지는 Windows에 묻는다.
+# 인증서를 믿을지는 Windows에 물음
 rustls-platform-verifier = "0.7"
 sevenz-rust2 = { version = "0.30", default-features = false, features = ["aes256", "bzip2", "deflate", "ppmd"] }
 sha2 = "0.11"
@@ -65,7 +65,7 @@ ts-rs = "12"
 unalz = "0.3"
 unegg = "0.3"
 unicode-normalization = "0.1"
-# 만들 때는 deflate만 쓰고, 나머지는 다른 프로그램이 만든 것을 풀 때 쓴다. deflate64는 Windows가 2GB가 넘는 파일에 쓴다.
+# 만들 때는 deflate만 씀. 나머지는 풀 때만 쓰고, deflate64는 Windows가 2GB 넘는 파일에 씀
 zip = { version = "9", default-features = false, features = [
   "aes-crypto",
   "bzip2",
@@ -76,7 +76,7 @@ zip = { version = "9", default-features = false, features = [
 ] }
 
 [target.'cfg(windows)'.dependencies]
-# tauri가 쓰는 버전과 맞춘다. 창 핸들 타입을 그대로 주고받는다.
+# tauri가 쓰는 버전과 맞춤. 창 핸들 타입을 그대로 주고받음
 windows = { version = "0.62", features = [
   "Foundation",
   "Graphics_Imaging",
@@ -118,12 +118,12 @@ windows = { version = "0.62", features = [
 ] }
 
 [target.'cfg(not(windows))'.dependencies]
-# Windows에서는 Windows의 기능으로 적는다.
+# Windows에서는 Windows의 기능으로 적음
 jpeg-encoder = "0.7"
 libc = "0.2"
 sysinfo = { version = "0.40", default-features = false, features = ["disk"] }
 
-# 7z와 rar, xz를 만드는 것과 시험할 서버는 시험에서만 쓴다.
+# 7z와 rar, xz를 만드는 것과 시험할 서버는 시험에서만 씀
 [dev-dependencies]
 lzma-rust2 = { version = "0.26", default-features = false, features = ["encoder"] }
 rars = { version = "0.13", default-features = false, features = ["encryption", "parallel", "write"] }

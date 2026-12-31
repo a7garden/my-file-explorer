@@ -1,4 +1,4 @@
-/** 계획을 짜기 전에 파일 안에서 읽어 올 것을 고른다. 이름만으로 알 수 있는 파일은 열지 않는다. */
+/** 계획을 짜기 전에 파일 안에서 읽어 올 것을 고름. 이름만으로 알 수 있는 파일은 열지 않음 */
 
 import type { TidyLook } from '../../bindings/core';
 import { extOf } from '../paths';
@@ -30,7 +30,7 @@ function isDim(item: Item): boolean {
   return SHOT.has(ext) && name.epoch === null && !name.day?.time && (!name.day || name.made !== null || name.blank);
 }
 
-/** 안을 읽을 파일의 번호. 이름을 지어 줄 폴더에 든 것도 들어간다. 언제 찍은 사진인지가 그 폴더의 이름이 되기도 한다. */
+/** 안을 읽을 파일의 번호. 찍은 날이 폴더의 이름이 되기도 해서 이름을 지어 줄 폴더의 것도 읽음 */
 export function dimIn(look: TidyLook, scope: Scope): number[] {
   const spots = spotsOf(look);
   const inUnnamed = new Map<string, boolean>();
@@ -41,10 +41,10 @@ export function dimIn(look: TidyLook, scope: Scope): number[] {
   }).map(({ at }) => at);
 }
 
-/** 크기와 확장자가 같아서 똑같은 파일일지도 모르는 것끼리. 금방 비교할 수 있는 작은 것부터 온다. */
+/** 크기와 확장자가 같아 똑같은 파일일지도 모르는 것끼리. 금방 비교할 수 있는 작은 것부터 */
 export function alikeIn(look: TidyLook, scope: Scope): number[][] {
   const groups = new Map<string, Item[]>();
-  // 합칠 폴더에 든 것은 하위 폴더라도 옮기므로, 남길 폴더에 똑같은 것이 있는지 본다.
+  // 합칠 폴더에 든 것은 하위 폴더라도 옮기므로, 남길 폴더에 똑같은 것이 있는지 봄
   const doubles = doublesIn(look);
   for (const item of itemsOf(look)) {
     const { size, name } = item.file;

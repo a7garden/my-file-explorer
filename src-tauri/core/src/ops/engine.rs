@@ -1,6 +1,5 @@
-//! 파일 작업을 줄 세우고, 진행 상황을 알리고, 멈추거나 이어 간다.
-//!
-//! 작업 하나가 스레드 하나다. 창을 닫아도 계속되고, 어느 창에서나 같은 상태를 본다.
+//! 파일 작업을 줄 세우고, 진행을 알리고, 멈추거나 이어 감
+//! 작업 하나가 스레드 하나. 창을 닫아도 계속되고 어느 창에서나 같은 상태를 봄
 
 use super::{
     archive::{Pack, Unpack},
@@ -54,11 +53,11 @@ const TICK: Duration = Duration::from_millis(100);
 pub struct Volume {
     /// 서버에서는 등록한 폴더
     pub root: PathBuf,
-    /// 같은 자리에 다른 디스크를 꽂은 것과 구분한다
+    /// 같은 자리에 다른 디스크를 꽂은 것과 구분함
     pub id: String,
 }
 
-/// 한 디스크인지. 등록한 폴더가 달라도 서버가 같으면 같은 디스크다.
+/// 한 디스크인지. 등록한 폴더가 달라도 서버가 같으면 같은 디스크
 impl PartialEq for Volume {
     fn eq(&self, other: &Self) -> bool {
         self.id == other.id && (paths::is_remote(&self.root) || self.root == other.root)
@@ -74,7 +73,7 @@ pub trait Volumes: Send + Sync {
         Err(AppError::unsupported("연결하지 않은 서버입니다").at(path))
     }
 
-    /// 거기에서 난 오류를 보고 끊겼는지 적어 둔다.
+    /// 거기에서 난 오류를 보고 끊겼는지 적어 둠
     fn noticed(&self, _path: &Path, error: AppError) -> AppError {
         error
     }
@@ -98,7 +97,7 @@ pub(super) enum Spec {
     Trash(Vec<PathBuf>),
     Delete(Vec<PathBuf>),
     Restore(Vec<String>),
-    /// 되돌리거나 다시 한다. 뒤의 것은 전에 되돌리다가 실패해서 마저 옮겨야 하는 파일이다
+    /// 되돌리거나 다시 함. 뒤의 것은 전에 되돌리다가 실패해서 마저 옮겨야 하는 파일
     Apply(Step, Vec<Pair>),
     Build(Box<Order>),
     Bundle {
@@ -118,56 +117,56 @@ pub(super) enum Spec {
 impl Spec {
     fn kind(&self) -> JobKind {
         match self {
-            Spec::Transfer(Mode::Copy, _) => JobKind::Copy,
-            Spec::Transfer(Mode::Move, _) => JobKind::Move,
-            Spec::Trash(_) => JobKind::Trash,
-            Spec::Delete(_) => JobKind::Delete,
-            Spec::Restore(_) => JobKind::Restore,
-            Spec::Apply(..) => JobKind::Undo,
-            Spec::Build(_) => JobKind::Build,
-            Spec::Bundle { .. } => JobKind::Bundle,
-            Spec::Unpack(list) if list.iter().any(Unpack::is_part) => JobKind::TakeOut,
-            Spec::Unpack(_) => JobKind::Unpack,
-            Spec::Pack(_) => JobKind::Pack,
-            Spec::Tidy(_) => JobKind::Tidy,
-            Spec::Clean(..) => JobKind::Clean,
-            Spec::Convert(_) => JobKind::Convert,
-            Spec::Merge(_) => JobKind::Merge,
-            Spec::Extract(_) => JobKind::Extract,
+            Self::Transfer(Mode::Copy, _) => JobKind::Copy,
+            Self::Transfer(Mode::Move, _) => JobKind::Move,
+            Self::Trash(_) => JobKind::Trash,
+            Self::Delete(_) => JobKind::Delete,
+            Self::Restore(_) => JobKind::Restore,
+            Self::Apply(..) => JobKind::Undo,
+            Self::Build(_) => JobKind::Build,
+            Self::Bundle { .. } => JobKind::Bundle,
+            Self::Unpack(list) if list.iter().any(Unpack::is_part) => JobKind::TakeOut,
+            Self::Unpack(_) => JobKind::Unpack,
+            Self::Pack(_) => JobKind::Pack,
+            Self::Tidy(_) => JobKind::Tidy,
+            Self::Clean(..) => JobKind::Clean,
+            Self::Convert(_) => JobKind::Convert,
+            Self::Merge(_) => JobKind::Merge,
+            Self::Extract(_) => JobKind::Extract,
         }
     }
 
     /// 읽거나 바꾸는 자리
     fn paths(&self) -> Vec<PathBuf> {
         match self {
-            Spec::Transfer(_, pairs) => routes(pairs),
-            Spec::Bundle { project, dest, .. } => vec![project.clone(), dest.clone()],
-            Spec::Unpack(list) => list.iter().flat_map(|one| [one.zip.clone(), one.dest.clone()]).collect(),
-            Spec::Pack(Pack { items, dest, .. })
-            | Spec::Convert(Convert { items, dest, .. })
-            | Spec::Merge(Merge { items, dest, .. }) => items.iter().chain([dest]).cloned().collect(),
-            Spec::Extract(Extract { item, dest, .. }) => vec![item.clone(), dest.clone()],
+            Self::Transfer(_, pairs) => routes(pairs),
+            Self::Bundle { project, dest, .. } => vec![project.clone(), dest.clone()],
+            Self::Unpack(list) => list.iter().flat_map(|one| [one.zip.clone(), one.dest.clone()]).collect(),
+            Self::Pack(Pack { items, dest, .. })
+            | Self::Convert(Convert { items, dest, .. })
+            | Self::Merge(Merge { items, dest, .. }) => items.iter().chain([dest]).cloned().collect(),
+            Self::Extract(Extract { item, dest, .. }) => vec![item.clone(), dest.clone()],
             _ => self.changed(),
         }
     }
 
-    /// 바꾸는 자리. 복사는 원본을 바꾸지 않는다.
+    /// 바꾸는 자리. 복사는 원본을 바꾸지 않음
     fn changed(&self) -> Vec<PathBuf> {
         match self {
-            Spec::Transfer(Mode::Copy, pairs) => pairs.iter().map(Pair::target).collect(),
-            Spec::Transfer(Mode::Move, _) => self.paths(),
-            Spec::Trash(list) | Spec::Delete(list) => list.clone(),
-            Spec::Restore(_) => Vec::new(),
-            Spec::Apply(step, pairs) => step_paths(step).into_iter().chain(routes(pairs)).collect(),
-            Spec::Build(order) => vec![order.folder.clone()],
-            Spec::Bundle { dest, .. } => vec![dest.clone()],
-            Spec::Unpack(list) => list.iter().map(|one| one.dest.clone()).collect(),
-            Spec::Pack(Pack { dest, .. })
-            | Spec::Convert(Convert { dest, .. })
-            | Spec::Merge(Merge { dest, .. })
-            | Spec::Extract(Extract { dest, .. }) => vec![dest.clone()],
-            Spec::Tidy(steps) => vec![steps.root.clone()],
-            Spec::Clean(scan, _) => vec![scan.root().to_path_buf()],
+            Self::Transfer(Mode::Copy, pairs) => pairs.iter().map(Pair::target).collect(),
+            Self::Transfer(Mode::Move, _) => self.paths(),
+            Self::Trash(list) | Self::Delete(list) => list.clone(),
+            Self::Restore(_) => Vec::new(),
+            Self::Apply(step, pairs) => step_paths(step).into_iter().chain(routes(pairs)).collect(),
+            Self::Build(order) => vec![order.folder.clone()],
+            Self::Unpack(list) => list.iter().map(|one| one.dest.clone()).collect(),
+            Self::Bundle { dest, .. }
+            | Self::Pack(Pack { dest, .. })
+            | Self::Convert(Convert { dest, .. })
+            | Self::Merge(Merge { dest, .. })
+            | Self::Extract(Extract { dest, .. }) => vec![dest.clone()],
+            Self::Tidy(steps) => vec![steps.root.clone()],
+            Self::Clean(scan, _) => vec![scan.root().to_path_buf()],
         }
     }
 }
@@ -224,15 +223,15 @@ pub(super) struct Job {
     pub meter: Mutex<Meter>,
     control: Mutex<Control>,
     changed: Condvar,
-    /// 디스크를 쓰려고 줄을 선 순서. 0이면 아직 서지 않았다
+    /// 디스크를 쓰려고 줄을 선 순서. 0이면 아직 서지 않았음
     ticket: AtomicU64,
-    /// 다시 시도할 것. 옮기기에서는 실패 목록과 차례가 같다
+    /// 다시 시도할 것. 옮기기에서는 실패 목록과 차례가 같음
     retry: Mutex<Vec<Pair>>,
     /// 되돌리는 일에서 아직 되돌리지 못한 것
     undone: Mutex<Vec<Action>>,
     /// 폴더 정리, 압축 풀기, 사진 변환에서 다시 시도할 것
     pub again: Mutex<Option<Spec>>,
-    /// 모아 둔 것에서 꺼내 온 것. 다 가져가지 못하면 돌려준다
+    /// 모아 둔 것에서 꺼내 온 것. 다 가져가지 못하면 돌려줌
     shelved: Vec<Held>,
     /// 그만두었을 때 아직 가져오지 않은 것
     left: Mutex<Vec<PathBuf>>,
@@ -244,7 +243,7 @@ pub(super) struct Job {
     recheck: AtomicU64,
     /// 빌드 도구가 적은 것
     log: Mutex<Log>,
-    /// 끝나면 부를 것. 모두 했으면 참을 넘긴다
+    /// 끝나면 부를 것. 모두 했으면 참을 넘김
     then: Option<Then>,
 }
 
@@ -262,7 +261,7 @@ pub(super) enum Flow {
     Failed(AppError),
 }
 
-/// 시킨 일 하나. 이것을 들고 있는 동안은 아직 하는 중이다.
+/// 시킨 일 하나. 이것을 들고 있는 동안은 아직 하는 중
 pub struct Asked {
     engine: Arc<Engine>,
     id: u64,
@@ -287,7 +286,7 @@ pub struct Engine {
     /// 폴더 크기를 세어 둔 곳
     pub surveys: Surveys,
     pub scans: Scans,
-    /// 되돌리기와 다시 하기는 한 번에 하나씩 시작한다
+    /// 되돌리기와 다시 하기는 한 번에 하나씩 시작함
     undoing: Mutex<()>,
     store: Arc<Store>,
     volumes: Arc<dyn Volumes>,
@@ -333,8 +332,7 @@ impl Engine {
         self.start(window, Spec::Transfer(mode, pairs))
     }
 
-    /// 이 컴퓨터의 파일을 서버에 있는 `to`에 올려, 거기에 있던 것을 바꾼다. 바꾸기로 했을 때만 부른다.
-    /// 끝나면 `then`에 다 올렸는지 알린다.
+    /// 이 컴퓨터의 파일을 서버의 `to`에 올려 거기 있던 것을 바꿈. 끝나면 `then`에 알림
     pub fn upload_over(
         self: &Arc<Self>,
         window: &str,
@@ -346,14 +344,14 @@ impl Engine {
         self.launch_then(window, JobKind::Copy, spec, Vec::new(), Some(Arc::new(then)))
     }
 
-    /// 자주 옮기는 폴더로 적어 둔다. 서버는 접속해 있을 때만 열려서 적지 않는다.
+    /// 자주 옮기는 폴더로 적어 둠. 서버는 접속해 있을 때만 열려서 적지 않음
     fn remember_target(&self, dir: &Path) {
         if !paths::is_remote(dir) {
             let _ = self.store.add_move_target(dir, now_ms());
         }
     }
 
-    /// 모아 둔 것을 모두 `dir`로 보낸다. 담긴 것이 없으면 아무 일도 하지 않는다.
+    /// 모아 둔 것을 모두 `dir`로 보냄. 담긴 것이 없으면 아무 일도 하지 않음
     pub fn send_shelf(self: &Arc<Self>, window: &str, mode: Mode, dir: PathBuf) -> Option<u64> {
         let taken = self.shelf.take_all();
         if taken.is_empty() {
@@ -378,7 +376,7 @@ impl Engine {
         self.start(window, Spec::Restore(ids))
     }
 
-    /// 앱 프로젝트를 정해 둔 명령으로 만든다.
+    /// 앱 프로젝트를 정해 둔 명령으로 만듦
     pub fn build(self: &Arc<Self>, window: &str, order: Order) -> Result<u64> {
         let is_same = |job: &Arc<Job>| match &job.spec {
             Spec::Build(other) => paths::same(&other.folder, &order.folder),
@@ -389,18 +387,18 @@ impl Engine {
             if jobs.values().any(|job| is_same(job) && !job.is_over()) {
                 return Err(AppError::other("이 프로젝트를 이미 만들고 있습니다"));
             }
-            // 전에 만든 결과나 실패는 새로 만드는 것이 대신한다.
+            // 전에 만든 결과나 실패는 새로 만드는 것이 대신함
             jobs.retain(|_, job| !is_same(job));
         }
         Ok(self.start(window, Spec::Build(Box::new(order))))
     }
 
-    /// 프로젝트를 `dest` 폴더에 zip으로 묶는다.
+    /// 프로젝트를 `dest` 폴더에 zip으로 묶음
     pub fn bundle(self: &Arc<Self>, window: &str, project: PathBuf, dest: PathBuf, extras: BundleExtras) -> u64 {
         self.start(window, Spec::Bundle { project, dest, extras })
     }
 
-    /// 되돌릴 수 있는 일을 시키면 하기 전에 먼저 적어 둔다.
+    /// 되돌릴 수 있는 일을 시키면 하기 전에 먼저 적어 둠
     pub fn ask(self: &Arc<Self>) -> Asked {
         let id = self.number();
         self.asked.lock().insert(id);
@@ -411,10 +409,8 @@ impl Engine {
         self.next.fetch_add(1, Ordering::Relaxed)
     }
 
-    /// 되돌리거나 다시 할 차례를 기다린다. 돌려준 것을 들고 있는 동안에 시작한다.
-    ///
-    /// 되돌리는 것은 늘 마지막에 시킨 일이다. 지우자마자 되돌렸는데 아직 지우는 중이라고 그 앞에 한 일을 되돌리면
-    /// 엉뚱한 파일이 옮겨진다. 그래서 끝나기를 조금 기다리고, 오래 걸리는 일이면 하지 않고 알린다.
+    /// 되돌리거나 다시 할 차례를 기다림. 돌려준 것을 들고 있는 동안에 시작함
+    /// 되돌리는 것은 늘 마지막에 시킨 일. 아직 하는 중이면 조금 기다리고, 오래 걸리면 하지 않고 알림
     pub fn turn_to_undo(&self, redo: bool) -> Result<MutexGuard<'_, ()>> {
         const PATIENCE: Duration = Duration::from_secs(2);
         let since = Instant::now();
@@ -428,10 +424,10 @@ impl Engine {
         Ok(turn)
     }
 
-    /// 되돌릴 일보다 나중에 시킨 일을 아직 하는 중인지. 되돌리기와 다시 하기는 언제 시켰든 차례를 지킨다.
+    /// 되돌릴 일보다 나중에 시킨 일을 아직 하는 중인지. 되돌리기와 다시 하기는 차례를 지킴
     fn unfinished(&self, redo: bool) -> bool {
         let last = if redo { u64::MAX } else { self.history.lock().next_undo().map_or(0, |step| step.id) };
-        // 작업 목록에 올린 다음에 `asked`에서 빠지므로 이 차례로 보아야 놓치지 않는다.
+        // 작업 목록에 올린 다음에 `asked`에서 빠지므로 이 차례로 보아야 놓치지 않음
         self.asked.lock().last().is_some_and(|id| *id > last)
             || self.jobs.lock().iter().any(|(id, job)| {
                 matches!(job.view.lock().phase, JobPhase::Preparing | JobPhase::Waiting | JobPhase::Running)
@@ -455,7 +451,7 @@ impl Engine {
         Some(self.start_as(window, JobKind::Redo, Spec::Apply(step, Vec::new())))
     }
 
-    /// 실패한 파일만 모아 다시 한다.
+    /// 실패한 파일만 모아 다시 함
     pub fn retry(self: &Arc<Self>, id: u64) -> Option<u64> {
         let job = self.jobs.lock().remove(&id)?;
         let window = job.window.lock().clone();
@@ -467,7 +463,7 @@ impl Engine {
             Spec::Trash(_) => Some(Spec::Trash(failed)),
             Spec::Delete(_) => Some(Spec::Delete(failed)),
             Spec::Tidy(_) | Spec::Unpack(_) | Spec::Convert(_) => job.again.lock().take(),
-            // 이미 지운 것과 휴지통에서 이미 꺼낸 것은 번호가 있어도 듣지 않는다.
+            // 이미 지운 것과 휴지통에서 이미 꺼낸 것은 번호가 있어도 듣지 않음
             Spec::Bundle { .. }
             | Spec::Pack(_)
             | Spec::Merge(_)
@@ -487,12 +483,11 @@ impl Engine {
         Some(self.launch_then(&window, job.kind, spec, taken, job.then.clone()))
     }
 
-    /// 권한이 없어 실패한 것만 모아 Windows의 관리자 확인 창을 거쳐 이어서 한다.
-    /// 창에 답할 때까지 돌아오지 않는다.
+    /// 권한이 없어 실패한 것만 모아 관리자 확인 창을 거쳐 이어서 함. 답할 때까지 돌아오지 않음
     pub fn elevate(self: &Arc<Self>, id: u64, owner: isize) -> Result<()> {
         let Some(job) = self.jobs.lock().get(&id).cloned() else { return Ok(()) };
         let failures = job.view.lock().failures.clone();
-        // 서버가 허락하지 않은 것은 이 컴퓨터의 관리자라도 할 수 없다.
+        // 서버가 허락하지 않은 것은 이 컴퓨터의 관리자라도 할 수 없음
         let is_far = |i: usize| {
             paths::is_remote(Path::new(&failures[i].path)) || job.retry.lock().get(i).is_some_and(Pair::is_far)
         };
@@ -548,8 +543,7 @@ impl Engine {
         Ok(())
     }
 
-    /// 다른 디스크로 옮길 때는 관리자 권한으로 복사만 하고, 확인과 원본 삭제는 늘 하던 대로 한다.
-    /// 그렇게 이어서 할 일을 돌려준다.
+    /// 다른 디스크로 옮길 때는 복사만 관리자 권한으로 하고, 확인과 원본 삭제는 하던 대로 함
     fn elevate_transfer(
         &self,
         mode: Mode,
@@ -597,7 +591,7 @@ impl Engine {
         self.launch(window, kind, spec, Vec::new())
     }
 
-    /// 이어져 있어야 하는 곳. 한 서버라도 따로 접속해 둔 폴더는 저마다 본다.
+    /// 이어져 있어야 하는 곳. 한 서버라도 따로 접속해 둔 폴더는 저마다 봄
     fn volumes_of<'a>(&self, paths: impl Iterator<Item = &'a Path>) -> Vec<Volume> {
         let mut volumes: Vec<Volume> = Vec::new();
         for volume in paths.map(|path| self.volumes.of(path)) {
@@ -633,7 +627,7 @@ impl Engine {
             Spec::Restore(ids) => (ids.len(), None),
             Spec::Apply(step, pairs) => (step.actions.len() + pairs.len(), Some(step.label.clone())),
             Spec::Build(order) => {
-                // 앱 여러 개를 함께 만들면 메모리가 모자라기 쉽다. 없는 디스크를 같이 쓰는 것으로 쳐서 하나씩 하게 한다.
+                // 앱 여러 개를 함께 만들면 메모리가 모자라기 쉬움. 없는 디스크를 같이 쓰게 해 하나씩 함
                 volumes.push(Volume { root: PathBuf::new(), id: "build".into() });
                 (1, Some(order.project.name.clone()))
             }
@@ -669,7 +663,7 @@ impl Engine {
             }
         };
         if matches!(spec, Spec::Trash(_) | Spec::Delete(_) | Spec::Apply(..)) {
-            // 서버에서 하는 일은 끊겼을 때 이어질 때까지 기다린다.
+            // 서버에서 하는 일은 끊겼을 때 이어질 때까지 기다림
             let far: Vec<PathBuf> = spec.changed().into_iter().filter(|path| paths::is_remote(path)).collect();
             volumes = self.volumes_of(far.iter().map(|path| &**path));
         }
@@ -729,7 +723,7 @@ impl Engine {
         });
         {
             let mut jobs = self.jobs.lock();
-            // 문제없이 끝난 예전 작업은 치운다. 빌드는 오래 걸려서, 만든 것을 볼 때까지 남겨 둔다.
+            // 문제없이 끝난 예전 작업은 치움. 빌드는 오래 걸려서, 만든 것을 볼 때까지 남겨 둠
             jobs.retain(|_, job| {
                 let view = job.view.lock();
                 let is_over = matches!(view.phase, JobPhase::Done | JobPhase::Cancelled);
@@ -747,13 +741,12 @@ impl Engine {
 
     // ── 조작 ──────────────────────────────────────────────────
 
-    /// 하는 동안에는 못 한 것을 빼고 돌려준다. 수천 개가 되기도 하는데, 화면은 다 끝난 다음에만 본다.
+    /// 하는 동안에는 못 한 것을 빼고 돌려줌. 수천 개가 되기도 하고 화면은 끝난 다음에만 봄
     pub fn jobs(&self) -> Vec<JobView> {
         self.views(true)
     }
 
-    /// `whole`이 거짓이면 같은 이름이 겹친 것의 목록도 뺀다. 이것도 수천 개가 되기도 하는데 답을 기다리는 동안 바뀌지 않아서,
-    /// 화면은 처음 받은 것을 그대로 쓴다.
+    /// `whole`이 거짓이면 이름이 겹친 목록도 뺌. 답을 기다리는 동안 바뀌지 않아 화면은 처음 것을 씀
     fn views(&self, whole: bool) -> Vec<JobView> {
         let shown = |job: &Arc<Job>| {
             let mut view = job.view.lock();
@@ -813,14 +806,14 @@ impl Engine {
         self.control(id, |control| control.decisions = Some(decisions));
     }
 
-    /// 빌드 도구가 적은 것을 `from`번째 줄부터 돌려준다. 치운 작업이면 없다.
+    /// 빌드 도구가 적은 것을 `from`번째 줄부터 돌려줌. 치운 작업이면 없음
     pub fn build_log(&self, id: u64, from: u64) -> Option<BuildLog> {
         let job = self.jobs.lock().get(&id).cloned()?;
         let log = job.log.lock().since(from);
         Some(log)
     }
 
-    /// 끝난 작업을 목록에서 치운다.
+    /// 끝난 작업을 목록에서 치움
     pub fn dismiss(&self, id: u64) {
         let removed = {
             let mut jobs = self.jobs.lock();
@@ -831,7 +824,7 @@ impl Engine {
         }
     }
 
-    /// 창이 닫히면 그 창이 보여 주던 작업을 다른 창에 넘긴다.
+    /// 창이 닫히면 그 창이 보여 주던 작업을 다른 창에 넘김
     pub fn hand_over(&self, from: &str, to: &str) {
         for job in self.jobs.lock().values() {
             let mut window = job.window.lock();
@@ -847,7 +840,7 @@ impl Engine {
         self.history.lock().state()
     }
 
-    /// 바로 끝난 일을 실행 취소 목록에 적는다.
+    /// 바로 끝난 일을 실행 취소 목록에 적음
     pub fn record(&self, label: &str, actions: Vec<Action>) {
         self.after(&actions);
         self.history.lock().record(Step { id: self.number(), label: label.to_string(), actions });
@@ -860,7 +853,7 @@ impl Engine {
         self.shelf.entries()
     }
 
-    /// 담고, 새로 담은 수를 돌려준다.
+    /// 담고, 새로 담은 수를 돌려줌
     pub fn shelve(&self, list: &[PathBuf]) -> Result<usize> {
         if let Some(disk) = list.iter().find(|path| paths::is_root(path)) {
             return Err(AppError::unsupported("디스크 전체는 모아 둘 수 없습니다").at(disk));
@@ -886,14 +879,14 @@ impl Engine {
         }
     }
 
-    /// 앱 밖에서 지워지거나 바뀐 것을 알아본다. `open`은 지금 들여다봐도 되는 자리인지 알려 준다.
+    /// 앱 밖에서 지워지거나 바뀐 것을 알아봄. `open`은 지금 들여다봐도 되는 자리인지 알려 줌
     pub fn check_shelf(&self, open: &mut dyn FnMut(&Path) -> bool) {
         if self.shelf.check(open) {
             self.publish_shelf();
         }
     }
 
-    /// 모아 둔 것에서 가져오다가 실패해 다시 담겨 있는 것을 꺼낸다.
+    /// 모아 둔 것에서 가져오다가 실패해 다시 담겨 있는 것을 꺼냄
     fn take_again(&self, job: &Job, pairs: &[Pair]) -> Vec<Held> {
         if job.shelved.is_empty() || pairs.is_empty() {
             return Vec::new();
@@ -903,7 +896,7 @@ impl Engine {
         taken
     }
 
-    /// 다 가져가지 못한 것을 다시 담는다.
+    /// 다 가져가지 못한 것을 다시 담음
     fn give_back(&self, taken: &[Held], job: &Job) {
         if taken.is_empty() {
             return;
@@ -925,7 +918,7 @@ impl Engine {
         &self.watcher
     }
 
-    /// 돌려준 것이 살아 있는 동안 그 폴더 안을 들여다보지 않는다. Windows는 누가 보고 있는 폴더를 옮기지 못하게 한다.
+    /// 돌려준 것이 살아 있는 동안 그 폴더를 놓아 둠. Windows는 누가 보고 있는 폴더를 옮기지 못하게 함
     pub(super) fn release(&self, dir: &Path) -> (watch::Released<'_>, Vec<survey::Released>) {
         (self.watcher.release(dir), self.surveys.release(dir))
     }
@@ -942,7 +935,7 @@ impl Engine {
         &self.store
     }
 
-    /// 디스크가 느린 컴퓨터에서는 큰 파일을 옮기고 확인하는 데 1분 가까이 걸린다.
+    /// 디스크가 느린 컴퓨터에서는 큰 파일을 옮기고 확인하는 데 1분 가까이 걸림
     #[cfg(test)]
     pub fn wait(&self, id: u64) -> JobView {
         let started = Instant::now();
@@ -970,13 +963,13 @@ impl Engine {
     }
 
     fn tell_jobs(&self, whole: bool) {
-        // 여러 스레드가 함께 알려도 마지막에 보낸 것이 가장 새로운 상태가 되게 한다.
+        // 여러 스레드가 함께 알려도 마지막에 보낸 것이 가장 새로운 상태가 되게 함
         let mut last = self.publishing.lock();
         *last = Instant::now();
         (self.emit)(CoreEvent::Jobs(self.views(whole)));
     }
 
-    /// 방금 알렸으면 이번에는 넘어가고 거짓을 돌려준다.
+    /// 방금 알렸으면 이번에는 넘어가고 거짓을 돌려줌
     pub(super) fn publish_soon(&self) -> bool {
         let due = self.publishing.try_lock().is_some_and(|last| last.elapsed() >= TICK);
         if due {
@@ -1026,7 +1019,7 @@ impl Engine {
             Err(Flow::Cancelled)
         });
         let is_done = result.is_ok();
-        // 마무리하다가 멈추어도 작업은 끝난 것이다. 하는 중으로 남으면 앱을 닫지도 업데이트하지도 못한다.
+        // 마무리하다가 멈추어도 작업은 끝난 것. 하는 중으로 남으면 앱을 닫지도 업데이트하지도 못함
         let _ = guarded(|| self.settle(job, actions, is_done));
         if let Some(then) = &job.then {
             let is_whole = is_done && job.view.lock().failures.is_empty();
@@ -1035,7 +1028,7 @@ impl Engine {
         self.phase(job, if is_done { JobPhase::Done } else { JobPhase::Cancelled });
     }
 
-    /// 뜻밖의 문제로 멈췄다. 거기까지 한 것은 되돌릴 수 있게 두고, 남은 것은 다시 시도할 수 있게 적는다.
+    /// 뜻밖의 문제로 멈췄음. 한 것은 되돌릴 수 있게, 남은 것은 다시 시도할 수 있게 적음
     fn give_up(&self, job: &Job, actions: &[Action], error: &AppError) {
         let told: HashSet<PathBuf> = job.view.lock().failures.iter().map(|f| PathBuf::from(&f.path)).collect();
         let over: HashSet<&Path> = actions.iter().filter_map(place_of).collect();
@@ -1086,14 +1079,13 @@ impl Engine {
         }
     }
 
-    /// 한 일을 되돌릴 수 있게 적고, 바뀐 것을 알린다.
+    /// 한 일을 되돌릴 수 있게 적고, 바뀐 것을 알림
     fn settle(&self, job: &Job, actions: Vec<Action>, is_done: bool) {
         let mut results = actions.iter().filter_map(place_of);
-        // 빌드가 만든 것은 빌드 도구가 한 일이라 되돌릴 일로 적지 않는다. 결과만 이미 적어 두었다.
-        // 정리한 것은 폴더 전체라서 따로 가리킬 것이 없다. 그것을 되돌린 것도 마찬가지다.
+        // 빌드가 만든 것은 되돌릴 일로 적지 않음. 정리는 폴더 전체의 일이라 따로 가리킬 것이 없음
         let of_tidy = matches!(&job.spec, Spec::Apply(step, _) if step.label == label(JobKind::Tidy));
         if !of_tidy && !matches!(job.kind, JobKind::Build | JobKind::Tidy) {
-            // 화면이 골라 줄 것은 한 폴더의 것뿐이다. 폴더끼리 합쳤으면 그 안의 것까지 수만 개가 되기도 한다.
+            // 화면이 골라 줄 것은 한 폴더의 것뿐. 폴더끼리 합쳤으면 수만 개가 되기도 함
             let place = results.clone().next().and_then(Path::parent);
             let beside = results.by_ref().filter(|path| path.parent() == place);
             job.view.lock().results = beside.map(paths::display).collect();
@@ -1121,7 +1113,7 @@ impl Engine {
         }
     }
 
-    /// 옮긴 폴더를 가리키던 즐겨찾기와 열린 탭이 새 자리를 따라가게 한다.
+    /// 옮긴 폴더를 가리키던 즐겨찾기와 열린 탭이 새 자리를 따라가게 함
     fn after(&self, actions: &[Action]) {
         let (mut favorites, mut shelf) = (false, false);
         let mut moved = Vec::new();
@@ -1178,7 +1170,7 @@ impl Engine {
         }
     }
 
-    /// 감시가 닿지 않는 네트워크 폴더도 새로 읽도록 관련된 폴더를 알린다.
+    /// 감시가 닿지 않는 네트워크 폴더도 새로 읽도록 관련된 폴더를 알림
     fn touch(&self, job: &Job) {
         let dirs: BTreeSet<&Path> = match &job.spec {
             Spec::Transfer(_, pairs) => {
@@ -1199,13 +1191,13 @@ impl Engine {
         self.fail_as(job, path, paths::file_name(path), who_uses(path, error));
     }
 
-    /// 파일의 이름과 다른 이름으로 알린다.
+    /// 파일의 이름과 다른 이름으로 알림
     pub(super) fn fail_as(&self, job: &Job, path: &Path, name: String, error: AppError) {
         job.view.lock().failures.push(Failure { path: paths::display(path), name, error });
         self.publish_soon();
     }
 
-    /// 일시 정지면 기다린다. 취소했으면 멈춘다.
+    /// 일시 정지면 기다림. 취소했으면 멈춤
     pub(super) fn checkpoint(&self, job: &Job) -> Result<(), Flow> {
         let mut control = job.control.lock();
         if control.paused && !control.cancelled {
@@ -1214,7 +1206,7 @@ impl Engine {
             while control.paused && !control.cancelled {
                 job.changed.wait(&mut control);
             }
-            // 쉰 시간은 속도 계산에서 뺀다.
+            // 쉰 시간은 속도 계산에서 뺌
             {
                 let mut meter = job.meter.lock();
                 meter.sample = (Instant::now(), meter.done);
@@ -1228,7 +1220,7 @@ impl Engine {
         }
     }
 
-    /// 다시 시도할 때 이것부터 한다. 실패로 알린 바로 다음에 부른다.
+    /// 다시 시도할 때 이것부터 함. 실패로 알린 바로 다음에 부름
     pub(super) fn try_later(&self, job: &Job, pair: Pair) {
         job.retry.lock().push(pair);
     }
@@ -1237,9 +1229,9 @@ impl Engine {
         job.control.lock().cancelled
     }
 
-    /// 끊김과 공간 부족은 기다렸다가 같은 일을 다시 한다. 나머지 오류는 돌려준다.
+    /// 끊김과 공간 부족은 기다렸다가 같은 일을 다시 함. 나머지 오류는 돌려줌
     pub(super) fn persist<T>(&self, job: &Job, mut op: impl FnMut() -> Result<T>) -> Result<T, Flow> {
-        // 이어지자마자 또 끊기는 서버에 끝없이 매달리지 않는다.
+        // 이어지자마자 또 끊기는 서버에 끝없이 매달리지 않음
         const TRIES: u32 = 20;
         let mut drops = 0;
         loop {
@@ -1256,7 +1248,7 @@ impl Engine {
                 if gone.iter().any(|volume| paths::is_remote(&volume.root)) {
                     job.was_cut.store(true, Ordering::Relaxed);
                 }
-                // 서버만 끊겼으면 디스크에 적어 둔 것은 그대로다.
+                // 서버만 끊겼으면 디스크에 적어 둔 것은 그대로
                 if gone.iter().any(|volume| !paths::is_remote(&volume.root)) {
                     self.doubt(job);
                 }
@@ -1270,11 +1262,11 @@ impl Engine {
                 && drops < TRIES
                 && job.volumes.iter().any(|volume| paths::is_remote(&volume.root))
             {
-                // 서버와는 물어보는 사이에 다시 이어지기도 한다.
+                // 서버와는 물어보는 사이에 다시 이어지기도 함
                 drops += 1;
                 self.nap(job)?;
             } else if error.code == ErrorCode::DiskFull {
-                // 사용자가 자리를 비우고 ‘계속’을 누를 때까지 기다린다.
+                // 사용자가 자리를 비우고 ‘계속’을 누를 때까지 기다림
                 job.control.lock().paused = true;
                 self.phase(job, JobPhase::DiskFull);
                 let mut control = job.control.lock();
@@ -1289,7 +1281,7 @@ impl Engine {
         }
     }
 
-    /// 디스크가 빠졌으면 그 전에 확인한 복사본도 믿지 않는다. 끝에 다시 읽어 볼 만큼 남은 일도 늘린다.
+    /// 디스크가 빠졌으면 그 전에 확인한 복사본도 믿지 않고 끝에 다시 읽어 봄
     fn doubt(&self, job: &Job) {
         job.interrupted.store(true, Ordering::Relaxed);
         job.meter.lock().total += job.recheck.swap(0, Ordering::Relaxed);
@@ -1307,7 +1299,7 @@ impl Engine {
         }
     }
 
-    /// 같은 디스크를 쓰는 앞선 작업이 끝나기를 기다린다. 멈춰 둔 작업은 길을 막지 않는다.
+    /// 같은 디스크를 쓰는 앞선 작업이 끝나기를 기다림. 멈춰 둔 작업은 길을 막지 않음
     pub(super) fn wait_turn(&self, job: &Arc<Job>) -> Result<(), Flow> {
         let ticket = self.tickets.fetch_add(1, Ordering::Relaxed);
         job.ticket.store(ticket, Ordering::Release);
@@ -1338,7 +1330,7 @@ impl Engine {
         let mut plan = planner.build(pairs).map_err(|_| Flow::Cancelled)?;
         job.view.lock().links = plan.links;
         for (pair, error) in std::mem::take(&mut plan.failures) {
-            self.fail(job, &pair.from.clone(), error);
+            self.fail(job, &pair.from, error);
             job.retry.lock().push(pair);
         }
         if !plan.conflicts.is_empty() {
@@ -1387,7 +1379,7 @@ impl Engine {
         self.expect(job, files, total);
     }
 
-    /// 할 일의 양을 적어 둔다. `files`는 화면에 보이고 `total`로는 진행률을 센다.
+    /// 할 일의 양을 적어 둠. `files`는 화면에 보이고 `total`로는 진행률을 셈
     pub(super) fn expect(&self, job: &Job, files: u64, total: u64) {
         job.view.lock().files_total = files;
         let mut meter = job.meter.lock();
@@ -1410,7 +1402,7 @@ impl Engine {
         let mut new_dirs: Vec<&Node> = Vec::new();
         // 새로 만든 폴더 가운데 맨 위의 것
         let mut new_tops: Vec<&Node> = Vec::new();
-        // 만들지 못한 폴더. 안의 파일은 시도하지 않는다
+        // 만들지 못한 폴더. 안의 파일은 시도하지 않음
         let mut broken: Vec<&Path> = Vec::new();
         let mut complete = true;
 
@@ -1463,7 +1455,7 @@ impl Engine {
                     Err(_) => self.drop_going(node, &mut going),
                 }
             }
-            // 파일 수를 세기 전에 끈다. 다 센 다음의 ‘확인 중’은 모두 다시 읽어 보는 때뿐이다.
+            // 파일 수를 세기 전에 끔. 다 센 다음의 ‘확인 중’은 모두 다시 읽어 보는 때뿐
             job.view.lock().verifying = false;
             match outcome {
                 Ok(done) => {
@@ -1474,7 +1466,7 @@ impl Engine {
                                 new_tops.push(node);
                             }
                         }
-                        // 새로 만든 폴더 안의 것은 그 폴더 하나로 되돌릴 수 있다.
+                        // 새로 만든 폴더 안의 것은 그 폴더 하나로 되돌릴 수 있음
                         if !inside_new || matches!(done, Action::Moved { .. }) {
                             log.push(done);
                         }
@@ -1496,7 +1488,7 @@ impl Engine {
                     if item.across && item.far {
                         self.far_roll_back(&sent, &new_dirs, &log);
                     } else if item.across {
-                        // 원본이 모두 그대로 있으므로 만들던 복사본만 치운다.
+                        // 원본이 모두 그대로 있으므로 만들던 복사본만 치움
                         let made: Vec<&Node> = copied.iter().map(|(node, _)| *node).chain(links).collect();
                         self.roll_back(&made, &new_dirs, &log);
                     } else {
@@ -1570,7 +1562,7 @@ impl Engine {
                 NodeKind::Link if item.across => {
                     let _ = platform::remove_file(&node.from);
                 }
-                // 비어 있을 때만 지워진다.
+                // 비어 있을 때만 지워짐
                 NodeKind::Dir => {
                     let _ = platform::remove_dir(&node.from);
                 }
@@ -1582,7 +1574,7 @@ impl Engine {
         } else if complete && fresh {
             actions.push(Action::Moved { from: item.from.clone(), to: item.to.clone() });
         } else {
-            // 일부만 옮겼으면 옮긴 파일마다 적는다. 원본이 남은 복사본은 적지 않는다.
+            // 일부만 옮겼으면 옮긴 파일마다 적음. 원본이 남은 복사본은 적지 않음
             actions.extend(log.into_iter().filter(|a| match a {
                 Action::Trashed { .. } | Action::Moved { .. } => true,
                 Action::Created(path) => new_tops.iter().any(|dir| dir.to == *path),
@@ -1593,11 +1585,10 @@ impl Engine {
         Ok(())
     }
 
-    /// 원본을 지워도 되는지 본다. 지우면 안 되는 것은 그 자리에 이유를 돌려준다.
-    /// 여기까지는 원본이 모두 그대로라서 그만두면 처음으로 돌아갈 수 있다.
+    /// 원본을 지워도 되는지 보고, 안 되는 것은 그 자리에 이유를 돌려줌. 여기까지는 처음으로 돌아갈 수 있음
     fn make_sure(&self, job: &Job, copied: &[(&Node, transfer::Stamp)]) -> Result<Vec<Option<AppError>>, Flow> {
         let Some((last, _)) = copied.last() else { return Ok(Vec::new()) };
-        // 전원이 꺼져도 남도록 디스크에 모두 쓰게 한다. 다 썼는지 알 수 없으면 다시 읽어 본다.
+        // 전원이 꺼져도 남도록 디스크에 모두 쓰게 함. 다 썼는지 알 수 없으면 다시 읽어 봄
         match self.persist(job, || platform::flush(&last.to).at(&last.to)) {
             Err(Flow::Failed(_)) => self.doubt(job),
             flushed => flushed?,
@@ -1659,7 +1650,7 @@ impl Engine {
     }
 
     fn run_delete(&self, job: &Job, paths: &[PathBuf]) -> Result<(), Flow> {
-        // 서버의 폴더는 무엇이 들었는지 먼저 다 읽는다. 읽지 못한 것은 지울 차례에 알린다.
+        // 서버의 폴더는 무엇이 들었는지 먼저 다 읽음. 읽지 못한 것은 지울 차례에 알림
         let mut trees = Vec::new();
         for path in paths {
             let tree = match paths::is_remote(path).then(|| self.far_tree(job, path)) {
@@ -1722,7 +1713,7 @@ impl Engine {
         Ok(())
     }
 
-    /// 적어 둔 일을 거꾸로 되돌리고, 그것을 다시 되돌릴 일을 적는다.
+    /// 적어 둔 일을 거꾸로 되돌리고, 그것을 다시 되돌릴 일을 적음
     fn run_apply(&self, job: &Arc<Job>, step: &Step, pairs: &[Pair], actions: &mut Vec<Action>) -> Result<(), Flow> {
         self.begin(job, (step.actions.len() + pairs.len()) as u64);
         let alone = step.actions.iter().all(|action| matches!(action, Action::FolderMade(_)));
@@ -1733,7 +1724,7 @@ impl Engine {
             }
         }
         job.undone.lock().clone_from(&step.actions);
-        // 바꾸기를 되돌릴 때는 같은 자리의 새 파일과 예전 파일이 함께 휴지통을 지난다.
+        // 바꾸기를 되돌릴 때는 같은 자리의 새 파일과 예전 파일이 함께 휴지통을 지남
         let twice = step.actions.iter().filter_map(|action| match action {
             Action::Trashed { path, .. } => Some(path.as_path()),
             _ => None,
@@ -1750,7 +1741,7 @@ impl Engine {
         Ok(())
     }
 
-    /// 하나를 되돌리고, 하지 못했으면 까닭을 돌려준다. 폴더 하나에 든 파일이 몇 개든 하나로 센다.
+    /// 하나를 되돌리고, 하지 못했으면 까닭을 돌려줌. 폴더 하나에 든 파일이 몇 개든 하나로 셈
     fn pass(&self, job: &Job, work: impl FnOnce() -> Result<(), Flow>) -> Result<Option<AppError>, Flow> {
         self.checkpoint(job)?;
         let count = || {
@@ -1770,7 +1761,7 @@ impl Engine {
         Ok(error)
     }
 
-    /// 옮겼던 것을 제자리로 옮긴다. 안의 파일 하나가 옮겨지지 않으면 그것만 실패로 적고 나머지를 옮긴다.
+    /// 옮겼던 것을 제자리로 옮김. 옮겨지지 않은 파일만 실패로 적고 나머지는 옮김
     fn move_back(&self, job: &Arc<Job>, pair: &Pair, actions: &mut Vec<Action>) -> Result<(), Flow> {
         let is_cancelled = || self.cancelled(job);
         let eyes = Eyes::new(&*self.volumes, &is_cancelled);
@@ -1811,7 +1802,7 @@ impl Engine {
             Action::FolderMade(path) if paths::is_remote(path) => {
                 match self.persist(job, || self.far_remove_dir(path)) {
                     Ok(()) => actions.push(Action::FolderRemoved(path.clone())),
-                    // 이미 없거나, 파일을 옮겨 담느라 만든 것이면 남은 것이 있을 때 폴더도 남긴다.
+                    // 이미 없거나, 파일을 옮겨 담느라 만든 것이면 남은 것이 있을 때 폴더도 남김
                     Err(Flow::Failed(error)) if !alone || error.code == ErrorCode::NotFound => {}
                     Err(flow) => return Err(flow),
                 }
@@ -1823,7 +1814,7 @@ impl Engine {
                 Ok(())
             }
             Action::Moved { from, to } => {
-                // 자리에 다른 것이 생겼으면 덮어쓰지 않고 그대로 둔다. 대소문자만 다른 것은 같은 파일이다.
+                // 자리에 다른 것이 생겼으면 덮어쓰지 않고 그대로 둠. 대소문자만 다른 것은 같은 파일
                 if paths::exists(from) && !paths::same(from, to) {
                     let error = AppError::new(ErrorCode::AlreadyExists, "원래 자리에 같은 이름이 있습니다");
                     return Err(Flow::Failed(error.at(from)));
@@ -1849,8 +1840,8 @@ impl Engine {
             }
             Action::FolderMade(path) => {
                 let _released = self.release(path);
-                // 폴더만 새로 만든 일이면, 그사이에 넣은 것이 있어도 폴더째 휴지통으로 보낸다.
-                // 파일을 옮겨 담느라 만든 것이면, 되돌리지 못했거나 나중에 넣은 파일이 남아 있을 때 폴더도 남긴다.
+                // 폴더만 새로 만든 일이면 그사이에 넣은 것이 있어도 폴더째 휴지통으로 보냄
+                // 파일을 옮겨 담느라 만든 폴더는 남은 파일이 있으면 그대로 둠
                 if platform::remove_dir(path).is_ok() {
                     actions.push(Action::FolderRemoved(path.clone()));
                 } else if alone && paths::exists(path) {
@@ -1895,7 +1886,7 @@ impl Engine {
         note(&|build| build.since = now_ms());
         self.publish();
         let started = SystemTime::now();
-        // 빌드 도구는 몇 줄을 한꺼번에 적고 한참 조용하기도 하다. 마지막에 적은 줄까지 알린다.
+        // 빌드 도구는 몇 줄을 한꺼번에 적고 한참 조용하기도 함. 마지막에 적은 줄까지 알림
         let untold = Cell::new(false);
         let is_cancelled = || {
             if untold.get() {
@@ -1937,7 +1928,7 @@ impl Engine {
         self.phase(job, JobPhase::Running);
     }
 
-    /// 하나를 지나갔다. 하지 못한 것은 끝난 수에 넣지 않는다.
+    /// 하나를 지나갔음. 하지 못한 것은 끝난 수에 넣지 않음
     fn step(&self, job: &Job, is_done: bool) {
         job.view.lock().files_done += u64::from(is_done);
         let passed = job.meter.lock().done + 1;
@@ -1945,7 +1936,7 @@ impl Engine {
     }
 }
 
-/// `picked`는 작은 것부터 적힌 자리 번호다.
+/// `picked`는 작은 것부터 적힌 자리 번호
 fn remove_at<T>(list: &mut Vec<T>, picked: &[usize]) {
     let mut index = 0;
     list.retain(|_| {
@@ -1956,7 +1947,7 @@ fn remove_at<T>(list: &mut Vec<T>, picked: &[usize]) {
 
 fn weight(node: &Node, item: &Item) -> u64 {
     match node.kind {
-        // 디스크끼리 옮길 때는 옮긴 것을 다시 읽어 본다.
+        // 디스크끼리 옮길 때는 옮긴 것을 다시 읽어 봄
         NodeKind::File => PER_FILE + node.size * if item.across && !item.far { 2 } else { 1 },
         NodeKind::Finish => PER_FILE + node.size,
         _ => PER_FILE,

@@ -1,4 +1,4 @@
-/** rhwp로 한글 문서를 연다. 문서마다 작업자를 하나씩 띄우고, 덮으면 작업자째 없앤다. */
+/** rhwp로 한글 문서 열기. 문서마다 작업자를 하나씩 띄우고, 덮으면 작업자째 없앰 */
 
 import wasmUrl from '@rhwp/core/rhwp_bg.wasm?url';
 import { place, show, type Placement } from './bitmap';
@@ -7,7 +7,7 @@ import { wholeFile } from './host';
 import type { FromPage, HwpOps, ToPage } from './hwp.worker';
 import { LockedError, type Paged, type PageSize } from './paged';
 
-/** 엔진은 한 번만 풀어 두고, 문서마다 작업자가 그것으로 시작한다. */
+/** 엔진은 한 번만 풀어 두고, 문서마다 작업자가 그것으로 시작함 */
 let engine: Promise<WebAssembly.Module> | null = null;
 function prepared() {
   engine ??= fetch(wasmUrl).then((file) => WebAssembly.compileStreaming(file));
@@ -15,7 +15,7 @@ function prepared() {
   return engine;
 }
 
-/** `failed`는 다 연 다음에 작업자가 멈추었을 때 부른다. */
+/** `failed`는 다 연 다음에 작업자가 멈추었을 때 부름 */
 export async function openHwp(path: string, size: number, signal: AbortSignal, failed: (error: unknown) => void): Promise<Paged> {
   const [module, file] = await Promise.all([prepared(), wholeFile(path, size, signal)]);
   signal.throwIfAborted();
@@ -97,7 +97,7 @@ class Hwp extends Drawn implements Paged {
     return this.ask('outline', []);
   }
 
-  /** 선으로 된 그림. 그림 안에 적힌 스크립트나 인터넷 주소는 `<img>`가 무시한다. */
+  /** 선으로 된 그림. 그림 안에 적힌 스크립트나 인터넷 주소는 `<img>`가 무시함 */
   private async decode(drawing: number, file: Uint8Array<ArrayBuffer>, placement: Placement) {
     const url = URL.createObjectURL(new Blob([file], { type: 'image/svg+xml' }));
     let picture: ImageBitmap | null = null;
@@ -106,7 +106,7 @@ class Hwp extends Drawn implements Paged {
       image.src = url;
       await image.decode();
       picture = await place(image, placement);
-    } catch { /* 풀 수 없는 그림은 비워 둔다. */ } finally {
+    } catch { /* 풀 수 없는 그림은 비워 둠 */ } finally {
       URL.revokeObjectURL(url);
     }
     this.worker.postMessage({ drawing, picture } satisfies FromPage, picture ? [picture] : []);

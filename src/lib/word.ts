@@ -1,4 +1,4 @@
-/** 워드 문서를 연다. 첫 쪽이 놓이면 바로 보여 주고, 나머지는 엔진이 뒤에서 이어서 놓는다. */
+/** 워드 문서 열기. 첫 쪽이 놓이면 바로 보여 주고, 나머지는 엔진이 뒤에서 이어서 놓음 */
 
 import { DocxDocument, type DocxTextRunInfo } from '@silurus/ooxml/docx';
 import { show } from './bitmap';
@@ -8,7 +8,7 @@ import { BLANK, familyOf, load } from './office';
 import type { Paged, PageSize } from './paged';
 import { runsOf } from './word.runs';
 
-/** 문서의 길이 단위는 1/72인치이고, 화면의 1픽셀은 1/96인치다. */
+/** 문서의 길이 단위는 1/72인치이고, 화면의 1픽셀은 1/96인치 */
 const PIXELS = 96 / 72;
 
 export async function openWord(path: string, size: number, signal: AbortSignal): Promise<Paged> {
@@ -38,7 +38,7 @@ class Word extends Drawn implements Paged {
     if (this.doc && !this.progress.done) this.grow({ count: this.doc.pageCount });
   }
 
-  /** 다 놓기 전에 보여 준 쪽은 자리를 어림잡은 것이라, 다 놓은 다음에 새로 그린다. */
+  /** 다 놓기 전에 보여 준 쪽은 자리를 어림잡은 것이라, 다 놓은 다음에 새로 그림 */
   private finish(cut: boolean) {
     if (!this.doc) return;
     this.forget();

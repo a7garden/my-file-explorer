@@ -7,10 +7,13 @@ import { fold, forms, occurrences } from '../../lib/search';
 import { useAsViewer } from '../../state/preview';
 import { notify } from '../../state/ui';
 
-/** 글자 크기는 다음에 볼 때도 그대로다. */
+/** 글자 크기는 다음에 볼 때도 그대로 */
 let zoomed = 1;
 
-/** `box`는 스크롤하는 요소, `page`는 글이 든 요소. 읽던 곳은 `place.at`에 적는다. 문서 전체에서 어디쯤인지를 0부터 1까지로 나타낸다. */
+/**
+ * `box`는 스크롤하는 요소, `page`는 글이 든 요소
+ * 읽던 곳은 `place.at`에 적음. 문서 전체에서 어디쯤인지 0부터 1까지
+ */
 export function useReading(on: boolean, isRead: boolean, place: { at?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLElement>(null);
@@ -19,7 +22,7 @@ export function useReading(on: boolean, isRead: boolean, place: { at?: number })
     zoomed = next;
     setZoom(next);
   };
-  // 크기를 바꾸어도 읽던 곳이 그대로 보인다.
+  // 크기를 바꾸어도 읽던 곳이 그대로 보임
   const kept = useRef(0);
   kept.current = place.at ?? 0;
   useLayoutEffect(() => {
@@ -71,7 +74,7 @@ export function useReading(on: boolean, isRead: boolean, place: { at?: number })
     },
     copy: () => {
       const selection = getSelection();
-      // 꾸민 모양까지 함께 복사해, 워드나 한글에 붙여 넣어도 제목과 목록이 남는다.
+      // 꾸민 모양까지 함께 복사해, 워드나 한글에 붙여 넣어도 제목과 목록이 남음
       return selection && !selection.isCollapsed && page.current!.contains(selection.anchorNode)
         ? () => document.execCommand('copy') && notify('복사했습니다') : null;
     },

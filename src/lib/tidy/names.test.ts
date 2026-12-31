@@ -13,9 +13,9 @@ test('깨진 이름을 바로잡는다', () => {
   expect(mend('¿µ¼öÁõ')).toBe('영수증');
   expect(mend('ì˜\x81ìˆ˜ì¦\x9d')).toBe('영수증');
   expect(mend('견적\u00a0서\u200b')).toBe('견적 서');
-  // 원래 그런 이름은 건드리지 않는다.
+  // 원래 그런 이름은 건드리지 않음
   for (const name of ['café', '100% 달성', 'Ü ber', '50%할인', '영수증', '영수증 100%B0%A1']) expect(mend(name)).toBe(name);
-  // 따옴표나 줄표, 도 표시가 든 이름도 바이트로 보면 드문 한글과 같다.
+  // 따옴표나 줄표, 도 표시가 든 이름도 바이트로 보면 드문 한글과 같음
   for (const name of ['Today’s menu', 'Storage 25°C', '10µm filter', 'Álbum', 'Plan A–B', 'EDUCAÇÃO', 'ÇÖP']) expect(mend(name), name).toBe(name);
   expect(mend('ÇÖ ÇÒÀÎ')).toBe('핫 할인');
   expect(mend('±è 2026')).toBe('김 2026');
@@ -42,7 +42,7 @@ test('판을 뜻하는 말을 차례대로 알아본다', () => {
     expect(ranks(text), text).toHaveLength(1);
     expect(read(`${text}.hwp`).words, text).toEqual(['보고서']);
   }
-  // 낱말의 일부이면 판이 아니다.
+  // 낱말의 일부이면 판이 아님
   for (const text of ['최종보고서', '수정과 만들기', '완료보고', '재수정원', '일정']) expect(ranks(text), text).toEqual([]);
   expect(read('보고서 v3.hwp').version).toMatchObject({ number: 3, fine: false });
   expect(read('보고서_ver.12.hwp').version).toMatchObject({ number: 12 });
@@ -91,7 +91,7 @@ test('카메라와 메신저, 화면 캡처가 지은 이름을 알아본다', (
   for (const name of ['사진 대회 안내.hwp', '캡처하는 방법.pdf', '카카오톡 이용약관.pdf', '회의록 20261203_142233.hwp', 'P사 견적.xlsx', '이미지 1안.png', '여름 사진.jpg']) {
     expect(made(name), name).toBe(null);
   }
-  // 앱의 이름과 같은 말도 문서나 사람이 지은 사진의 이름에서는 그냥 낱말이다.
+  // 앱의 이름과 같은 말도 문서나 사람이 지은 사진의 이름에서는 그냥 낱말
   for (const name of [
     '라인1_20261203.xlsx', '라인 2.hwp', 'line 3.xlsx', 'Received 20261203.pdf', 'P1_20261203.xlsx', 'C2.hwp', '캡처 방법 안내.hwp', '화면 기록 양식.hwp', 'image 3.psd',
     '라인1_20261203.jpg', 'P1 20261203.jpg', 'C2.jpg', 'snow 1.jpg', 'received.jpg',
@@ -147,11 +147,11 @@ test('폴더에서 가장 많이 쓴 모양을 따른다', () => {
   expect(style('20261201_회의록.hwp', '20261202_회의록.hwp', '20261203_견적서.xlsx', '12월 메뉴.pdf')).toEqual({ shape: 'plain', place: 'front', gap: '_', inner: null });
   expect(style('회의록_261201.hwp', '회의록_261202.hwp', '회의록_261203.hwp')).toEqual({ shape: 'short', place: 'back', gap: '_', inner: null });
   expect(style('2026년 12월 1일 회의록.hwp', '2026년 12월 2일 회의록.hwp', '12.03 회의록.hwp')).toEqual({ ...PLAIN, shape: 'korean', inner: ' ' });
-  // 하나뿐이라도 이미 쓴 모양이 있으면 그것을 따른다. 저마다 다르면 권하는 모양이다.
+  // 하나뿐이라도 이미 쓴 모양이 있으면 그것을 따름. 저마다 다르면 권하는 모양
   expect(style('2026.12.03 회의록.hwp', '메뉴판.pdf')).toEqual({ ...PLAIN, shape: 'dot' });
   expect(style('2026.12.03 회의록.hwp', '20261204 회의록.hwp')).toEqual(PLAIN);
   expect(style('2026-12-03-회의록.hwp', '2026-12-04-메뉴.hwp')).toEqual({ ...PLAIN, gap: '-' });
-  // 기계가 지은 이름은 세지 않는다. 날짜로 시작하는 사진이 대부분이면 그 모양을 따른다.
+  // 기계가 지은 이름은 세지 않음. 날짜로 시작하는 사진이 대부분이면 그 모양을 따름
   expect(style('KakaoTalk_20261203_142233512.jpg', 'KakaoTalk_20261203_142233513.jpg', 'KakaoTalk_20261203_142233514.jpg')).toEqual(PLAIN);
   expect(style('20261203_142233.jpg', '20261203_142234.jpg', '20261203_142235.jpg')).toEqual({ shape: 'plain', place: 'front', gap: '_', inner: null });
   expect(style('하루-메뉴판.pdf', '하루-로고.png', '하루-견적.xlsx')).toMatchObject({ gap: '-', inner: '-' });
@@ -161,7 +161,7 @@ test('제목 안의 낱말 사이는 거의 한 가지로 써 왔을 때만 맞�
   const style = (...names: string[]) => styleOf(names.map(read));
   expect(style('가을_메뉴.hwp', '겨울_메뉴.hwp', '봄_메뉴.hwp', '여름 메뉴.hwp')).toMatchObject({ inner: '_' });
   expect(style('가을_메뉴.hwp', '겨울 메뉴.hwp', '봄_메뉴.hwp', '여름 메뉴.hwp')).toMatchObject({ inner: null });
-  // 날짜와 판의 곁은 제목이 아니다.
+  // 날짜와 판의 곁은 제목이 아님
   expect(style('20261201_가을 메뉴.hwp', '20261202_겨울 메뉴_v2.hwp', '20261203_봄 메뉴.hwp')).toMatchObject({ gap: '_', inner: ' ' });
 });
 
@@ -170,6 +170,6 @@ test('프로젝트 이름은 많이 써 온 대로 잇고, 섞여 있으면 밑�
   expect(style('AI 기획안.hwp', 'AI_견적서.xlsx', '교육 일정.hwp', '교육_명단.xlsx')).toMatchObject({ gap: '_', place: 'back' });
   expect(style('AI 기획안.hwp', 'AI 견적서.xlsx', '교육 일정.hwp', '교육_명단.xlsx')).toMatchObject({ gap: ' ' });
   expect(style('카페 하루_봄 메뉴.pdf', '카페 하루_새 로고.png', '카페 하루_큰 간판.jpg')).toMatchObject({ gap: '_', inner: ' ' });
-  // 두 낱말로 된 프로젝트 이름의 안쪽은 밑줄로 바꾸지 않는다.
+  // 두 낱말로 된 프로젝트 이름의 안쪽은 밑줄로 바꾸지 않음
   expect(style('봄 이벤트 기획안.hwp', '봄 이벤트 예산.xlsx', '새_메뉴.pdf', 'AI_견적서.xlsx', 'AI_기획안.hwp')).toMatchObject({ gap: '_', inner: null });
 });

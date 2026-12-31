@@ -1,4 +1,4 @@
-/** 앱에 함께 들어가는 다른 사람의 프로그램과 글꼴, 그리고 그 사용 조건. 빌드할 때 모아 `/licenses.txt`에 둔다. */
+/** 앱에 함께 들어가는 오픈 소스와 그 사용 조건. 빌드할 때 `/licenses.txt`로 모음 */
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -7,7 +7,7 @@ import type { Plugin } from 'vite';
 
 const ROOT = join(import.meta.dirname, '..');
 const FILE = 'licenses.txt';
-/** 앱의 설정에서 이것으로 나누어 보여 준다. */
+/** 앱의 설정에서 이것으로 나누어 보여 줌 */
 const RULE = `\n${'─'.repeat(40)}\n`;
 
 interface Part {
@@ -19,7 +19,7 @@ interface Part {
   folder: string;
 }
 
-/** 화면에 들어가는 것. 시험과 빌드에만 쓰는 것은 앱에 들어가지 않는다. */
+/** 화면에 들어가는 것. 시험과 빌드에만 쓰는 것은 앱에 들어가지 않음 */
 function fromNpm(): Part[] {
   interface Lock {
     packages: Record<string, { dev?: true; devOptional?: true; optional?: true }>;
@@ -59,17 +59,17 @@ function fromCargo(): Part[] {
 const filesIn = (folder: string) => (existsSync(folder) ? readdirSync(folder, { recursive: true, withFileTypes: true }) : [])
   .filter((file) => file.isFile()).map((file) => join(file.parentPath, file.name)).sort();
 
-/** 조건을 적은 파일. 여러 조건 가운데 고를 수 있으면 짧은 MIT만 싣는다. */
+/** 조건을 적은 파일. 여러 조건 가운데 고를 수 있으면 짧은 MIT만 실음 */
 function papersOf({ folder, license }: Part): string[] {
   const own = ['', 'dist'].flatMap((inside) => (existsSync(join(folder, inside)) ? readdirSync(join(folder, inside)) : [])
     .filter((name) => /^(licen[sc]e|copying|copyright|notice|unlicense|third.?party)/i.test(name)).map((name) => join(folder, inside, name)))
     .filter((path) => statSync(path).isFile());
   const mit = !/\bAND\b/.test(license ?? '') && own.find((path) => /mit/i.test(path.slice(folder.length)));
-  // 한글 엔진은 품고 있는 것들의 조건을 이 폴더에 모아 둔다.
+  // 한글 엔진은 품고 있는 것들의 조건을 이 폴더에 모아 둠
   return [...(mit ? [mit] : own), ...filesIn(join(folder, 'notices')).filter((path) => !path.endsWith('.pdf'))];
 }
 
-/** 글이 같은 것끼리 모아 한 번만 적는다. */
+/** 글이 같은 것끼리 모아 한 번만 적음 */
 function collect(): string {
   const groups = new Map<string, { text: string; names: string[] }>();
   const add = (name: string, text: string) => {

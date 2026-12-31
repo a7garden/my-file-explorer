@@ -38,7 +38,7 @@ test('크기와 확장자가 같은 것끼리만 비교하고, 정리할 파일�
   ]);
   expect(alikeIn(look, 'here').map((group) => named(look, group))).toEqual([['a.pdf', 'b.pdf'], ['큰 것.mp4', '영상/큰 것.mp4']]);
   expect(alikeIn(look, 'names').map((group) => named(look, group))[0]).toEqual(['보관/x.zip', '보관/y.zip']);
-  // 합칠 폴더끼리는 같은 파일이 있는지 봐야 한쪽을 버릴 수 있다.
+  // 합칠 폴더끼리는 같은 파일이 있는지 봐야 한쪽을 버릴 수 있음
   const doubles = lookOf([['사진/a.jpg', 5], ['사진 (2)/b.jpg', 5], ['여행/c.jpg', 7], ['여행/d.jpg', 7]]);
   expect(alikeIn(doubles, 'here').map((group) => named(doubles, group))).toEqual([['사진/a.jpg', '사진 (2)/b.jpg']]);
 });

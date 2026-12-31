@@ -1,8 +1,7 @@
-//! 사용자가 등록한 주소. 언제 접속하고 언제 끊는지를 여기에서만 정한다.
-//!
-//! - 공유 폴더(SMB)는 Windows가 접속하고, SFTP, FTP, WebDAV 서버에는 `remote`가 접속한다.
-//! - 등록한 주소에만 접속한다. 앱을 켤 때는 접속하지 않고, 처음 쓸 때 접속한다. 30분 동안 쓰지 않으면 끊는다.
-//! - 비밀번호는 Windows 자격 증명 관리자에만 맡긴다. 기록, 알림, 오류 문구에는 적지 않는다.
+//! 사용자가 등록한 주소. 언제 접속하고 언제 끊는지를 여기에서만 정함
+//! - 공유 폴더(SMB)는 Windows가, SFTP, FTP, WebDAV 서버는 `remote`가 접속
+//! - 등록한 주소에만, 처음 쓸 때 접속하고 30분 동안 쓰지 않으면 끊음
+//! - 비밀번호는 Windows 자격 증명 관리자에만 맡기고 기록, 알림, 오류에 적지 않음
 
 use crate::{
     error::{AppError, ErrorCode, Result},
@@ -29,16 +28,16 @@ mod far;
 const IDLE: Duration = Duration::from_secs(30 * 60);
 /// 앱을 닫을 때 답하지 않는 서버를 기다리는 시간
 const FAREWELL: Duration = Duration::from_millis(1500);
-/// 목록을 읽을 때마다 남은 용량까지 묻지 않게 한다.
+/// 목록을 읽을 때마다 남은 용량까지 묻지 않게 함
 const MEASURE: Duration = Duration::from_secs(5);
-/// 옮기다가 끊긴 서버가 돌아왔는지 볼 때 기다리는 시간. 그동안은 그만두기를 눌러도 듣지 못한다
+/// 끊긴 서버가 돌아왔는지 볼 때 기다리는 시간. 그동안은 그만두기도 듣지 못함
 const KNOCK: Duration = Duration::from_secs(4);
 
 /// 사용자가 시키지 않았을 때 그 자리를 들여다봐도 되는지
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Peek {
     Now,
-    /// 등록했지만 접속하지 않은 곳. 누르면 접속해서 열린다
+    /// 등록했지만 접속하지 않은 곳. 누르면 접속해서 열림
     Asleep,
     /// 등록하지 않은 다른 컴퓨터
     Stranger,
@@ -48,14 +47,14 @@ pub enum Peek {
 struct State {
     live: bool,
     broken: bool,
-    /// 적어 둔 아이디로는 들어갈 수 없었음. 거듭 틀리면 계정이 잠길 수 있어, 다시 로그인할 때까지 쓰지 않는다
+    /// 적어 둔 아이디로 들어갈 수 없었음. 거듭 틀리면 계정이 잠길 수 있어 쓰지 않음
     rejected: bool,
     used: Option<Instant>,
     space: Option<Space>,
     measured: Option<Instant>,
     /// 접속해 있는 SFTP, FTP, WebDAV 서버
     server: Option<Arc<dyn Server>>,
-    /// 서버에 들어간 로그인. 잠깐 끊겼을 때 다시 묻지 않으려고, 사용자가 끊을 때까지 기억만 한다
+    /// 서버에 들어간 로그인. 잠깐 끊겨도 다시 묻지 않으려고 사용자가 끊을 때까지 기억함
     login: Option<remote::Login>,
 }
 
@@ -66,7 +65,7 @@ enum Way {
     Server(remote::Login),
 }
 
-/// 접속한 서버와 거기에 들어간 로그인. 공유 폴더는 Windows가 들고 있어서 없다
+/// 접속한 서버와 거기에 들어간 로그인. 공유 폴더는 Windows가 들고 있어서 없음
 type Live = Option<(Joined, remote::Login)>;
 
 pub struct Connections {
@@ -75,7 +74,7 @@ pub struct Connections {
     announce: Box<dyn Fn(Vec<Connection>) + Send + Sync>,
     rows: RwLock<Vec<Registered>>,
     states: Mutex<HashMap<i64, State>>,
-    /// 여러 곳에서 함께 열어도 한 번만 접속하게 줄을 세운다
+    /// 여러 곳에서 함께 열어도 한 번만 접속하게 줄을 세움
     turns: Mutex<HashMap<i64, Arc<Mutex<()>>>>,
     idle: Duration,
 }
@@ -89,7 +88,7 @@ fn unknown() -> AppError {
 }
 
 impl Connections {
-    /// `announce`는 연결 목록이 바뀔 때마다 불린다.
+    /// `announce`는 연결 목록이 바뀔 때마다 불림
     pub fn new(
         store: Arc<Store>,
         watcher: Arc<DirWatcher>,
@@ -105,7 +104,7 @@ impl Connections {
         idle: Duration,
     ) -> Result<Self> {
         let rows = store.connections()?;
-        // 지켜보기만 해도 Windows가 접속하므로, 접속할 때까지는 지켜보지 않는다.
+        // 지켜보기만 해도 Windows가 접속하므로, 접속할 때까지는 지켜보지 않음
         rows.iter().filter(|row| !paths::is_remote(&row.path)).for_each(|row| watcher.pause(&row.path));
         Ok(Self {
             store,
@@ -142,12 +141,12 @@ impl Connections {
 
     // ── 쓰기 전에 ─────────────────────────────────────────────
 
-    /// 이 경로를 쓰기 전에 부른다. 연결한 곳이면 접속해 두고, 아니면 아무 일도 하지 않는다.
+    /// 이 경로를 쓰기 전에 부름. 연결한 곳이면 접속해 두고, 아니면 아무 일도 하지 않음
     pub fn reach(&self, path: &Path) -> Result<()> {
         self.find(path).map_or(Ok(()), |row| self.open(&row))
     }
 
-    /// 연결한 곳을 읽는 일. 그사이 로그인이 풀렸으면 다시 접속해서 한 번 더 한다.
+    /// 연결한 곳을 읽는 일. 그사이 로그인이 풀렸으면 다시 접속해서 한 번 더 함
     pub fn with_login<T>(&self, path: &Path, mut work: impl FnMut() -> Result<T>) -> Result<T> {
         self.reach(path)?;
         match work().map_err(|e| self.noticed(path, e)) {
@@ -159,7 +158,7 @@ impl Connections {
         }
     }
 
-    /// 바꾸거나 지울 수 있는 곳인지. 보기 전용으로 연결한 곳이면 오류다.
+    /// 바꾸거나 지울 수 있는 곳인지. 보기 전용으로 연결한 곳이면 오류
     pub fn check_writable(&self, path: &Path) -> Result<()> {
         match self.find(path) {
             Some(row) if row.read_only => {
@@ -182,7 +181,7 @@ impl Connections {
         }
     }
 
-    /// 디스크처럼 들여다봐도 되는지. 서버는 접속해 있어도 물어보는 데 오래 걸려서 지나가다 들여다보지 않는다.
+    /// 디스크처럼 들여다봐도 되는지. 서버는 오래 걸려서 지나가다 보지 않음
     pub fn glance(&self, path: &Path) -> Peek {
         if paths::is_remote(path) {
             Peek::Asleep
@@ -193,7 +192,7 @@ impl Connections {
 
     // ── 서버 ──────────────────────────────────────────────────
 
-    /// SFTP, FTP, WebDAV 서버와 그 안의 자리. 접속해 있지 않으면 접속한다.
+    /// SFTP, FTP, WebDAV 서버와 그 안의 자리. 접속해 있지 않으면 접속함
     pub fn server(&self, path: &Path) -> Result<(Arc<dyn Server>, String)> {
         let spot = Spot::of(path).ok_or_else(unknown)?;
         let row = self.find(path).ok_or_else(|| unknown().at(path))?;
@@ -203,7 +202,7 @@ impl Connections {
         Ok((server.map_err(|error| error.at(&row.path))?, spot.path))
     }
 
-    /// 서버에 묻는 일. 쉬는 동안 끊겼으면 다시 접속해서 한 번 더 묻는다.
+    /// 서버에 묻는 일. 쉬는 동안 끊겼으면 다시 접속해서 한 번 더 물음
     pub fn on_server<T>(&self, path: &Path, mut work: impl FnMut(&dyn Server, &str) -> Result<T>) -> Result<T> {
         let mut ask = || {
             let (server, place) = self.server(path)?;
@@ -216,7 +215,7 @@ impl Connections {
         told.map_err(|error| if error.path.is_some() { error } else { self.noticed(path, error.at(path)) })
     }
 
-    /// 끊긴 접속을 버린다. 접속해 있던 것이 아니면 `false`다.
+    /// 끊긴 접속을 버림. 접속해 있던 것이 아니면 `false`
     fn drop_server(&self, path: &Path) -> bool {
         let Some(row) = self.find(path) else { return false };
         let mut states = self.states.lock();
@@ -225,7 +224,7 @@ impl Connections {
         state.server.take().is_some()
     }
 
-    /// 연결한 곳에서 난 오류를 보고 끊겼는지, 다시 로그인해야 하는지를 적어 둔다.
+    /// 연결한 곳에서 난 오류를 보고 끊겼는지, 다시 로그인해야 하는지를 적어 둠
     pub fn noticed(&self, path: &Path, mut error: AppError) -> AppError {
         use ErrorCode::{Disconnected, LoginNeeded, LoginRefused, WrongPassword};
         let Some(row) = self.find(path) else { return error };
@@ -243,7 +242,7 @@ impl Connections {
         }
     }
 
-    /// 목록을 읽은 뒤에 남은 용량을 새로 읽는다.
+    /// 목록을 읽은 뒤에 남은 용량을 새로 읽음
     pub fn measure(&self, path: &Path) {
         let Some(row) = self.find(path).filter(|row| self.is_live(row.id)) else { return };
         let server = self.states.lock().get(&row.id).and_then(|state| state.server.clone());
@@ -259,7 +258,7 @@ impl Connections {
 
     // ── 등록과 로그인 ─────────────────────────────────────────
 
-    /// 정말 열리는지 본 뒤에만 등록한다. 기다리는 동안 사용자가 그만두면 등록하지 않는다.
+    /// 정말 열리는지 본 뒤에만 등록함. 기다리는 동안 사용자가 그만두면 등록하지 않음
     pub fn add(&self, draft: ConnectionDraft, talk: &dyn Talk) -> Result<Connection> {
         let path = address_path(&draft.address)?;
         self.check_new(&path, None)?;
@@ -274,7 +273,7 @@ impl Connections {
         self.view(row.id)
     }
 
-    /// 접속하면서 알게 된 것을 적는다. 폴더를 적지 않은 서버면 처음에 여는 폴더를 등록한다.
+    /// 접속하면서 알게 된 것을 적음. 폴더를 적지 않은 서버면 처음에 여는 폴더를 등록함
     fn take_in(&self, row: &mut Registered, live: &Live) -> Result<()> {
         let Some(((joined, _), spot)) = live.as_ref().zip(Spot::of(&row.path)) else { return Ok(()) };
         let path = if spot.path == "/" { joined.home.clone() } else { spot.path.clone() };
@@ -287,7 +286,7 @@ impl Connections {
         Ok(())
     }
 
-    /// 주소나 아이디를 바꾸면 새 주소가 열리는지 먼저 본다.
+    /// 주소나 아이디를 바꾸면 새 주소가 열리는지 먼저 봄
     pub fn edit(&self, id: i64, draft: ConnectionDraft, talk: &dyn Talk) -> Result<Connection> {
         let before = self.row(id)?;
         let path = address_path(&draft.address)?;
@@ -305,9 +304,9 @@ impl Connections {
             }
         } else {
             let way = way_from(&row.path, &draft.login, Some(&before))?;
-            // 예전 아이디로 접속해 있으면 새 아이디로 접속할 수 없다.
+            // 예전 아이디로 접속해 있으면 새 아이디로 접속할 수 없음
             let _ = self.hang_up(&before);
-            // 다른 서버면 믿을지부터 다시 묻는다.
+            // 다른 서버면 믿을지부터 다시 물음
             let spots = Spot::of(&row.path).zip(Spot::of(&before.path));
             let trust = before.trust.as_deref().filter(|_| spots.is_some_and(|(now, old)| now.is_same_server(&old)));
             live = self.try_out(&row.path, &way, trust, talk)?;
@@ -328,7 +327,7 @@ impl Connections {
         self.view(id)
     }
 
-    /// 로그인 창에서 적은 것으로 접속한다.
+    /// 로그인 창에서 적은 것으로 접속함
     pub fn log_in(&self, path: &Path, draft: LoginDraft, talk: &dyn Talk) -> Result<()> {
         let mut row = self.find(path).ok_or_else(unknown)?;
         let way = way_from(&row.path, &draft, None)?;
@@ -356,7 +355,7 @@ impl Connections {
         self.open(&row)
     }
 
-    /// `busy`는 그 안의 파일을 아직 옮기는 중인지 알려 준다.
+    /// `busy`는 그 안의 파일을 아직 옮기는 중인지 알려 줌
     pub fn disconnect(&self, id: i64, busy: &dyn Fn(&Path) -> bool) -> Result<()> {
         let row = self.row(id)?;
         if busy(&whole(&row.path)) {
@@ -367,7 +366,7 @@ impl Connections {
         Ok(())
     }
 
-    /// 목록에서 뺀다. 서버의 파일은 그대로고, 맡겨 둔 비밀번호는 지운다.
+    /// 목록에서 뺌. 서버의 파일은 그대로고, 맡겨 둔 비밀번호는 지움
     pub fn remove(&self, id: i64) -> Result<()> {
         let row = self.row(id)?;
         let _ = self.hang_up(&row);
@@ -404,9 +403,9 @@ impl Connections {
 
     // ── 끊기 ──────────────────────────────────────────────────
 
-    /// 30분 동안 쓰지 않은 것을 끊는다. 옮기는 중인 곳은 쓰는 중으로 본다.
+    /// 30분 동안 쓰지 않은 것을 끊음. 옮기는 중인 곳은 쓰는 중으로 봄
     pub fn tidy(&self, busy: &dyn Fn(&Path) -> bool) {
-        // `for`에 바로 넣으면 다 돌 때까지 목록을 붙들고 있어, 그사이에 연결을 고치는 일과 서로 기다리게 된다.
+        // `for`에 바로 넣으면 다 돌 때까지 잠금을 쥐어, 연결을 고치는 일과 서로 기다림
         let rows = self.rows.read().clone();
         for row in rows {
             let idle = {
@@ -417,7 +416,7 @@ impl Connections {
             if !idle {
                 continue;
             }
-            // 끊지 못했으면 누군가 쓰고 있는 것이다.
+            // 끊지 못했으면 누군가 쓰고 있는 것
             if busy(&whole(&row.path)) || self.hang_up(&row).is_err() {
                 self.touch(row.id);
             } else {
@@ -426,7 +425,7 @@ impl Connections {
         }
     }
 
-    /// 앱을 닫을 때 모두 끊는다.
+    /// 앱을 닫을 때 모두 끊음
     pub fn close(&self) {
         let rows = self.rows.read().clone();
         let live: Vec<_> = rows.into_iter().filter(|row| self.is_live(row.id)).collect();
@@ -453,7 +452,7 @@ impl Connections {
         }
     }
 
-    /// 접속을 끊는다. 실패하면 접속한 채로 둔다.
+    /// 접속을 끊음. 실패하면 접속한 채로 둠
     fn hang_up(&self, row: &Registered) -> Result<()> {
         if !self.is_live(row.id) {
             return Ok(());
@@ -464,7 +463,7 @@ impl Connections {
             self.change(row.id, |state| state.live = false);
             return Ok(());
         }
-        // 폴더를 지켜보고 있으면 Windows가 끊어 주지 않는다.
+        // 폴더를 지켜보고 있으면 Windows가 끊어 주지 않음
         self.watcher.pause(&row.path);
         if let Err(e) = self.hang_up_share(&row.path, Some(row.id)) {
             self.watcher.resume(&row.path);
@@ -474,7 +473,7 @@ impl Connections {
         Ok(())
     }
 
-    /// 같은 공유 폴더를 쓰는 다른 연결이 있으면 그대로 둔다.
+    /// 같은 공유 폴더를 쓰는 다른 연결이 있으면 그대로 둠
     fn hang_up_share(&self, path: &Path, except: Option<i64>) -> Result<()> {
         let Some(share) = platform::share_of(path) else { return Ok(()) };
         let rows = self.rows.read().clone();
@@ -492,8 +491,7 @@ impl Connections {
 
     // ── 안쪽 ──────────────────────────────────────────────────
 
-    /// 이 경로가 들어 있는 연결. 겹치면 가장 안쪽 것이다.
-    /// 서버에서는 등록한 폴더의 위로도 올라갈 수 있어서, 같은 서버에 등록한 것을 쓴다.
+    /// 이 경로가 든 연결. 겹치면 가장 안쪽 것. 서버에서는 등록한 폴더의 위도 같은 서버의 것을 씀
     fn find(&self, path: &Path) -> Option<Registered> {
         let rows = self.rows.read();
         let inside = rows.iter().filter(|row| paths::is_inside(path, &row.path));
@@ -525,7 +523,7 @@ impl Connections {
         self.states.lock().get(&id).is_some_and(|state| state.live)
     }
 
-    /// 접속해 있으면 방금 쓴 것으로 적는다.
+    /// 접속해 있으면 방금 쓴 것으로 적음
     fn touch(&self, id: i64) -> bool {
         match self.states.lock().get_mut(&id).filter(|state| state.live) {
             Some(state) => {
@@ -536,7 +534,7 @@ impl Connections {
         }
     }
 
-    /// 화면에 보이는 것이 달라졌을 때만 알린다.
+    /// 화면에 보이는 것이 달라졌을 때만 알림
     fn change(&self, id: i64, change: impl FnOnce(&mut State)) {
         let changed = {
             let mut states = self.states.lock();
@@ -553,7 +551,7 @@ impl Connections {
         }
     }
 
-    /// 새로 적은 로그인으로 접속해 본다. 쓰지 않게 된 접속은 남겨 두지 않는다.
+    /// 새로 적은 로그인으로 접속해 봄. 쓰지 않게 된 접속은 남겨 두지 않음
     fn try_out(&self, path: &Path, way: &Way, trust: Option<&str>, talk: &dyn Talk) -> Result<Live> {
         let opened = connect(path, way, trust, talk).and_then(|live| {
             if let Some(((joined, _), spot)) = live.as_ref().zip(Spot::of(path)) {
@@ -624,7 +622,7 @@ impl Connections {
         }))
     }
 
-    /// 접속해 본 결과를 적는다.
+    /// 접속해 본 결과를 적음
     fn settle(&self, row: &Registered, result: Result<Live>) -> Result<()> {
         use ErrorCode::{LoginNeeded, LoginRefused, WrongPassword};
         let is_remote = paths::is_remote(&row.path);
@@ -633,7 +631,7 @@ impl Connections {
             Err(error) => (None, Some(error)),
         };
         let now = Some(Instant::now());
-        // 서버의 남은 용량은 목록을 읽은 다음에 따로 묻는다.
+        // 서버의 남은 용량은 목록을 읽은 다음에 따로 물음
         let measured = now.filter(|_| !is_remote);
         let space = if failed.is_none() && !is_remote { platform::space(&row.path) } else { None };
         let (server, login) = live.map(|(joined, login)| (joined.server, login)).unzip();
@@ -656,9 +654,9 @@ impl Connections {
     }
 }
 
-/// 파일을 옮기는 동안에는 연결한 곳도 디스크처럼 다룬다.
+/// 파일을 옮기는 동안에는 연결한 곳도 디스크처럼 다룸
 impl Volumes for Connections {
-    /// 서버는 통째로 디스크 하나지만, 한 서버의 폴더를 여럿 등록했으면 접속은 저마다 따로다.
+    /// 서버는 통째로 디스크 하나지만, 한 서버의 폴더를 여럿 등록했으면 접속은 저마다 따로
     fn of(&self, path: &Path) -> Volume {
         let Some(spot) = Spot::of(path) else { return platform::volume_of(path) };
         let root = self.find(path).map_or_else(|| spot.root().into(), |row| row.path);
@@ -673,7 +671,7 @@ impl Volumes for Connections {
         self.noticed(path, error)
     }
 
-    /// 끊겼으면 다시 접속해 본다. 옮기던 작업은 이어질 때까지 기다린다.
+    /// 끊겼으면 다시 접속해 봄. 옮기던 작업은 이어질 때까지 기다림
     fn alive(&self, volume: &Volume) -> bool {
         if paths::is_remote(&volume.root) {
             let Some(row) = self.find(&volume.root) else { return false };
@@ -706,12 +704,12 @@ impl Volumes for Connections {
     }
 }
 
-/// 서버에서는 등록한 폴더의 밖도 쓸 수 있어서, 쓰는 중인지는 서버 전체로 본다.
+/// 서버에서는 등록한 폴더의 밖도 쓸 수 있어서, 쓰는 중인지는 서버 전체로 봄
 fn whole(path: &Path) -> PathBuf {
     Spot::of(path).map_or_else(|| path.to_path_buf(), |spot| spot.root().into())
 }
 
-/// 접속한다. 공유 폴더면 그 폴더가 정말 열리는지까지 본다. 서버의 폴더는 여는 쪽에서 본다.
+/// 접속함. 공유 폴더면 그 폴더가 정말 열리는지까지 봄. 서버의 폴더는 여는 쪽에서 봄
 fn connect(path: &Path, way: &Way, trust: Option<&str>, talk: &dyn Talk) -> Result<Live> {
     use ErrorCode::{AccessDenied, LoginNeeded, LoginRefused, WrongPassword};
     let login = match way {
@@ -727,7 +725,7 @@ fn connect(path: &Path, way: &Way, trust: Option<&str>, talk: &dyn Talk) -> Resu
         None => fs::read_dir(path).map(drop).map_err(AppError::from),
     };
     platform::connect(&share, login).and_then(|()| opens()).map_err(|mut error| {
-        // 지금 Windows에 로그인한 사람으로는 볼 수 없으니 아이디를 물어봐야 한다.
+        // 지금 Windows에 로그인한 사람으로는 볼 수 없으니 아이디를 물어봐야 함
         if matches!(login, Login::Windows) && matches!(error.code, AccessDenied | WrongPassword | LoginRefused) {
             error.code = LoginNeeded;
         }
@@ -750,14 +748,14 @@ fn way_from(path: &Path, draft: &LoginDraft, before: Option<&Registered>) -> Res
     }
     let is_same = |before: &&Registered| before.user.as_deref() == Some(&user) && before.key_file == key;
     let password = draft.password.clone().or_else(|| before.filter(is_same).and_then(saved_password));
-    // 키에는 암호가 없기도 하다.
+    // 키에는 암호가 없기도 함
     if !user.is_empty() && password.is_none() && key.is_none() {
         return Err(needs_login());
     }
     Ok(Way::Server(remote::Login { user, password, key, guest }))
 }
 
-/// `before`는 고치기 전의 연결이다. 비밀번호를 새로 적지 않았으면 저장해 둔 것을 쓴다.
+/// `before`는 고치기 전의 연결. 비밀번호를 새로 적지 않았으면 저장해 둔 것을 씀
 fn login_from(draft: &LoginDraft, before: Option<&Registered>) -> Result<Login> {
     let name = draft.user.trim();
     if draft.guest {
@@ -785,7 +783,7 @@ fn forget(row: &Registered) {
     }
 }
 
-/// 들어간 로그인을 적어 둔다. 비밀번호는 저장하기로 했을 때만 맡긴다.
+/// 들어간 로그인을 적어 둠. 비밀번호는 저장하기로 했을 때만 맡김
 fn remember(row: &mut Registered, way: &Way, save: bool, before: Option<&Registered>) -> Result<()> {
     if let Some(before) = before {
         forget(before);
@@ -808,7 +806,7 @@ fn remember(row: &mut Registered, way: &Way, save: bool, before: Option<&Registe
     Ok(())
 }
 
-/// 등록할 경로. 웹 주소는 WebDAV 폴더로 본다.
+/// 등록할 경로. 웹 주소는 WebDAV 폴더로 봄
 fn address_path(address: &str) -> Result<PathBuf> {
     let odd = || AppError::new(ErrorCode::InvalidName, "연결할 수 있는 주소가 아닙니다");
     match read_address(address, true).ok_or_else(odd)? {
@@ -820,7 +818,7 @@ fn address_path(address: &str) -> Result<PathBuf> {
     }
 }
 
-/// `sftp://minji@nas:2222/a%20b`를 서버 안의 자리와 아이디로 나눈다.
+/// `sftp://minji@nas:2222/a%20b`를 서버 안의 자리와 아이디로 나눔
 fn read_server(text: &str) -> Option<(Spot, Option<String>)> {
     let (scheme, rest) = text.split_once("://")?;
     let scheme = match scheme.to_ascii_lowercase().as_str() {
@@ -832,25 +830,25 @@ fn read_server(text: &str) -> Option<(Spot, Option<String>)> {
         _ => return None,
     };
     let (host, folder) = rest.split_once('/').unwrap_or((rest, ""));
-    // `아이디:비밀번호`까지 적은 주소여도 비밀번호는 쓰지 않는다. 주소는 화면에 그대로 보인다.
+    // `아이디:비밀번호`까지 적은 주소여도 비밀번호는 쓰지 않음. 주소는 화면에 그대로 보임
     let (user, host) = match host.rsplit_once('@') {
         Some((user, host)) => (user.split(':').next(), host),
         None => (None, host),
     };
-    // 웹 주소의 `?` 뒤는 폴더가 아니다.
+    // 웹 주소의 `?` 뒤는 폴더가 아님
     let folder = if scheme.starts_with("http") { folder.split(['?', '#']).next().unwrap_or(folder) } else { folder };
     let spot = Spot::read(&format!("{scheme}://{host}/{}", percent_decode(folder)))?;
     Some((spot, user.map(percent_decode).filter(|user| !user.is_empty())))
 }
 
-/// 입력한 글자가 주소인지 알아낸다. 접속하지는 않는다.
-/// `loose`면 `192.168.0.10\자료`처럼 앞의 `\\`를 빼고 적은 것도 받는다. 주소만 적는 칸에서 쓴다.
+/// 입력한 글자가 주소인지. 접속하지는 않음
+/// `loose`면 `192.168.0.10\자료`처럼 앞의 `\\`를 뺀 것도 받음
 pub fn read_address(text: &str, loose: bool) -> Option<Address> {
     let text = text.trim().trim_matches('"').trim();
     let share = |path: PathBuf, user: Option<String>| {
         platform::share_of(&path)?;
         let name = paths::address_name(&path);
-        // Windows는 공유 폴더의 맨 위를 `\\서버\폴더\`로 적는다.
+        // Windows는 공유 폴더의 맨 위를 `\\서버\폴더\`로 적음
         let path = paths::display(&path).trim_end_matches('\\').to_string();
         Some(Address { kind: AddressKind::Share, path, name, user })
     };
@@ -859,7 +857,7 @@ pub fn read_address(text: &str, loose: bool) -> Option<Address> {
         return share(platform::expand(&if bare { format!(r"\\{text}") } else { text.to_string() }), None);
     };
     let (host, folder) = rest.split_once('/').unwrap_or((rest, ""));
-    // `아이디:비밀번호`까지 적은 주소여도 비밀번호는 쓰지 않는다. 주소는 화면에 그대로 보인다.
+    // `아이디:비밀번호`까지 적은 주소여도 비밀번호는 쓰지 않음. 주소는 화면에 그대로 보임
     let (user, host) = match host.rsplit_once('@') {
         Some((user, host)) => (user.split(':').next(), host),
         None => (None, host),
@@ -880,7 +878,7 @@ pub fn read_address(text: &str, loose: bool) -> Option<Address> {
             Scheme::Http | Scheme::Https => AddressKind::Dav,
         },
     };
-    // 웹사이트는 적은 그대로 브라우저에 넘긴다.
+    // 웹사이트는 적은 그대로 브라우저에 넘김
     let path = if kind == AddressKind::Website { text.to_string() } else { spot.text() };
     Some(Address { kind, path, name: paths::address_name(&PathBuf::from(spot.text())), user })
 }

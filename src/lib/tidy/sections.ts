@@ -1,4 +1,7 @@
-/** 프로젝트별로 나누기. 이름의 맨 앞에 되풀이해 적은 말을 프로젝트로 보고, 그 프로젝트의 파일은 이름도 그 이름으로 시작하게 한다. */
+/**
+ * 프로젝트별로 나누기. 이름의 맨 앞에 되풀이해 적은 말을 프로젝트로 봄
+ * 그 프로젝트의 파일은 이름도 그 이름으로 시작하게 함
+ */
 
 import { ABOUT, albumIn } from './forms';
 import { isGiven, readSpot, reworded, type Item, type Spot } from './items';
@@ -8,12 +11,12 @@ import { isCommon, isPaperWord, keyOf, speakersOf, speaksOf, spelledIn, subjectO
 const MARK = '사업부|사업단|사업|프로젝트|부문';
 const MARKS = new Set([...MARK.split('|'), 'project']);
 const MARKED = new RegExp(`(?<=[가-힣]{2})(?:${MARK})$`);
-/** ‘교육사업’에서 ‘교육’. 무엇인지 부르는 말뿐이면 빈 글자다. */
+/** ‘교육사업’에서 ‘교육’. 무엇인지 부르는 말뿐이면 빈 글자 */
 const coreOf = (word: string) => (MARKS.has(word.toLowerCase()) ? '' : word.replace(MARKED, ''));
 
-/** ‘AI’나 ‘HR’처럼 짧은 영문은 뒤에 무슨 말이 와도 홀로 이름이다. */
+/** ‘AI’나 ‘HR’처럼 짧은 영문은 뒤에 무슨 말이 와도 홀로 이름 */
 const SHORT = /^[a-z]{2,3}$/;
-/** 이름이 같은 말로 시작하는 문서가 이만큼은 되어야 프로젝트로 본다. 프로젝트별로 나누라고 했으면 둘이어도 된다. */
+/** 같은 말로 시작하는 문서가 이만큼은 되어야 프로젝트. 프로젝트별로 나누라고 했으면 둘이어도 됨 */
 const LEAST = 3;
 /** 파일 이름의 앞에 붙이기에는 긴 이름 */
 const [MOST_WORDS, LONGEST] = [3, 16];
@@ -21,24 +24,24 @@ const [MOST_WORDS, LONGEST] = [3, 16];
 export interface Section {
   /** 폴더의 열쇠 */
   key: string;
-  /** 이 말이 든 이름이면 이 프로젝트의 것이다. */
+  /** 이 말이 든 이름이면 이 프로젝트의 것 */
   parts: string[];
 }
 
 const isSlight = (word: string | undefined) => word !== undefined && /^[가-힣]$/.test(word);
-/** 흔한 말을 뺀 낱말들. ‘봄 이벤트’의 ‘봄’은 홀로는 뜻이 옅어도 뒤의 말과 이어지면 이름이 되므로 남긴다. */
+/** 흔한 말을 뺀 낱말들. ‘봄 이벤트’의 ‘봄’은 뒤의 말과 이어지면 이름이 되므로 남김 */
 export function tellingIn(words: readonly string[]): string[] {
   const isTold = (word: string | undefined) => Boolean(word) && !isCommon(word!);
   return words.filter((word, at) => isTold(word) || (isSlight(word) && isTold(words[at + 1])));
 }
 
-/** 폴더 이름에서 프로젝트를 가리키는 말. ‘01_AI사업’은 ‘ai’다. 없으면 빈 목록 */
+/** 폴더 이름에서 프로젝트를 가리키는 말. ‘01_AI사업’은 ‘ai’. 없으면 빈 목록 */
 export function partsIn(words: readonly string[]): string[] {
   const parts = tellingIn(words.map(coreOf));
   return parts.join('').length > 1 ? parts : [];
 }
 
-/** 이름의 맨 앞에서 무엇에 관한 것인지 말하는 낱말들과 그 자리. 문서의 종류와 흔한 말은 건너뛴다. */
+/** 이름의 맨 앞에서 무엇에 관한 것인지 말하는 낱말과 그 자리. 문서의 종류와 흔한 말은 건너뜀 */
 function leadOf({ words }: Pick<Item, 'words'>, own: ReadonlySet<string>): { from: number; lead: string[] } {
   const lead: string[] = [];
   let from = 0;
@@ -66,7 +69,7 @@ function foundAt(item: Item, parts: string[]): number {
   return Math.max(0, end - parts.length);
 }
 
-/** 이 파일의 프로젝트. 여럿이 적혀 있으면 앞에 적힌 것, 자리가 같으면 더 또렷한 것이다. */
+/** 이 파일의 프로젝트. 여럿이 적혀 있으면 앞에 적힌 것, 자리가 같으면 더 또렷한 것 */
 export function sectionOf<T extends Section>(item: Item, sections: readonly T[]): T | null {
   let best: { one: T; at: number; size: number } | null = null;
   for (const one of sections) {
@@ -76,7 +79,10 @@ export function sectionOf<T extends Section>(item: Item, sections: readonly T[])
   return best?.one ?? null;
 }
 
-/** 이름의 앞부분에서 프로젝트가 될 만한 말. `whole`은 낱말이 통째로 적혔는지, `sure`는 거기서 끊어 읽는 것이 분명한지다. */
+/**
+ * 이름의 앞부분에서 프로젝트가 될 만한 말
+ * `whole`은 낱말이 통째로 적혔는지, `sure`는 거기서 끊어 읽는 것이 분명한지
+ */
 interface Called {
   shape: string;
   whole: boolean;
@@ -84,17 +90,22 @@ interface Called {
 }
 
 function namesIn(lead: string[], text: string): Map<string, Called> {
-  // ‘Moon-River’의 ‘Moon’은 이름의 반쪽일 수 있다.
+  // ‘Moon-River’의 ‘Moon’은 이름의 반쪽일 수 있음
   const runs = text.toLowerCase().split(/[^a-z\d-]+/);
+  const isHalf = (word: string) => /[a-z]$/.test(word) && runs.some((run) => run.startsWith(`${word}-`) && /[a-z]/.test(run[word.length + 1] ?? ''));
   const found = new Map<string, Called>(lead.map((word, at) =>
-    [lead.slice(0, at + 1).join(''), { shape: lead.slice(0, at + 1).join(' '), whole: true, sure: !/[a-z]$/.test(word) || !runs.some((run) => run.startsWith(`${word}-`) && /[a-z]/.test(run[word.length + 1] ?? '')) }]));
-  // ‘교육계획’과 ‘교육일정’에서 ‘교육’을 찾는다.
+    [lead.slice(0, at + 1).join(''), { shape: lead.slice(0, at + 1).join(' '), whole: true, sure: !isHalf(word) }]));
+  // ‘교육계획’과 ‘교육일정’에서 ‘교육’을 찾음
   const first = lead[0]!;
-  if (/^[가-힣]{4,}$/.test(first)) for (let size = 2; size < first.length; size += 1) if (!found.has(first.slice(0, size))) found.set(first.slice(0, size), { shape: first.slice(0, size), whole: false, sure: false });
+  const most = /^[가-힣]{4,}$/.test(first) ? first.length : 0;
+  for (let size = 2; size < most; size += 1) {
+    const shape = first.slice(0, size);
+    if (!found.has(shape)) found.set(shape, { shape, whole: false, sure: false });
+  }
   return found;
 }
 
-/** 폴더로 만들 프로젝트의 이름. ‘AI사업’이라고 적은 것이 반은 되면 그대로 부른다. */
+/** 폴더로 만들 프로젝트의 이름. ‘AI사업’이라고 적은 것이 반은 되면 그대로 부름 */
 function called(shape: string, names: string[]): string {
   const name = spelledIn(shape, names);
   const re = new RegExp(`${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll(' ', '[\\s_-]*')}[\\s_-]*(${MARK})(?![가-힣])`, 'i');
@@ -118,13 +129,15 @@ interface Told {
 }
 
 /**
- * 폴더가 없는 프로젝트를 문서가 많은 것부터 하나씩. 고른 것의 문서는 빼고 다음 것을 찾는다.
- * `known`은 이미 폴더가 있는 프로젝트, `others`는 이름만 보고는 알 수 없는 파일의 수, `own`은 정리하는 폴더의 이름에 든 말이다.
+ * 폴더가 없는 프로젝트를 문서가 많은 것부터 하나씩. 고른 것의 문서는 빼고 다음 것을 찾음
+ * - `known`: 이미 폴더가 있는 프로젝트
+ * - `others`: 이름만 보고는 알 수 없는 파일의 수
+ * - `own`: 정리하는 폴더의 이름에 든 말
  */
 function* foundIn(items: readonly Item[], known: readonly Section[], others: number, own: ReadonlySet<string>, least: number): Generator<{ key: string; shape: string; papers: Paper[] }> {
   const all = new Set(items.map(({ paper }) => paper)).size + others;
   const near = speakersOf(known);
-  // 같은 문서의 여러 판은 하나로 센다.
+  // 같은 문서의 여러 판은 하나로 셈
   const papers = new Map<string, Paper>();
   for (const item of items) {
     const { from, lead } = leadOf(item, own);
@@ -133,7 +146,7 @@ function* foundIn(items: readonly Item[], known: readonly Section[], others: num
     if (paper) paper.items.push(item);
     else papers.set(item.paper, { items: [item], found: namesIn(lead, item.name.text), kind: item.use && item.words[from] === item.use.full ? item.use.full : '' });
   }
-  // 하나를 고를 때마다 모두 다시 세면 거래처가 천 곳인 폴더에서 몇 초씩 걸린다. 한 번만 세고, 뺀 문서에 적힌 말만 줄인다.
+  // 고를 때마다 모두 다시 세면 거래처가 천 곳인 폴더에서 몇 초씩 걸려, 뺀 문서의 말만 줄임
   const told = new Map<string, Told>();
   const count = (paper: Paper, by: 1 | -1) => {
     for (const [key, { whole, sure }] of paper.found) {
@@ -155,13 +168,13 @@ function* foundIn(items: readonly Item[], known: readonly Section[], others: num
     let [best, score] = ['', 0];
     for (const [key, { papers: { size }, whole, sure, kinds }] of told) {
       if (size < LEAST && sure < least) {
-        // 세는 것은 줄기만 하므로, 한 번 모자라면 다시 볼 것이 없다.
+        // 세는 것은 줄기만 하므로, 한 번 모자라면 다시 볼 것이 없음
         told.delete(key);
         continue;
       }
-      // 모두 같은 말로 시작하면 나눌 것이 없다. 두 글자로 자른 앞부분은 우연히 같을 때가 많다.
+      // 모두 같은 말로 시작하면 나눌 것이 없음. 두 글자로 자른 앞부분은 우연히 같을 때가 많음
       if (size >= all || key.length < (whole ? 2 : 3)) continue;
-      // 모두 ‘검수확인서’로 시작하면 ‘검수’라는 프로젝트가 아니라 검수확인서끼리다.
+      // 모두 ‘검수확인서’로 시작하면 ‘검수’라는 프로젝트가 아니라 검수확인서끼리
       if (kinds.size === 1 && !kinds.has('')) continue;
       const value = size * (whole ? 1.1 : 1);
       if (value > score || (value === score && key.length > best.length)) [best, score] = [key, value];
@@ -175,7 +188,7 @@ function* foundIn(items: readonly Item[], known: readonly Section[], others: num
 }
 const isWithin = (at: number, last: number) => at >= 0 && at <= last;
 
-/** 새로 폴더를 만들 프로젝트들. 많아도 `most`개까지다. */
+/** 새로 폴더를 만들 프로젝트들. 많아도 `most`개까지 */
 export function sectionsIn(items: readonly Item[], known: readonly Section[], others: number, own: ReadonlySet<string>, most: number, least = LEAST): { key: string; name: string }[] {
   const sections: { key: string; name: string }[] = [];
   for (const { key, shape, papers } of foundIn(items, known, others, own, least)) {
@@ -185,27 +198,37 @@ export function sectionsIn(items: readonly Item[], known: readonly Section[], ot
   return sections;
 }
 
-/** 이 이름의 폴더에 든 파일의 앞에 붙일 프로젝트 이름. ‘01_AI사업’은 ‘AI’다. 종류나 날짜로 나눈 폴더면 null */
+/**
+ * 이 이름의 폴더에 든 파일의 앞에 붙일 프로젝트 이름. ‘01_AI사업’은 ‘AI’
+ * 종류나 날짜로 나눈 폴더면 null
+ */
 export function sectionIn(folder: string): string | null {
   const { use } = readSpot('', folder);
   const words = (use ? null : albumIn(folder))?.split(' ').map(coreOf).filter(Boolean) ?? [];
-  // ‘카페 하루 계약서’에 든 것도 카페 하루의 것이다.
+  // ‘카페 하루 계약서’에 든 것도 카페 하루의 것
   while (words.length > 1 && (!subjectOf(words.at(-1)!.toLowerCase()) || isCommon(words.at(-1)!.toLowerCase()))) words.pop();
   const name = words.join(' ');
   if (words.length === 1 && isPaperWord(name.toLowerCase())) return null;
   return words.length > 0 && words.length <= MOST_WORDS && name.length > 1 && name.length <= LONGEST ? name : null;
 }
 
-/** 정리하는 폴더가 곧 프로젝트 하나의 폴더면 그 이름. ‘AI사업’이거나, 든 것의 반이 넘게 그 이름을 적었으면 그렇다. 안에 같은 이름의 폴더가 또 있으면 거기에 든 것은 세지 않는다. */
+/**
+ * 정리하는 폴더가 곧 프로젝트 하나의 폴더면 그 이름. ‘AI사업’이거나 반이 넘게 그 이름을 적었을 때
+ * 안에 같은 이름의 폴더가 또 있으면 거기에 든 것은 세지 않음
+ */
 export function sectionHere(folder: string, items: readonly Item[], pathOf: (item: Item) => string): string | null {
   const section = sectionIn(folder);
   if (!section) return null;
   if (readSpot('', folder).words.some((word) => coreOf(word) !== word)) return section;
-  const [parts, told] = [section.toLowerCase().split(' '), items.filter((item) => !item.left && !item.lead && !item.name.made && !item.name.blank && !keyOf(pathOf(item)).includes(keyOf(section)))];
+  const parts = section.toLowerCase().split(' ');
+  const told = items.filter((item) => !item.left && !item.lead && !item.name.made && !item.name.blank && !keyOf(pathOf(item)).includes(keyOf(section)));
   return told.length >= LEAST && told.filter((item) => speaksOf(item, parts)).length * 2 > told.length ? section : null;
 }
 
-/** 이름을 프로젝트 이름으로 시작하게 한다. 뒤에 적혀 있으면 앞으로 옮기고, 없으면 붙인다. 기계나 만든 곳에서 지은 이름은 그대로 둔다. */
+/**
+ * 이름을 프로젝트 이름으로 시작하게 함. 뒤에 있으면 앞으로 옮기고, 없으면 붙임
+ * 기계나 만든 곳에서 지은 이름은 그대로 둠
+ */
 export function led(item: Item, section: string, gap: Gap): Item {
   const { text, words, spans, made, blank } = item.name;
   if (item.left || item.part || made || blank || isGiven(item)) return item;
@@ -213,7 +236,7 @@ export function led(item: Item, section: string, gap: Gap): Item {
   /** 이 낱말부터 프로젝트 이름이면 그 이름의 마지막 낱말 */
   const runFrom = (from: number): number => {
     for (let at = from, joined = ''; at < words.length && joined.length < key.length; at += 1) {
-      // ‘강사 계약 교육사업’의 ‘교육사업’은 ‘교육’이다.
+      // ‘강사 계약 교육사업’의 ‘교육사업’은 ‘교육’
       if (joined + keyOf(coreOf(words[at]!)) === key || (joined += keyOf(words[at]!)) === key) return at;
     }
     return -1;
@@ -229,18 +252,22 @@ export function led(item: Item, section: string, gap: Gap): Item {
     if (keyOf(text.slice(from, to)) !== key) return item;
     // ‘[AI] 기획안’
     const [open, close] = [/[([{（【「『]\s*$/.exec(text.slice(0, from))?.[0].length ?? 0, /^\s*[)\]}）】」』][\s_-]*/.exec(text.slice(to))?.[0].length ?? 0];
-    // ‘교육-만족도 조사’의 붙임표도 고른 것으로 맞춘다. ‘Moon-River’처럼 영문끼리 이은 것은 둔다.
-    if (!open || !close) return write(`${text.slice(0, from)}${section}${/[a-z]$/i.test(section) && /^-[a-z]/i.test(text.slice(to)) ? text.slice(to) : text.slice(to).replace(/^[\s_]*[-–:][\s_]*(?=[\p{L}\p{N}])/u, gap)}`);
+    // ‘교육-만족도 조사’의 붙임표도 고른 것으로 맞춤. ‘Moon-River’처럼 영문끼리 이은 것은 둠
+    if (!open || !close) {
+      const after = text.slice(to);
+      const joined = /[a-z]$/i.test(section) && /^-[a-z]/i.test(after) ? after : after.replace(/^[\s_]*[-–:][\s_]*(?=[\p{L}\p{N}])/u, gap);
+      return write(`${text.slice(0, from)}${section}${joined}`);
+    }
     const rest = text.slice(to + close);
     return write(`${text.slice(0, from - open)}${section}${rest && gap}${rest}`);
   }
-  // ‘교육생 명단’은 ‘교육’으로 시작한다.
+  // ‘교육생 명단’은 ‘교육’으로 시작함
   if (/[가-힣]$/.test(section) && keyOf(words.join('')).startsWith(key)) return item;
   const start = spans[0] ? spans[0].from - (/[([{（【「『]\s*$/.exec(text.slice(0, spans[0].from))?.[0].length ?? 0) : 0;
   const from = words.findIndex((_, at) => runFrom(at) >= 0);
   if (from < 0) return write(`${text.slice(0, start)}${section}${text ? gap : ''}${text.slice(start)}`);
   let last = runFrom(from);
-  // ‘2차 AI사업 계획’의 ‘AI사업’은 함께 옮긴다.
+  // ‘2차 AI사업 계획’의 ‘AI사업’은 함께 옮김
   if (words[last + 1] && !coreOf(words[last + 1]!) && spans[last + 1]!.from === spans[last]!.to) last += 1;
   const [at, to] = [spans[from]!.from, spans[last]!.to];
   const own = text.slice(at, to);
@@ -248,9 +275,9 @@ export function led(item: Item, section: string, gap: Gap): Item {
   return write(without(`${text.slice(0, start)}${head}${text.slice(start)}`, [{ from: at + head.length, to: to + head.length }], null));
 }
 
-/** 이름을 여는 프로젝트 이름의 뒤를 `gap`으로 잇는다. ‘AI_서비스 기획안’처럼 낱말 사이와 다르게 쓰기도 한다. */
+/** 이름을 여는 프로젝트 이름의 뒤를 `gap`으로 이음. ‘AI_서비스 기획안’처럼 낱말 사이와 다르게 쓰기도 함 */
 export function joinedBy(title: string, section: string, gap: Gap): string {
-  // 이 식은 프로젝트마다 새로 만든다. `\p{L}`이 든 식은 만드는 데 오래 걸려서 따로 둔다.
+  // 이 식은 프로젝트마다 새로 만듦. `\p{L}`이 든 식은 만드는 데 오래 걸려서 따로 둠
   const found = new RegExp(`^(${section.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll(' ', '[\\s_-]*')}(?:${MARK})?)[\\s_-]+`, 'i').exec(title);
   const rest = title.slice(found?.[0].length);
   return found && /^[\p{L}\p{N}]/u.test(rest) ? found[1]! + gap + rest : title;
@@ -259,7 +286,10 @@ export function joinedBy(title: string, section: string, gap: Gap): string {
 /** 이름이 ‘AI사업’, ‘교육 프로젝트’처럼 프로젝트를 가리키는 폴더인지 */
 const isSectionFolder = ({ name, words }: Pick<Spot, 'name' | 'words'>) => words.some((word) => coreOf(word) !== word) && sectionIn(name) !== null;
 
-/** 프로젝트마다 나눠 온 곳인지. 그런 폴더가 둘은 있거나, 둘 넘는 프로젝트의 이름으로 시작하는 문서가 반을 넘으면 그렇다. */
+/**
+ * 프로젝트마다 나눠 온 곳인지
+ * 그런 폴더가 둘 이상이거나, 둘이 넘는 프로젝트의 이름으로 시작하는 문서가 반을 넘을 때
+ */
 export function isSectioned(items: readonly Item[], spots: readonly Spot[], own: ReadonlySet<string>): boolean {
   if (spots.filter(isSectionFolder).length > 1) return true;
   const half = new Set(items.map(({ paper }) => paper)).size / 2;

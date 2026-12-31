@@ -1,6 +1,5 @@
-//! 폴더마다 안에 든 것의 크기를 모두 더하고 큰 파일을 가려낸다.
-//!
-//! 한 번 센 뒤에는 안쪽 어느 폴더로 들어가도 다시 읽지 않는다. 바뀐 폴더만 다시 읽어, 달라진 만큼을 위 폴더들에 더하고 뺀다.
+//! 폴더마다 안에 든 것의 크기를 더하고 큰 파일을 가려냄
+//! 한 번 센 뒤에는 바뀐 폴더만 다시 읽어, 달라진 만큼을 위 폴더들에 더하고 뺌
 
 use crate::{
     error::guarded,
@@ -28,15 +27,15 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// 함께 읽는 폴더 수. 더 늘려도 별로 빨라지지 않고, 그동안 다른 프로그램이 느려진다
+/// 함께 읽는 폴더 수. 더 늘려도 별로 빨라지지 않고, 그동안 다른 프로그램이 느려짐
 const READERS: usize = 4;
-/// ‘큰 파일’로 칠 크기. 작은 것까지 모두 적어 두면 메모리를 많이 쓴다
+/// ‘큰 파일’로 칠 크기. 작은 것까지 모두 적어 두면 메모리를 많이 씀
 const BIG: u64 = 1 << 20;
 /// ‘큰 파일’에 보여 줄 수
 const LARGEST: usize = 500;
 /// 창 하나에서 함께 세어 둘 수 있는 곳
 const AT_ONCE: usize = 3;
-/// 읽던 폴더를 내려놓기를 기다리는 시간. 답이 없는 서버라면 더 기다려도 소용없다
+/// 읽던 폴더를 내려놓기를 기다리는 시간. 답이 없는 서버라면 더 기다려도 소용없음
 const LET_GO: Duration = Duration::from_millis(800);
 /// 세기 시작한 폴더의 번호
 const ROOT: u32 = 0;
@@ -54,7 +53,7 @@ struct Sum {
 }
 
 impl Sum {
-    fn swap(&mut self, before: Sum, now: Sum) {
+    fn swap(&mut self, before: Self, now: Self) {
         self.bytes = self.bytes + now.bytes - before.bytes;
         self.files = self.files + now.files - before.files;
         self.locked = self.locked + now.locked - before.locked;
@@ -63,7 +62,7 @@ impl Sum {
 }
 
 struct Folder {
-    /// 이 폴더가 든 폴더의 번호. 맨 위의 것은 자기 자신이다
+    /// 이 폴더가 든 폴더의 번호. 맨 위의 것은 자기 자신
     parent: u32,
     name: Box<OsStr>,
     children: Vec<u32>,
@@ -71,7 +70,7 @@ struct Folder {
     own: Sum,
     /// 안쪽까지 모두
     all: Sum,
-    /// 지워지거나 다른 곳으로 옮겨졌다
+    /// 지워지거나 다른 곳으로 옮겨졌음
     gone: bool,
 }
 
@@ -135,7 +134,7 @@ impl Tree {
         self.find(&self.root.join(BIN))
     }
 
-    /// 그 폴더의 합계가 바뀐 만큼을 위 폴더들에도 더하고 뺀다.
+    /// 그 폴더의 합계가 바뀐 만큼을 위 폴더들에도 더하고 뺌
     fn count(&mut self, index: u32, before: Sum, now: Sum) {
         let mut at = index;
         loop {
@@ -175,10 +174,10 @@ struct Found {
 struct State {
     tree: Tree,
     big: Vec<Big>,
-    /// 보이는 크기와 디스크에서 차지하는 크기가 다른 파일. 압축했거나 인터넷에만 있는 것이 그렇다
+    /// 보이는 크기와 디스크에서 차지하는 크기가 다른 파일. 압축했거나 인터넷에만 있는 것
     odd: HashMap<u32, Vec<SizedItem>>,
     pending: VecDeque<u32>,
-    /// 이미 읽었는데 그 뒤에 바뀐 폴더. 멈춰 두었을 때도 읽는다
+    /// 이미 읽었는데 그 뒤에 바뀐 폴더. 멈춰 두었을 때도 읽음
     changed: VecDeque<u32>,
     reading: Vec<u32>,
     /// 옮기거나 지우는 중이라 들여다보면 안 되는 폴더와, 그 안에서 읽으려던 것
@@ -242,7 +241,7 @@ impl State {
         }
     }
 
-    /// 버린 파일은 이름이 바뀌어 있어 알아볼 수 없고, 비우는 것 말고는 할 일이 없다. 휴지통 안을 볼 때만 넣는다.
+    /// 버린 파일은 이름이 바뀌어 알아볼 수 없음. 휴지통 안을 볼 때만 넣음
     fn largest(&self, dir: u32) -> Vec<Entry> {
         let bin = self.tree.bin().filter(|&bin| !self.tree.is_inside(dir, bin));
         let is_shown = |big: &&Big| {
@@ -272,13 +271,13 @@ impl State {
 
 struct Count {
     state: Mutex<State>,
-    /// 폴더 하나를 다 읽었거나, 읽을 것이 떨어졌다
+    /// 폴더 하나를 다 읽었거나, 읽을 것이 떨어졌음
     turned: Condvar,
     quit: AtomicBool,
 }
 
 impl Count {
-    /// 읽을 것이 있으면 읽는 스레드를 둔다. 할 일이 떨어지면 스스로 끝난다.
+    /// 읽을 것이 있으면 읽는 스레드를 둠. 할 일이 떨어지면 스스로 끝남
     fn hire(self: &Arc<Self>, state: &mut State) {
         let work = state.changed.len() + if state.paused { 0 } else { state.pending.len() };
         while state.readers < READERS.min(work) {
@@ -298,7 +297,7 @@ impl Count {
             let dir = state.tree.path(index);
             state.reading.push(index);
             drop(state);
-            // 읽던 폴더에서 뜻밖의 문제로 멈추면 세는 것이 끝나지 않는다. 그 폴더만 빈 것으로 치고 넘어간다.
+            // 뜻밖의 문제로 멈추면 세는 것이 끝나지 않음. 그 폴더만 빈 것으로 치고 넘어감
             let found = guarded(|| read(&dir, &self.quit)).unwrap_or_default();
             state = self.state.lock();
             state.reading.retain(|&reading| reading != index);
@@ -331,7 +330,7 @@ fn read(dir: &Path, quit: &AtomicBool) -> Found {
         let Ok(meta) = item.metadata() else { continue };
         let name = item.file_name();
         let shown = name.to_string_lossy();
-        // 링크는 가리키는 곳에서 센다. 따라가면 같은 곳을 끝없이 돌 수도 있다.
+        // 링크는 가리키는 곳에서 셈. 따라가면 같은 곳을 끝없이 돌 수도 있음
         if meta.is_symlink() || is_partial_name(&shown) {
             continue;
         }
@@ -356,7 +355,7 @@ fn read(dir: &Path, quit: &AtomicBool) -> Found {
     found
 }
 
-/// 한 곳을 세는 일. 놓으면 세기를 그만둔다.
+/// 한 곳을 세는 일. 놓으면 세기를 그만둠
 pub struct Survey(Arc<Count>);
 
 impl Drop for Survey {
@@ -395,7 +394,7 @@ impl Survey {
         self.0.hire(&mut state);
     }
 
-    /// 지금까지 센 것. 다 셀 때까지 기다리되 `patience`를 넘기지 않는다.
+    /// 지금까지 센 것. 다 셀 때까지 기다리되 `patience`를 넘기지 않음
     pub fn look(&self, dir: &Path, with_largest: bool, patience: Duration) -> SurveyView {
         let until = Instant::now() + patience;
         let mut state = self.0.state.lock();
@@ -404,7 +403,7 @@ impl Survey {
         let root = tree.at(ROOT).all;
         let done = root.unread == 0 && state.changed.is_empty() && state.reading.is_empty();
         let view = SurveyView { counted: root.bytes, done, paused: state.paused, ..Default::default() };
-        // 아직 거기까지 읽지 못했을 수도 있다. 다 세었는데도 없으면 세지 않는 곳이다.
+        // 아직 거기까지 읽지 못했을 수도 있음. 다 세었는데도 없으면 세지 않는 곳
         let Some(index) = tree.find(dir) else { return SurveyView { outside: done, ..view } };
         let folder = tree.at(index);
         let sized = |&child: &u32| {
@@ -422,7 +421,7 @@ impl Survey {
         }
     }
 
-    /// 안에 든 것이 바뀐 폴더를 다시 읽는다. 아직 읽지 않은 곳은 어차피 읽는다.
+    /// 안에 든 것이 바뀐 폴더를 다시 읽음. 아직 읽지 않은 곳은 어차피 읽음
     pub fn changed<'a>(&self, dirs: impl Iterator<Item = &'a Path>) {
         let mut state = self.0.state.lock();
         for index in dirs.filter_map(|dir| state.tree.find(dir)).collect::<Vec<_>>() {
@@ -434,7 +433,7 @@ impl Survey {
         self.0.hire(&mut state);
     }
 
-    /// 복사하는 도중에 센 폴더는 그 뒤로 더 커졌다. 그 폴더가 든 곳을 다시 읽을 때 처음부터 세도록 없던 것으로 한다.
+    /// 복사하는 도중에 센 폴더는 그 뒤로 더 커졌음. 처음부터 다시 세도록 없던 것으로 함
     fn made(&self, made: &[&Path]) {
         let mut state = self.0.state.lock();
         let grown: Vec<u32> = made.iter().filter_map(|path| state.tree.find_by(path, |a, b| a == b)).collect();
@@ -445,7 +444,7 @@ impl Survey {
         }
     }
 
-    /// 디스크를 세는 중이면 그 디스크의 휴지통을 다시 읽는다. 버린 것은 비울 때까지 자리를 차지한다.
+    /// 디스크를 세는 중이면 그 디스크의 휴지통을 다시 읽음. 버린 것은 비울 때까지 자리를 차지함
     fn trash_changed(&self) {
         let state = self.0.state.lock();
         let Some(bin) = state.tree.bin() else { return };
@@ -460,7 +459,7 @@ impl Survey {
         state.readers > 0 && paths::is_inside(&state.tree.root, dir)
     }
 
-    /// `dir` 안을 읽던 것을 내려놓고, 돌려준 것이 살아 있는 동안 그 안을 읽지 않는다.
+    /// `dir` 안을 읽던 것을 내려놓고, 돌려준 것이 살아 있는 동안 그 안을 읽지 않음
     fn release(&self, dir: &Path) -> Option<Released> {
         let mut state = self.0.state.lock();
         if state.readers == 0 || !dir.is_dir() {
@@ -481,7 +480,7 @@ impl Survey {
     }
 }
 
-/// 살아 있는 동안 그 폴더 안을 읽지 않는다. 안을 보고 있는 폴더는 Windows에서 옮기거나 지울 수 없다.
+/// 살아 있는 동안 그 폴더 안을 읽지 않음. Windows에서는 보고 있는 폴더를 옮기거나 지울 수 없음
 pub struct Released(Arc<Count>, u32);
 
 impl Drop for Released {
@@ -525,7 +524,7 @@ impl Surveys {
         self.all().iter().for_each(|survey| survey.trash_changed());
     }
 
-    /// 그 안을 세는 중인지. 세는 동안에는 접속을 끊지 않는다.
+    /// 그 안을 세는 중인지. 세는 동안에는 접속을 끊지 않음
     pub fn uses(&self, dir: &Path) -> bool {
         self.all().iter().any(|survey| survey.uses(dir))
     }
@@ -554,7 +553,7 @@ mod tests {
         view
     }
 
-    /// 바로 안의 폴더와 그 크기. 큰 것부터 준다.
+    /// 바로 안의 폴더와 그 크기. 큰 것부터 줌
     fn sizes(view: &SurveyView) -> Vec<(&str, u64)> {
         let mut sizes: Vec<_> = view.items.iter().map(|item| (item.name.as_str(), item.bytes)).collect();
         sizes.sort_by_key(|&(name, bytes)| (std::cmp::Reverse(bytes), name));
@@ -636,7 +635,7 @@ mod tests {
         let names = |dir: &Path| look(&survey, dir).largest.into_iter().map(|e| e.name).collect::<Vec<_>>();
         assert_eq!(names(root), ["영화.mkv", "설치.exe", "사진.raw"]);
         assert_eq!(names(&root.join("b")), ["영화.mkv"]);
-        // 폴더에서 읽은 것과 똑같아야 한다.
+        // 폴더에서 읽은 것과 똑같아야 함
         let file = root.join("b").join("깊은 곳").join("영화.mkv");
         assert_eq!(look(&survey, root).largest[0], crate::listing::entry(&file).unwrap());
         fs::remove_dir_all(root.join("b")).unwrap();
@@ -674,7 +673,7 @@ mod tests {
         write(root, "a/1", 100);
         write(root, "2", 5);
         let survey = Survey::paused(root.to_path_buf());
-        // 멈춰 두어도 바뀐 폴더는 읽는다.
+        // 멈춰 두어도 바뀐 폴더는 읽음
         survey.0.state.lock().changed.push_back(ROOT);
         survey.pause(true);
         let view = survey.look(root, false, ENOUGH);
@@ -697,7 +696,7 @@ mod tests {
         survey.0.state.lock().changed.push_back(ROOT);
         survey.pause(true);
         assert_eq!(survey.look(root, false, ENOUGH).items.len(), 2);
-        // 읽는 중인 것처럼 둔다. 다 센 뒤라면 놓아줄 것이 없다.
+        // 읽는 중인 것처럼 둠. 다 센 뒤라면 놓아줄 것이 없음
         survey.0.state.lock().readers += 1;
         let released = survey.release(&root.join("a")).unwrap();
         survey.0.state.lock().readers -= 1;
@@ -718,7 +717,7 @@ mod tests {
         write(root, "a/잠김/1", 100);
         let locked = root.join("a/잠김");
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
-        // 관리자는 무엇이든 열 수 있다.
+        // 관리자는 무엇이든 열 수 있음
         let can_open = fs::read_dir(&locked).is_ok();
         let survey = Survey::start(root.to_path_buf());
         let view = look(&survey, root);

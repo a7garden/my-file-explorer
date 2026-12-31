@@ -10,7 +10,7 @@ const MB = 1024 ** 2;
 describe('찾기 칸에 적은 말', () => {
   it('조건이 없으면 적은 그대로 이름이다', () => {
     expect(asked('  분기  보고서 ')).toEqual({ name: '분기  보고서', inside: '', kinds: null, size: null, modified: null });
-    // 모르는 이름의 `:`도 그대로 둔다.
+    // 모르는 이름의 `:`도 그대로 둠
     expect(asked('메모: 오늘').name).toBe('메모: 오늘');
   });
 
@@ -63,7 +63,7 @@ describe('찾기 칸에 적은 말', () => {
     const { asked: none, unknown } = read('크기:많이 여행', NOW);
     expect(none).toMatchObject({ name: '여행', size: null });
     expect(unknown).toBe('크기:많이');
-    // 띄어 적은 것이 아는 말이 아니면 이름이다.
+    // 띄어 적은 것이 아는 말이 아니면 이름
     expect(asked('종류: 여행').name).toBe('여행');
   });
 });
@@ -77,7 +77,7 @@ describe('목록에서 거르기', () => {
     expect(fits(wanted, file('제주 바다.txt', 2 * MB, at(2026, 5, 1)))).toBe(false);
     expect(fits(asked('크기:>=0'), { ...file('폴더'), isDir: true })).toBe(false);
     expect(fits(asked('종류:폴더'), { ...file('폴더'), isDir: true })).toBe(true);
-    // 화면에 1.5MB로 적힌 것은 1.5MB로 찾아진다.
+    // 화면에 1.5MB로 적힌 것은 1.5MB로 찾아짐
     expect(fits(asked('크기:2MB'), file('a', 1.9 * MB))).toBe(true);
   });
 });
@@ -100,7 +100,7 @@ describe('조건 바꾸기', () => {
     expect(turnInside('내용:"계약 조건" 종류:문서')).toBe('계약 조건 종류:문서');
     expect(turnInside('여행 내용:계약')).toBe('여행 계약');
     expect(turnInside('')).toBe('내용:');
-    // 문서 안의 글은 하위 폴더까지 찾을 때만 보므로, 목록은 거르지 않는다.
+    // 문서 안의 글은 하위 폴더까지 찾을 때만 보므로, 목록은 거르지 않음
     expect(filterOf('내용:계약서')).toBeNull();
     expect(filterOf('내용:계약서 종류:문서')).not.toBeNull();
   });

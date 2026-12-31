@@ -1,4 +1,4 @@
-/** 폴더 정리. 어떤 파일이 어디로 가서 무슨 이름이 되는지 먼저 보여 주고, 누르기 전에는 아무것도 바꾸지 않는다. */
+/** 폴더 정리. 어떤 파일이 어디로 가서 무슨 이름이 되는지 먼저 보여 줌. 누르기 전에는 바꾸지 않음 */
 
 import { ChevronDown, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { useEffect, useMemo, useRef, type ReactNode, type Ref } from 'react';
@@ -31,7 +31,7 @@ const REFUSED: Record<Untidy, string> = {
   project: '프로젝트에 든 폴더라 정리하지 않습니다', home: 'Windows의 폴더가 모인 곳이라 정리하지 않습니다',
 };
 
-/** 이보다 좁으면 새 이름을 지금 이름의 아랫줄에 적는다. */
+/** 이보다 좁으면 새 이름을 지금 이름의 아랫줄에 적음 */
 const NARROW = 560;
 /** 새 이름의 옆에 까닭까지 적을 수 있는 너비 */
 const WIDE = 760;
@@ -119,7 +119,7 @@ function View({ ref, pane, tidying, sheet, stacked, noted }: ViewProps) {
   const inner = useMemo(() => facts.look.files.some(({ folder, hidden }) => folder > 0 && !hidden), [facts.look]);
   const scopes = (Object.entries(SCOPE_SAYS) as [Scope, string][])
     .map(([scope, label]): MenuEntry => ({ label, checked: scope === wish.scope, run: () => reach(root, scope) }));
-  // ‘그대로 두는 것’은 처음부터 접혀 있으므로 세지 않는다.
+  // ‘그대로 두는 것’은 처음부터 접혀 있으므로 세지 않음
   const folds = sections.filter(({ key }) => key !== '#left');
   const open = folds.some((section) => !isShut(section, turned, ''));
   return (
@@ -141,7 +141,7 @@ function View({ ref, pane, tidying, sheet, stacked, noted }: ViewProps) {
   );
 }
 
-/** 어디까지 정리할지 정한다. */
+/** 어디까지 정리할지 정함 */
 const reach = (root: string, scope: Scope) => wishFor(root, (now) => ({ ...now, scope, widened: false }));
 
 const SHORT: Record<Scope, string> = { here: '흩어진 파일만', names: '하위 폴더 이름까지', all: '하위 폴더까지 모두' };
@@ -171,7 +171,7 @@ function Foot({ pane, tidying: { root, read }, sheet: { plan, facts } }: { pane:
   const reading = read < 1;
   const says = sayPlan(plan);
   const nothing = reading ? '파일을 읽는 중입니다' : '이미 가지런합니다';
-  // 진행 상황이나 모아 둔 것의 막대가 이 줄을 가리지 않게 그 위로 올린다.
+  // 진행 상황이나 모아 둔 것의 막대가 이 줄을 가리지 않게 그 위로 올림
   const foot = useRef<HTMLElement>(null);
   const { height } = useSize(foot);
   useLift(Math.max(height + 12 - grow(16, 20, useScale((state) => state.value)), 0), 'foot');

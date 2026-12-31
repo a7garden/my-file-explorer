@@ -1,7 +1,5 @@
-//! 여러 개로 나눈 압축 파일을 이어 붙여 하나처럼 읽는다.
-//!
-//! 나누는 방법은 둘이다. `자료.zip.001`은 아무 데서나 자른 것이라 이어 붙이기만 하면 된다. `자료.z01`과 `자료.zip`은 zip이
-//! 스스로 나눈 것이라, 맨 뒤의 목록에 자리가 ‘몇 번째 파일의 어디’로 적혀 있다. 그래서 목록까지 고쳐 적어야 한다.
+//! 나눈 압축 파일을 이어 붙여 하나처럼 읽음
+//! `자료.zip.001`은 그냥 자른 것, `자료.z01`과 `자료.zip`은 목록에 조각 번호가 적혀 있어 목록까지 고침
 
 use super::{
     formats::Trouble,
@@ -16,11 +14,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// 이어 붙인 파일. 나누지 않은 것은 조각이 하나다.
+/// 이어 붙인 파일. 나누지 않은 것은 조각이 하나
 pub struct Joined {
     pieces: Vec<Piece>,
     size: u64,
-    /// 여기부터는 파일이 아니라 고쳐 적은 목록이다
+    /// 여기부터는 파일이 아니라 고쳐 적은 목록
     tail_at: u64,
     tail: Vec<u8>,
     /// 다음에 읽을 자리
@@ -42,12 +40,12 @@ struct List {
     length: u64,
     /// 몇 개가 들었다고 적혀 있는지
     told: u64,
-    /// 적힌 자리들이 이만큼 밀려 있다. 스스로 풀리는 압축 파일처럼 앞에 다른 것이 붙은 것이 그렇다
+    /// 적힌 위치가 밀린 만큼. 스스로 풀리는 압축 파일처럼 앞에 다른 것이 붙었을 때
     ahead: u64,
 }
 
 impl Joined {
-    /// 연다. 나눈 것이면 옆에 있는 나머지까지 찾는다.
+    /// 나눈 것이면 옆의 나머지까지 찾아서 열기
     pub fn open(path: &Path) -> Result<Self, Trouble> {
         let name = paths::file_name(path);
         if let Some((stem, _)) = numbered(&name) {
@@ -73,7 +71,7 @@ impl Joined {
             pieces.push(Piece { path, from: size, size: length });
             size += length;
         }
-        // 열 수 없는 파일이면 여기서 안다.
+        // 열 수 없는 파일은 여기서 걸러짐
         let first = File::open(&pieces[0].path).map_err(|error| Trouble::io(&error))?;
         Ok(Self { pieces, size, tail_at: size, tail: Vec::new(), at: 0, now: Some((0, first, 0)) })
     }
@@ -86,7 +84,7 @@ impl Joined {
         self.pieces.len() > 1
     }
 
-    /// 뒷부분이 옆에 없는 것일 수도 있는지. 마지막 조각은 보통 앞의 것보다 작다.
+    /// 뒷부분이 옆에 없는 것일 수도 있는지. 마지막 조각은 보통 앞의 것보다 작음
     pub fn may_lack(&self) -> bool {
         let of = |piece: &Piece| numbered(&paths::file_name(&piece.path)).is_some();
         matches!((self.pieces.first(), self.pieces.last()), (Some(a), Some(b)) if of(a) && b.size >= a.size)
@@ -113,16 +111,15 @@ impl Joined {
         Ok(is_inside && self.read_at(at, mark.len() as u64)? == mark)
     }
 
-    /// zip의 목록이 있는 자리. 찾지 못하면 `None`이고, 뒷부분이 잘린 것이면 알린다.
-    ///
-    /// 잘린 zip의 끝에는 안에 든 다른 zip의 목록이 남아 있기도 하다. 처음부터 zip인데 목록이 적힌 자리에 있지 않은 것이 그렇다.
+    /// zip 목록의 위치. 없으면 `None`, 뒤가 잘렸으면 오류
+    /// 잘린 끝에 안에 든 다른 zip의 목록이 남기도 해서, 적힌 위치와 맞는지 봄
     fn list(&mut self) -> Result<Option<List>, Trouble> {
         let Some((mut stop, end)) = self.end()? else { return Ok(None) };
         let [mut told, mut length, mut from] =
             [u16_at(&end, 10).into(), u32_at(&end, 12).into(), u32_at(&end, 16).into()];
         if let Some(mark_at) = stop.checked_sub(20) {
             let mark = self.read_at(mark_at, 20)?;
-            // 앞에 다른 것이 붙었으면 적힌 자리에 없다. 보통은 바로 앞에 있다.
+            // 앞에 다른 것이 붙었으면 적힌 자리에 없음. 보통은 바로 앞에 있음
             for at in [Some(u64_at(&mark, 8)), mark_at.checked_sub(56)].into_iter().flatten() {
                 if mark.starts_with(END64_AT) && self.has(at, END64)? {
                     let wide = self.read_at(at, 56)?;
@@ -132,30 +129,30 @@ impl Joined {
                 }
             }
         }
-        // 목록은 끝에 붙어 있다. 길이가 잘못 적힌 것도 있어, 없으면 적힌 자리를 본다.
+        // 목록은 끝에 붙어 있음. 길이가 잘못 적힌 것도 있어, 없으면 적힌 자리를 봄
         let near = stop.checked_sub(length).filter(|near| *near >= from);
         let at = match near {
             Some(near) if length == 0 || self.has(near, ENTRY)? => Some(near),
             _ if self.has(from, ENTRY)? => Some(from),
             _ => None,
         };
-        // 4GB가 넘는데도 따로 적지 않고, 넘친 만큼을 떼고 적는 프로그램이 있다.
+        // 4GB가 넘는데도 따로 적지 않고, 넘친 만큼을 떼고 적는 프로그램이 있음
         if at.is_none_or(|at| (at - from) % (1 << 32) != 0) && self.has(0, HEAD)? {
             return Err(if self.may_lack() { Trouble::missing() } else { Trouble::Damaged });
         }
         Ok(at.map(|at| List { at, length: length.min(stop.saturating_sub(at)), told, ahead: at - from }))
     }
 
-    /// 나누지 않은 zip의 목록에 적힌 것. `most`보다 길면 읽지 않는다.
+    /// 나누지 않은 zip의 목록에 적힌 것. `most`보다 길면 읽지 않음
     pub fn listed(&mut self, most: u64) -> Result<Option<Vec<u8>>, Trouble> {
         let list = self.list()?.filter(|list| list.length <= most);
         list.map(|list| self.read_at(list.at, list.length)).transpose()
     }
 
-    /// 그대로 읽으면 빠지는 것이 있는 zip이면 목록을 고쳐 적는다. 라이브러리는 이름이 같은 것을 하나로 보고, 적힌 수만큼만
-    /// 읽는다. 그 수는 65,535까지만 적을 수 있어서, 넘으면 처음부터 다시 세는 프로그램이 있다.
+    /// 그대로 읽으면 빠지는 것이 있는 zip의 목록을 고침
+    /// 라이브러리는 같은 이름을 하나로 보고 적힌 수만큼만 읽는데, 65,535개를 넘으면 수가 틀리게 적혀 있음
     pub fn mend(&mut self) -> Result<(), Trouble> {
-        // 스스로 나눈 것은 이어 붙일 때 이미 고쳐 적었다.
+        // 스스로 나눈 것은 이어 붙일 때 이미 고쳐 적었음
         if !self.tail.is_empty() {
             return Ok(());
         }
@@ -167,7 +164,7 @@ impl Joined {
             rest = &rest[entry.len()..];
             count += 1;
         }
-        // 망가진 목록은 고치지 않는다. 라이브러리가 읽어 보고 알린다.
+        // 망가진 목록은 고치지 않음. 라이브러리가 읽어 보고 알림
         let is_same = count == told && names.len() as u64 == count;
         if is_same || count < told || !is_end(rest) {
             return Ok(());
@@ -175,7 +172,7 @@ impl Joined {
         self.rewrite(self.size, &old, &|_, at| at.checked_add(ahead).ok_or(Trouble::Damaged))
     }
 
-    /// zip이 스스로 나눈 것이면 하나로 이어 붙인다. `path`는 마지막 조각이고, 나눈 것이 아니면 `None`이다.
+    /// zip이 스스로 나눈 것이면 하나로 이어 붙임. `path`는 마지막 조각. 나눈 것이 아니면 `None`
     fn merged(path: &Path) -> Result<Option<Self>, Trouble> {
         let mut last = Self::of(vec![path.to_path_buf()])?;
         let Some((end_at, end)) = last.end()? else { return Ok(None) };
@@ -199,7 +196,7 @@ impl Joined {
         Ok(Some(whole))
     }
 
-    /// zip의 맨 끝에 적힌 것과 그 자리. 뒤에는 설명이 붙을 수 있다.
+    /// zip의 맨 끝에 적힌 것과 그 자리. 뒤에는 설명이 붙을 수 있음
     fn end(&mut self) -> Result<Option<(u64, Vec<u8>)>, Trouble> {
         for room in [END_SIZE, END_SIZE + 0xFFFF] {
             let from = self.size.saturating_sub(room);
@@ -215,7 +212,7 @@ impl Joined {
         Ok(None)
     }
 
-    /// 목록에 적힌 자리를 이어 붙였을 때의 자리로 고친다. `end_at`은 마지막 조각에서 `end`가 있는 자리다.
+    /// 목록에 적힌 위치를 이어 붙인 뒤의 위치로 고침. `end_at`은 마지막 조각에서 `end`의 위치
     fn settle(&mut self, end_at: u64, end: &[u8]) -> Result<(), Trouble> {
         let starts: Vec<u64> = self.pieces.iter().map(|piece| piece.from).collect();
         let place = |disk: u32, at: u64| {
@@ -224,7 +221,7 @@ impl Joined {
         let (mut disk, mut length, mut from) = (u16_at(end, 6).into(), u32_at(end, 12).into(), u32_at(end, 16).into());
         let end_at = starts.last().copied().unwrap_or(0) + end_at;
         if let Some(wide) = end_at.checked_sub(20).map(|at| self.read_at(at, 20)).transpose()? {
-            // 크거나 항목이 많으면 목록의 자리를 따로 적어 둔다.
+            // 크거나 항목이 많으면 목록의 자리를 따로 적어 둠
             if wide.starts_with(END64_AT) {
                 let wide = self.read_at(place(u32_at(&wide, 4), u64_at(&wide, 8))?, 56)?;
                 if !wide.starts_with(END64) {
@@ -238,7 +235,7 @@ impl Joined {
         self.rewrite(from, &old, &place)
     }
 
-    /// 목록 `old`를 고쳐 적어 `from`에 놓는다. 거기부터는 파일에 적힌 것을 읽지 않는다.
+    /// 목록 `old`를 고쳐 적어 `from`에 놓음. 거기부터는 파일에 적힌 것을 읽지 않음
     fn rewrite(
         &mut self,
         from: u64,
@@ -248,7 +245,7 @@ impl Joined {
         let (mut list, mut count, mut rest) = (Vec::with_capacity(old.len()), 0u64, old);
         let mut names = HashSet::new();
         while let Some((entry, name, extra)) = first(rest) {
-            // 라이브러리는 이름이 같은 것을 하나로 본다. 뒤의 것에는 차례를 붙여 두고, 이름을 읽을 때 뗀다.
+            // 라이브러리는 이름이 같으면 하나로 봄. 뒤의 것에 번호를 붙여 두고 읽을 때 뗌
             let (name_now, is_wide) = called(entry, name, extra);
             let again = [&name_now[..], TWICE, count.to_string().as_bytes()].concat();
             let new = (!names.insert(name_now)).then_some((again, is_wide));
@@ -260,7 +257,7 @@ impl Joined {
             return Err(Trouble::Damaged);
         }
         let (length, end64_at) = (list.len() as u64, from + list.len() as u64);
-        // 크지 않아도 큰 것처럼 적으면 한 가지로 끝난다.
+        // 크지 않아도 큰 것처럼 적으면 한 가지로 끝남
         list.extend([END64, &44u64.to_le_bytes(), &[45, 0, 45, 0], &[0; 8]].concat());
         [count, count, length, from].iter().for_each(|value| list.extend(value.to_le_bytes()));
         list.extend([END64_AT, &[0; 4], &end64_at.to_le_bytes(), &1u32.to_le_bytes()].concat());
@@ -275,7 +272,7 @@ impl Joined {
     }
 }
 
-/// 압축한 것 하나하나의 앞머리. 보통의 zip은 이것으로 시작한다
+/// 압축한 것 하나하나의 앞머리. 보통의 zip은 이것으로 시작함
 const HEAD: &[u8] = b"PK\x03\x04";
 const ENTRY: &[u8] = b"PK\x01\x02";
 const END: &[u8] = b"PK\x05\x06";
@@ -284,7 +281,7 @@ const END64: &[u8] = b"PK\x06\x06";
 const END64_AT: &[u8] = b"PK\x06\x07";
 /// 여기에 다 적지 못해 뒤에 따로 적었다는 표시
 const FULL: u32 = u32::MAX;
-/// 이름이 같은 것이 앞에 있을 때 이름 뒤에 붙이는 표시. 그 뒤에 차례를 적는다
+/// 이름이 같은 것이 앞에 있을 때 이름 뒤에 붙이는 표시. 그 뒤에 차례를 적음
 const TWICE: &[u8] = b"\0#";
 
 fn u16_at(data: &[u8], at: usize) -> u16 {
@@ -310,12 +307,12 @@ fn first(list: &[u8]) -> Option<(&[u8], usize, usize)> {
     Some((list.get(..46 + name + extra + comment)?, name, extra))
 }
 
-/// 목록을 끝까지 다 읽었는지. 뒤에는 서명만 올 수 있다.
+/// 목록을 끝까지 다 읽었는지. 뒤에는 서명만 올 수 있음
 fn is_end(rest: &[u8]) -> bool {
     rest.is_empty() || rest.starts_with(b"PK\x05\x05")
 }
 
-/// 라이브러리가 쓰는 이름과, UTF-8로 한 번 더 적어 둔 것을 쓰는지. 그것은 원래 이름과 짝이 맞을 때만 쓴다.
+/// 라이브러리가 쓰는 이름과, 따로 적어 둔 UTF-8 이름인지. 원래 이름과 맞을 때만 씀
 fn called(entry: &[u8], name: usize, extra: usize) -> (Cow<'_, [u8]>, bool) {
     let (name, rest) = entry[46..].split_at(name);
     let mut extra = &rest[..extra];
@@ -332,13 +329,13 @@ fn called(entry: &[u8], name: usize, extra: usize) -> (Cow<'_, [u8]>, bool) {
     found
 }
 
-/// 이름이 같은 것에 붙여 둔 차례를 뗀다.
+/// 이름이 같은 것에 붙여 둔 차례를 뗌
 pub fn plain(name: &[u8]) -> &[u8] {
     let digits = name.iter().rev().take_while(|byte| byte.is_ascii_digit()).count();
     name[..name.len() - digits].strip_suffix(TWICE).unwrap_or(name)
 }
 
-/// 목록에 적힌 것 하나를 고쳐 `out`에 적는다. `new`는 새로 적을 이름과, 그것이 UTF-8인지이다.
+/// 목록의 항목 하나를 고쳐 `out`에 적음. `new`는 새 이름과 UTF-8인지
 fn settle_entry(
     entry: &[u8],
     name: usize,
@@ -366,7 +363,7 @@ fn settle_entry(
             continue;
         }
         let mut wide = &field[4..];
-        // 앞에 다 적지 못한 것만 이 차례로 적혀 있다.
+        // 앞에 다 적지 못한 것만 이 차례로 적혀 있음
         for value in [&mut size, &mut packed, &mut at] {
             if *value == u64::from(FULL) && wide.len() >= 8 {
                 *value = u64_at(wide, 0);
@@ -398,12 +395,12 @@ fn settle_entry(
     Ok(())
 }
 
-/// 확장자만 다른 옆의 파일. 대문자로 적는 프로그램도 있다.
+/// 확장자만 다른 옆의 파일. 대문자로 적는 프로그램도 있음
 fn beside(path: &Path, ext: &str) -> Option<PathBuf> {
     [ext.to_string(), ext.to_uppercase()].iter().map(|ext| path.with_extension(ext)).find(|path| path.is_file())
 }
 
-/// `자료.zip.001`과 이름이 이어지는 것 모두. 가운데 빠진 것이 있으면 풀 수 없다.
+/// `자료.zip.001`과 이름이 이어지는 것 모두. 가운데 빠진 것이 있으면 풀 수 없음
 fn set(path: &Path, stem: &str) -> Result<Vec<PathBuf>, Trouble> {
     let stem = stem.to_lowercase();
     let mut found: Vec<(u32, PathBuf)> = Vec::new();
@@ -414,7 +411,7 @@ fn set(path: &Path, stem: &str) -> Result<Vec<PathBuf>, Trouble> {
         }
     }
     found.sort();
-    // 0부터 세는 프로그램도 있다.
+    // 0부터 세는 프로그램도 있음
     let is_whole = found.first().is_some_and(|(number, _)| *number <= 1)
         && found.windows(2).all(|pair| pair[0].0 + 1 == pair[1].0);
     if is_whole {

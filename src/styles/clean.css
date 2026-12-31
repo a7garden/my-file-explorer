@@ -2,7 +2,7 @@
 
 /* ── 비울 크기 ───────────────────────────────────────────── */
 
-/* 넓은 창에서도 숫자와 버튼, 막대의 양 끝이 한눈에 들어오게 너비에 끝을 둔다. */
+/* 넓은 창에서도 숫자와 버튼, 막대의 양 끝이 한눈에 들어오게 너비에 끝을 둠 */
 .clean-over {
   --end: max(24px, 100% - 100rem - 24px);
   display: flex;
@@ -16,7 +16,7 @@
 
   > :is(.clean-bar, .clean-legend) { flex: 1 0 100%; min-width: 0; }
 }
-/* 버튼이 옆에 설 자리가 없으면 버튼이 아래로 내려간다. */
+/* 버튼이 옆에 설 자리가 없으면 버튼이 아래로 내려감 */
 .clean-sum {
   display: flex;
   flex: 1 1 11.5rem;
@@ -28,7 +28,7 @@
   > strong { flex: none; font-size: var(--f-28); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; line-height: 1.3; }
 }
 
-/* 맞닿은 자리는 2px씩 띄워, 색을 가려 보기 어려워도 어디까지인지 보인다. */
+/* 맞닿은 자리는 2px씩 띄워, 색을 가려 보기 어려워도 어디까지인지 보임 */
 .clean-bar {
   display: flex;
   gap: 2px;
@@ -55,19 +55,19 @@
   list-style: none;
 
   > li { display: flex; align-items: center; min-width: 0; }
-  /* 막대에서도 오른쪽 끝에 있다. 고를 때마다 앞의 것이 생기고 없어져도 밀리지 않는다. */
+  /* 막대에서도 오른쪽 끝에 있음. 고를 때마다 앞의 것이 생기고 없어져도 밀리지 않음 */
   > :last-child { margin-left: auto; }
-  /* 고르기 전에도 자리는 비워 둔다. 좁은 창에서는 두 줄이라, 고를 때 한 줄이 늘면 방금 누른 줄까지 아래로 밀린다. */
+  /* 고르기 전에도 자리는 비워 둠. 고를 때 한 줄이 늘면 방금 누른 줄까지 아래로 밀림 */
   > [data-none] { visibility: hidden; }
   i { flex: none; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; }
-  /* 바탕과 거의 같은 색이라 테두리가 있어야 보인다. */
+  /* 바탕과 거의 같은 색이라 테두리가 있어야 보임 */
   [data-part="free"] { box-shadow: inset 0 0 0 1px var(--border); }
   b { flex: none; margin-left: 4px; color: var(--text-primary); font-weight: 500; font-variant-numeric: tabular-nums; }
 }
 
 /* ── 찾은 것 ─────────────────────────────────────────────── */
 
-/* 위쪽 막대와 크기는 목록을 덮지 않고 그 위에 놓인다. */
+/* 위쪽 막대와 크기는 목록을 덮지 않고 그 위에 놓임 */
 .list[data-mode="clean"] { --lid: 0px; }
 .clean-title {
   display: flex;
@@ -83,8 +83,8 @@
 .clean-none { align-self: center; margin: 0; padding: 0 8px; color: var(--text-secondary); font-size: var(--f-12); }
 
 /*
- * 이름, 크기, 까닭을 파일 목록의 열처럼 놓는다. 펼친 것도 같은 열에 맞는다. `--name`은 보이는 이름 가운데 가장 긴 것에 맞춘 너비다.
- * 자리가 모자라면 이름을 20rem까지 줄여 까닭을 보이고, 더 모자라면 까닭부터 줄인다.
+ * 이름, 크기, 까닭을 파일 목록의 열처럼 놓음. 펼친 것도 같은 열. `--name`은 가장 긴 이름의 너비
+ * 자리가 모자라면 이름을 20rem까지 줄여 까닭을 보이고, 더 모자라면 까닭부터 줄임
  */
 .clean-line {
   display: grid;
@@ -97,12 +97,12 @@
 
   > b { font-weight: 500; }
 }
-/* 확인란은 줄의 왼쪽 끝부터 어디를 눌러도 된다. */
+/* 확인란은 줄의 왼쪽 끝부터 어디를 눌러도 됨 */
 .clean-lead { display: flex; align-items: center; justify-content: flex-end; align-self: stretch; gap: var(--s-8); }
 .clean-check { display: grid; flex: 1; align-self: stretch; place-items: center start; padding-left: 8px; }
 .clean-lead[data-inner] > .clean-check { padding-left: 32px; }
 .clean-line .check { opacity: 1; }
-/* 켜져 있는 프로그램의 것. 골라 두어도 지금은 지우지 않는다. */
+/* 켜져 있는 프로그램의 것. 골라 두어도 지금은 지우지 않음 */
 .clean-check[data-off] > .check { opacity: 0.4; }
 .clean-turn { transition: rotate var(--t-move) var(--ease); }
 [aria-expanded="true"] > * > .clean-turn { rotate: 90deg; }
@@ -115,7 +115,7 @@ b.clean-size { color: var(--text-primary); }
 .clean-many + span::before { content: ' · '; }
 [data-empty] > b { color: var(--text-secondary); font-weight: 400; }
 
-/* 칸이 좁으면 까닭을 이름의 아랫줄에 적는다. */
+/* 칸이 좁으면 까닭을 이름의 아랫줄에 적음 */
 .list[data-stacked] {
   .clean-line { grid-template: 1fr 1fr / 76px minmax(0, 1fr) auto; }
   .clean-lead { grid-row: 1 / 3; }
@@ -123,7 +123,7 @@ b.clean-size { color: var(--text-primary); }
   .clean-line > .clean-note { grid-area: 2 / 2 / auto / -1; align-self: start; }
 }
 
-/* 둘로 나눈 칸. 이름과 크기를 남기고 그림과 개수를 뺀다. */
+/* 둘로 나눈 칸. 이름과 크기를 남기고 그림과 개수를 뺌 */
 @container pane (width < 36rem) {
   .clean-over { padding-block: var(--s-8); }
   .clean-sum { flex-direction: column; align-items: stretch; }

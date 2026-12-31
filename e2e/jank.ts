@@ -1,10 +1,8 @@
 /**
- * 움직임 하나를 장면마다 재어 튀는 것을 찾는다.
- *
- * - 번쩍: 한두 장면만 다른 곳이나 다른 크기, 다른 진하기로 있다가 돌아온 것
- * - 뜀: 남아 있는 것이 한 장면에 6px 넘게 옮겨 간 것. 부드럽게 옮겨 가면 여러 장면에 나뉜다
- *
- * 다른 시험과 함께 돌리면 장면이 빠져 없는 것도 뛴 것으로 보인다. 잴 때는 `--workers 1`로 이것만 돌린다.
+ * 움직임을 장면마다 재어 튀는 것을 찾음
+ * - 번쩍: 한두 장면만 다른 자리, 크기, 진하기로 있다가 돌아온 것
+ * - 뜀: 한 장면에 6px 넘게 옮겨 간 것
+ * 다른 시험과 함께 돌리면 장면이 빠지므로 `--workers 1`로 이것만 실행
  */
 
 import type { Page } from '@playwright/test';
@@ -18,7 +16,7 @@ interface Seen {
 }
 type Watched = Window & { seen: Promise<Seen> };
 
-/** `act`에서 처음 누른 때부터 `time` 동안 본다. */
+/** `act`에서 처음 누른 때부터 `time` 동안 봄 */
 export async function watch(page: Page, act: () => Promise<void>, time = 700): Promise<Seen> {
   await page.evaluate((time) => {
     const ids = new Map<Element, number>();
@@ -42,7 +40,7 @@ export async function watch(page: Page, act: () => Promise<void>, time = 700): P
           room = new DOMRect(l, t, Math.max(r - l, 0), Math.max(b - t, 0));
         }
         const inside = box.width > 0 && box.height > 0 && box.right > clip.left + 1 && box.left < clip.right - 1 && box.bottom > clip.top + 1 && box.top < clip.bottom - 1;
-        // 글자나 그림을 가진 것만 본다. 상자는 안의 것으로 드러난다.
+        // 글자나 그림을 가진 것만 봄. 상자는 안의 것으로 드러남
         const own = one.tagName === 'svg' || one.tagName === 'INPUT' || one.tagName === 'CANVAS' || one.tagName === 'IMG' || [...one.childNodes].some((node) => node.nodeType === 3 && node.textContent!.trim());
         if (own && inside && style.visibility !== 'hidden' && o > 0.02) {
           if (!ids.has(one)) { ids.set(one, ids.size); names.set(ids.get(one)!, nameOf(one)); }

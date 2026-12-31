@@ -1,4 +1,4 @@
-//! 이름을 짓는 데 쓸 것을 파일 안에서 읽는다. 읽을 수 없으면 비워 둔다. 그러면 화면이 파일의 날짜로 짓는다.
+//! 이름을 짓는 데 쓸 것을 파일 안에서 읽음. 읽을 수 없으면 비워 두어 파일의 날짜로 짓게 함
 
 use super::join;
 use crate::{
@@ -20,11 +20,11 @@ use zip::ZipArchive;
 
 type Cancelled<'a> = &'a dyn Fn() -> bool;
 
-/// 첫 줄을 읽으려고 이보다 큰 문서를 풀지는 않는다.
+/// 첫 줄을 읽으려고 이보다 큰 문서를 풀지는 않음
 const MOST_PAPER: u64 = 64 << 20;
-/// PDF는 통째로 읽어야 첫 쪽을 볼 수 있어서 더 작은 것만 연다.
+/// PDF는 통째로 읽어야 첫 쪽을 볼 수 있어 더 작은 것만 열기
 const MOST_PDF: u64 = 24 << 20;
-/// 문서의 앞부분에서 이만큼만 본다.
+/// 문서의 앞부분에서 이만큼만 봄
 const MOST_LEAD: usize = 800;
 
 pub fn details(root: &Path, list: &[String], cancelled: Cancelled) -> Result<Vec<TidyDetail>> {
@@ -34,7 +34,7 @@ pub fn details(root: &Path, list: &[String], cancelled: Cancelled) -> Result<Vec
                 return Err(AppError::cancelled());
             }
             let path = join(root, path);
-            // 깨진 파일 하나 때문에 나머지를 읽지 못하는 일이 없게 한다.
+            // 깨진 파일 하나 때문에 나머지를 읽지 못하는 일이 없게 함
             Ok(guarded(|| detail(&path)).unwrap_or_default())
         })
         .collect()
@@ -43,7 +43,7 @@ pub fn details(root: &Path, list: &[String], cancelled: Cancelled) -> Result<Vec
 fn detail(path: &Path) -> TidyDetail {
     let nothing = TidyDetail::default();
     let Ok(meta) = path.symlink_metadata() else { return nothing };
-    // 인터넷에만 있는 파일을 열면 내려받는다.
+    // 인터넷에만 있는 파일을 열면 내려받음
     if !meta.is_file() || platform::is_online(&meta) {
         return nothing;
     }
@@ -60,7 +60,7 @@ fn detail(path: &Path) -> TidyDetail {
     }
 }
 
-/// MP4와 MOV는 상자가 겹겹이 든 모양이고, `moov` 안의 `mvhd`에 찍은 때가 1904년부터 센 초로 적혀 있다.
+/// MP4와 MOV는 상자가 겹겹이 든 모양. `moov` 안의 `mvhd`에 찍은 때가 1904년부터 센 초로 적혀 있음
 fn filmed(path: &Path) -> Option<i64> {
     const SINCE_1904: i64 = 2_082_844_800;
     const YEAR_2000: i64 = 946_684_800;
@@ -97,11 +97,11 @@ fn filmed(path: &Path) -> Option<i64> {
         1 => i64::try_from(u64::from_be_bytes(body[4..].try_into().ok()?)).ok()?,
         _ => i64::from(u32::from_be_bytes(body[4..8].try_into().ok()?)),
     } - SINCE_1904;
-    // 찍은 때를 모르는 프로그램은 0을 적어 둔다.
+    // 찍은 때를 모르는 프로그램은 0을 적어 둠
     (seconds >= YEAR_2000 && seconds <= now_ms() / 1000 + 86_400).then_some(seconds * 1000)
 }
 
-/// 문서에 적힌 줄들. 앞부분만 있어도 된다.
+/// 문서에 적힌 줄들. 앞부분만 있어도 됨
 fn paper(path: &Path, ext: &str) -> Option<Vec<String>> {
     Some(match ext {
         "hwp" => {
@@ -130,7 +130,7 @@ fn title(lines: &[String]) -> Option<String> {
     lines.iter().map(|line| plain(line)).find(|line| line.chars().filter(|letter| letter.is_alphanumeric()).count() > 1)
 }
 
-/// 앞부분을 칸마다 한 줄씩. 무슨 문서인지는 첫 줄이 아니라 표의 가운데 칸에 적혀 있기도 하다.
+/// 앞부분을 칸마다 한 줄씩. 문서의 이름은 표의 가운데 칸에 적혀 있기도 함
 fn lead(lines: &[String]) -> Option<String> {
     let mut out = String::new();
     for cell in lines.iter().flat_map(|line| line.split(['\t', '<', '>'])).map(plain).filter(|cell| !cell.is_empty()) {
@@ -147,7 +147,7 @@ fn lines(text: &str) -> Vec<String> {
     text.lines().map(str::to_string).collect()
 }
 
-/// 표라면 첫 칸만, 마크다운이라면 앞의 표시를 떼고. 한글은 표의 칸을 `<제목><날짜>`처럼 적어 둔다.
+/// 표라면 첫 칸만, 마크다운이라면 앞의 표시를 떼고. 한글은 표의 칸을 `<제목><날짜>`처럼 적음
 fn plain(line: &str) -> String {
     const MOST: usize = 200;
     let cell = line.split(['\t', '<', '>']).map(str::trim).find(|cell| !cell.is_empty()).unwrap_or_default();
@@ -155,13 +155,12 @@ fn plain(line: &str) -> String {
     words.join(" ").chars().filter(|letter| !letter.is_control()).take(MOST).collect()
 }
 
-/// 크기가 같은 파일들 가운데 내용까지 똑같은 것끼리 묶는다. 짝이 없는 것은 뺀다.
-///
-/// 지우기 바로 전에 한 번 더 비교하므로, 여기서는 내용을 줄여 적은 값만 견준다.
+/// 크기가 같은 파일들 가운데 내용까지 똑같은 것끼리 묶음. 짝이 없는 것은 뺌
+/// 지우기 바로 전에 다시 비교하므로, 여기서는 내용을 줄여 적은 값만 견줌
 pub fn same(root: &Path, list: &[String], cancelled: Cancelled) -> Result<Vec<Vec<String>>> {
     const FIRST: u64 = 64 << 10;
     let mut groups = vec![list.to_vec()];
-    // 앞부분만 읽어도 거의 다 갈린다. 남은 것만 끝까지 읽는다.
+    // 앞부분만 읽어도 거의 다 갈림. 남은 것만 끝까지 읽음
     for most in [FIRST, u64::MAX] {
         let mut next = Vec::new();
         for group in groups {
@@ -180,7 +179,7 @@ pub fn same(root: &Path, list: &[String], cancelled: Cancelled) -> Result<Vec<Ve
     Ok(groups)
 }
 
-/// 앞에서부터 `most` 바이트까지의 내용을 줄여 적은 값. 읽을 수 없는 것은 누구와도 같지 않다.
+/// 앞에서부터 `most` 바이트까지의 내용을 줄여 적은 값. 읽을 수 없는 것은 누구와도 다름
 fn print(path: &Path, most: u64, cancelled: Cancelled) -> Result<Option<u64>> {
     if path.symlink_metadata().is_ok_and(|meta| !meta.is_file() || platform::is_online(&meta)) {
         return Ok(None);

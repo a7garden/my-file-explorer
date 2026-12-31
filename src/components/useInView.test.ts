@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { evenly, lineAt, scrollToSee, spanOf } from './useInView';
 
-/** 높이 10짜리 줄 100개를, 위에서 20만큼 내려온 데부터 100만큼 보이는 칸에 놓는다. */
+/** 높이 10짜리 줄 100개를, 위에서 20만큼 내려온 데부터 100만큼 보이는 칸에 놓음 */
 const long = { starts: evenly(100, 10), lead: 20, room: 100, most: 920 };
 
 describe('긴 목록에서 보이는 줄', () => {

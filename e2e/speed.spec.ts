@@ -1,4 +1,4 @@
-/** 명세서의 속도 목표. 이 컴퓨터에서 잰 값이라 넉넉하게 보고, 자세한 값은 기록으로 남긴다. */
+/** 명세서의 속도 목표. 이 컴퓨터에서 잰 값이라 넉넉하게 보고, 자세한 값은 기록으로 남김 */
 
 import { type Page } from '@playwright/test';
 import type { Entry } from '../src/bindings/core';
@@ -97,7 +97,7 @@ test('목록이 커도 빠르게 열리고 걸러진다', async ({ app }) => {
   expect(times['스크롤 한 장(중간)']).toBeLessThan(35);
 });
 
-/** 시킨 다음 `time`밀리초 동안 화면을 그린 간격. 한 번이라도 길게 멈추면 눈에 띈다. */
+/** 시킨 다음 `time`밀리초 동안 화면을 그린 간격. 한 번이라도 길게 멈추면 눈에 띔 */
 const watchFrames = (page: Page, act: string, time = 400) =>
   page.evaluate(async ([act, time]) => {
     const run = new Function(act);
@@ -138,7 +138,7 @@ test('누르고 넘기는 동안 화면이 끊기지 않는다', async ({ app })
     ['구역 접기', `document.querySelector('.side-section > button').click()`], ['구역 펴기', `document.querySelector('.side-section > button').click()`],
     ['창 열기', `button('주소 연결')`], ['창 닫기', `key('Escape')`],
     ['이름으로 가기 열기', `key('KeyK', { ctrlKey: true })`], ['이름으로 가기 닫기', `key('Escape')`],
-    // 고른 것을 보여 줄 패널은 조금 뒤에 나온다.
+    // 고른 것을 보여 줄 패널은 조금 뒤에 나옴
     ['파일 고르기', `key('Home'); key('ArrowDown'); key('ArrowDown')`, 900], ['미리보기 열기', `key(' ', { code: 'Space' })`],
     ['다음 파일', `key('ArrowRight')`], ['미리보기 닫기', `key('Escape')`],
   ];
@@ -215,7 +215,7 @@ test('파일이 천 개인 폴더도 바로 정리해 보이고, 규칙을 바�
     dispatchKey: (key: string, more: object) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true, ...more })),
     menuItem: (name: string) => [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((item) => item.textContent!.startsWith(name)),
   }));
-  /** 메뉴를 펴서 고를 것이 나온 때부터 잰다. */
+  /** 메뉴를 펴서 고를 것이 나온 때부터 잼 */
   const choose = async (button: string, label: string, shown: string, inside?: string) => {
     await page.getByRole('button', { name: button }).first().click();
     if (inside) await app.menu(inside).hover();
@@ -228,7 +228,7 @@ test('파일이 천 개인 폴더도 바로 정리해 보이고, 규칙을 바�
   await expect(page.locator('.tidy-foot button')).toBeEnabled();
   await app.settled();
   const folder = (name: string) => `[...document.querySelectorAll('.tidy-place')].some((place) => place.textContent.includes(${JSON.stringify(name)}))`;
-  /** 펼쳐 둔 곳에서 하나를 고른다. */
+  /** 펼쳐 둔 곳에서 하나를 고름 */
   const picking = (label: string) => `[...document.querySelectorAll('[role="radio"]')].find((item) => item.textContent.startsWith('${label}')).click()`;
   await page.getByRole('button', { name: /^정리법, / }).click();
   await app.settled();

@@ -1,6 +1,5 @@
-//! 문서 안의 글을 읽어, 찾는 말이 있는지 본다.
-//!
-//! 글만 꺼내고 모양은 버린다. 읽을 수 없거나 암호가 걸린 문서는 맞지 않는 것으로 본다.
+//! 문서 안의 글에 찾는 말이 있는지 보기. 글만 꺼내고 모양은 버림
+//! 읽을 수 없거나 암호가 걸린 문서는 맞지 않는 것으로 봄
 
 use crate::preview::{markup, sheets, text, words};
 use encoding_rs::UTF_16LE;
@@ -17,13 +16,13 @@ use zip::ZipArchive;
 
 type Cancelled<'a> = &'a dyn Fn() -> bool;
 
-/// 한 부분을 풀었을 때 이보다 큰 것은 읽지 않는다.
+/// 한 부분을 풀었을 때 이보다 큰 것은 읽지 않음
 const MOST_BYTES: u64 = 256 << 20;
-/// PDF의 한 쪽을 푼 것이 이보다 크면 글이 아니라 도면이나 지도다. 그리는 명령을 하나씩 풀어 적느라 메모리를 수십 배 쓴다.
+/// PDF의 한 쪽이 이보다 크면 글이 아니라 도면이나 지도. 풀어 적느라 메모리를 수십 배 씀
 const MOST_PAGE: usize = 16 << 20;
-/// 한 번에 읽는 PDF의 쪽 수. 라이브러리가 부를 때마다 쪽의 목록을 처음부터 다시 만든다
+/// 한 번에 읽는 PDF의 쪽 수. 라이브러리가 부를 때마다 쪽의 목록을 처음부터 다시 만듦
 const PAGES: usize = 16;
-/// 이보다 큰 PDF는 통째로 들고 있어야 해서 읽지 않는다.
+/// 이보다 큰 PDF는 통째로 들고 있어야 해서 읽지 않음
 const MOST_PDF: u64 = 200 << 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,10 +54,10 @@ pub fn kind_of(ext: &str) -> Option<Kind> {
     })
 }
 
-/// 찾는 말. 띄어쓰기를 몇 칸 했는지와 대소문자는 가리지 않는다.
+/// 찾는 말. 띄어쓰기를 몇 칸 했는지와 대소문자는 가리지 않음
 pub struct Needle {
     text: String,
-    /// 한글이나 한자가 들었으면 띄어쓰기를 아예 보지 않는다. PDF에서는 줄이 바뀌는 자리가 낱말 가운데일 때도 있다
+    /// 한글이나 한자가 들었으면 띄어쓰기를 보지 않음. PDF에서는 낱말 가운데서 줄이 바뀌기도 함
     tight: bool,
 }
 
@@ -94,7 +93,7 @@ fn squeeze(text: &str, tight: bool) -> String {
     out
 }
 
-/// 잘못된 문서를 읽다가 멈추어도 나머지는 계속 찾는다.
+/// 잘못된 문서를 읽다가 멈추어도 나머지는 계속 찾음
 pub fn holds(path: &Path, kind: Kind, wanted: &Needle, cancelled: Cancelled) -> bool {
     catch_unwind(AssertUnwindSafe(|| look(path, kind, wanted, cancelled))).ok().flatten().unwrap_or(false)
 }
@@ -118,7 +117,7 @@ fn look(path: &Path, kind: Kind, wanted: &Needle, cancelled: Cancelled) -> Optio
     })
 }
 
-/// 큰 파일도 나누어 읽는다. 나눈 자리에 걸친 말을 놓치지 않게 앞부분의 끝을 이어 붙인다.
+/// 큰 파일도 나누어 읽음. 나눈 자리에 걸친 말을 놓치지 않게 앞부분의 끝을 이어 붙임
 fn plain(path: &Path, wanted: &Needle, cancelled: Cancelled) -> Option<bool> {
     let (mut encoding, mut from, mut tail) = (None, 0, String::new());
     loop {
@@ -140,7 +139,7 @@ fn plain(path: &Path, wanted: &Needle, cancelled: Cancelled) -> Option<bool> {
     }
 }
 
-/// zip으로 묶은 문서에서 `is_wanted`인 부분을 차례대로 본다.
+/// zip으로 묶은 문서에서 `is_wanted`인 부분을 차례대로 봄
 fn zipped(path: &Path, is_wanted: impl Fn(&str) -> bool, found: impl Fn(&str) -> bool) -> Option<bool> {
     let mut zip = ZipArchive::new(BufReader::new(File::open(path).ok()?)).ok()?;
     let names = zip.file_names().flatten().filter(|name| is_wanted(name));
@@ -167,13 +166,13 @@ fn open_text(xml: &str) -> String {
     out
 }
 
-/// 그림은 버리면서 읽는다. 글을 찾는 데는 쓰지 않는데, 들고 있으면 스캔한 파일은 크기의 두 배만큼 메모리를 쓴다.
+/// 그림은 버리면서 읽음. 들고 있으면 스캔한 파일은 크기의 두 배만큼 메모리를 씀
 fn open_pdf(path: &Path) -> Option<Document> {
     let file = Document::load_with_options(path, LoadOptions::with_filter(no_pictures)).ok()?;
     if file.page_iter().next().is_some() || file.trailer.has(b"Encrypt") {
         return Some(file);
     }
-    // 쪽의 목록이 망가진 파일은 모두 읽을 때만 고쳐서 읽어 준다.
+    // 쪽의 목록이 망가진 파일은 모두 읽을 때만 고쳐서 읽어 줌
     Document::load(path).ok()
 }
 
@@ -183,7 +182,7 @@ fn no_pictures(id: ObjectId, object: &mut Object) -> Option<(ObjectId, Object)> 
     (!is_picture).then(|| (id, object.clone()))
 }
 
-/// PDF의 첫 쪽에 적힌 글. 스캔해서 그림뿐이거나 `most`보다 큰 파일이면 없다.
+/// PDF의 첫 쪽에 적힌 글. 스캔해서 그림뿐이거나 `most`보다 큰 파일이면 없음
 pub fn first_page(path: &Path, most: u64) -> Option<String> {
     if path.metadata().ok()?.len() > most {
         return None;
@@ -205,7 +204,7 @@ fn pdf(path: &Path, wanted: &Needle, cancelled: Cancelled) -> Option<bool> {
         if cancelled() {
             return None;
         }
-        // 읽지 못하는 글꼴이나 쪽이 있어도 나머지는 본다.
+        // 읽지 못하는 글꼴이나 쪽이 있어도 나머지는 봄
         let text: String = file.extract_text_chunks_with_limit(pages, MOST_PAGE).into_iter().flatten().collect();
         if wanted.is_in(&text) || wanted.is_in(&format!("{tail}{text}")) {
             return Some(true);
@@ -221,7 +220,7 @@ fn pdf(path: &Path, wanted: &Needle, cancelled: Cancelled) -> Option<bool> {
 /// 문단의 글이 든 자리의 번호
 const PARAGRAPH: u32 = 67;
 
-/// 본문은 `BodyText`의 구역마다 압축되어 있다. 배포용 문서는 본문이 잠겨 있어 앞부분을 옮겨 적은 것만 읽는다.
+/// 본문은 `BodyText`의 구역마다 압축되어 있음. 배포용 문서는 본문이 잠겨 있어 앞부분만 읽음
 fn hwp(path: &Path, wanted: &Needle, cancelled: Cancelled) -> Option<bool> {
     let mut file = cfb::open(path).ok()?;
     let mut head = [0; 40];
@@ -242,7 +241,7 @@ fn hwp(path: &Path, wanted: &Needle, cancelled: Cancelled) -> Option<bool> {
         }
         let Ok(stream) = file.open_stream(format!("BodyText/Section{section}")) else { break };
         let mut bytes = Vec::new();
-        // 끝이 잘린 문서도 읽은 데까지는 본다.
+        // 끝이 잘린 문서도 읽은 데까지는 봄
         let _ = if packed {
             DeflateDecoder::new(stream).take(MOST_BYTES).read_to_end(&mut bytes)
         } else {
@@ -276,7 +275,7 @@ fn hwp_text(mut bytes: &[u8]) -> String {
     out
 }
 
-/// 글 사이에 표나 그림이 놓인 자리는 여덟 글자만큼을 차지한다.
+/// 글 사이에 표나 그림이 놓인 자리는 여덟 글자만큼을 차지함
 fn paragraph(record: &[u8], out: &mut String) {
     let units: Vec<u16> = record.chunks_exact(2).map(|two| u16::from_le_bytes([two[0], two[1]])).collect();
     let mut plain = Vec::with_capacity(units.len());
@@ -322,7 +321,7 @@ mod tests {
         path
     }
 
-    /// 문단 하나가 든 한글 문서. 글 앞에 표가 놓인 자리를 하나 둔다.
+    /// 문단 하나가 든 한글 문서. 글 앞에 표가 놓인 자리를 하나 둠
     fn hwp_file(path: PathBuf, marks: u32, text: &str) -> PathBuf {
         let units: Vec<u16> = [11, 0, 0, 0, 0, 0, 0, 11].into_iter().chain(text.encode_utf16()).chain([13]).collect();
         let bytes: Vec<u8> = units.iter().flat_map(|unit| unit.to_le_bytes()).collect();
@@ -356,7 +355,7 @@ mod tests {
         assert!(is_in("계약 조건", "계약\n조건을"));
         assert!(is_in("계약조건", "계약 조\n건"));
         assert!(is_in("Annual  report", "the ANNUAL\nREPORT of"));
-        // 영어는 띄어쓰기가 낱말을 가른다.
+        // 영어는 띄어쓰기가 낱말을 가름
         assert!(!is_in("is land", "island"));
         assert!(is_in("회의록", &"회의록".nfd().collect::<String>()));
         assert!(Needle::new("  ").is_none());
@@ -366,7 +365,7 @@ mod tests {
     fn text_is_found_across_the_parts_of_a_big_file() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("큰 기록.log");
-        // 4MB마다 나누어 읽으므로, 그 자리에 걸치게 채운다. 빈칸에서 나뉜다.
+        // 4MB마다 나누어 읽으므로, 그 자리에 걸치게 채움. 빈칸에서 나뉨
         let mut text = "가".repeat((4 << 20) / 3 - 3);
         text.push_str("찾는 말");
         text.push_str(&"나".repeat(100));
@@ -385,7 +384,7 @@ mod tests {
             assert!(has(&path, "계약서"), "{marks}");
             assert!(!has(&path, "견적서"), "{marks}");
         }
-        // 암호를 건 것은 읽지 않고, 배포용은 앞부분을 옮겨 적은 것만 본다.
+        // 암호를 건 것은 읽지 않고, 배포용은 앞부분을 옮겨 적은 것만 봄
         assert!(!has(&hwp_file(tmp.path().join("잠김.hwp"), 3, "계약서"), "계약서"));
         let given = hwp_file(tmp.path().join("배포용.hwp"), 5, "계약서");
         assert!(has(&given, "미리 보는") && !has(&given, "계약서"));
@@ -413,7 +412,7 @@ mod tests {
                 words::read(&files.join(name)).unwrap().iter().flat_map(|part| part.lines.clone()).last().unwrap();
             assert!(has(&files.join(name), &line), "{name}");
         }
-        // 잠기거나 깨진 것은 없는 것으로 본다.
+        // 잠기거나 깨진 것은 없는 것으로 봄
         assert!(!has(&files.join("locked.doc"), "가"));
         fs::write(tmp.path().join("깨짐.docx"), b"PK\x03\x04").unwrap();
         assert!(!has(&tmp.path().join("깨짐.docx"), "가"));
@@ -459,7 +458,7 @@ mod tests {
         let path = tmp.path().join("어긋남.pdf");
         crate::convert::pdf::tests::write_book(&path, &["first page", "second page"]);
         let whole = fs::read(&path).unwrap();
-        // 머리말 뒤에 한 줄이 끼어들어, 목록에 적힌 자리가 모두 그만큼 어긋난다.
+        // 머리말 뒤에 한 줄이 끼어들어, 목록에 적힌 자리가 모두 그만큼 어긋남
         let after = whole.iter().position(|&byte| byte == b'\n').unwrap() + 1;
         let end = whole.windows(9).rposition(|part| part == b"startxref").unwrap();
         let line = b"% a line that came in later\n";
@@ -478,7 +477,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let mut file = Document::with_version("1.5");
         let pages = file.new_object_id();
-        // 한글은 글꼴에 든 번호로 적히고, 번호가 어느 글자인지는 따로 적혀 있다.
+        // 한글은 글꼴에 든 번호로 적히고, 번호가 어느 글자인지는 따로 적혀 있음
         let map = "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CMapName /A def\n/CMapType 2 def\n\
                    1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n\
                    3 beginbfchar\n<0001> <ACC4>\n<0002> <C57D>\n<0003> <C11C>\nendbfchar\n\

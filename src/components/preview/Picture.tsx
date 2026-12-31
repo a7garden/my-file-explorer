@@ -40,26 +40,26 @@ export function Picture({ entry, on, onReady, onTrouble }: ViewerProps) {
   const frame = useRef<HTMLDivElement>(null);
   const room = useSize(frame);
   const [size, setSize] = useState<Size | null>(null);
-  /** 없으면 화면에 맞춘다. */
+  /** 없으면 화면에 맞춤 */
   const [view, setView] = useState<View | null>(place.view ?? null);
-  /** 배율을 바꿀 때만 부드럽게 움직인다. 끌 때는 손을 바로 따라간다. */
+  /** 배율을 바꿀 때만 부드럽게 움직임. 끌 때는 손을 바로 따라감 */
   const [glides, setGlides] = useState(false);
   const info = usePictureInfo(entry.path);
   place.view = view;
 
-  // 크기가 정해져 있지 않은 그림은 얼마든지 키워도 또렷하다.
+  // 크기가 정해져 있지 않은 그림은 얼마든지 키워도 또렷함
   const vector = extOf(entry.name) === 'svg';
   const fit = size && room.width
     ? Math.min((room.width - EDGE * 2) / size.width, (room.height - EDGE * 2) / size.height, vector ? Infinity : 1)
     : 1;
   const now = view ?? { scale: fit, x: 0, y: 0 };
 
-  /** 끝이 안쪽으로 들어오지 않을 만큼만 옮긴다. */
+  /** 끝이 안쪽으로 들어오지 않을 만큼만 옮김 */
   const keep = ({ scale, x, y }: View): View => {
     const [wide, tall] = [size!.width * scale - room.width, size!.height * scale - room.height];
     return { scale, x: within(x, Math.max(0, wide / 2)), y: tall > 0 ? Math.min(Math.max(y, -tall / 2 - UNDER), tall / 2) : 0 };
   };
-  /** `at`에 있는 것이 그 자리에 남도록 확대한다. 자리의 가운데가 (0, 0)이다. */
+  /** `at`에 있는 것이 그 자리에 남도록 확대함. 자리의 가운데가 (0, 0) */
   const zoomTo = (wanted: number, at = { x: 0, y: 0 }) => {
     if (!size) return;
     const scale = Math.min(Math.max(wanted, Math.min(LEAST, fit)), MOST);
@@ -83,7 +83,7 @@ export function Picture({ entry, on, onReady, onTrouble }: ViewerProps) {
   useEffect(() => {
     const element = frame.current!;
     const roll = (event: WheelEvent) => {
-      // Ctrl을 누른 것은 창 전체의 단축키가 받아 넘겨준다.
+      // Ctrl을 누른 것은 창 전체의 단축키가 받아 넘겨줌
       if (event.ctrlKey) return;
       event.preventDefault();
       latest.current(event);
@@ -93,7 +93,7 @@ export function Picture({ entry, on, onReady, onTrouble }: ViewerProps) {
   }, []);
   useAsViewer(on, { zoom: (by) => (by ? step(by) : reset()), wheel });
 
-  // 창의 크기가 바뀌면 벗어난 만큼 당겨 온다.
+  // 창의 크기가 바뀌면 벗어난 만큼 당겨 옴
   useLayoutEffect(() => {
     if (!view || !size || !room.width) return;
     const kept = keep(view);
@@ -140,7 +140,7 @@ export function Picture({ entry, on, onReady, onTrouble }: ViewerProps) {
           onLoad={({ currentTarget: image }) => {
             const { naturalWidth, naturalHeight } = image;
             const sized = { width: naturalWidth || 300, height: naturalHeight || 150 };
-            // 다 풀린 다음에 보여 주어야 위에서부터 채워지는 모습이 보이지 않는다.
+            // 다 풀린 다음에 보여 주어야 위에서부터 채워지는 모습이 보이지 않음
             void image.decode().catch(() => {}).then(() => setSize(sized));
           }}
           onError={() => onTrouble(['heic', 'heif'].includes(extOf(entry.name)) ? NO_HEIC : BROKEN)}
@@ -166,7 +166,7 @@ export function Picture({ entry, on, onReady, onTrouble }: ViewerProps) {
   );
 }
 
-/** 겉은 HEIF, 속은 HEVC로 되어 있어 둘 다 있어야 풀린다. */
+/** 겉은 HEIF, 속은 HEVC로 되어 있어 둘 다 있어야 풀림 */
 const NO_HEIC = { text: 'HEIF와 HEVC 확장을 설치해야 보입니다', next: 'open' } as const;
 
 function usePictureInfo(path: string): PictureInfo | null {

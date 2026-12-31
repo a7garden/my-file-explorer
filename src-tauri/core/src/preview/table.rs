@@ -1,8 +1,6 @@
-//! CSV와 TSV를 표로 읽는다.
-//!
-//! 파일을 통째로 들고 있지 않는다. 줄이 시작하는 자리만 띄엄띄엄 적어 두고, 화면에 보이는 줄만 그때그때 읽는다.
-//! 값은 적힌 그대로 둔다. 앞자리 0이나 긴 숫자를 숫자로 바꾸지 않는다.
-//! 엑셀 시트를 값만 볼 때에도 이 표를 쓴다.
+//! CSV와 TSV를 표로 읽음. 엑셀 시트를 값만 볼 때에도 씀
+//! 줄이 시작하는 자리만 띄엄띄엄 적어 두고 화면에 보이는 줄만 그때그때 읽음
+//! 값은 적힌 그대로 둠. 앞자리 0이나 긴 숫자를 숫자로 바꾸지 않음
 
 use super::{sheets, text};
 use crate::{
@@ -23,7 +21,7 @@ use std::{
     time::SystemTime,
 };
 
-/// 이만큼의 줄마다 시작하는 자리를 적어 둔다.
+/// 이만큼의 줄마다 시작하는 자리를 적어 둠
 const STEP: usize = 32;
 /// 한 번에 읽는 양
 const GULP: u64 = 1 << 20;
@@ -39,9 +37,9 @@ const MOST_HITS: usize = 1_000_000;
 type Cancelled<'a> = &'a dyn Fn() -> bool;
 
 enum Source {
-    /// 읽을 때마다 열고 닫는다. 그사이 고쳐졌으면 적어 둔 자리가 맞지 않으므로 다시 읽어야 한다
+    /// 읽을 때마다 열고 닫음. 그사이 고쳐졌으면 적어 둔 자리가 맞지 않으므로 다시 읽어야 함
     File { path: PathBuf, size: u64, modified: Option<SystemTime> },
-    /// UTF-16은 두 바이트씩이라 그대로 나눌 수 없고, 엑셀 시트는 압축되어 있다. UTF-8로 바꾸어 들고 있는다
+    /// UTF-16은 두 바이트씩이라 나눌 수 없고 엑셀 시트는 압축되어 있어, UTF-8로 바꾸어 들고 있음
     Memory(Vec<u8>),
 }
 
@@ -79,7 +77,7 @@ impl Source {
 /// 화면에 보이는 차례
 #[derive(Default)]
 struct View {
-    /// `order[보이는 줄]`이 제목을 뺀 파일에서의 차례다. 정렬하지 않았으면 비어 있다
+    /// `order[보이는 줄]`이 제목을 뺀 파일에서의 차례. 정렬하지 않았으면 비어 있음
     order: Option<Vec<u32>>,
     /// 찾은 칸. 보이는 차례대로
     hits: Vec<TableCell>,
@@ -92,10 +90,10 @@ pub struct Table {
     /// 파일이 원래 적힌 방식
     written: Encoding,
     delimiter: Delimiter,
-    /// 따옴표가 닫히지 않은 파일이면 따옴표도 글자로 본다
+    /// 따옴표가 닫히지 않은 파일이면 따옴표도 글자로 봄
     quoting: bool,
     header: bool,
-    /// `STEP`줄마다 시작하는 자리. 맨 끝은 파일의 끝이다
+    /// `STEP`줄마다 시작하는 자리. 맨 끝은 파일의 끝
     marks: Vec<u64>,
     /// 제목까지 모두 센 줄 수
     records: usize,
@@ -159,7 +157,7 @@ impl Table {
         parser
     }
 
-    /// 줄이 시작하는 자리를 적으며 끝까지 읽고, 가장 긴 줄의 칸 수를 돌려준다.
+    /// 줄이 시작하는 자리를 적으며 끝까지 읽고, 가장 긴 줄의 칸 수를 돌려줌
     fn index(&mut self, start: u64, cancelled: Cancelled) -> Result<usize> {
         let (mut marks, mut records, mut width) = (Vec::new(), 0, 0);
         let mut bytes = self.source.open()?;
@@ -186,12 +184,12 @@ impl Table {
         Ok(width)
     }
 
-    /// 닫히지 않은 따옴표가 있는지. 그러면 그 뒤의 모든 줄이 한 칸으로 읽힌다.
+    /// 닫히지 않은 따옴표가 있는지. 그러면 그 뒤의 모든 줄이 한 칸으로 읽힘
     fn has_open_quote(&self) -> Result<bool> {
         let Some(last) = self.marks.len().checked_sub(2) else { return Ok(false) };
         let mut bytes = self.source.open()?;
         bytes.seek(SeekFrom::Start(self.marks[last]))?;
-        // 끝에 한 줄을 덧붙여 본다. 따옴표가 열려 있으면 그 줄까지 앞 칸에 들어가 버린다.
+        // 끝에 한 줄을 덧붙여 봄. 따옴표가 열려 있으면 그 줄까지 앞 칸에 들어가 버림
         const EXTRA: &[u8] = b"\x01";
         let mut reader = self.parser().from_reader(bytes.chain(&b"\n\x01\n"[..]));
         let mut record = ByteRecord::new();
@@ -202,7 +200,7 @@ impl Table {
         Ok(!alone)
     }
 
-    /// 제목과 숫자 열을 앞쪽 줄로 알아본다.
+    /// 제목과 숫자 열을 앞쪽 줄로 알아봄
     fn describe(&mut self, width: usize, TableOptions { header, sheet, .. }: &TableOptions) -> Result<()> {
         let is_sheet = sheet.is_some();
         let filled = |cells: &[String]| cells.iter().filter(|cell| !cell.trim().is_empty()).count();
@@ -222,9 +220,9 @@ impl Table {
                 }
             }
         })?;
-        // 첫 줄이 모두 숫자면 제목으로 보지 않는다.
+        // 첫 줄이 모두 숫자면 제목으로 보지 않음
         let titled = first.iter().any(|cell| !cell.trim().is_empty() && number(cell).is_none());
-        // 엑셀 시트는 표의 이름이나 빈 줄로 시작하는 일이 많다. 모든 열에 글이 있어야 제목으로 본다.
+        // 엑셀 시트는 표의 이름이나 빈 줄로 시작하는 일이 많음. 모든 열에 글이 있어야 제목으로 봄
         let titled = titled && (!is_sheet || self.records > 1 && filled(&first) == width);
         self.header = self.records > 0 && header.unwrap_or(titled);
         self.columns = seen
@@ -266,12 +264,12 @@ impl Table {
         record.iter().take(MOST_COLUMNS).map(|cell| self.encoding.decode(cell).into_owned())
     }
 
-    /// 파일에 적힌 차례로 여러 줄을 본다. 차례는 제목까지 센 것이다.
+    /// 파일에 적힌 차례로 여러 줄을 봄. 차례는 제목까지 센 것
     fn each(&self, records: Range<u32>, cancelled: Cancelled, see: &mut dyn FnMut(u32, &ByteRecord)) -> Result<()> {
         self.pick(records.map(|record| (record, record)), cancelled, see)
     }
 
-    /// 고른 줄만 본다. `wanted`는 (파일에서의 차례, 줄에 붙인 번호)이고, 파일에서의 차례로 늘어서 있어야 한다.
+    /// 고른 줄만 보기. `wanted`는 (파일에서의 차례, 줄 번호)이고 파일에서의 차례로 늘어서 있어야 함
     fn pick(
         &self,
         wanted: impl Iterator<Item = (u32, u32)>,
@@ -286,14 +284,14 @@ impl Table {
             if cancelled() {
                 return Err(AppError::cancelled());
             }
-            // 가까이 있는 줄은 한 번에 읽는다.
+            // 가까이 있는 줄은 한 번에 읽음
             let block = first as usize / STEP;
             let mut end = block + 1;
             let from = self.marks[block];
             while end + 1 < self.marks.len() && self.marks[end + 1] - from <= GULP {
                 end += 1;
             }
-            // 다음에 볼 줄이 멀리 있으면 필요한 데까지만 읽는다.
+            // 다음에 볼 줄이 멀리 있으면 필요한 데까지만 읽음
             let mut needed = block + 1;
             let mut picked: Vec<(u32, u32)> = Vec::new();
             while let Some(next) =
@@ -323,7 +321,7 @@ impl Table {
         Ok(())
     }
 
-    /// 보이는 줄들을 파일에 적힌 차례로 늘어세운다. (파일에서의 차례, 보이는 줄)
+    /// 보이는 줄들을 파일에 적힌 차례로 늘어세움. (파일에서의 차례, 보이는 줄)
     fn arranged(&self, rows: Range<u32>) -> Vec<(u32, u32)> {
         let skip = u32::from(self.header);
         let rows = rows.start.min(self.len())..rows.end.min(self.len());
@@ -351,7 +349,7 @@ impl Table {
         Ok(out)
     }
 
-    /// `column`으로 정렬한다. `None`이면 파일에 적힌 차례로 돌아간다. 빈 칸은 늘 맨 뒤에 둔다.
+    /// `column`으로 정렬. `None`이면 파일에 적힌 차례로 돌아감. 빈 칸은 늘 맨 뒤
     pub fn sort(&self, column: Option<u32>, descending: bool, cancelled: Cancelled) -> Result<()> {
         let order = match column {
             None => None,
@@ -367,7 +365,7 @@ impl Table {
             }
         };
         let mut view = self.view.write();
-        // 찾은 칸을 새 차례에 맞춘다.
+        // 찾은 칸을 새 차례에 맞춤
         let before = std::mem::replace(&mut view.order, order);
         let place = |order: &Option<Vec<u32>>| {
             order.as_ref().map(|order| {
@@ -385,7 +383,7 @@ impl Table {
         Ok(())
     }
 
-    /// 글자가 든 칸을 모두 찾는다. 대문자와 소문자는 가리지 않는다.
+    /// 글자가 든 칸을 모두 찾음. 대문자와 소문자는 가리지 않음
     pub fn find(&self, query: &str, from: u32, cancelled: Cancelled) -> Result<TableHits> {
         let query = fold(query);
         let mut hits = Vec::new();
@@ -393,7 +391,7 @@ impl Table {
             let skip = u32::from(self.header);
             let has = |bytes: &[u8]| {
                 let text = self.encoding.decode(bytes);
-                // 풀어 쓴 한글(U+1100부터)이 없으면 합칠 것도 없다.
+                // 풀어 쓴 한글(U+1100부터)이 없으면 합칠 것도 없음
                 if text.as_bytes().contains(&0xE1) {
                     fold(&text).contains(&query)
                 } else {
@@ -425,7 +423,7 @@ impl Table {
         self.view.read().hits.get(at as usize).copied()
     }
 
-    /// 고른 칸에서 숫자만 더한다.
+    /// 고른 칸에서 숫자만 더함
     pub fn sum(&self, block: TableBlock, cancelled: Cancelled) -> Result<TableSum> {
         let (mut count, mut total) = (0u32, Some(Number { units: 0, scale: 0 }));
         self.pick(self.arranged(block.rows()).into_iter(), cancelled, &mut |_, record| {
@@ -441,7 +439,7 @@ impl Table {
         Ok(TableSum { count, sum: text(total), average: text(average) })
     }
 
-    /// 고른 칸을 엑셀에 붙여넣을 수 있는 글자로 만든다.
+    /// 고른 칸을 엑셀에 붙여넣을 수 있는 글자로 만듦
     pub fn copy(&self, block: TableBlock, titles: bool, cancelled: Cancelled) -> Result<String> {
         let line = |cells: &mut dyn Iterator<Item = String>| {
             cells
@@ -455,7 +453,7 @@ impl Table {
         self.pick(self.arranged(rows).into_iter(), cancelled, &mut |row, record| {
             let blanks = std::iter::repeat_n(String::new(), block.width());
             let cells = self.cells(record).skip(block.left as usize).chain(blanks);
-            // 한 칸만 골랐으면 적힌 그대로 준다.
+            // 한 칸만 골랐으면 적힌 그대로 줌
             let mut cells = cells.take(block.width());
             lines[(row - first) as usize] =
                 if block.is_one() { cells.next().unwrap_or_default() } else { line(&mut cells) };
@@ -503,14 +501,14 @@ impl Delimiter {
     }
 }
 
-/// 줄마다 칸 수가 가장 고르게 나오는 기호를 고른다.
+/// 줄마다 칸 수가 가장 고르게 나오는 기호를 고름
 fn guess(head: &[u8], path: &Path) -> Delimiter {
     let tsv = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("tsv"));
     let mut candidates = [Delimiter::Comma, Delimiter::Tab, Delimiter::Semicolon];
     if tsv {
         candidates.swap(0, 1);
     }
-    // 마지막 줄은 잘렸을 수 있어 뺀다.
+    // 마지막 줄은 잘렸을 수 있어 뺌
     let whole =
         head.iter().rposition(|b| *b == b'\n').filter(|_| head.len() as u64 == LOOK).map_or(head, |at| &head[..at]);
     let score = |delimiter: Delimiter| {
@@ -553,7 +551,7 @@ impl Number {
         Some(Self { units: self.at_scale(scale)?.checked_add(other.at_scale(scale)?)?, scale })
     }
 
-    /// 소수점 아래 두 자리를 더 두고 반올림한다.
+    /// 소수점 아래 두 자리를 더 두고 반올림함
     fn divided(self, by: u32) -> Option<Self> {
         let (scale, by) = (self.scale + 2, i128::from(by));
         let units = self.at_scale(scale)?;
@@ -578,7 +576,7 @@ impl std::fmt::Display for Number {
     }
 }
 
-/// 숫자로 셀 수 있는 칸이면 그 값. `1,234.5`는 숫자고, 앞자리가 0인 `010`은 번호라서 숫자가 아니다.
+/// 숫자로 셀 수 있는 칸이면 그 값. `1,234.5`는 숫자, 앞자리가 0인 `010`은 번호
 fn number(cell: &str) -> Option<Number> {
     let text = cell.trim();
     let (minus, text) = match text.as_bytes().first()? {
@@ -617,7 +615,7 @@ fn number(cell: &str) -> Option<Number> {
     }
 }
 
-/// 정렬할 때 견주는 값. 숫자, 글자, 빈 칸 차례다.
+/// 정렬할 때 견주는 값. 숫자, 글자, 빈 칸 차례
 enum Key {
     Number(f64),
     /// 글자 안의 숫자도 크기대로 서게 바꾼 것
@@ -641,7 +639,7 @@ impl Key {
             out.push_str(&rest[..at]);
             let end = rest[at..].find(|c: char| !c.is_ascii_digit()).map_or(rest.len(), |end| at + end);
             let digits = rest[at..end].trim_start_matches('0');
-            // 자릿수를 앞에 적어 두면 글자로 견주어도 긴 수가 뒤에 선다.
+            // 자릿수를 앞에 적어 두면 글자로 견주어도 긴 수가 뒤에 섬
             out.push('0');
             out.push(char::from_u32(0x30 + digits.len() as u32).unwrap_or('\u{D7FF}'));
             out.push_str(digits);
@@ -683,7 +681,7 @@ mod tests {
         path: PathBuf,
     }
 
-    /// 표를 보는 동안에는 임시 폴더를 지우지 않는다.
+    /// 표를 보는 동안에는 임시 폴더를 지우지 않음
     struct Opened {
         table: Table,
         _dir: Rc<TempDir>,
@@ -740,7 +738,7 @@ mod tests {
             let info = table.info();
             assert_eq!((info.encoding, info.delimiter, info.header, info.rows), (encoding, Delimiter::Comma, true, 3));
             assert_eq!(titles(&table), ["이름", "전화", "금액", "우편번호", "날짜"]);
-            // 앞자리 0이 있는 번호와 날짜는 숫자가 아니다.
+            // 앞자리 0이 있는 번호와 날짜는 숫자가 아님
             let numeric: Vec<bool> = info.columns.iter().map(|column| column.numeric).collect();
             assert_eq!(numeric, [false, false, true, false, false]);
             let rows = table.rows(0, 10).unwrap();
@@ -773,7 +771,7 @@ mod tests {
     fn a_quoted_cell_may_hold_line_breaks() {
         let table = sample("메모.csv", "이름,메모\n가,\"첫 줄\r\n둘째 줄, 끝\"\n나,\n").open();
         assert_eq!(column(&table, 1), ["첫 줄\r\n둘째 줄, 끝", ""]);
-        // 닫히지 않은 따옴표 하나 때문에 나머지 줄이 사라지지 않는다.
+        // 닫히지 않은 따옴표 하나 때문에 나머지 줄이 사라지지 않음
         let table = sample("깨짐.csv", "이름,크기\n모니터,27\"\n\"키보드,3\n마우스,1\n").open();
         assert_eq!(column(&table, 0), ["모니터", "\"키보드", "마우스"]);
         assert_eq!(column(&table, 1), ["27\"", "3", "1"]);
@@ -804,11 +802,11 @@ mod tests {
         };
         assert_eq!(sorted(false), ["-3.5", "9", "10", "1,000", "010", "파일9", "파일10", ""]);
         assert_eq!(sorted(true), ["파일10", "파일9", "010", "1,000", "10", "9", "-3.5", ""]);
-        // 줄 번호는 파일에 적힌 차례를 그대로 알려 준다.
+        // 줄 번호는 파일에 적힌 차례를 그대로 알려 줌
         assert_eq!(table.rows(0, 1).unwrap()[0].number, 6);
         table.sort(None, false, NEVER).unwrap();
         assert_eq!(column(&table, 0)[..3], ["10", "9", "1,000"]);
-        // 같은 값끼리는 원래 차례를 지키고, 없는 열은 모두 빈 칸으로 본다.
+        // 같은 값끼리는 원래 차례를 지키고, 없는 열은 모두 빈 칸으로 봄
         table.sort(Some(7), true, NEVER).unwrap();
         assert_eq!(column(&table, 0)[..3], ["10", "9", "1,000"]);
     }
@@ -818,7 +816,7 @@ mod tests {
         let table = sample("a.csv", "이름,도시\nKim,서울\nLee,부산\nkimchi,서울 강남\n").open();
         assert_eq!(table.find("KIM", 0, NEVER).unwrap(), TableHits { count: 2, nearest: 0 });
         assert_eq!(table.hit(1), Some(TableCell { row: 2, column: 0 }));
-        // 보던 줄에서 가까운 것부터, 뒤에 없으면 처음으로 돌아간다.
+        // 보던 줄에서 가까운 것부터, 뒤에 없으면 처음으로 돌아감
         assert_eq!(table.find("서울", 1, NEVER).unwrap(), TableHits { count: 2, nearest: 1 });
         table.sort(Some(0), true, NEVER).unwrap();
         assert_eq!(
@@ -827,7 +825,7 @@ mod tests {
         );
         assert_eq!(table.find("lee", 2, NEVER).unwrap(), TableHits { count: 1, nearest: 0 });
         assert_eq!(table.find("", 0, NEVER).unwrap().count, 0);
-        // 풀어 쓴 한글(macOS)도 같은 글자로 찾는다.
+        // 풀어 쓴 한글(macOS)도 같은 글자로 찾음
         let loose = sample("b.csv", "이름\n\u{1100}\u{1161}\u{11A8}\n").open();
         assert_eq!(loose.find("각", 0, NEVER).unwrap().count, 1);
     }

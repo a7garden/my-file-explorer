@@ -1,4 +1,4 @@
-/** 글을 조각으로 내주는 엔진의 문서. 한 번 읽은 글을 찾기와 고르기에 함께 쓴다. */
+/** 글을 조각으로 내주는 엔진의 문서. 한 번 읽은 글을 찾기와 고르기에 함께 씀 */
 
 import { isInstalled } from './fonts';
 import { Line } from './line';
@@ -6,7 +6,7 @@ import { Growing, type Heading, type PageSize } from './paged';
 import { coverWith, lettersOf, type Run } from './runs';
 
 export abstract class Drawn extends Growing {
-  /** 엔진에게는 한 번에 하나씩만 시킨다. 그래야 지나쳐 간 쪽을 그리느라 보고 있는 쪽이 늦어지지 않는다. */
+  /** 엔진에게는 한 번에 하나씩만 시킴. 지나쳐 간 쪽 때문에 보고 있는 쪽이 늦어지지 않음 */
   protected readonly line = new Line();
   private readonly runs = new Map<number, Promise<Run[]>>();
 
@@ -14,7 +14,7 @@ export abstract class Drawn extends Growing {
   protected abstract readRuns(page: number): Promise<Run[]>;
   protected abstract fontsIn(page: number): Promise<string[]>;
 
-  /** 쪽을 새로 놓아 앞서 읽은 글이 달라졌을 수 있다. */
+  /** 쪽을 새로 놓아 앞서 읽은 글이 달라졌을 수 있음 */
   protected forget() {
     this.runs.clear();
   }

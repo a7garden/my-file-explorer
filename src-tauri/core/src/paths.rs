@@ -1,4 +1,4 @@
-//! 경로와 이름 규칙.
+//! 경로와 이름 규칙
 
 use crate::{
     error::{AppError, ErrorCode, Result},
@@ -10,10 +10,10 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-/// 같은 경로인지 비교할 때 쓰는 값. Windows는 대소문자를 가리지 않는다.
+/// 같은 경로인지 비교할 때 쓰는 값. Windows는 대소문자를 가리지 않음
 pub fn key(path: &Path) -> String {
     let text = display(path);
-    // 서버는 대부분 대소문자를 가린다.
+    // 서버는 대부분 대소문자를 가림
     if is_remote(path) {
         return text;
     }
@@ -26,15 +26,14 @@ pub fn key(path: &Path) -> String {
     }
 }
 
-/// 파일이 정말로 있는 자리. 다른 폴더로 이어진 길이면 그 폴더의 경로로 바꾼다. 파일 자신이 링크면 링크의 자리다.
+/// 파일이 정말로 있는 자리. 이어진 길이면 그 폴더의 경로로 바꿈. 파일 자신이 링크면 링크의 자리
 pub fn real(path: &Path) -> PathBuf {
     let dir = path.parent().and_then(|dir| dir.canonicalize().ok());
     dir.zip(path.file_name()).map_or_else(|| path.to_path_buf(), |(dir, name)| dir.join(name))
 }
 
-/// SFTP, FTP, WebDAV 서버 안의 자리인지. `sftp://서버/폴더`
-///
-/// 디스크가 아니라서 `std::fs`로는 아무것도 할 수 없다. 서버와는 `connections`를 거쳐서만 이야기한다.
+/// SFTP, FTP, WebDAV 서버 안의 자리(`sftp://서버/폴더`)인지
+/// `std::fs`로는 아무것도 할 수 없고, `connections`를 거쳐서만 이야기함
 pub fn is_remote(path: &Path) -> bool {
     Spot::of(path).is_some()
 }
@@ -44,20 +43,21 @@ pub fn is_full(path: &Path) -> bool {
     path.is_absolute() || is_remote(path)
 }
 
-/// 사용자가 적은 경로. `%`로 묶은 말과 `~`를 풀고, 서버의 주소는 한 가지 모양으로 적는다.
+/// 사용자가 적은 경로. `%`로 묶은 말과 `~`를 풀고, 서버의 주소는 한 가지 모양으로 적음
 pub fn expand(text: &str) -> PathBuf {
     let typed = text.trim().trim_matches('"').trim();
     Spot::read(typed).map_or_else(|| platform::expand(text), |spot| spot.text().into())
 }
 
-/// 경로 입력칸에 적은 것이 서버를 가리키면 그 자리. 서버를 보고 있었으면 `base` 안에서 찾고, `/`로 시작하면 그 서버의 맨 위에서 찾는다.
+/// 경로 입력칸에 적은 것이 가리키는 서버의 자리
+/// 서버를 보고 있었으면 `base` 안에서, `/`로 시작하면 그 서버의 맨 위에서 찾음
 pub fn typed_remote(text: &str, base: Option<&Path>) -> Option<PathBuf> {
     let typed = text.trim().trim_matches('"').trim();
     if let Some(spot) = Spot::read(typed) {
         return Some(spot.text().into());
     }
     let base = base.and_then(Spot::of)?;
-    // `C:\자료`와 `\\서버\폴더`는 서버를 보고 있었어도 이 컴퓨터에서 본 것이다.
+    // `C:\자료`와 `\\서버\폴더`는 서버를 보고 있었어도 이 컴퓨터에서 본 것
     let is_near = [r"\\", "//", "~", "%"].iter().any(|start| typed.starts_with(start)) || typed.contains(':');
     if typed.is_empty() || is_near {
         return None;
@@ -70,16 +70,15 @@ pub fn same(a: &Path, b: &Path) -> bool {
     key(a) == key(b)
 }
 
-/// `child`가 `parent` 자신이거나 그 안에 있는지.
+/// `child`가 `parent` 자신이거나 그 안에 있는지
 pub fn is_inside(child: &Path, parent: &Path) -> bool {
     let sep = if is_remote(parent) { '/' } else { std::path::MAIN_SEPARATOR };
     let (child, parent) = (key(child), key(parent));
     child == parent || child.starts_with(&format!("{}{sep}", parent.trim_end_matches(sep)))
 }
 
-/// 폴더에 든 것의 자리.
-///
-/// 서버에는 `Q: 답.txt` 같은 이름도 있다. `Path::join`은 이것을 드라이브로 읽고, 서버가 아니라 이 컴퓨터의 자리를 돌려준다.
+/// 폴더에 든 것의 자리
+/// 서버에는 `Q: 답.txt` 같은 이름도 있는데, `Path::join`은 드라이브로 읽어 이 컴퓨터의 자리를 돌려줌
 pub fn child(dir: &Path, name: impl AsRef<Path>) -> PathBuf {
     if !is_remote(dir) {
         return dir.join(name);
@@ -92,7 +91,7 @@ pub fn child(dir: &Path, name: impl AsRef<Path>) -> PathBuf {
     text.into()
 }
 
-/// `from`이 `to`로 옮겨졌을 때 그 안에 있던 `path`의 새 자리. `from` 안의 것이 아니면 `None`
+/// `from`이 `to`로 옮겨졌을 때 그 안에 있던 `path`의 새 자리. `from` 밖의 것이면 `None`
 pub fn rebase(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
     if !is_inside(path, from) {
         return None;
@@ -101,9 +100,9 @@ pub fn rebase(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
     Some(inside.fold(to.components().collect(), |dir: PathBuf, part| child(&dir, part)))
 }
 
-/// 화면에 보이는 경로. 긴 경로용 접두사(`\\?\`)를 뗀다.
+/// 화면에 보이는 경로. 긴 경로용 접두사(`\\?\`)를 뗌
 pub fn display(path: &Path) -> String {
-    // Windows가 `\`로 이어 붙인 서버의 주소도 `/`로 적는다.
+    // Windows가 `\`로 이어 붙인 서버의 주소도 `/`로 적음
     if let Some(spot) = Spot::of(path) {
         return spot.text();
     }
@@ -117,7 +116,7 @@ pub fn display(path: &Path) -> String {
     }
 }
 
-/// 디스크나 서버의 맨 위(`C:\`, `/`, `sftp://서버`)인지.
+/// 디스크나 서버의 맨 위(`C:\`, `/`, `sftp://서버`)인지
 pub fn is_root(path: &Path) -> bool {
     path.parent().is_none() || Spot::of(path).is_some_and(|spot| spot.path == "/")
 }
@@ -129,20 +128,19 @@ pub fn file_name(path: &Path) -> String {
     }
 }
 
-/// `\\서버`에서 서버의 이름. 네트워크 전체를 뜻하는 `\\`면 빈 글자다.
-/// 여기에는 파일이 아니라 컴퓨터나 공유 폴더가 들어 있어서 목록을 보는 것만 할 수 있다.
+/// `\\서버`에서 서버의 이름. 네트워크 전체를 뜻하는 `\\`면 빈 글자
+/// 파일이 아니라 컴퓨터나 공유 폴더가 들어 있어 목록만 볼 수 있음
 pub fn server(path: &Path) -> Option<&str> {
     let name = path.to_str()?.strip_prefix(r"\\")?.trim_end_matches('\\');
     (!name.contains(['\\', '/']) && !matches!(name, "?" | ".")).then_some(name)
 }
 
-/// 이 컴퓨터의 Linux로 이어진 주소. `\\`로 시작해도 다른 컴퓨터가 아니다.
+/// 이 컴퓨터의 Linux로 이어진 주소. `\\`로 시작해도 다른 컴퓨터가 아님
 fn is_linux(server: &str) -> bool {
     ["wsl.localhost", "wsl$"].iter().any(|name| server.eq_ignore_ascii_case(name))
 }
 
-/// 접속하는 단위. `\\서버\폴더\안쪽`이면 `\\서버\폴더`, `\\서버`면 그대로다.
-/// 다른 컴퓨터의 주소가 아니면 `None`
+/// 접속하는 단위. `\\서버\폴더\안쪽`이면 `\\서버\폴더`. 다른 컴퓨터의 주소가 아니면 `None`
 pub fn share(path: &Path) -> Option<PathBuf> {
     let shown = display(path);
     let mut parts = shown.strip_prefix(r"\\")?.split('\\').filter(|part| !part.is_empty());
@@ -169,7 +167,7 @@ pub fn address_name(path: &Path) -> String {
     }
 }
 
-/// `..`과 `.`을 정리한다. 파일이 없어도 되고, 링크를 따라가지 않는다.
+/// `..`과 `.`을 정리함. 파일이 없어도 되고, 링크를 따라가지 않음
 pub fn normalize(path: &Path) -> PathBuf {
     if let Some(spot) = Spot::of(path) {
         return spot.text().into();
@@ -189,7 +187,7 @@ pub fn normalize(path: &Path) -> PathBuf {
     out
 }
 
-/// 이름과 확장자로 나눈다. 폴더와 `.gitignore`는 통째로 이름이다.
+/// 이름과 확장자로 나눔. 폴더와 `.gitignore`는 통째로 이름
 pub fn split_name(name: &str, is_dir: bool) -> (&str, &str) {
     if is_dir {
         return (name, "");
@@ -215,9 +213,9 @@ fn is_device(name: &str) -> bool {
     matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") || numbered("COM") || numbered("LPT")
 }
 
-/// 다른 컴퓨터에서 온 이름을 Windows에서 쓸 수 있게 고친다. 이미 쓸 수 있는 이름은 그대로 둔다.
+/// 다른 컴퓨터에서 온 이름을 Windows에서 쓸 수 있게 고침. 이미 쓸 수 있으면 그대로 둠
 pub fn usable_name(name: &str) -> String {
-    /// 뒤에 번호가 붙을 자리를 남겨 둔다.
+    /// 뒤에 번호가 붙을 자리를 남겨 둠
     const LONGEST: usize = 240;
     let length = |text: &str| text.encode_utf16().count();
     let clean: String = name.chars().map(|c| if is_forbidden(c) { '_' } else { c }).collect();
@@ -239,7 +237,7 @@ pub fn usable_name(name: &str) -> String {
     clean
 }
 
-/// Windows에서 쓸 수 있는 이름인지. 다른 운영체제에서도 같은 규칙을 쓴다.
+/// Windows에서 쓸 수 있는 이름인지. 다른 운영체제에서도 같은 규칙을 씀
 pub fn validate_name(name: &str) -> Result<()> {
     let bad = |message: &str| Err(AppError::new(ErrorCode::InvalidName, message));
     if name.trim().is_empty() {
@@ -263,18 +261,18 @@ pub fn validate_name(name: &str) -> Result<()> {
     Ok(())
 }
 
-/// 폴더에 바로 든 것. 읽을 수 없으면 비어 있고, 읽다가 막히면 거기까지다.
-/// 읽는 사이에 디스크나 네트워크가 끊기면 Windows는 같은 오류를 끝없이 돌려주므로, 오류를 건너뛰며 더 읽지 않는다.
+/// 폴더에 바로 든 것. 읽을 수 없으면 비어 있고, 읽다가 막히면 거기까지
+/// 끊기면 Windows가 같은 오류를 끝없이 돌려주므로 오류를 건너뛰며 더 읽지 않음
 pub fn items(dir: &Path) -> impl Iterator<Item = fs::DirEntry> {
     fs::read_dir(dir).into_iter().flatten().map_while(std::result::Result::ok)
 }
 
-/// 파일이나 링크가 있는지. 깨진 링크도 있는 것으로 본다.
+/// 파일이나 링크가 있는지. 깨진 링크도 있는 것으로 봄
 pub fn exists(path: &Path) -> bool {
     path.symlink_metadata().is_ok()
 }
 
-/// `dir` 안에서 비어 있는 이름을 찾는다. `이름.txt` → `이름 (2).txt`
+/// `dir` 안에서 비어 있는 이름을 찾음. `이름.txt` → `이름 (2).txt`
 pub fn free_name(dir: &Path, name: &str, is_dir: bool, taken: &dyn Fn(&Path) -> bool) -> PathBuf {
     let first = child(dir, name);
     if !exists(&first) && !taken(&first) {
@@ -407,7 +405,7 @@ mod tests {
         assert_eq!(address_name(home), "Minji (nas.example)");
         assert_eq!(address_name(Path::new("https://a.example:5006")), "a.example");
         assert_eq!(display(&expand(" \"SFTP://NAS:22/a b/\" ")), "sftp://nas/a b");
-        // 드라이브처럼 생긴 이름도 서버 안에 머문다.
+        // 드라이브처럼 생긴 이름도 서버 안에 머묾
         let odd = child(&home.join("사진"), "Q: 답.txt");
         assert_eq!(display(&odd), "sftp://nas.example/home/Minji/사진/Q: 답.txt");
         assert_eq!((file_name(&odd), odd.parent()), ("Q: 답.txt".to_string(), Some(home.join("사진").as_path())));

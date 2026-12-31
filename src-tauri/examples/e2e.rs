@@ -1,12 +1,13 @@
-//! 화면 시험에서 진짜 핵심을 쓰게 해 준다. 창만 가짜이고, 파일을 다루는 것은 모두 진짜다.
+//! 화면 시험에서 진짜 핵심을 쓰게 해 줌. 창만 가짜이고 파일을 다루는 것은 모두 진짜
 //!
-//! 표준 입력으로 `{id, window, cmd, args}`를 한 줄씩 받아 `{id, ok}`나 `{id, error}`로 답하고,
-//! 알림은 `{window, event, payload}`로, 새로 열린 창은 `{opened}`로 알린다.
-//! 글자가 아닌 답은 `{id, raw}`에 담는다. `{id, file, range}`는 그림과 영상을 달라는 것이다.
-//! `{id, again}`은 켜 둔 앱을 그 폴더나 빈 글자로 다시 실행한 것이다.
+//! 표준 입력으로 한 줄씩 받음. 알림은 `{window, event, payload}`, 새로 열린 창은 `{opened}`로 보냄
+//! - `{id, window, cmd, args}`: 명령. `{id, ok}`, `{id, error}`, 글자가 아니면 `{id, raw}`로 답함
+//! - `{id, file, range}`: 그림과 영상을 달라는 것
+//! - `{id, again}`: 켜 둔 앱을 그 폴더나 빈 글자로 다시 실행한 것
 //!
-//! 앱을 켜면서 넘겨받은 폴더는 환경 변수 `EXPLORER_FOLDER`에 적는다.
-//! 업데이트는 환경 변수 `EXPLORER_UPDATES`에 적힌 주소에 물어보고, `EXPLORER_UPDATE_KEY`로 서명을 확인한다.
+//! 환경 변수
+//! - `EXPLORER_FOLDER`: 앱을 켜면서 넘겨받은 폴더
+//! - `EXPLORER_UPDATES`, `EXPLORER_UPDATE_KEY`: 업데이트를 물어볼 주소와 서명을 확인할 열쇠
 
 use my_file_explorer_lib::{configure, on_event, preview_reply, reopen, save_windows, App};
 use serde_json::{json, Value};
@@ -44,8 +45,8 @@ fn main() {
     let folder = given("EXPLORER_FOLDER").map(PathBuf::from);
     let app = configure(mock_builder(), Some(data_dir), folder).build(context).expect("시작하지 못했습니다");
 
-    // 다른 스레드가 알림을 보내는 순간에 듣기를 등록하면 Tauri는 그것을 미뤄 둔다. 미룬 것은 누군가 듣고 있는 알림이
-    // 나갈 때에야 하므로, 아무도 보내지 않는 지금 하나를 등록해 두었다가 창이 열릴 때마다 보낸다.
+    // 다른 스레드가 알림을 보내는 순간에 듣기를 등록하면 Tauri가 미뤄 둠
+    // 미룬 것은 다음 알림이 나갈 때에야 하므로, 하나를 등록해 두었다가 창이 열릴 때마다 보냄
     app.listen_any("settle", |_| {});
 
     let handle = app.handle().clone();
@@ -83,7 +84,7 @@ fn main() {
             let handle = handle.clone();
             thread::spawn(move || answer(&handle, &line));
         }
-        // 앱을 끌 때처럼 창의 모습을 적고 끝낸다.
+        // 앱을 끌 때처럼 창의 모습을 적고 끝냄
         save_windows(&handle);
         process::exit(0);
     });

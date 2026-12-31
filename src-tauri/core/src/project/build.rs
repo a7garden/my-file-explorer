@@ -1,6 +1,5 @@
-//! 앱 프로젝트를 APK나 스토어용 묶음으로 만든다.
-//!
-//! 실행하는 명령은 모두 여기에서 정한다. 화면은 폴더와 만들 것(`BuildGoal`)만 고를 수 있다.
+//! 앱 프로젝트를 APK나 스토어용 묶음으로 만듦
+//! 실행하는 명령은 모두 여기에서 정하고, 화면은 폴더와 만들 것(`BuildGoal`)만 고름
 
 use super::{
     properties, recognize, run, text,
@@ -32,7 +31,7 @@ pub struct Order {
     pub folder: PathBuf,
     /// 사용자에게 보여 주고 허락받는 명령
     pub command: String,
-    /// 먼저 갖춰야 하는 것. 있으면 빌드하지 않는다
+    /// 먼저 갖춰야 하는 것. 있으면 빌드하지 않음
     pub needs: Option<BuildNeeds>,
     program: PathBuf,
     args: Vec<&'static str>,
@@ -82,7 +81,7 @@ impl Order {
             BuildGoal::ReleaseApk => "assembleRelease",
             BuildGoal::StoreBundle => "bundleRelease",
         };
-        // 다음 빌드를 기다리며 남는 프로그램이 폴더를 붙잡고 있지 않게 한다.
+        // 다음 빌드를 기다리며 남는 프로그램이 폴더를 붙잡고 있지 않게 함
         let args = vec![task, "--no-daemon", "--console=plain"];
         let (gradle, numbers) = gradle_version(&folder).unzip();
         let range = JavaRange::of(numbers);
@@ -93,7 +92,7 @@ impl Order {
             java.as_ref().err().map(|found| BuildNeeds::Java { gradle, from, to, found: found.clone() })
         });
         let needs = needs.or_else(|| sdk.is_none().then_some(BuildNeeds::AndroidSdk));
-        // SDK를 적는 옛 이름과 새 이름이 서로 다른 곳을 가리키면 빌드 도구가 멈춘다.
+        // SDK를 적는 옛 이름과 새 이름이 서로 다른 곳을 가리키면 빌드 도구가 멈춤
         let sdk = sdk.iter().flat_map(|dir| ["ANDROID_HOME", "ANDROID_SDK_ROOT"].map(|name| (name, dir.clone())));
         let env = java.into_iter().map(|home| ("JAVA_HOME", home)).chain(sdk).collect();
         let (program, command, path) = (folder.join(GRADLEW), shown(GRADLEW, &args), places.path.clone());
@@ -112,7 +111,7 @@ impl Order {
         })
     }
 
-    /// 이 프로젝트에서 이 명령을 실행해도 된다고 했는지. 같은 자리에 다른 프로젝트를 새로 받아 두었으면 다시 묻는다.
+    /// 이 프로젝트에서 이 명령을 실행해도 된다고 했는지. 같은 자리에 다른 프로젝트를 받았으면 다시 물음
     pub fn is_allowed(&self, store: &Store) -> Result<bool> {
         store.is_build_allowed(Path::new(&self.project.path), self.created(), &self.command)
     }
@@ -125,14 +124,14 @@ impl Order {
         millis(fs::metadata(&self.project.path).and_then(|meta| meta.created()))
     }
 
-    /// 인터넷에서 받은 프로젝트인지. 압축을 푼 파일에도 받은 곳이 적혀 있다.
+    /// 인터넷에서 받은 프로젝트인지. 압축을 푼 파일에도 받은 곳이 적혀 있음
     fn is_downloaded(&self) -> bool {
         const TOLD: [&str; 5] = [GRADLEW, "settings.gradle", "settings.gradle.kts", "package.json", "pubspec.yaml"];
         let folders = [Path::new(&self.project.path), &self.folder];
         folders.iter().any(|dir| TOLD.iter().any(|name| platform::is_downloaded(&dir.join(name))))
     }
 
-    /// 명령을 실행하고, 잘 끝났으면 참을 돌려준다.
+    /// 명령을 실행하고, 잘 끝났으면 참을 돌려줌
     pub fn run(&self, cancelled: &dyn Fn() -> bool, on_line: &mut dyn FnMut(String)) -> Result<bool> {
         let mut command = Command::new(&self.program);
         command.args(&self.args).current_dir(&self.folder).env("NO_COLOR", "1");
@@ -141,12 +140,12 @@ impl Order {
         run::run(&mut command, cancelled, on_line).map_err(|error| error.at(&self.program))
     }
 
-    /// 만들어진 파일. 바뀐 것이 없어 다시 만들지 않았으면 전에 만든 것을 돌려준다.
+    /// 만들어진 파일. 바뀐 것이 없어 다시 만들지 않았으면 전에 만든 것을 돌려줌
     pub fn outputs(&self, since: SystemTime) -> Vec<PathBuf> {
         let is_bundle = self.goal == BuildGoal::StoreBundle;
         let variant = if self.goal == BuildGoal::TestApk { "debug" } else { "release" };
         let places = match self.project.kind {
-            // Flutter는 다 만든 것을 한곳에 모아 준다.
+            // Flutter는 다 만든 것을 한곳에 모아 줌
             ProjectKind::Flutter => {
                 let kind = if is_bundle { "bundle" } else { "flutter-apk" };
                 vec![["build", "app", "outputs", kind].iter().fold(self.folder.clone(), |dir, name| dir.join(name))]
@@ -161,7 +160,7 @@ impl Order {
         let mut found = Vec::new();
         for file in places.iter().flat_map(|place| folders(place, 3)).flat_map(|dir| files(&dir)) {
             let name = paths::file_name(&file).to_lowercase();
-            // 이름을 따로 정해 둔 프로젝트도 있어서 들어 있는 폴더도 본다.
+            // 이름을 따로 정해 둔 프로젝트도 있어서 들어 있는 폴더도 봄
             let dir = file.parent().map(paths::file_name).unwrap_or_default().to_lowercase();
             let fits = name.contains(variant) || dir.ends_with(variant);
             if fits && paths::split_name(&name, false).1 == format!(".{extension}") {
@@ -169,7 +168,7 @@ impl Order {
                 found.push((file, modified));
             }
         }
-        // 파일의 시각을 2초 단위로 적는 디스크가 있다.
+        // 파일의 시각을 2초 단위로 적는 디스크가 있음
         let since = since - Duration::from_secs(2);
         let any_new = found.iter().any(|(_, modified)| *modified >= since);
         let mut files: Vec<PathBuf> =
@@ -178,7 +177,7 @@ impl Order {
         files
     }
 
-    /// 만든 파일을 쓰기 전에 알려 줄 것. 스토어에 올린 다음에야 알게 되는 일을 미리 알린다.
+    /// 만든 파일을 쓰기 전에 알려 줄 것. 스토어에 올린 다음에야 알게 되는 일을 미리 알림
     pub fn caution(&self, files: &[PathBuf]) -> Option<BuildCaution> {
         let is_unsigned = |file: &PathBuf| paths::file_name(file).to_lowercase().contains("-unsigned");
         match self.goal {
@@ -191,13 +190,13 @@ impl Order {
     }
 }
 
-/// 화면에 보일 명령. 빈칸이 든 경로는 따옴표로 묶는다.
+/// 화면에 보일 명령. 빈칸이 든 경로는 따옴표로 묶음
 fn shown(program: &str, args: &[&str]) -> String {
     let program = if program.contains(' ') { format!("\"{program}\"") } else { program.to_string() };
     [&[program.as_str()], args].concat().join(" ")
 }
 
-/// Windows의 Android 빌드 도구는 프로젝트의 경로에 한글이 있으면 빌드를 시작하지 않는다. 그래도 하겠다고 적어 둔 프로젝트는 둔다.
+/// Windows의 Android 빌드 도구는 경로에 한글이 있으면 시작하지 않음. 그래도 하겠다고 적어 둔 프로젝트는 둠
 fn plain_path(gradle: &Path) -> Option<BuildNeeds> {
     let home = std::env::home_dir().unwrap_or_default().join(".gradle");
     (cfg!(windows) && needs_plain_path(gradle, &home)).then_some(BuildNeeds::PlainPath)
@@ -211,7 +210,7 @@ fn needs_plain_path(gradle: &Path, home: &Path) -> bool {
     !paths::display(gradle).is_ascii() && !waived(gradle) && !waived(home)
 }
 
-/// React Native 프로젝트는 라이브러리를 내려받아야 빌드된다. 여러 프로젝트가 함께 쓰면 위쪽 폴더에 있기도 하다.
+/// React Native는 라이브러리를 내려받아야 빌드됨. 함께 쓰는 것은 위쪽 폴더에 있기도 함
 fn libraries(root: &Path) -> Option<BuildNeeds> {
     if root.ancestors().any(|dir| dir.join("node_modules/react-native").is_dir()) {
         return None;
@@ -227,7 +226,7 @@ fn libraries(root: &Path) -> Option<BuildNeeds> {
     Some(BuildNeeds::Libraries { command: command.to_string() })
 }
 
-/// 폴더와 그 아래 `depth`단계까지의 폴더. 빌드와 상관없이 큰 폴더는 보지 않는다.
+/// 폴더와 그 아래 `depth`단계까지의 폴더. 빌드와 상관없이 큰 폴더는 보지 않음
 fn folders(dir: &Path, depth: u32) -> Vec<PathBuf> {
     const SKIPPED: [&str; 5] = ["node_modules", "src", "build", "gradle", "androidTest"];
     let mut found = vec![dir.to_path_buf()];
@@ -248,7 +247,7 @@ fn files(dir: &Path) -> Vec<PathBuf> {
     paths::items(dir).filter(|item| item.file_type().is_ok_and(|kind| kind.is_file())).map(|item| item.path()).collect()
 }
 
-/// 스토어용 묶음을 누구의 열쇠로 서명했는지 본다.
+/// 스토어용 묶음을 누구의 열쇠로 서명했는지 봄
 fn signature(file: &Path) -> Result<Option<BuildCaution>, zip::result::ZipError> {
     const LARGEST: u64 = 1 << 20;
     /// Android 도구가 스스로 만드는 시험용 열쇠에 적힌 이름
@@ -274,7 +273,7 @@ fn signature(file: &Path) -> Result<Option<BuildCaution>, zip::result::ZipError>
 
 // ── 기록 ──────────────────────────────────────────────────────
 
-/// 빌드 도구가 적은 것. 뒤쪽만 기억하고, 파일로는 남기지 않는다.
+/// 빌드 도구가 적은 것. 뒤쪽만 기억하고, 파일로는 남기지 않음
 #[derive(Default)]
 pub struct Log {
     lines: VecDeque<String>,
@@ -298,7 +297,7 @@ impl Log {
         BuildLog { first, lines: self.lines.iter().skip((first - self.dropped) as usize).cloned().collect() }
     }
 
-    /// 실패한 까닭만 추린다. 고칠 곳을 가리키는 줄과, Gradle이 무엇이 잘못되었는지 적은 부분이다.
+    /// 실패한 까닭만 추림. 고칠 곳을 가리키는 줄과 Gradle이 까닭을 적은 부분
     pub fn reason(&self) -> String {
         const MOST_ERRORS: usize = 6;
         const MOST_WRONG: usize = 12;
@@ -317,7 +316,7 @@ impl Log {
 
     pub fn trouble(&self) -> BuildTrouble {
         use BuildTrouble::*;
-        // 앞에 적은 것일수록 다른 문제까지 함께 일으킨다.
+        // 앞에 적은 것일수록 다른 문제까지 함께 일으킴
         const SIGNS: [(BuildTrouble, &[&str]); 7] = [
             (DiskFull, &["not enough space on the disk", "no space left on device"]),
             (License, &["licences have not been accepted", "licenses have not been accepted", "license agreements"]),
@@ -375,7 +374,7 @@ impl Log {
     }
 }
 
-/// 코드의 어디를 고쳐야 하는지 적은 줄. Kotlin은 `e: `, 자바와 Android 자원은 `error: `, Dart는 `Error: `로 적는다.
+/// 코드의 고칠 곳을 적은 줄. Kotlin은 `e: `, 자바와 Android 자원은 `error: `, Dart는 `Error: `
 fn points_at_code(line: &str) -> bool {
     line.starts_with("e: ") || line.starts_with("error: ") || line.contains(": error: ") || line.contains(": Error: ")
 }
@@ -422,7 +421,7 @@ pub mod tests {
             plant(&self.at("app"), &[(GRADLEW, ""), ("settings.gradle", ""), ("app/build.gradle", GROOVY_APP)]);
         }
 
-        /// `dir`에 Android 프로젝트를 꾸미고 시험용 APK를 시킨다. Gradle 대신 `script`가 돈다.
+        /// `dir`에 Android 프로젝트를 꾸미고 시험용 APK를 시킴. Gradle 대신 `script`를 실행
         pub fn asks(&self, dir: &Path, script: &str) -> Order {
             plant(dir, &[(GRADLEW, script), ("settings.gradle", ""), ("app/build.gradle", GROOVY_APP)]);
             #[cfg(unix)]
@@ -548,7 +547,7 @@ pub mod tests {
         };
         let (test, now) = (computer.order(BuildGoal::TestApk), SystemTime::now());
         assert_eq!(names(&test, now), ["app-debug.apk", "시계 1.0.apk"]);
-        // 이번에 만든 것이 있으면 그것만, 바뀐 것이 없어 만들지 않았으면 전에 만든 것을 돌려준다.
+        // 이번에 만든 것이 있으면 그것만, 바뀐 것이 없어 만들지 않았으면 전에 만든 것을 돌려줌
         touch(&app.join(made[0]), 3600);
         assert_eq!(names(&test, now), ["시계 1.0.apk"]);
         touch(&app.join(made[5]), 3600);

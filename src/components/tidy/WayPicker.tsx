@@ -1,4 +1,4 @@
-/** 정리법. 폴더를 무엇으로 나눌지 하나만 고른다. 닫히지 않아서, 뒤에서 바뀌는 모습을 보며 견준다. */
+/** 정리법. 폴더를 무엇으로 나눌지 하나만 고름. 닫히지 않아서 뒤에서 바뀌는 모습을 보며 견줌 */
 
 import { ChevronDown } from 'lucide-react';
 import { Popover } from 'radix-ui';
@@ -28,9 +28,9 @@ export function WayPicker({ tidying: { root, wish, read }, facts }: { tidying: T
 }
 
 function Ways({ root, wish, facts, shut }: Pick<Tidying, 'root' | 'wish'> & { facts: Facts; shut: () => void }) {
-  // 고르는 동안에는 줄도 글도 바뀌지 않게, 열 때 적은 것을 그대로 둔다.
+  // 고르는 동안에는 줄도 글도 바뀌지 않게, 열 때 적은 것을 그대로 둠
   const [splits] = useState(() => waysFor(itemsOf(facts.look), wish.split));
-  // 다 셈하기 전에 열었으면 어떻게 나누는지만 적어 두었다가, 다 셈했을 때 한꺼번에 이 폴더의 결과로 바꾼다.
+  // 다 셈하기 전에 열었으면 나누는 방법만 적어 두었다가, 다 셈했을 때 이 폴더의 결과로 바꿈
   const ends = useRef<string[] | null>(null);
   const found = ends.current ? [] : splits.map((split) => endOf(facts, wish, split));
   if (!ends.current && found.every((end) => end !== undefined)) ends.current = found;

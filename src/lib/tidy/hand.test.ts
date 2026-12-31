@@ -18,7 +18,7 @@ test('고친 것은 나중에 고친 것이 남고, 하나씩 거둘 수 있다'
   wish = sendTo(wish, ['메모.txt', '사진.jpg'], box);
   expect(wish.hand).toEqual({ names: { '메모.txt': '장보기.txt' }, places: { '메모.txt': box, '사진.jpg': box }, out: [], folders: {} });
 
-  // 빼 두면 정해 둔 이름과 자리도 거두고, 다시 고치면 다시 정리에 들어온다.
+  // 빼 두면 정해 둔 이름과 자리도 거두고, 다시 고치면 다시 정리에 들어옴
   wish = leaveOut(wish, ['메모.txt', '여행']);
   expect(wish.hand).toEqual({ names: {}, places: { '사진.jpg': box }, out: ['메모.txt', '여행'], folders: {} });
   expect(leaveOut(wish, ['메모.txt']).hand.out).toEqual(['여행', '메모.txt']);
@@ -26,12 +26,12 @@ test('고친 것은 나중에 고친 것이 남고, 하나씩 거둘 수 있다'
   expect(sendTo(wish, ['메모.txt'], box).hand.out).toEqual(['여행']);
   expect(nameFolder(wish, '여행', '제주').hand).toMatchObject({ out: ['메모.txt'], folders: { 여행: { name: '제주' } } });
 
-  // 새 폴더의 이름을 고친 다음 합쳐도 이름은 남아 있어서, 합치지 않기로 하면 그 이름으로 돌아온다.
+  // 새 폴더의 이름은 합쳐도 남아 있어서, 합치지 않기로 하면 그 이름으로 돌아옴
   wish = mergeFolder(nameFolder(wish, '+image', '우리 집'), '+image', '여행');
   expect(wish.hand.folders).toEqual({ '+image': { name: '우리 집', into: '여행' } });
   expect(['메모.txt', '사진.jpg', '+image', '여행', '다른 것.txt'].map((path) => isTouched(wish, path))).toEqual([true, true, true, true, false]);
   expect(suggestAgain(wish, ['메모.txt', '사진.jpg', '+image', '여행']).hand).toEqual(FIRST_WISH.hand);
-  // 처음 제안은 건드리지 않는다.
+  // 처음 제안은 건드리지 않음
   expect(FIRST_WISH.hand).toEqual({ names: {}, places: {}, out: [], folders: {} });
 });
 

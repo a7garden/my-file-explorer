@@ -1,4 +1,4 @@
-//! 다른 프로그램을 돌리면서 적는 글자를 한 줄씩 받는다.
+//! 다른 프로그램을 돌리면서 적는 글자를 한 줄씩 받음
 
 use crate::{
     error::{AppError, Result},
@@ -13,10 +13,10 @@ use std::{
     time::Duration,
 };
 
-/// 이보다 긴 줄은 나머지를 버린다.
+/// 이보다 긴 줄은 나머지를 버림
 const LONGEST: usize = 4000;
 
-/// 끝날 때까지 기다리고, 잘 끝났으면 참을 돌려준다. `cancelled`가 참이 되면 그 프로그램이 띄운 것까지 모두 끝낸다.
+/// 끝날 때까지 기다리고 잘 끝났으면 참. `cancelled`가 참이 되면 그 프로그램이 띄운 것까지 끝냄
 pub fn run(command: &mut Command, cancelled: &dyn Fn() -> bool, on_line: &mut dyn FnMut(String)) -> Result<bool> {
     const TICK: Duration = Duration::from_millis(100);
     let mut group = Group::start(command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()))?;
@@ -31,7 +31,7 @@ pub fn run(command: &mut Command, cancelled: &dyn Fn() -> bool, on_line: &mut dy
         match lines.recv_timeout(TICK) {
             Ok(line) => on_line(line),
             Err(RecvTimeoutError::Timeout) => {}
-            // 글자는 다 적고 아직 끝나지 않았다.
+            // 글자는 다 적고 아직 끝나지 않았음
             Err(RecvTimeoutError::Disconnected) => thread::sleep(TICK / 5),
         }
         if cancelled() {
@@ -41,7 +41,7 @@ pub fn run(command: &mut Command, cancelled: &dyn Fn() -> bool, on_line: &mut dy
             break status;
         }
     };
-    // 컴파일을 돕던 프로그램이 남아 있으면 프로젝트 폴더를 옮기거나 지울 수 없다. 함께 끝낸다.
+    // 컴파일을 돕던 프로그램이 남아 있으면 프로젝트 폴더를 옮기거나 지울 수 없음. 함께 끝냄
     drop(group);
     while let Ok(line) = lines.recv_timeout(Duration::from_secs(1)) {
         on_line(line);
@@ -71,7 +71,7 @@ fn listen(mut pipe: impl Read + Send + 'static, lines: Sender<String>) {
 #[derive(Default)]
 struct Line {
     bytes: Vec<u8>,
-    /// 줄의 처음으로 돌아가라는 글자(`\r`)가 나왔다. 뒤에 적는 것이 앞의 것을 덮는다
+    /// 줄의 처음으로 돌아가라는 글자(`\r`)가 나왔음. 뒤에 적는 것이 앞의 것을 덮음
     back: bool,
 }
 
@@ -98,7 +98,7 @@ impl Line {
     }
 }
 
-/// 빌드 도구는 저마다 UTF-8이나 한글 Windows의 글자로 적는다. 한 출력에 섞여 있기도 해서 줄마다 알아낸다.
+/// 빌드 도구는 저마다 UTF-8이나 한글 Windows의 글자로 적어, 한 출력에서도 줄마다 알아냄
 fn read(bytes: &[u8]) -> String {
     match std::str::from_utf8(bytes) {
         Ok(text) => text.to_string(),
@@ -106,7 +106,7 @@ fn read(bytes: &[u8]) -> String {
     }
 }
 
-/// 글자색을 바꾸는 신호를 뺀다. 줄 끝의 빈칸도 뺀다.
+/// 글자색을 바꾸는 신호를 뺌. 줄 끝의 빈칸도 뺌
 fn plain(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text.chars().peekable();
@@ -138,7 +138,7 @@ mod tests {
         let old = EUC_KR.encode("지정된 경로를 찾을 수 없습니다.\r\n").0.into_owned();
         assert_eq!(lines(&old), ["지정된 경로를 찾을 수 없습니다."]);
         assert_eq!(lines("작업 끝\n남은 줄".as_bytes()), ["작업 끝", "남은 줄"]);
-        // 같은 줄에 덮어쓰는 진행률은 마지막 것만 남는다.
+        // 같은 줄에 덮어쓰는 진행률은 마지막 것만 남음
         assert_eq!(lines(b"10%\r55%\r100%\r\nnext\n"), ["100%", "next"]);
         assert_eq!(lines("\u{1B}[1;31m실패\u{1B}[0m \t\n\n".as_bytes()), ["실패", ""]);
         assert_eq!(lines(&[b'x'; LONGEST + 100])[0].len(), LONGEST);
@@ -156,12 +156,12 @@ mod tests {
         }
 
         fn is_running(pid: &str) -> bool {
-            // 끝났는데 아직 거두지 않은 것(Z)은 도는 것이 아니다.
+            // 끝났는데 아직 거두지 않은 것(Z)은 도는 것이 아님
             std::fs::read_to_string(Path::new("/proc").join(pid).join("stat"))
                 .is_ok_and(|stat| !stat.rsplit(") ").next().is_some_and(|rest| rest.starts_with('Z')))
         }
 
-        /// 끝내라는 신호를 받은 프로그램은 조금 뒤에 사라진다.
+        /// 끝내라는 신호를 받은 프로그램은 조금 뒤에 사라짐
         fn ends(pid: &str) -> bool {
             (0..500).any(|_| {
                 thread::sleep(Duration::from_millis(10));
@@ -183,7 +183,7 @@ mod tests {
         #[test]
         fn stopping_ends_everything_the_program_started() {
             let (helper, started) = (RefCell::new(String::new()), Instant::now());
-            // 도우미를 띄우고 그 번호를 적은 다음 한참 기다린다.
+            // 도우미를 띄우고 그 번호를 적은 다음 한참 기다림
             let mut script = shell("sleep 30 & echo $!; wait");
             let stopped = run(&mut script, &|| !helper.borrow().is_empty(), &mut |line| {
                 assert!(is_running(&line));
@@ -198,7 +198,7 @@ mod tests {
         #[test]
         fn helpers_left_behind_do_not_keep_it_waiting() {
             let (mut heard, started) = (Vec::new(), Instant::now());
-            // 도우미가 출력을 붙잡고 있어도, 시킨 프로그램이 끝나면 끝난 것이다.
+            // 도우미가 출력을 붙잡고 있어도, 시킨 프로그램이 끝나면 끝난 것
             assert!(run(&mut shell("sleep 30 & echo $!"), &|| false, &mut |line| heard.push(line)).unwrap());
             assert!(started.elapsed() < Duration::from_secs(10));
             assert!(ends(&heard[0]));

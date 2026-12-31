@@ -1,4 +1,4 @@
-//! 폴더 목록, 경로 자동 완성, 폴더 크기.
+//! 폴더 목록, 경로 자동 완성, 폴더 크기
 
 use crate::{
     error::{AppError, At, ErrorCode, Result},
@@ -14,7 +14,7 @@ use std::{
 };
 use unicode_normalization::UnicodeNormalization;
 
-/// 이 시간이 지나도 다 읽지 못하면 읽은 만큼 먼저 보낸다.
+/// 이 시간이 지나도 다 읽지 못하면 읽은 만큼 먼저 보냄
 const PATIENCE: Duration = Duration::from_millis(120);
 
 pub fn millis(time: io::Result<SystemTime>) -> i64 {
@@ -29,10 +29,10 @@ pub fn entry(path: &Path) -> io::Result<Entry> {
     Ok(entry_from(path, paths::file_name(path), &path.symlink_metadata()?))
 }
 
-/// `meta`는 링크를 따라가지 않은 정보여야 한다.
+/// `meta`는 링크를 따라가지 않은 정보여야 함
 pub fn entry_from(path: &Path, name: String, meta: &Metadata) -> Entry {
     let is_link = meta.is_symlink();
-    // 링크는 가리키는 대상의 종류와 크기를 보여 준다. 대상이 없으면 링크 자신의 정보를 쓴다.
+    // 링크는 가리키는 대상의 종류와 크기를 보여 줌. 대상이 없으면 링크 자신의 정보를 씀
     let target = if is_link { fs::metadata(path).ok() } else { None };
     let shown = target.as_ref().unwrap_or(meta);
     let flags = platform::flags(&name, meta);
@@ -50,7 +50,7 @@ pub fn entry_from(path: &Path, name: String, meta: &Metadata) -> Entry {
     }
 }
 
-/// 폴더를 읽는다. 오래 걸리면 먼저 읽은 것부터 `on_part`로 보낸다.
+/// 폴더를 읽음. 오래 걸리면 먼저 읽은 것부터 `on_part`로 보냄
 pub fn list(dir: &Path, cancelled: &dyn Fn() -> bool, on_part: &mut dyn FnMut(&[Entry])) -> Result<Vec<Entry>> {
     if let Some(server) = paths::server(dir) {
         return network(server, cancelled, on_part).at(dir);
@@ -68,9 +68,9 @@ pub fn list(dir: &Path, cancelled: &dyn Fn() -> bool, on_part: &mut dyn FnMut(&[
         if cancelled() {
             return Err(AppError::cancelled());
         }
-        // 읽다가 막히면 읽은 것까지를 전부인 것처럼 보여 주지 않는다.
+        // 읽다가 막히면 읽은 것까지를 전부인 것처럼 보여 주지 않음
         let item = item.map_err(failed)?;
-        // 읽는 동안 사라진 항목은 건너뛴다.
+        // 읽는 동안 사라진 항목은 건너뜀
         let Ok(meta) = item.metadata() else { continue };
         let name = item.file_name().to_string_lossy().into_owned();
         if is_partial_name(&name) {
@@ -85,11 +85,11 @@ pub fn list(dir: &Path, cancelled: &dyn Fn() -> bool, on_part: &mut dyn FnMut(&[
     Ok(entries)
 }
 
-/// 네트워크의 컴퓨터, 컴퓨터가 공유하는 폴더, 설치된 Linux. 한참 찾을 수 있어 하나씩 바로 보낸다.
+/// 네트워크의 컴퓨터, 공유 폴더, 설치된 Linux. 한참 찾을 수 있어 하나씩 바로 보냄
 fn network(server: &str, cancelled: &dyn Fn() -> bool, on_part: &mut dyn FnMut(&[Entry])) -> Result<Vec<Entry>> {
     let mut entries: Vec<Entry> = Vec::new();
     platform::network(server, &mut |name| {
-        // 같은 컴퓨터가 여러 방법으로 거듭 발견되기도 한다.
+        // 같은 컴퓨터가 여러 방법으로 거듭 발견되기도 함
         if !entries.iter().any(|entry| fold(&entry.name) == fold(&name)) {
             let path = if server.is_empty() { format!(r"\\{name}") } else { format!(r"\\{server}\{name}") };
             entries.push(Entry {
@@ -115,18 +115,18 @@ fn network(server: &str, cancelled: &dyn Fn() -> bool, on_part: &mut dyn FnMut(&
     }
 }
 
-/// 찾을 때 쓰는 이름. 자음과 모음이 풀린 이름(macOS)도 같은 글자로 본다.
+/// 찾을 때 쓰는 이름. 자음과 모음이 풀린 이름(macOS)도 같은 글자로 봄
 pub fn fold(name: &str) -> String {
     name.nfc().flat_map(char::to_lowercase).collect()
 }
 
-/// 입력 중인 경로로 시작하는 폴더들. `look`은 디스크의 폴더가 아닌 곳의 목록을 준다.
+/// 입력 중인 경로로 시작하는 폴더들. `look`은 디스크의 폴더가 아닌 곳의 목록을 줌
 pub fn complete(text: &str, look: &dyn Fn(&Path) -> Option<Vec<Entry>>) -> Vec<String> {
     const MAX: usize = 12;
     let typed = paths::expand(text);
     let ends_with_separator = text.ends_with(['/', '\\']);
     let (dir, prefix) = if ends_with_separator {
-        (typed.clone(), String::new())
+        (typed, String::new())
     } else {
         match (typed.parent(), typed.file_name()) {
             (Some(dir), Some(name)) => (dir.to_path_buf(), fold(&name.to_string_lossy())),
@@ -159,7 +159,7 @@ pub fn complete(text: &str, look: &dyn Fn(&Path) -> Option<Vec<Entry>>) -> Vec<S
     found.into_iter().take(MAX).map(|(_, path)| path).collect()
 }
 
-/// 경로 입력칸에 넣은 글자가 무엇을 가리키는지 알아낸다. 이름만 적으면 `base` 안에서 찾는다.
+/// 경로 입력칸의 글자가 가리키는 것. 이름만 적으면 `base` 안에서 찾음
 pub fn resolve(text: &str, base: Option<&Path>) -> Resolved {
     let text = text.trim().trim_matches('"').trim();
     let lower = text.to_ascii_lowercase();
@@ -171,7 +171,7 @@ pub fn resolve(text: &str, base: Option<&Path>) -> Resolved {
         Some(base) if !typed.is_absolute() && paths::server(&typed).is_none() => paths::normalize(&base.join(text)),
         _ => typed,
     };
-    // 컴퓨터가 켜져 있는지는 열면서 알게 된다.
+    // 컴퓨터가 켜져 있는지는 열면서 알게 됨
     if paths::server(&path).is_some() {
         return Resolved::Folder { path: paths::display(&path) };
     }
@@ -185,7 +185,7 @@ pub fn resolve(text: &str, base: Option<&Path>) -> Resolved {
     }
 }
 
-/// 폴더 안의 모든 파일 크기를 더한다. 링크는 따라가지 않는다.
+/// 폴더 안의 모든 파일 크기를 더함. 링크는 따라가지 않음
 pub fn folder_size(id: u64, dir: &Path, cancelled: &dyn Fn() -> bool, on_progress: &mut dyn FnMut(&FolderSize)) {
     let mut sum = FolderSize { id, bytes: 0, files: 0, folders: 0, done: false };
     let mut pending = vec![dir.to_path_buf()];
@@ -213,7 +213,7 @@ pub fn folder_size(id: u64, dir: &Path, cancelled: &dyn Fn() -> bool, on_progres
     on_progress(&sum);
 }
 
-/// 화면에서 받은 글자를 경로로 바꾼다.
+/// 화면에서 받은 글자를 경로로 바꿈
 pub fn to_path(text: &str) -> Result<PathBuf> {
     let path = paths::expand(text);
     if paths::is_full(&path) {
@@ -223,7 +223,7 @@ pub fn to_path(text: &str) -> Result<PathBuf> {
     }
 }
 
-/// 폴더뿐 아니라 `\\서버`도 받는다. 보기만 하는 일에 쓴다.
+/// 폴더뿐 아니라 `\\서버`도 받음. 보기만 하는 일에 씀
 pub fn to_place(text: &str) -> Result<PathBuf> {
     let place = paths::expand(text);
     if paths::server(&place).is_some() {

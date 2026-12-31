@@ -16,7 +16,7 @@ const DOUBTS = {
   unknownCertificate: { title: '확인할 수 없는 인증서입니다', body: '내 NAS처럼 아는 서버일 때만 연결해 주세요' },
 };
 
-/** 접속하는 동안 서버 때문에 묻는 것. 답하면 하던 접속이 이어지고, 닫으면 접속하지 않는다. */
+/** 접속하는 동안 서버 때문에 묻는 것. 답하면 하던 접속이 이어지고, 닫으면 접속하지 않음 */
 export function AskServer({ task, question }: ServerAsks) {
   const answer = (text: string | null) => {
     useUi.setState({ serverAsks: null });
@@ -30,7 +30,7 @@ export function AskServer({ task, question }: ServerAsks) {
 type Answer = (text: string | null) => void;
 
 function AskTrust({ question: { kind, fingerprint }, answer }: { question: Exclude<Question, { kind: 'code' | 'plain' }>; answer: Answer }) {
-  // 전에 믿던 서버와 다르면, 무심코 눌러 넘기지 않게 지문을 보고 나서야 연결할 수 있다.
+  // 전에 믿던 서버와 다르면, 무심코 눌러 넘기지 않게 지문을 보고 나서야 연결할 수 있음
   const [seen, setSeen] = useState(kind !== 'changedServer');
   const no = useRef<HTMLButtonElement>(null);
   return (
@@ -79,10 +79,10 @@ function AskPlain({ canEncrypt, answer }: { canEncrypt: boolean; answer: Answer 
   );
 }
 
-/** 이 파일을 묻는 차례를 끝낸다. */
+/** 이 파일을 묻는 차례를 끝냄 */
 const next = (id: string) => useUi.setState((state) => ({ edited: state.edited.filter((file) => file.id !== id) }));
 
-/** 서버에서 받아 연 파일을 고쳤을 때. 정하지 않고 닫으면 고친 것은 남아 있고, 앱을 다시 켤 때 또 묻는다. */
+/** 서버에서 받아 연 파일을 고쳤을 때. 정하지 않고 닫으면 앱을 다시 켤 때 또 물음 */
 export function AskUpload({ id, name, path }: EditedFile) {
   const [clash, setClash] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -98,7 +98,7 @@ export function AskUpload({ id, name, path }: EditedFile) {
       const error = toAppError(failed);
       setBusy(false);
       if (error.code === 'changed') {
-        // Enter를 한 번 더 눌러 무심코 덮어쓰지 않게, 버튼에서 포커스를 뗀다.
+        // Enter를 한 번 더 눌러 무심코 덮어쓰지 않게, 버튼에서 포커스를 뗌
         yes.current?.closest<HTMLElement>('[role="dialog"]')?.focus();
         return setClash(true);
       }

@@ -1,4 +1,4 @@
-//! 프로젝트 폴더에서 쓰는 명령. 화면은 폴더와 만들 것만 고르고, 무엇을 실행할지는 핵심이 정한다.
+//! 프로젝트 폴더에서 쓰는 명령. 화면은 폴더와 만들 것만 고르고, 실행할 것은 핵심이 정함
 
 use crate::commands::{change, change_in, reach, Shared};
 use explorer_core::{
@@ -13,20 +13,20 @@ use explorer_core::{
 use std::path::Path;
 use tauri::{Runtime, WebviewWindow};
 
-/// 이 폴더가 프로젝트인지. 화면이 저절로 묻는 것이라 이것 때문에 접속하지는 않는다.
+/// 이 폴더가 프로젝트인지. 화면이 저절로 묻는 것이라 이것 때문에 접속하지는 않음
 #[tauri::command]
 pub fn project_at(app: Shared, path: String) -> Result<Option<Project>> {
     let dir = to_path(&path)?;
     Ok((app.connections.peek(&dir) == Peek::Now).then(|| project::recognize(&dir)).flatten())
 }
 
-/// 빌드하면 무엇을 실행하는지, 먼저 갖춰야 하는 것이 있는지 알려 준다. 아직 아무것도 실행하지 않는다.
+/// 빌드하면 무엇을 실행하는지, 먼저 갖춰야 하는 것이 있는지. 아직 실행하지 않음
 #[tauri::command]
 pub fn plan_build(app: Shared, path: String, goal: BuildGoal) -> Result<BuildPlan> {
     Order::new(&to_path(&path)?, goal)?.plan(&app.store)
 }
 
-/// 정해 둔 명령으로 빌드한다. 이 프로젝트에서 처음 실행하는 명령이면 사용자가 보고 허락한 명령(`agreed`)이어야 한다.
+/// 정해 둔 명령으로 빌드. 처음 실행하는 명령이면 사용자가 보고 허락한 명령(`agreed`)이어야 함
 #[tauri::command]
 pub fn build<R: Runtime>(
     window: WebviewWindow<R>,
@@ -60,7 +60,7 @@ pub fn allowed_builds(app: Shared) -> Result<Vec<String>> {
     app.store.allowed_builds()
 }
 
-/// 허락을 모두 거둔다. 다음 빌드 때 다시 묻는다.
+/// 허락을 모두 거둠. 다음 빌드 때 다시 물음
 #[tauri::command]
 pub fn forget_builds(app: Shared) -> Result<()> {
     app.store.forget_builds()

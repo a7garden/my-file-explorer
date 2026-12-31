@@ -8,7 +8,7 @@ import type { ViewerProps } from './viewer';
 
 const Slot = createContext<HTMLElement | null>(null);
 
-/** 위쪽 막대 아래의 한 줄. 파일에 관한 것을 적고, 읽는 방법을 바꾸는 버튼을 둔다. */
+/** 위쪽 막대 아래의 한 줄. 파일에 관한 것을 적고, 읽는 방법을 바꾸는 버튼을 둠 */
 export function Facts({ children }: { children: ReactNode }) {
   const slot = useContext(Slot);
   return slot ? createPortal(children, slot) : <div className="facts">{children}</div>;
@@ -20,18 +20,25 @@ interface View {
   show: (props: Omit<ViewerProps, 'entry'>) => ReactNode;
 }
 
-/** 한 파일을 두 가지 모습으로 보여 준다. 고른 모습은 준비된 다음에 바뀐다. */
-export function TwoViews({ views, value, onChange, on, onReady, onTrouble }: Omit<ViewerProps, 'entry'> & {
+/** 한 파일을 꾸민 모습과 원문으로 보여 줌. 고른 모습은 준비된 다음에 바뀌고, 다음에도 그대로 나옴 */
+export function TwoViews({ views, place, on, onReady, onTrouble }: Omit<ViewerProps, 'entry'> & {
+  /** 두 번째가 원문 */
   views: [View, View];
-  value: string;
-  onChange: (value: string) => void;
+  place: { raw?: boolean };
 }) {
+  const [value, setValue] = useState(views[place.raw ? 1 : 0].value);
   const [shown, setShown] = useState(value);
   const slots = [useState<HTMLElement | null>(null), useState<HTMLElement | null>(null)] as const;
   return (
     <>
       <div className="facts">
-        <Segmented label="보는 방법" value={value} options={views} onChange={onChange} />
+        <Segmented
+          label="보는 방법" value={value} options={views}
+          onChange={(next) => {
+            place.raw = next === views[1].value;
+            setValue(next);
+          }}
+        />
         {views.map((view, i) => <div key={view.value} ref={slots[i]![1]} className="facts-own" hidden={view.value !== shown} />)}
       </div>
       <div className="stage-view">
@@ -53,7 +60,7 @@ export function TwoViews({ views, value, onChange, on, onReady, onTrouble }: Omi
   );
 }
 
-/** 지금 어떻게 읽고 있는지 적힌 글. 누르면 바꾸거나 고르는 메뉴가 나온다. */
+/** 지금 어떻게 읽고 있는지 적힌 글. 누르면 바꾸거나 고르는 메뉴가 나옴 */
 export function Fact({ label, tip, items, run }: { label: string; tip: string; items?: MenuEntry[]; run?: () => void }) {
   return (
     <button
@@ -67,7 +74,7 @@ export function Fact({ label, tip, items, run }: { label: string; tip: string; i
 
 const ENCODINGS: Record<Encoding, string> = { utf8: 'UTF-8', cp949: '한국어 (EUC-KR)', utf16Le: 'UTF-16 LE', utf16Be: 'UTF-16 BE' };
 
-/** 글자를 적은 방식. 스스로 알아낸 것이 틀려서 글자가 깨져 보이면 바꾼다. */
+/** 글자를 적은 방식. 스스로 알아낸 것이 틀려서 글자가 깨져 보이면 바꿈 */
 export function EncodingFact({ value, onChange }: { value: Encoding; onChange: (encoding: Encoding) => void }) {
   const items = (Object.keys(ENCODINGS) as Encoding[]).map((encoding) => ({
     label: ENCODINGS[encoding], checked: encoding === value, run: () => onChange(encoding),

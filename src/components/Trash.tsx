@@ -11,7 +11,7 @@ import { FileList } from './FileList';
 import type { ListColumn } from './FileRow';
 import { Status } from './Pane';
 
-/** 목록은 경로로 항목을 구분한다. 휴지통에서는 번호가 그 자리를 대신한다. */
+/** 목록은 경로로 항목을 구분함. 휴지통에서는 번호가 그 자리를 대신함 */
 const asEntry = (item: TrashEntry): Entry => ({
   name: item.name, path: item.id, isDir: item.isDir, size: item.size, modified: item.deleted, created: item.deleted,
   hidden: false, system: false, readOnly: false, isLink: false,

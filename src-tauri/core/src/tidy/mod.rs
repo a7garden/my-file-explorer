@@ -1,6 +1,5 @@
-//! 폴더 정리. 무엇이 들어 있는지 둘러보고, 이름을 짓는 데 쓸 것을 파일에서 읽고, 화면이 짠 계획을 확인한다.
-//!
-//! 어디로 옮기고 무엇이라고 부를지는 화면이 정한다. 실제로 옮기는 일은 [`ops`](crate::ops)가 한다.
+//! 폴더 정리. 둘러보고, 이름을 짓는 데 쓸 것을 파일에서 읽고, 화면이 짠 계획을 확인함
+//! 어디로 옮기고 무엇이라고 부를지는 화면이 정하고, 실제로 옮기는 일은 [`ops`](crate::ops)가 함
 
 mod facts;
 mod steps;
@@ -24,14 +23,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// 이보다 많으면 여기까지만 본다.
+/// 이보다 많으면 여기까지만 봄
 const MOST_FILES: usize = 20_000;
 
-/// 사람이 쓴 문서. 프로그램 폴더에도 설명서 한두 개는 들어 있다.
+/// 사람이 쓴 문서. 프로그램 폴더에도 설명서 한두 개는 들어 있음
 const PAPERS: [&str; 9] = [".hwp", ".hwpx", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".pdf"];
 /// 가상 컴퓨터 하나를 이루는 폴더
 const MACHINES: [&str; 2] = [".vmx", ".vbox"];
-/// 다른 파일을 끌어다 쓰는 작업 파일. 곁의 사진이나 영상을 옮기면 열었을 때 찾지 못한다.
+/// 다른 파일을 끌어다 쓰는 작업 파일. 곁의 사진이나 영상을 옮기면 열었을 때 찾지 못함
 const WORKS: [&str; 9] = [".prproj", ".aep", ".veg", ".kdenlive", ".indd", ".als", ".cpr", ".tex", ".ptx"];
 /// 프로그램이 ‘문서’ 안에 만들어 놓고 이름으로 찾아 쓰는 폴더
 const OWNED: [&str; 19] = [
@@ -74,7 +73,7 @@ impl Borders {
         self.places.iter().any(|place| paths::same(dir, place))
     }
 
-    /// 이 폴더를 정리하면 안 되는 까닭. 프로젝트나 프로그램의 안쪽 폴더도 하지 않는다.
+    /// 이 폴더를 정리하면 안 되는 까닭. 프로젝트나 프로그램의 안쪽 폴더도 하지 않음
     fn refused(&self, root: &Path) -> Option<Untidy> {
         if paths::server(root).is_some() || self.off.closed.iter().any(|dir| paths::is_inside(root, dir)) {
             return Some(Untidy::System);
@@ -83,7 +82,7 @@ impl Borders {
         if is_bare(root) {
             return Some(Untidy::Home);
         }
-        // 다운로드에는 남의 설정 파일이 하나쯤 섞여 있기도 하다. 그런 곳을 프로젝트로 보지 않는다.
+        // 다운로드에는 남의 설정 파일이 하나쯤 섞여 있기도 함. 그런 곳을 프로젝트로 보지 않음
         root.ancestors().take_while(|dir| !paths::is_root(dir) && !is_bare(dir) && !self.is_place(dir)).find_map(
             |dir| match kept(dir, names_in(dir).ok()?)? {
                 KeptFolder::Project => Some(Untidy::Project),
@@ -98,7 +97,7 @@ fn names_in(dir: &Path) -> io::Result<BTreeSet<String>> {
     fs::read_dir(dir)?.map(|item| Ok(item?.file_name().to_string_lossy().to_lowercase())).collect()
 }
 
-/// 안에 든 것이 서로를 찾아 쓰는 폴더라서 통째로 그대로 두어야 하는지. `names`는 [`names_in`]이 준 것이다.
+/// 안에 든 것이 서로를 찾아 써서 통째로 두어야 하는 폴더인지. `names`는 [`names_in`]이 준 것
 pub(crate) fn kept(dir: &Path, names: BTreeSet<String>) -> Option<KeptFolder> {
     let count = |endings: &[&str]| names.iter().filter(|name| endings.iter().any(|end| name.ends_with(end))).count();
     let has_any = |list: &[&str]| list.iter().any(|name| names.contains(*name));
@@ -124,7 +123,7 @@ pub(crate) fn kept(dir: &Path, names: BTreeSet<String>) -> Option<KeptFolder> {
     (count(&WORKS) > 0 || project::is_project(dir, names)).then_some(KeptFolder::Project)
 }
 
-/// 정리할 폴더에 무엇이 들어 있는지 안쪽까지 본다.
+/// 정리할 폴더에 무엇이 들어 있는지 안쪽까지 봄
 pub fn look(root: &Path, cancelled: &dyn Fn() -> bool) -> Result<TidyLook> {
     look_within(&Borders::now(), root, cancelled)
 }
@@ -136,7 +135,7 @@ fn look_within(borders: &Borders, root: &Path, cancelled: &dyn Fn() -> bool) -> 
     let folder = |path: String, kept| TidyFolder { path, kept, items: 0 };
     let mut look = TidyLook { folders: vec![folder(String::new(), None)], ..TidyLook::default() };
     let mut at = 0;
-    // 찾은 폴더를 뒤에 붙여 가며 앞에서부터 본다. 그래서 바로 안에 든 파일이 먼저 오고, 바깥 폴더가 안쪽 폴더보다 먼저 온다.
+    // 찾은 폴더를 뒤에 붙여 가며 앞에서부터 봄. 바로 안의 파일과 바깥 폴더가 먼저 옴
     while at < look.folders.len() {
         if cancelled() {
             return Err(AppError::cancelled());
@@ -159,7 +158,7 @@ fn look_within(borders: &Borders, root: &Path, cancelled: &dyn Fn() -> bool) -> 
     Ok(look)
 }
 
-/// 폴더 하나에 바로 든 것을 `look`에 담는다. `at`은 그 폴더의 번호다.
+/// 폴더 하나에 바로 든 것을 `look`에 담음. `at`은 그 폴더의 번호
 fn read(borders: &Borders, dir: &Path, mut items: Vec<DirEntry>, at: usize, look: &mut TidyLook) {
     look.folders[at].items = items.len() as u32;
     if at > 0 {
@@ -172,7 +171,7 @@ fn read(borders: &Borders, dir: &Path, mut items: Vec<DirEntry>, at: usize, look
     items.sort_by_cached_key(DirEntry::file_name);
     let path = look.folders[at].path.clone();
     for item in items {
-        // 글자로 옮길 수 없는 이름은 가리킬 방법이 없으므로 건드리지 않는다.
+        // 글자로 옮길 수 없는 이름은 가리킬 방법이 없으므로 건드리지 않음
         let (Ok(meta), Some(name)) = (item.metadata(), item.file_name().to_str().map(str::to_string)) else { continue };
         if is_partial_name(&name) {
             continue;
@@ -193,7 +192,7 @@ fn read(borders: &Borders, dir: &Path, mut items: Vec<DirEntry>, at: usize, look
     }
 }
 
-/// Windows에서는 점으로 시작해도 보인다. 그래도 `.obsidian`이나 `.ssh`처럼 프로그램이 찾아 쓰는 것이다.
+/// Windows에서는 점으로 시작해도 보이지만 `.obsidian`이나 `.ssh`처럼 프로그램이 찾아 쓰는 것
 pub(crate) fn is_hidden(name: &str, meta: &Metadata) -> bool {
     let flags = platform::flags(name, meta);
     name.starts_with('.') || flags.hidden || flags.system
@@ -210,7 +209,7 @@ fn kept_unread(borders: &Borders, dir: &Path, name: &str, meta: &Metadata) -> Op
     }
 }
 
-/// `/`로 나눈 자리를 `root`에 이어 붙인다.
+/// `/`로 나눈 자리를 `root`에 이어 붙임
 fn join(root: &Path, path: &str) -> PathBuf {
     path.split('/').filter(|part| !part.is_empty()).fold(root.to_path_buf(), |dir, part| dir.join(part))
 }

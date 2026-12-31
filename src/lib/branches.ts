@@ -1,4 +1,4 @@
-/** 한 번에 만들 폴더들. 주고받을 때는 안쪽 폴더를 `계약/견적서`처럼 적고, 화면에서는 한 줄씩 들여 쓴다. */
+/** 한 번에 만들 폴더들. 주고받을 때는 안쪽 폴더를 `계약/견적서`처럼, 화면에서는 한 줄씩 들여 씀 */
 
 import { compareNames } from './sort';
 import { problemIn } from './tidy/hand';
@@ -21,7 +21,10 @@ function endOf(branches: Branch[], at: number): number {
   return next < 0 ? branches.length : next;
 }
 
-/** `parent`의 안에 넣는다. 없으면 맨 바깥이다. 이미 있는 폴더를 적었으면 그 안에 이어서 넣는다. `id`는 맨 안쪽에 넣은 것 */
+/**
+ * `parent`의 안에 넣음. 없으면 맨 바깥. 이미 있는 폴더면 그 안에 이어서 넣음
+ * `id`는 맨 안쪽에 넣은 것
+ */
 export function addBranch(branches: Branch[], parent: number | null, path: string): { branches: Branch[]; id: number } {
   const list = [...branches];
   let at = list.findIndex(({ id }) => id === parent);
@@ -35,7 +38,7 @@ export function addBranch(branches: Branch[], parent: number | null, path: strin
   return { branches: list, id: list[at]?.id ?? 0 };
 }
 
-/** 아직 이름이 없는 것을 `parent`의 안에 넣는다. */
+/** 아직 이름이 없는 것을 `parent`의 안에 넣음 */
 export function addEmpty(branches: Branch[], parent: number): { branches: Branch[]; id: number } {
   const at = branches.findIndex(({ id }) => id === parent);
   const one = branch('', branches[at]!.depth + 1);
@@ -43,26 +46,26 @@ export function addEmpty(branches: Branch[], parent: number): { branches: Branch
   return { branches: [...branches.slice(0, end), one, ...branches.slice(end)], id: one.id };
 }
 
-/** 안에 든 것까지 뺀다. */
+/** 안에 든 것까지 뺌 */
 export function dropBranch(branches: Branch[], id: number): Branch[] {
   const at = branches.findIndex((one) => one.id === id);
   return [...branches.slice(0, at), ...branches.slice(endOf(branches, at))];
 }
 
-/** `paths`를 폴더의 모양대로 늘어놓는다. 다른 폴더에서 가져온 것(`sorted`)은 이름 차례로 놓고, 사람이 적은 것은 적은 차례로 둔다. */
+/** `paths`를 폴더의 모양대로 늘어놓음. 가져온 것(`sorted`)은 이름 차례, 사람이 적은 것은 적은 차례 */
 export function growBranches(paths: readonly string[], sorted = false): Branch[] {
   const list = sorted ? paths.map(partsOf).sort(compareParts).map((parts) => parts.join('/')) : paths;
   return list.reduce<Branch[]>((branches, path) => addBranch(branches, null, path).branches, []);
 }
 
-/** 윗폴더부터 하나씩 견준다. */
+/** 윗폴더부터 하나씩 견줌 */
 function compareParts(a: string[], b: string[]): number {
   const at = a.findIndex((part, i) => part !== b[i]);
   if (at < 0) return a.length - b.length;
   return b[at] === undefined ? 1 : compareNames(a[at]!, b[at]);
 }
 
-/** 적어서 주고받는 모양으로. 이름을 적지 않은 것은 뺀다. */
+/** 적어서 주고받는 모양으로. 이름을 적지 않은 것은 뺌 */
 export function writeBranches(branches: Branch[]): string[] {
   const above: string[] = [];
   return branches.flatMap(({ name, depth }) => {
@@ -72,7 +75,7 @@ export function writeBranches(branches: Branch[]): string[] {
   });
 }
 
-/** 이대로는 만들 수 없는 첫 줄과 그 까닭. 비워 둔 줄은 만들지 않으면 그만이지만, 안에 든 것이 있으면 이름이 있어야 한다. */
+/** 이대로는 만들 수 없는 첫 줄과 그 까닭. 비워 둔 줄도 안에 든 것이 있으면 이름이 있어야 함 */
 export function wrongBranch(branches: Branch[]): { id: number; text: string } | null {
   for (const [i, { id, name }] of branches.entries()) {
     const parts = partsOf(name);

@@ -1,4 +1,4 @@
-/** 프로젝트에서 시키는 일. 앱으로 만들고, 보내기 좋게 묶는다. */
+/** 프로젝트에서 시키는 일. 앱으로 만들고, 보내기 좋게 묶음 */
 
 import { UserAttentionType } from '@tauri-apps/api/window';
 import type { BuildGoal, BuildPlan, BundleExtras, BundlePlan, Job } from './bindings/core';
@@ -17,8 +17,8 @@ export interface Before {
 }
 
 /**
- * 앱으로 만든다. 먼저 갖춰야 하는 것이 있으면 알려 주고, 이 프로젝트에서 처음 실행하는 명령이면 보여 주고 묻는다.
- * 만들 수 없던 프로젝트면 `goal`이 없다. 이제 되는지부터 다시 본다.
+ * 앱으로 만들기. 먼저 갖춰야 할 것이 있으면 알리고, 처음 실행하는 명령이면 보여 주고 물음
+ * 만들 수 없던 프로젝트면 `goal`이 없음. 이제 되는지부터 다시 봄
  */
 export async function build(path: string, goal: BuildGoal | null, before?: Before) {
   const blocked = (project: BuildPlan['project'], obstacle: Obstacle) => openDialog({
@@ -46,16 +46,16 @@ async function start({ project, goal }: BuildPlan, agreed: string | null) {
   await host.build(project.path, goal, agreed);
 }
 
-/** 보여 준 명령을 실행해도 된다고 했다. */
+/** 보여 준 명령을 실행해도 된다고 했음 */
 export const agree = (plan: BuildPlan) => void start(plan, plan.command).catch(report);
 
-/** 만든 파일이 있는 폴더를 열고 그 파일을 고른다. */
+/** 만든 파일이 있는 폴더를 열고 그 파일을 고름 */
 export function showResults({ results }: Pick<Job, 'results'>) {
   const dir = parentOf(results[0] ?? '');
   if (dir) go(activePane().id, folder(dir), results.filter((path) => parentOf(path) === dir));
 }
 
-/** 빌드를 시킬 때 보고 있던 것. 그동안 다른 일을 했는지 알아보는 데 쓴다. */
+/** 빌드를 시킬 때 보고 있던 것. 그동안 다른 일을 했는지 알아보는 데 씀 */
 export interface Since {
   pane: string;
   place: Place;
@@ -67,13 +67,13 @@ export const sinceNow = (): Since => ({ pane: activePane().id, place: placeOf(ac
 const isUntouched = ({ pane, place, picks }: Since) =>
   !useUi.getState().dialog && activePane().id === pane && samePlace(placeOf(activePane()), place) && pickCount() === picks;
 
-/** 빌드가 끝났다. 실패했으면 까닭을 보여 주고, 그동안 다른 일을 하지 않았으면 만든 파일을 바로 골라 준다. */
+/** 빌드가 끝났음. 실패했으면 까닭을, 그동안 다른 일을 하지 않았으면 만든 파일을 보여 줌 */
 export function onBuilt(job: Job, since: Since) {
   if (job.phase === 'cancelled') {
     notify('빌드를 그만두었습니다');
     return void host.dismissJob(job.id);
   }
-  // 몇 분씩 걸려서 다른 창에서 일하고 있기 쉽다. 작업 표시줄에서 알린다.
+  // 몇 분씩 걸려서 다른 창에서 일하고 있기 쉬움. 작업 표시줄에서 알림
   if (!document.hasFocus()) void appWindow.requestUserAttention(UserAttentionType.Informational).catch(() => {});
   if (job.failures.length) {
     if (!useUi.getState().dialog) openDialog({ kind: 'record', job: job.id });
@@ -84,7 +84,7 @@ export function onBuilt(job: Job, since: Since) {
 
 const PLAIN: BundleExtras = { git: false, secrets: false };
 
-/** 무엇이 들어가고 빠지는지 살펴본 다음 묻는다. 큰 프로젝트라 오래 걸리면 창부터 띄우고 기다린다. */
+/** 무엇이 들어가고 빠지는지 살펴본 다음 물음. 오래 걸리면 창부터 띄우고 기다림 */
 export async function planBundle(path: string, name: string) {
   const task = nextId();
   let waited = false;
@@ -99,7 +99,7 @@ export async function planBundle(path: string, name: string) {
   }, 200);
   try {
     const plan = await host.planBundle(task, path);
-    // 기다리다가 닫았으면 다시 띄우지 않는다.
+    // 기다리다가 닫았으면 다시 띄우지 않음
     if (!waited || isShown()) show(plan);
   } catch (error) {
     if (isShown()) closeDialog();

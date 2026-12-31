@@ -1,8 +1,7 @@
 /**
- * 찾기 칸에 적은 말을 읽는다. ‘여행 종류:사진 크기:>10MB’처럼 이름에 조건을 섞어 적는다.
- *
- * 조건도 글로 적혀 있어서, 메뉴에서 고른 것을 눈으로 보고 손으로 고치거나 지울 수 있고 그대로 저장할 수도 있다.
- * 원래 탐색기의 `kind:`, `size:`, `datemodified:`도 알아듣는다. 파일 이름에는 `:`를 쓸 수 없어 이름과 헷갈리지 않는다.
+ * 찾기 칸에 적은 말 읽기. ‘여행 종류:사진 크기:>10MB’처럼 이름에 조건을 섞어 적음
+ * 조건도 글이라서 손으로 고치고 지우고 그대로 저장할 수 있음
+ * 원래 탐색기의 `kind:`, `size:`, `datemodified:`도 알아들음. 파일 이름에는 `:`를 쓸 수 없어 헷갈리지 않음
  */
 
 import type { Asked, AskedKinds, Span } from '../bindings/core';
@@ -69,10 +68,10 @@ const ENGLISH: Record<string, string> = {
 };
 for (const [word, same] of Object.entries(ENGLISH)) DATES[word] = DATES[same]!;
 
-/** 띄어쓰기는 해도 되고 안 해도 된다. */
+/** 띄어쓰기는 해도 되고 안 해도 됨 */
 const bare = (text: string) => text.normalize('NFC').toLowerCase().replace(/\s+/g, '');
 
-/** `rest`의 맨 앞에 적힌 말. 띄어 적은 것까지 한 낱말로 읽고, 긴 것부터 맞춰 본다. */
+/** `rest`의 맨 앞에 적힌 말. 띄어 적은 것까지 한 낱말로 읽고, 긴 것부터 맞춰 봄 */
 function wordOf<T>(words: Record<string, T>, rest: string): { word: string; value: T } | null {
   for (const [word, value] of Object.entries(words).sort(([a], [b]) => b.length - a.length)) {
     const pattern = new RegExp(`^${word.replace(/ /g, ' ?')}(?=\\s|$)`, 'iu');
@@ -82,7 +81,7 @@ function wordOf<T>(words: Record<string, T>, rest: string): { word: string; valu
   return null;
 }
 
-/** 여러 번 적은 조건은 모두 맞아야 한다. */
+/** 여러 번 적은 조건은 모두 맞아야 함 */
 function both(a: Span | null, b: Span | null): Span | null {
   if (!a || !b) return a ?? b;
   const [from, to] = [[a.from, b.from], [a.to, b.to]].map((pair) => pair.filter((n) => n !== null));
@@ -105,7 +104,7 @@ function sizeOf(rest: string): { word: string; value: Span } | null {
   if (second !== undefined) return { word, value: { from, to: read(second, top) + 1 } };
   const value = sign === '>' ? { from: from + 1, to: null } : sign === '>=' ? { from, to: null }
     : sign === '<' ? { from: null, to: from } : sign === '<=' ? { from: null, to: from + 1 }
-    // 화면에 적힌 크기는 반올림한 것이라, 꼭 같은 것만 찾으면 거의 나오지 않는다.
+    // 화면에 적힌 크기는 반올림한 것이라, 꼭 같은 것만 찾으면 거의 나오지 않음
     : { from: Math.ceil(from - scale / 2), to: Math.floor(from + scale / 2) + 1 };
   return { word, value };
 }
@@ -125,7 +124,7 @@ function dateOf(rest: string, now: Date): { word: string; value: Span } | null {
   const span = ([y, m, d]: (string | undefined)[]): [number, number] | null => {
     const [mm, dd] = [Number(m ?? 1), Number(d ?? 1)];
     const first = day(Number(y), mm - 1, dd);
-    // 2월 30일처럼 없는 날은 다음 달로 넘어간다.
+    // 2월 30일처럼 없는 날은 다음 달로 넘어감
     if (first.getMonth() !== mm - 1 || first.getDate() !== dd) return null;
     const end = d !== undefined ? day(Number(y), mm - 1, dd + 1) : m !== undefined ? day(Number(y), mm, 1) : day(Number(y) + 1, 0, 1);
     return [first.getTime(), end.getTime()];
@@ -142,7 +141,7 @@ function dateOf(rest: string, now: Date): { word: string; value: Span } | null {
 const PLAIN = /^"[^"]*"?|^\S*/u;
 const unquoted = (text: string) => text.replaceAll('"', '').trim();
 
-/** 적은 말을 조건과 이름으로 나눈다. */
+/** 적은 말을 조건과 이름으로 나눔 */
 export function read(text: string, now = new Date()): Reading {
   const asked: Asked = { name: '', inside: '', kinds: null, size: null, modified: null };
   const tokens: Token[] = [];
@@ -158,7 +157,7 @@ export function read(text: string, now = new Date()): Reading {
     const gap = /^ */.exec(reading.slice(start))![0].length;
     const rest = reading.slice(start + gap);
     const known = key === 'kind' ? extsCalled(rest) : key === 'size' ? sizeOf(rest) : key === 'date' ? dateOf(rest, now) : null;
-    // 띄어 적은 것은 알아듣는 말일 때만 조건으로 본다. ‘종류: 여행’의 여행은 이름일 수 있다.
+    // 띄어 적은 것은 알아듣는 말일 때만 조건으로 봄. ‘종류: 여행’의 여행은 이름일 수 있음
     const word: string = known?.word ?? (gap ? '' : PLAIN.exec(rest)![0]);
     tokens.push({ key, value: word, from: found.index, to: word ? start + gap + word.length : start });
     const value = unquoted(word);
@@ -178,7 +177,7 @@ export function read(text: string, now = new Date()): Reading {
     tokens.push({ key: 'ext', value: found[0], from: found.index, to: found.index + found[0].length });
   }
   tokens.sort((a, b) => a.from - b.from);
-  // 종류와 확장자를 함께 적었으면 둘 다 맞아야 한다.
+  // 종류와 확장자를 함께 적었으면 둘 다 맞아야 함
   const called = kinds.flatMap((kind) => kind.exts);
   if (exts.length) asked.kinds = { folders: false, exts: kinds.length ? called.filter((ext) => exts.includes(ext)) : exts };
   else if (kinds.length) asked.kinds = { folders: kinds.some(({ folders }) => folders), exts: called };
@@ -196,7 +195,7 @@ function without(text: string, tokens: Token[]): string {
   return [...left, text.slice(at).trim()].filter(Boolean).join(' ');
 }
 
-/** 무엇이든 찾을 것이 적혀 있는지. ‘종류:’까지만 적은 것은 아직 아니다. */
+/** 무엇이든 찾을 것이 적혀 있는지. ‘종류:’까지만 적은 것은 아직 아님 */
 export const isAsking = ({ name, inside, kinds, size, modified }: Asked) => Boolean(name || inside || kinds || size || modified);
 
 export interface Item {
@@ -208,7 +207,7 @@ export interface Item {
 
 const holds = (span: Span | null, value: number) => !span || ((span.from === null || span.from <= value) && (span.to === null || value < span.to));
 
-/** 보고 있는 목록에서 거를 때. 문서 안의 글은 하위 폴더까지 찾을 때만 본다. */
+/** 보고 있는 목록에서 거를 때. 문서 안의 글은 하위 폴더까지 찾을 때만 봄 */
 export function fits({ name, kinds, size, modified }: Asked, item: Item): boolean {
   if (name && !matches(item.name, name)) return false;
   if (kinds && !(item.isDir ? kinds.folders : kinds.exts.includes(extOf(item.name)))) return false;
@@ -223,7 +222,7 @@ export function filterOf(query: string): Asked | null {
   return isAsking({ ...asked, inside: '' }) ? asked : null;
 }
 
-/** 이 조건을 `value`로 바꾸거나, `null`이면 뺀다. 나머지는 적은 그대로 둔다. */
+/** 이 조건을 `value`로 바꾸거나, `null`이면 뺌. 나머지는 적은 그대로 둠 */
 export function withCondition(text: string, key: Condition, value: string | null): string {
   const { tokens } = read(text);
   const left = without(text.normalize('NFC'), tokens.filter((token) => token.key === key));
@@ -233,7 +232,7 @@ export function withCondition(text: string, key: Condition, value: string | null
 /** 이 조건에 적힌 말 */
 export const conditionOf = ({ tokens }: Reading, key: Condition) => tokens.find((token) => token.key === key)?.value ?? null;
 
-/** 적은 말을 이름이 아니라 문서 안에서 찾게 하거나, 다시 이름으로 찾게 한다. */
+/** 적은 말을 이름이 아니라 문서 안에서 찾게 하거나, 다시 이름으로 찾게 함 */
 export function turnInside(text: string): string {
   const { asked, tokens } = read(text);
   const [whole, others] = [text.normalize('NFC'), tokens.filter((token) => token.key !== 'inside')];
@@ -242,7 +241,7 @@ export function turnInside(text: string): string {
   return [`${NAMES.inside}:${/\s/.test(asked.name) ? `"${asked.name}"` : asked.name}`, ...kept].join(' ');
 }
 
-/** 메뉴에서 고르는 조건. 첫 번째는 그 조건을 빼는 것이다. */
+/** 메뉴에서 고르는 조건. 첫 번째는 그 조건을 빼는 것 */
 export const CHOICES: Record<'kind' | 'size' | 'date', [label: string, value: string | null][]> = {
   kind: [
     ['모든 종류', null], ['문서', '문서'], ['사진', '사진'], ['동영상', '동영상'], ['음악', '음악'], ['압축 파일', '압축'], ['프로그램', '프로그램'], ['폴더', '폴더'],

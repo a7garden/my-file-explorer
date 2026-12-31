@@ -1,7 +1,8 @@
-//! 서버와 주고받는 일.
+//! 서버와 주고받는 일. 서버에는 휴지통이 없어 대부분 되돌릴 수 없음
 //!
-//! 디스크 사이에서 옮길 때와 같은 약속을 지킨다. 다 적은 뒤에야 제 이름을 갖고, 이미 있는 것은 묻지 않고 바꾸지 않으며,
-//! 옮길 때의 원본은 옮긴 것이 온전할 때만 지운다. 서버에는 휴지통이 없어서 서버에서 한 일은 대부분 되돌릴 수 없다.
+//! 디스크 사이에서 옮길 때와 같은 약속을 지킴
+//! - 다 적은 뒤에야 제 이름을 갖고, 이미 있는 것은 묻지 않고 바꾸지 않음
+//! - 옮길 때의 원본은 옮긴 것이 온전할 때만 지움
 
 use super::{
     engine::{Engine, Flow, Job},
@@ -28,7 +29,7 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
-/// 파일의 크기와 고친 때. 옮기는 동안 원본이 바뀌었는지 볼 때 쓴다.
+/// 파일의 크기와 고친 때. 옮기는 동안 원본이 바뀌었는지 볼 때 씀
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Mark {
     size: u64,
@@ -46,17 +47,17 @@ pub struct Going {
     aside: Option<PathBuf>,
     /// 주고받는 원본
     mark: Option<Mark>,
-    /// 받는 중인 파일을 끊기지 않고 다 받았거나, 원본과 견주어 보았다
+    /// 받는 중인 파일을 끊기지 않고 다 받았거나, 원본과 견주어 보았음
     is_sure: bool,
-    /// 서버가 스스로 복사하지 못한다
+    /// 서버가 스스로 복사하지 못함
     by_hand: bool,
     tries: u32,
 }
 
-/// 끊기는 바람에 서버에 남은 것. 다시 이어졌을 때 치운다.
+/// 끊기는 바람에 서버에 남은 것. 다시 이어졌을 때 치움
 pub struct Stray {
     path: PathBuf,
-    /// 여기로 돌려놓아야 하는 예전 파일. 없으면 쓰다 만 것이라 지운다
+    /// 여기로 돌려놓아야 하는 예전 파일. 없으면 쓰다 만 것이라 지움
     home: Option<PathBuf>,
 }
 
@@ -78,7 +79,7 @@ pub struct Tree {
     pub files: Vec<PathBuf>,
 }
 
-/// 내용을 읽으면서 진행 상황을 알린다. 그만두면 더 읽지 않는다.
+/// 내용을 읽으면서 진행 상황을 알림. 그만두면 더 읽지 않음
 struct Watched<'a> {
     file: BufReader<File>,
     tick: &'a mut (dyn FnMut(u64) -> bool + Send),
@@ -105,7 +106,7 @@ fn changed(path: &Path) -> AppError {
     AppError::new(ErrorCode::VerifyFailed, "옮기는 동안 원본이 바뀌어 그대로 두었습니다").at(path)
 }
 
-/// 링크면 그것이 가리키는 파일을 본다.
+/// 링크면 그것이 가리키는 파일을 봄
 fn near_mark(path: &Path) -> Result<Mark> {
     let meta = fs::metadata(path).at(path)?;
     Ok(Mark { size: meta.len(), modified: millis(meta.modified()) })
@@ -116,25 +117,25 @@ fn place(path: &Path) -> String {
     Spot::of(path).map(|spot| spot.path).unwrap_or_default()
 }
 
-/// 고친 때를 원본과 맞춘다. 알려 주지 않는 서버면 받은 때로 둔다.
+/// 고친 때를 원본과 맞춤. 알려 주지 않는 서버면 받은 때로 둠
 fn set_time(path: &Path, modified: i64) {
     if let Some(after) = u64::try_from(modified).ok().filter(|after| *after > 0) {
         let _ = platform::set_modified(path, UNIX_EPOCH + Duration::from_millis(after));
     }
 }
 
-/// 서버의 그 폴더 안에서 아직 다 되지 않은 파일의 이름. Nextcloud는 `.part`로 끝나는 이름을 받지 않고,
-/// `~….tmp`는 그 서버와 맞추는 다른 컴퓨터가 내려받지 않는다.
+/// 서버에서 아직 다 되지 않은 파일의 이름
+/// Nextcloud는 `.part`를 받지 않고, `~….tmp`는 그 서버와 맞추는 다른 컴퓨터가 내려받지 않음
 fn far_partial(to: &Path) -> PathBuf {
     partial_path(to.parent().unwrap_or(to)).with_extension("tmp")
 }
 
 impl Engine {
-    /// 서버에 한 가지를 시킨다. 끊겼는지는 적어 두고, 다시 접속하는 일은 `persist`가 맡는다.
+    /// 서버에 한 가지를 시킴. 끊겼는지만 적고, 다시 접속하는 일은 `persist`가 맡음
     fn far<T>(&self, path: &Path, work: impl FnOnce(&dyn Server, &str) -> Result<T>) -> Result<T> {
         let (server, place) = self.volumes().server(path)?;
         work(&*server, &place).map_err(|error| {
-            // 디스크에서 난 오류에는 이미 어디인지 적혀 있다.
+            // 디스크에서 난 오류에는 이미 어디인지 적혀 있음
             if error.path.is_some() {
                 error
             } else {
@@ -152,7 +153,7 @@ impl Engine {
 
     // ── 하나씩 ────────────────────────────────────────────────
 
-    /// 할 일 하나. 끊겼다가 다시 부르면 하던 데서 이어 한다.
+    /// 할 일 하나. 끊겼다가 다시 부르면 하던 데서 이어 함
     pub(super) fn far_node(
         &self,
         node: &Node,
@@ -181,7 +182,7 @@ impl Engine {
             NodeKind::Finish => {
                 let mark = if paths::is_remote(from) { self.far_mark(from) } else { near_mark(from) };
                 let trashed = match mark {
-                    // 끊기는 바람에 답을 듣지 못했을 뿐 이미 지웠다.
+                    // 끊기는 바람에 답을 듣지 못했을 뿐 이미 지웠음
                     Err(error) if error.code == ErrorCode::NotFound && again => None,
                     mark => {
                         let mark = mark?;
@@ -201,7 +202,7 @@ impl Engine {
         }
     }
 
-    /// 새로 만들었으면 그것을 돌려준다.
+    /// 새로 만들었으면 그것을 돌려줌
     fn far_dir(&self, to: &Path) -> Result<Option<Action>> {
         if !paths::is_remote(to) {
             if to.is_dir() {
@@ -217,20 +218,20 @@ impl Engine {
         })
     }
 
-    /// 서버 안에서 `from`을 `to` 자리에 놓는다. `replace`가 아니면 이미 있는 것을 건드리지 않는다.
+    /// 서버 안에서 `from`을 `to` 자리에 놓음. `replace`가 아니면 이미 있는 것을 건드리지 않음
     fn far_place(&self, from: &Path, to: &Path, replace: bool, again: bool, going: &mut Going) -> Result<()> {
         let target = place(to);
         self.far(from, |server, source| {
             match server.rename(source, &target) {
                 Err(error) if error.code == ErrorCode::AlreadyExists && replace && going.aside.is_none() => {}
-                // 끊기는 바람에 답만 듣지 못했고 이미 옮겨져 있다.
+                // 끊기는 바람에 답만 듣지 못했고 이미 옮겨져 있음
                 Err(error) if error.code == ErrorCode::NotFound && again && server.stat(&target).is_ok() => {
                     return self.drop_aside(server, going);
                 }
                 Err(error) => return Err(error),
                 Ok(()) => return self.drop_aside(server, going),
             }
-            // 예전 것은 새것이 자리를 잡을 때까지 옆에 둔다.
+            // 예전 것은 새것이 자리를 잡을 때까지 옆에 둠
             let aside = far_partial(to);
             let away = place(&aside);
             going.aside = Some(aside);
@@ -252,7 +253,7 @@ impl Engine {
         Ok(())
     }
 
-    /// 서버의 파일을 `path`에 받는다. 받던 것이 있으면 이어서 받는다.
+    /// 서버의 파일을 `path`에 받음. 받던 것이 있으면 이어서 받음
     fn fetch(&self, from: &Path, path: &Path, mark: Mark, tick: &mut dyn FnMut(u64) -> bool) -> Result<File> {
         let mut file = OpenOptions::new().create(true).truncate(false).write(true).open(path).at(path)?;
         let mut done = file.metadata().at(path)?.len();
@@ -277,14 +278,13 @@ impl Engine {
         if done == mark.size {
             Ok(file)
         } else {
-            // 이어 받아서 어긋났을 수 있으니 다음에는 처음부터 받는다.
+            // 이어 받아서 어긋났을 수 있으니 다음에는 처음부터 받음
             let _ = file.set_len(0);
             Err(not_whole(from))
         }
     }
 
-    /// 곧 원본을 지울 것이면, 이어 받은 것은 처음부터 끝까지 견주어 보고 다르면 새로 받는다.
-    /// 크기가 같아도 끊긴 동안 앞부분이 상했을 수 있다.
+    /// 곧 원본을 지울 것이면, 이어 받은 것은 끝까지 견주어 보고 다르면 새로 받음. 앞부분이 상했을 수 있음
     fn fetch_whole(
         &self,
         from: &Path,
@@ -309,7 +309,7 @@ impl Engine {
         Ok(file)
     }
 
-    /// 원본의 모습을 적어 둔다. 끊긴 사이에 바뀌었으면 하던 것을 버린다.
+    /// 원본의 모습을 적어 둠. 끊긴 사이에 바뀌었으면 하던 것을 버림
     fn begin_with(&self, now: Mark, going: &mut Going) -> bool {
         let is_same = going.mark.is_none_or(|before| before == now);
         going.mark = Some(now);
@@ -335,7 +335,7 @@ impl Engine {
         }
         let path = going.near.get_or_insert_with(|| partial_path(to.parent().unwrap_or(to))).clone();
         let file = self.fetch_whole(from, &path, mode, going, tick)?;
-        // 서버의 것을 지울 때는 전원이 꺼져도 남도록 디스크에 다 쓰게 한다.
+        // 서버의 것을 지울 때는 전원이 꺼져도 남도록 디스크에 다 쓰게 함
         if mode == Mode::Move {
             file.sync_all().at(&path)?;
         }
@@ -346,7 +346,7 @@ impl Engine {
         Ok(replaced)
     }
 
-    /// 이 컴퓨터의 `from`을 서버에 올린다.
+    /// 이 컴퓨터의 `from`을 서버에 올림
     fn upload(
         &self,
         from: &Path,
@@ -367,7 +367,7 @@ impl Engine {
                 _ => 0,
             };
             let mut put = |sent| {
-                // 처음부터 다시 올릴 때, 있는 파일에 덮어쓰지 못하게 해 둔 서버도 있다.
+                // 처음부터 다시 올릴 때, 있는 파일에 덮어쓰지 못하게 해 둔 서버도 있음
                 if has_begun && sent == 0 {
                     let _ = server.remove_file(place);
                 }
@@ -392,7 +392,7 @@ impl Engine {
             server.set_modified(place, mark.modified);
             Ok(sent > 0)
         })?;
-        // 곧 원본을 지울 것이면, 이어 올린 것은 처음부터 끝까지 견주어 보고 다르면 새로 올린다.
+        // 곧 원본을 지울 것이면, 이어 올린 것은 처음부터 끝까지 견주어 보고 다르면 새로 올림
         if mode == Mode::Move && is_resumed {
             match self.compare(from, &path, &mut |_| tick(mark.size + 1)) {
                 Err(error) if error.code == ErrorCode::VerifyFailed => {
@@ -408,7 +408,7 @@ impl Engine {
         Ok(())
     }
 
-    /// 서버에서 서버로 복사한다. 같은 서버가 스스로 할 수 있으면 맡기고, 아니면 이 컴퓨터를 거친다.
+    /// 서버에서 서버로 복사함. 같은 서버가 할 수 있으면 맡기고, 아니면 이 컴퓨터를 거침
     fn pass_over(
         &self,
         node: &Node,
@@ -424,7 +424,7 @@ impl Engine {
             let place = place(&path);
             let tick = RefCell::new(&mut *tick);
             let done = self.far(from, |server, source| {
-                // 처음이면 지은 이름이라 아무것도 없다.
+                // 처음이면 지은 이름이라 아무것도 없음
                 if let Some(Ok(size)) = (going.tries > 1).then(|| server.size(&place)) {
                     if size == mark.size && is_same {
                         return Ok(true);
@@ -451,7 +451,7 @@ impl Engine {
         let path = going.near.get_or_insert_with(|| partial_path(&std::env::temp_dir())).clone();
         drop(self.fetch_whole(from, &path, mode, going, &mut |done| tick(done / 2))?);
         set_time(&path, mark.modified);
-        // 올릴 때는 받아 둔 파일이 원본이 된다. 서버에 있는 원본의 모습은 다시 적어 둔다.
+        // 올릴 때는 받아 둔 파일이 원본이 됨. 서버에 있는 원본의 모습은 다시 적어 둠
         let near = near_mark(&path)?;
         going.mark = Some(near);
         let half = mark.size / 2;
@@ -462,7 +462,7 @@ impl Engine {
         Ok(())
     }
 
-    /// 그만두었거나 하지 못했을 때, 쓰다 만 것을 치우고 옆에 둔 것을 제자리에 돌려놓는다.
+    /// 그만두었거나 하지 못했을 때, 쓰다 만 것을 치우고 옆에 둔 것을 제자리에 돌려놓음
     pub(super) fn drop_going(&self, node: &Node, going: &mut Going) {
         going.near.take().iter().for_each(|path| transfer::throw(path));
         let aside = going.aside.take().map(|path| Stray { path, home: Some(node.to.clone()) });
@@ -471,7 +471,7 @@ impl Engine {
         self.sweep_far(&node.to);
     }
 
-    /// 끊기는 바람에 그 서버에 남겨 둔 것을 치운다. 아직 끊겨 있으면 다음을 기다린다.
+    /// 끊기는 바람에 그 서버에 남겨 둔 것을 치움. 아직 끊겨 있으면 다음을 기다림
     pub fn sweep_far(&self, on: &Path) {
         if self.strays().lock().is_empty() {
             return;
@@ -485,7 +485,7 @@ impl Engine {
         };
         let mut here = here.into_iter();
         while let Some(stray) = here.next() {
-            // 그사이에 같은 이름이 생겼으면 둘 다 남긴다. 어느 쪽이 필요한 것인지는 알 수 없다.
+            // 그사이에 같은 이름이 생겼으면 둘 다 남김. 어느 쪽이 필요한 것인지는 알 수 없음
             let done = self.far(&stray.path, |server, from| match &stray.home {
                 Some(home) => server.rename(from, &place(home)),
                 None => server.remove_file(from),
@@ -499,10 +499,10 @@ impl Engine {
 
     // ── 원본 지우기 ───────────────────────────────────────────
 
-    /// 옮긴 것이 원본과 같은지 처음부터 끝까지 읽어 본다.
+    /// 옮긴 것이 원본과 같은지 처음부터 끝까지 읽어 봄
     fn compare(&self, from: &Path, to: &Path, tick: &mut dyn FnMut(u64) -> bool) -> Result<()> {
         let mut held = None;
-        // 둘 다 서버에 있으면 하나를 받아서 견준다.
+        // 둘 다 서버에 있으면 하나를 받아서 견줌
         let (near, far) = match (paths::is_remote(from), paths::is_remote(to)) {
             (true, true) => {
                 let path = partial_path(&std::env::temp_dir());
@@ -540,7 +540,7 @@ impl Engine {
         }
     }
 
-    /// 다 옮긴 원본을 지운다. 이 컴퓨터의 것은 휴지통으로 보낸다. `mark`는 옮길 때의 모습이다.
+    /// 다 옮긴 원본을 지움. 이 컴퓨터의 것은 휴지통으로 보냄. `mark`는 옮길 때의 모습
     fn drop_source(&self, from: &Path, mark: Mark) -> Result<Option<Action>> {
         if !paths::is_remote(from) {
             if near_mark(from)? != mark {
@@ -551,7 +551,7 @@ impl Engine {
         match self.far_mark(from) {
             Ok(now) if now != mark => return Err(changed(from)),
             Ok(_) => {}
-            // 끊기는 바람에 답을 듣지 못했을 뿐 이미 지웠다.
+            // 끊기는 바람에 답을 듣지 못했을 뿐 이미 지웠음
             Err(error) if error.code == ErrorCode::NotFound => return Ok(None),
             Err(error) => return Err(error),
         }
@@ -559,7 +559,7 @@ impl Engine {
         Ok(None)
     }
 
-    /// 휴지통이 없는 디스크의 원본. 올린 것을 다시 읽어 보고 같을 때만 지운다.
+    /// 휴지통이 없는 디스크의 원본. 올린 것을 다시 읽어 보고 같을 때만 지움
     fn drop_for_good(&self, node: &Node, mark: Mark, tick: &mut dyn FnMut(u64) -> bool) -> Result<()> {
         self.compare(&node.from, &node.to, tick)?;
         if near_mark(&node.from)? != mark {
@@ -568,16 +568,16 @@ impl Engine {
         platform::remove_file(&node.from).at(&node.from)
     }
 
-    /// 원본을 지워도 되는 것만 고른다. 끊기는 동안 먼저 옮긴 것까지 상했을 수 있어서, 그럴 만한 것은 다시 본다.
+    /// 원본을 지워도 되는 것만 고름. 끊기는 동안 먼저 옮긴 것까지 상했을 수 있어 다시 봄
     pub(super) fn far_make_sure<'a>(&self, job: &Job, copied: &Copied<'a>) -> Result<Copied<'a>, Flow> {
         let was_pulled = job.interrupted.load(Ordering::Relaxed);
         let was_cut = job.was_cut.load(Ordering::Relaxed);
         let check = |node: &Node, mark: Mark, tick: &mut dyn FnMut(u64) -> bool| {
-            // 디스크가 빠졌으면 다 적었다고 한 것도 적히지 않았을 수 있다.
+            // 디스크가 빠졌으면 다 적었다고 한 것도 적히지 않았을 수 있음
             if was_pulled {
                 return self.compare(&node.from, &node.to, tick);
             }
-            // 서버가 다시 켜졌으면 방금 받은 것을 잃었을 수 있다.
+            // 서버가 다시 켜졌으면 방금 받은 것을 잃었을 수 있음
             let is_whole = !was_cut
                 || !paths::is_remote(&node.to)
                 || self.far(&node.to, |server, place| server.size(place))? == mark.size;
@@ -605,7 +605,7 @@ impl Engine {
         Ok(sure)
     }
 
-    /// 옮기기의 뒷일. `copied`는 모두 온전하므로 그 원본을 지운다.
+    /// 옮기기의 뒷일. `copied`는 모두 온전하므로 그 원본을 지움
     pub(super) fn far_finish(
         &self,
         job: &Job,
@@ -614,13 +614,13 @@ impl Engine {
         complete: bool,
         actions: &mut Vec<Action>,
     ) -> Result<(), Flow> {
-        // 폴더째 옮겼으면 휴지통에도 폴더째 넣는다. 그래야 휴지통에서 하나로 보인다.
+        // 폴더째 옮겼으면 휴지통에도 폴더째 넣음. 그래야 휴지통에서 하나로 보임
         let is_whole = complete
             && !paths::is_remote(&item.from)
             && item.nodes.iter().all(|node| matches!(node.kind, NodeKind::File | NodeKind::Dir))
             && is_all(&item.from, copied);
         if is_whole {
-            // 휴지통이 없거나 열려 있는 파일이 있으면 폴더째로는 보내지지 않는다. 그때는 파일마다 한다.
+            // 휴지통이 없거나 열려 있는 파일이 있으면 폴더째로는 보내지지 않음. 그때는 파일마다 함
             if let Ok(trashed) = transfer::trash(&item.from) {
                 actions.push(trashed);
                 return Ok(());
@@ -652,7 +652,7 @@ impl Engine {
         stopped.map_or(Ok(()), Err)
     }
 
-    /// 비어 있는 원본 폴더만 지운다. 남긴 파일이 있으면 폴더도 남는다.
+    /// 비어 있는 원본 폴더만 지움. 남긴 파일이 있으면 폴더도 남음
     pub(super) fn drop_dirs(&self, job: &Job, item: &Item) {
         for node in item.nodes.iter().rev().filter(|node| node.kind == NodeKind::Dir) {
             if paths::is_remote(&node.from) {
@@ -663,11 +663,11 @@ impl Engine {
         }
     }
 
-    /// 옮기다가 그만두었다. 원본이 모두 그대로 있으므로 만든 것만 치운다.
+    /// 옮기다가 그만두었음. 원본이 모두 그대로 있으므로 만든 것만 치움
     pub(super) fn far_roll_back(&self, copied: &Copied, new_dirs: &[&Node], log: &[Action]) {
         let files = copied.iter().map(|(node, _)| (*node, false));
         for (node, is_dir) in files.chain(new_dirs.iter().rev().map(|dir| (*dir, true))) {
-            // 서버에 있던 것을 바꾸었으면 예전 것이 없어서, 새것까지 지우면 아무것도 남지 않는다.
+            // 서버에 있던 것을 바꾸었으면 예전 것이 없어서, 새것까지 지우면 아무것도 남지 않음
             let done = match paths::is_remote(&node.to) {
                 false if is_dir => platform::remove_dir(&node.to).map_err(AppError::from),
                 false => platform::remove_file(&node.to).map_err(AppError::from),
@@ -675,7 +675,7 @@ impl Engine {
                 true if !node.replace => self.far(&node.to, |server, place| server.remove_file(place)),
                 true => Ok(()),
             };
-            // 끊긴 서버에 하나마다 접속해 보면 끝나지 않는다. 다 올라간 것이라 나중에 몰래 지우지도 않고 둔다.
+            // 끊긴 서버에 하나마다 접속해 보면 끝나지 않음. 다 올라간 것이라 나중에 지우지도 않음
             if is_gone(&done) {
                 break;
             }
@@ -688,7 +688,7 @@ impl Engine {
 
     // ── 지우기 ────────────────────────────────────────────────
 
-    /// 지울 것을 모두 적는다. 링크로 이어진 폴더에는 들어가지 않고 링크만 지운다.
+    /// 지울 것을 모두 적음. 링크로 이어진 폴더에는 들어가지 않고 링크만 지움
     pub(super) fn far_tree(&self, job: &Job, path: &Path) -> Result<Tree, Flow> {
         self.persist(job, || {
             if paths::is_root(path) {
@@ -716,7 +716,7 @@ impl Engine {
         })
     }
 
-    /// 지울 수 없는 것이 있어도 나머지는 계속 지우고, 첫 이유를 알린다.
+    /// 지울 수 없는 것이 있어도 나머지는 계속 지우고, 첫 이유를 알림
     pub(super) fn far_delete(&self, job: &Job, tree: &Tree, mut step: impl FnMut(bool)) -> Result<(), Flow> {
         let mut first_error = None;
         let mut remove = |path: &Path, is_dir: bool| {
@@ -727,7 +727,7 @@ impl Engine {
                 )
             });
             match done {
-                // 이미 없으면 지운 것과 같다.
+                // 이미 없으면 지운 것과 같음
                 Err(Flow::Failed(error)) if error.code != ErrorCode::NotFound => {
                     first_error.get_or_insert(error);
                     Ok(false)
@@ -755,7 +755,7 @@ impl Engine {
         })
     }
 
-    /// `dir`에서 비어 있는 이름. 디스크에도 서버에도 쓴다.
+    /// `dir`에서 비어 있는 이름. 디스크에도 서버에도 씀
     pub(super) fn free_in(&self, dir: &Path, name: &str, is_dir: bool) -> Result<PathBuf> {
         if !paths::is_remote(dir) {
             return Ok(paths::free_name(dir, name, is_dir, &|_| false));
@@ -765,7 +765,7 @@ impl Engine {
         Ok(paths::free_name(dir, name, is_dir, &|path| names.contains(&paths::file_name(path))))
     }
 
-    /// 옮겼던 것을 돌려놓을 자리를 본다. 다른 것이 생겼으면 그대로 두고, 폴더가 없어졌으면 다시 만든다.
+    /// 옮겼던 것을 돌려놓을 자리. 다른 것이 생겼으면 그대로 두고, 폴더가 없어졌으면 다시 만듦
     pub(super) fn far_make_way(&self, to: &Path) -> Result<()> {
         self.far(to, |server, place| match server.stat(place) {
             Ok(_) => Err(AppError::new(ErrorCode::AlreadyExists, "원래 자리에 같은 이름이 있습니다")),
@@ -787,7 +787,7 @@ impl Engine {
         ask(self.volumes(), path, |server, place| server.remove_dir(place))
     }
 
-    /// 작은 파일을 새로 만든다. 다 적은 뒤에야 제 이름을 갖는다.
+    /// 작은 파일을 새로 만듦. 다 적은 뒤에야 제 이름을 가짐
     pub(super) fn far_new_file(&self, dir: &Path, name: &str, content: &[u8]) -> Result<PathBuf> {
         let to = self.free_in(dir, name, false)?;
         let partial = far_partial(&to);
@@ -805,7 +805,7 @@ fn is_gone(done: &Result<()>) -> bool {
     done.as_ref().is_err_and(|error| error.code == ErrorCode::Disconnected)
 }
 
-/// 서버에 적은 것과 서버에서 옮겨 온 것은 되돌릴 수 없다. 받은 복사본은 버리기만 하면 된다.
+/// 서버에 적은 것과 서버에서 옮겨 온 것은 되돌릴 수 없음. 받은 복사본은 버리기만 하면 됨
 fn made(to: &Path, mode: Mode) -> Action {
     if mode == Mode::Copy && !paths::is_remote(to) {
         Action::Created(to.to_path_buf())
@@ -814,7 +814,7 @@ fn made(to: &Path, mode: Mode) -> Action {
     }
 }
 
-/// 거기에 지금 있는 것이 모두 옮긴 그대로인지. 건너뛴 것이나 그사이에 생긴 것이 하나라도 있으면 아니다.
+/// 거기에 지금 있는 것이 모두 옮긴 그대로인지. 건너뛴 것이나 새로 생긴 것이 있으면 아님
 fn is_all(top: &Path, copied: &Copied) -> bool {
     let marks: HashMap<&Path, Mark> = copied.iter().map(|(node, mark)| (node.from.as_path(), *mark)).collect();
     let mut pending = vec![top.to_path_buf()];

@@ -51,10 +51,7 @@ export function Button({ kind, icon: Icon, children, ...rest }: TextButtonProps)
   );
 }
 
-/**
- * 글자를 복사하는 버튼. 알림은 입력 창에 가려지므로, 복사했다는 것을 버튼에 잠깐 적는다.
- * `children`이 없으면 아이콘만 있는 버튼이다.
- */
+/** 글자를 복사하는 버튼. 알림은 입력 창에 가려져서 버튼에 잠깐 적음. `children`이 없으면 아이콘만 */
 export function CopyButton({ text, children }: { text: () => string | Promise<string>; children?: string }) {
   const [done, setDone] = useState(false);
   useEffect(() => {
@@ -83,7 +80,7 @@ export function CheckBox({ checked }: { checked: boolean | 'indeterminate' }) {
   );
 }
 
-/** 확인란 한 줄. 스페이스바로 켜고 끄며, Enter는 창의 주요 버튼을 누른 것이다. */
+/** 확인란 한 줄. 스페이스바로 켜고 끄며, Enter는 창의 주요 버튼을 누른 것 */
 export function CheckRow({ checked, onChange, label, hint }: CheckProps) {
   return (
     <button
@@ -103,7 +100,7 @@ export function CheckRow({ checked, onChange, label, hint }: CheckProps) {
   );
 }
 
-/** 자리가 모자라면 …로 줄이는 이름. 파일은 가운데를 줄여 확장자를 남긴다. */
+/** 자리가 모자라면 …로 줄이는 이름. 파일은 가운데를 줄여 확장자를 남김 */
 export function Name({ text, isDir = false }: { text: string; isDir?: boolean }) {
   if (isDir) return <span className="cut" data-tip={text}>{text}</span>;
   const [head, tail] = splitMiddle(text);
@@ -115,7 +112,7 @@ export function Name({ text, isDir = false }: { text: string; isDir?: boolean })
   );
 }
 
-/** 한 줄에 적는 위치. ‘문서 › 계약’도 되고 경로도 된다. 길면 앞쪽을 줄여 마지막 이름을 남긴다. */
+/** 한 줄에 적는 위치. ‘문서 › 계약’도 경로도 됨. 길면 앞쪽을 줄여 마지막 이름을 남김 */
 export const PathName = ({ text, tip = text }: { text: string; tip?: string }) =>
   <span className="path-name" data-tip={tip} data-tip-short={tip === text ? undefined : ''}><bdi dir="ltr">{text}</bdi></span>;
 
@@ -126,7 +123,7 @@ export function EntryName({ entry }: { entry: Pick<Entry, 'name' | 'isDir'> }) {
 
 type IconEntry = Pick<Entry, 'name' | 'isDir' | 'path'> & { modified?: number; isLink?: boolean };
 
-/** 종류를 나타내는 아이콘. 실행 파일과 바로 가기는 그 프로그램의 아이콘을 쓴다. */
+/** 종류를 나타내는 아이콘. 실행 파일과 바로 가기는 그 프로그램의 아이콘을 씀 */
 export function FileIcon({ entry, size = 16 }: { entry: IconEntry; size?: number }) {
   const [broken, setBroken] = useState(false);
   if (!broken && !entry.isDir && hasOwnIcon(entry.name) && core().onWindows && !onServer(entry.path)) {
@@ -140,7 +137,7 @@ export function FileIcon({ entry, size = 16 }: { entry: IconEntry; size?: number
 
 interface SegmentedProps<T extends string> {
   value: T;
-  /** `text`는 아이콘 아래에 함께 적는 말. 없으면 가리킬 때 `label`이 나온다. */
+  /** `text`는 아이콘 아래에 함께 적는 말. 없으면 가리킬 때 `label`이 나옴 */
   options: { value: T; label: string; icon?: LucideIcon; text?: string; disabled?: boolean }[];
   onChange: (value: T) => void;
   label: string;
@@ -167,7 +164,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, c
   );
 }
 
-export type Level = 'low' | 'full' | undefined;
+type Level = 'low' | 'full' | undefined;
 export const LEVELS = { low: '여유 적음', full: '공간 부족' };
 
 /** 사용률 80%부터 ‘여유 적음’, 90%부터 ‘공간 부족’ */
@@ -176,7 +173,7 @@ export function levelOf(disk: Pick<Disk, 'total' | 'free'>): Level {
   return used >= 0.9 ? 'full' : used >= 0.8 ? 'low' : undefined;
 }
 
-/** `on`이 1초 넘게 이어지면 참이다. 금방 끝나는 일에는 기다리라는 말을 보이지 않는다. */
+/** `on`이 1초 넘게 이어지면 참. 금방 끝나는 일에는 기다리라는 말을 보이지 않음 */
 export function useLate(on: boolean): boolean {
   const [late, setLate] = useState(false);
   useEffect(() => {
@@ -190,7 +187,7 @@ export function useLate(on: boolean): boolean {
   return on && late;
 }
 
-/** `since`부터 지난 초. `on`인 동안 1초마다 바뀐다. */
+/** `since`부터 지난 초. `on`인 동안 1초마다 바뀜 */
 export function useElapsed(since: number, on: boolean): number {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {

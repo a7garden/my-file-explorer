@@ -27,10 +27,10 @@ export const SORT_KEYS: [SortKey, string][] = [
   ['name', '이름'], ['modified', '수정한 날짜'], ['created', '만든 날짜'], ['kind', '종류'], ['size', '크기'],
 ];
 
-/** 이것으로 정렬할 때 흔히 바라는 방향. 날짜는 최근 것이, 크기는 큰 것이 먼저다. 탐색기도 그렇다. */
+/** 이것으로 정렬할 때 흔히 바라는 방향. 날짜는 최근 것, 크기는 큰 것이 먼저. 탐색기와 같음 */
 export const startsDescending = (sort: SortKey) => sort === 'modified' || sort === 'created' || sort === 'size';
 
-/** 무엇이 먼저 나오는지. ‘오름차순’은 날짜에서 어느 쪽인지 헷갈린다. */
+/** 무엇이 먼저 나오는지. ‘오름차순’은 날짜에서 어느 쪽인지 헷갈림 */
 export function directionOf(sort: SortKey, descending: boolean): string {
   switch (sort) {
     case 'modified':

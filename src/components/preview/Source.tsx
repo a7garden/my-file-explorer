@@ -14,7 +14,7 @@ import { placeIn, useAsViewer } from '../../state/preview';
 import { EncodingFact, Fact, Facts } from './Facts';
 import type { ViewerProps } from './viewer';
 
-/** 색을 늘리지 않고 굵기와 회색의 짙고 옅음으로만 가른다. */
+/** 색을 늘리지 않고 굵기와 회색의 짙고 옅음으로만 가름 */
 export const CODE_STYLE = HighlightStyle.define([
   { tag: [tags.comment, tags.docComment, tags.meta, tags.processingInstruction], class: 'code-quiet' },
   { tag: [tags.string, tags.regexp, tags.attributeValue, tags.url, tags.link], class: 'code-soft' },
@@ -44,7 +44,7 @@ const hitsField = StateField.define<Hits>({
 const FOUND = Decoration.mark({ class: 'hit' });
 const FOUND_NOW = Decoration.mark({ class: 'hit hit-now' });
 
-/** 많이 찾아도 느려지지 않게 화면에 있는 것만 칠한다. */
+/** 많이 찾아도 느려지지 않게 화면에 있는 것만 칠함 */
 const paintHits = ViewPlugin.fromClass(class {
   painted: DecorationSet;
   constructor(view: EditorView) {
@@ -67,13 +67,13 @@ const paintHits = ViewPlugin.fromClass(class {
 
 // ── 읽기 ──────────────────────────────────────────────────────
 
-/** 찾거나 모두 고를 때 끝까지 읽는 한도. 이보다 큰 글은 여기까지만 찾는다. */
+/** 찾거나 모두 고를 때 끝까지 읽는 한도. 이보다 큰 글은 여기까지만 찾음 */
 const MOST = 200 * 1024 * 1024;
 const SIZES = [10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32];
-/** 글자 크기는 다음에 볼 때도 그대로다. */
+/** 글자 크기는 다음에 볼 때도 그대로 */
 let size = 13;
 
-/** 파일에 적힌 글자 그대로. 줄 번호를 함께 보이고, 큰 파일은 스크롤하는 만큼 이어서 읽는다. */
+/** 파일에 적힌 글자 그대로. 줄 번호를 함께 보이고, 큰 파일은 스크롤하는 만큼 이어서 읽음 */
 export function Source({ entry, on, onReady, onTrouble }: ViewerProps) {
   const { path, name } = entry;
   const [place] = useState(() => placeIn<{ encoding: Encoding; wraps: boolean; top: number }>(path));
@@ -82,13 +82,13 @@ export function Source({ entry, on, onReady, onTrouble }: ViewerProps) {
   const [wanted, setWanted] = useState(place.encoding ?? null);
   const [wraps, setWraps] = useState(place.wraps ?? isProse(name));
   const [parts] = useState({ wrap: new Compartment(), language: new Compartment() });
-  /** 어디까지 읽었는지. 끝까지 읽었으면 `next`가 없다. */
+  /** 어디까지 읽었는지. 끝까지 읽었으면 `next`가 없음 */
   const [read, setRead] = useState<{ encoding: Encoding; next: number | null } | null>(null);
   const reading = useRef<{ next: number | null; encoding: Encoding; busy: Promise<void> | null }>(null);
   const callbacks = useRef({ onReady, onTrouble });
   callbacks.current = { onReady, onTrouble };
 
-  /** 다음 부분을 이어 붙인다. 이미 읽는 중이면 그것을 기다린다. */
+  /** 다음 부분을 이어 붙임. 이미 읽는 중이면 그것을 기다림 */
   const more = () => {
     const now = reading.current;
     if (!now || now.next === null) return Promise.resolve();
@@ -125,11 +125,11 @@ export function Source({ entry, on, onReady, onTrouble }: ViewerProps) {
           parts.wrap.of(wraps ? EditorView.lineWrapping : []), parts.language.of([]),
         ],
       });
-      // 보던 줄이 다음 부분에 있으면 거기까지 이어서 읽는다.
+      // 보던 줄이 다음 부분에 있으면 거기까지 이어서 읽음
       const top = place.top ?? 0;
       editor.current?.destroy();
       const view = (editor.current = new EditorView({ state, parent: box.current! }));
-      // 처음 그리기 전에 줄의 높이를 재게 한다. 그러지 않으면 첫 장면에서 줄 번호가 글과 어긋난다.
+      // 처음 그리기 전에 줄의 높이를 재게 함. 그러지 않으면 첫 장면에서 줄 번호가 글과 어긋남
       view.lineBlockAtHeight(0);
       setRead({ encoding: part.encoding, next: part.next });
       while (live && now.next !== null && view.state.doc.length < top) await more();
@@ -174,7 +174,7 @@ export function Source({ entry, on, onReady, onTrouble }: ViewerProps) {
     view.dispatch({ effects: [setHits.of(hits), ...(hit ? [EditorView.scrollIntoView(hit.from, { y: 'center' })] : [])] });
   };
 
-  /** 찾던 것이 바뀌면 앞의 것을 멈춘다. */
+  /** 찾던 것이 바뀌면 앞의 것을 멈춤 */
   const search = useRef({ stopped: false });
   const find = async (view: EditorView, text: string, found: (hits: { count: number; at: number }) => void) => {
     const run = (search.current = { stopped: false });
@@ -186,7 +186,7 @@ export function Source({ entry, on, onReady, onTrouble }: ViewerProps) {
       const { doc } = view.state;
       let at = line > doc.lines ? doc.length : doc.line(line).from;
       let begun = performance.now();
-      // 이어서 읽을 것이 있으면 마지막 줄은 빈 줄이고, 다음 부분이 거기에 붙는다.
+      // 이어서 읽을 것이 있으면 마지막 줄은 빈 줄이고, 다음 부분이 거기에 붙음
       for (const letters of doc.iterLines(line, doc.lines + (isMore() ? 0 : 1))) {
         const folded = fold(letters);
         const hits = words.flatMap((word) => occurrences(folded, word).map((from) => ({ from: at + from, to: at + from + word.length })));
@@ -194,7 +194,7 @@ export function Source({ entry, on, onReady, onTrouble }: ViewerProps) {
         for (const hit of hits) list.push(hit);
         at += letters.length + 1;
         line += 1;
-        // 화면이 멈추지 않게 나누어 찾는다.
+        // 화면이 멈추지 않게 나누어 찾음
         if (line % 2000 === 0 && performance.now() - begun > 12) {
           await new Promise((done) => setTimeout(done));
           if (run.stopped) return;
@@ -250,7 +250,7 @@ export function Source({ entry, on, onReady, onTrouble }: ViewerProps) {
   return (
     <>
       <Facts>
-        {/* 글자를 읽고 나면 한꺼번에 나온다. 하나씩 나오면 먼저 나온 것이 옆으로 밀린다. */}
+        {/* 글자를 읽고 나면 한꺼번에 나옴. 하나씩 나오면 먼저 나온 것이 옆으로 밀림 */}
         {read && (
           <>
             <EncodingFact value={read.encoding} onChange={(encoding) => setWanted((place.encoding = encoding))} />

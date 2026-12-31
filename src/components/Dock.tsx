@@ -25,17 +25,17 @@ import { useOutside } from './useOutside';
 
 const isOver = (job: Job) => job.phase === 'done' || job.phase === 'cancelled';
 
-/** 이 창에서 시작한 일. 문제없이 끝난 것은 알림으로 대신한다. 빌드는 끝날 때 자리를 비우기 쉬워서 볼 때까지 남긴다. */
+/** 이 창에서 시작한 일. 잘 끝난 것은 알림으로 대신하고, 빌드는 자리를 비우기 쉬워 볼 때까지 남김 */
 const isShown = (job: Job) => !isOver(job) || job.failures.length > 0 || (job.build !== null && job.phase === 'done');
 const useJobs = () => useCore(useShallow((state) => state.jobs.filter((job) => job.window === state.window && isShown(job))));
 
-/** 고른 것에 할 일을 아래에 늘어놓을 화면. 휴지통에서는 되살리거나 지우는 것뿐이고 두 번 눌러 열 수도 없어서, 하나만 골라도 나온다. */
+/** 고른 것에 할 일을 아래에 늘어놓을 화면. 휴지통에서는 두 번 눌러 열 수 없어 하나만 골라도 나옴 */
 const useMany = () =>
   useTabs((state) => {
     const pane = state.tabs.length ? activePane(state) : null;
     if (!pane) return null;
     const kind = listKind(pane);
-    // 정리하는 화면에서 고른 것은 바뀔 이름이나 지울 것이라, 파일을 옮기고 지우는 버튼을 두지 않는다.
+    // 정리하는 화면에서 고른 것은 바뀔 이름이나 지울 것이라 파일을 옮기는 버튼을 두지 않음
     return !['home', 'network'].includes(kind) && !isWorking(pane) && pane.selected.size > (kind === 'trash' ? 0 : 1) ? pane : null;
   });
 
@@ -50,13 +50,13 @@ export function useDockRoom(): number {
 }
 
 /**
- * 크게 미리 보는 중에 그 형식의 도구막대가 들어올 자리와, 맨 아래에 있는 것을 가리지 않게 띄우는 높이.
- * `foot`은 미리보기의 뒤에 있는 화면의 것이다. `slide`는 그 막대가 들고 날 때 위에 떠 있는 것들을 비켜 세운다.
+ * 크게 미리 볼 때 도구막대가 들어올 자리와, 맨 아래의 것을 가리지 않게 띄우는 높이
+ * `foot`은 미리보기 뒤에 있는 화면의 것. `slide`는 막대가 들고 날 때 위에 뜬 것들을 비켜 세움
  */
 export const useDockSlot = create<{ element: HTMLElement | null; lift: number; foot: number; slide: Slide | null }>()(() => ({ element: null, lift: 0, foot: 0, slide: null }));
 const setSlot = (element: HTMLElement | null) => useDockSlot.setState({ element });
 
-/** 시트 탭이나 발표자 노트처럼 맨 아래에 붙은 것이 있는 동안, 막대를 그 높이(`by`)만큼 띄운다. */
+/** 시트 탭이나 발표자 노트처럼 맨 아래에 붙은 것이 있는 동안 막대를 그 높이(`by`)만큼 띄움 */
 export function useLift(by: number, under: 'lift' | 'foot' = 'lift') {
   useEffect(() => {
     if (!by) return;
@@ -71,10 +71,10 @@ export function Dock() {
   const previewing = useTabs((state) => previewed(state) !== null);
   const holds = useCore((state) => state.shelf.length > 0);
   const lift = useDockSlot((state) => (previewing ? state.lift : state.foot));
-  // 끄는 동안에는 버튼을 누를 수 없으므로 담을 자리가 대신 나온다.
+  // 끄는 동안에는 버튼을 누를 수 없으므로 담을 자리가 대신 나옴
   const dragging = useDrag(({ payload, outside }) => payload?.kind === 'files' && !payload.shelf && !outside && !isPackedIn(payload.paths));
   const through = useDrag(({ payload }) => payload !== null);
-  // 아래에 새 막대가 나오면 위에 있던 것들이 자리를 비켜 올라간다.
+  // 아래에 새 막대가 나오면 위에 있던 것들이 자리를 비켜 올라감
   const dock = useRef<HTMLDivElement>(null);
   const slide = useSlide(dock, '.pill, .toast', 'y', [jobs.length > 0, previewing, dragging, holds, many !== null].join());
   useLayoutEffect(() => useDockSlot.setState({ slide }), []);
@@ -96,7 +96,7 @@ function Jobs({ jobs }: { jobs: Job[] }) {
   const spread = open && rest.length > 0;
   const box = useLeave<HTMLDivElement>();
   useOutside(box, () => spread && useUi.setState({ jobsOpen: false }));
-  // 다 끝나 막대가 사라졌으면, 다음 일은 접힌 채로 시작한다.
+  // 다 끝나 막대가 사라졌으면, 다음 일은 접힌 채로 시작함
   useEffect(() => () => useUi.setState({ jobsOpen: false }), []);
   return (
     <div ref={box} className="pill jobs" role="status">
@@ -108,7 +108,7 @@ function Jobs({ jobs }: { jobs: Job[] }) {
 
 interface LineProps {
   job: Job;
-  /** 접혀 있는 나머지 작업 수. 음수면 펼쳐져 있다는 뜻이다. */
+  /** 접혀 있는 나머지 작업 수. 음수면 펼쳐져 있다는 뜻 */
   more: number;
 }
 
@@ -160,7 +160,7 @@ function FileLine({ job, more }: LineProps) {
   );
 }
 
-/** 만든 파일이 있는 폴더를 보고 있으면 이만큼 뒤에 알림을 거둔다. */
+/** 만든 파일이 있는 폴더를 보고 있으면 이만큼 뒤에 알림을 거둠 */
 const SEEN = 6000;
 
 const watchFocus = (tell: () => void) => {
@@ -170,7 +170,7 @@ const watchFocus = (tell: () => void) => {
   };
 };
 
-/** 빌드 하나. 얼마나 남았는지는 빌드 도구도 모르므로, 지난 시간과 방금 적은 줄을 보여 준다. */
+/** 빌드 하나. 얼마나 남았는지는 빌드 도구도 모르므로, 지난 시간과 방금 적은 줄을 보여 줌 */
 function BuildLine({ job, build: { goal, since, line, caution }, more }: LineProps & { build: BuildProgress }) {
   const over = isOver(job);
   const failed = job.failures.length > 0;
@@ -179,7 +179,7 @@ function BuildLine({ job, build: { goal, since, line, caution }, more }: LinePro
   const dir = parentOf(job.results[0] ?? '');
   const isInView = useTabs((state) => dir !== null && state.tabs.length > 0 && isListed(activePane(state), dir));
   const isAtHand = useSyncExternalStore(watchFocus, () => document.hasFocus());
-  // 만든 파일을 보고 있으면 더 알릴 것이 없다. 쓰기 전에 알아야 하는 것이 있으면 읽고 닫을 때까지 둔다.
+  // 만든 파일을 보고 있으면 더 알리지 않음. 쓰기 전에 알아야 할 것이 있으면 닫을 때까지 둠
   const seen = over && isInView && isAtHand && caution === null;
   useEffect(() => {
     if (!seen) return;
@@ -215,7 +215,7 @@ function BuildLine({ job, build: { goal, since, line, caution }, more }: LinePro
   );
 }
 
-/** 여러 개를 고르면 나오는 버튼들. 개수와 크기는 맨 아래 줄에 있다. */
+/** 여러 개를 고르면 나오는 버튼들. 개수와 크기는 맨 아래 줄에 있음 */
 function Tools({ pane }: { pane: Pane }) {
   const paths = [...pane.selected];
   const connection = useCore((state) => connectionOf(state, paths[0]!));

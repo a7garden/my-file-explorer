@@ -1,7 +1,5 @@
-//! tar와, 파일 하나만 누르는 gz, bz2, xz.
-//!
-//! tar는 파일마다 앞머리를 붙여 이어 놓은 것이라 목록이 따로 없다. 그대로 둔 tar는 앞머리만 건너뛰며 읽지만, 눌러 둔 것은
-//! 끝까지 풀어 보아야 무엇이 들었는지 안다. gz와 bz2, xz는 이름도 없이 내용만 눌러 둔 것이라, 안에 tar가 들었는지는 풀어서 본다.
+//! tar와, 파일 하나만 누르는 gz, bz2, xz
+//! tar에는 목록이 따로 없음. 눌러 둔 것은 끝까지 풀어야 무엇이 들었는지 알 수 있음
 
 use super::{
     formats::{memory, Listed, Trouble},
@@ -18,7 +16,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-/// tar는 무엇이든 이만큼씩 적는다.
+/// tar는 무엇이든 이만큼씩 적음
 const BLOCK: usize = 512;
 /// 한 번에 읽는 양
 const CHUNK: usize = 256 << 10;
@@ -46,9 +44,9 @@ impl Press {
     }
 }
 
-/// 여러 번 나누어 눌러 이어 붙인 gz와 bz2. 라이브러리는 뒤에 다른 것이 붙어 있으면 손상된 것으로 친다. 테이프에 맞추느라
-/// 빈 자리를 채워 둔 것이 있어서, 이어지는 것이 없으면 거기서 끝난 것으로 본다.
-#[allow(clippy::large_enum_variant)] // 압축 파일 하나에 하나만 만들어, 크기가 서로 달라도 괜찮다.
+/// 여러 번 나누어 눌러 이어 붙인 gz와 bz2
+/// 끝을 빈 자리로 채워 둔 것도 있어, 이어지는 것이 없으면 거기서 끝난 것으로 봄
+#[allow(clippy::large_enum_variant)] // 압축 파일 하나에 하나만 만들어, 크기가 서로 달라도 괜찮음
 enum Members<R> {
     Gz(flate2::bufread::GzDecoder<R>),
     Bz2(bzip2::bufread::BzDecoder<R>),
@@ -111,8 +109,8 @@ fn pressed<'a>(source: impl Read + 'a, press: Press) -> Box<dyn Read + 'a> {
     }
 }
 
-/// 자리가 다 차거나 끝날 때까지 읽는다.
-fn fill(source: &mut dyn Read, out: &mut [u8]) -> io::Result<usize> {
+/// 자리가 다 차거나 끝날 때까지 읽음. 덜 찼으면 끝까지 읽은 것
+pub fn fill(source: &mut dyn Read, out: &mut [u8]) -> io::Result<usize> {
     let mut filled = 0;
     while filled < out.len() {
         match source.read(&mut out[filled..]) {
@@ -125,22 +123,22 @@ fn fill(source: &mut dyn Read, out: &mut [u8]) -> io::Result<usize> {
     Ok(filled)
 }
 
-/// `source`에 tar가 들었는지. 이름은 처음부터 망가졌거나 비어 있어서 알 수 없을 때만 본다.
+/// `source`에 tar가 들었는지. 이름은 내용으로 알 수 없을 때만 봄
 pub fn holds_tar(source: &mut Joined, press: Press, name: &str) -> io::Result<bool> {
     source.seek(SeekFrom::Start(0))?;
     let mut head = [0; BLOCK];
     match fill(&mut *pressed(&mut *source, press), &mut head) {
         Ok(BLOCK) if is_header(&head) => Ok(true),
-        // 비어 있는 tar에는 빈 칸만 있다.
+        // 비어 있는 tar에는 빈 칸만 있음
         Ok(read) if head == [0; BLOCK] => Ok(names::is_tar(name) && (read > 0 || press != Press::Plain)),
         Ok(_) => Ok(false),
-        // 디스크에서 읽지 못한 것은 tar인지와 상관없다.
+        // 디스크에서 읽지 못한 것은 tar인지와 상관없음
         Err(error) if error.raw_os_error().is_some() => Err(error),
         Err(_) => Ok(names::is_tar(name)),
     }
 }
 
-/// 앞머리에는 글자를 모두 더한 값이 적혀 있다. 부호를 붙여 더하던 옛 프로그램도 있다.
+/// 앞머리에는 글자를 모두 더한 값이 적혀 있음. 부호를 붙여 더하던 옛 프로그램도 있음
 fn is_header(head: &[u8; BLOCK]) -> bool {
     let bytes = || head.iter().enumerate().map(|(at, byte)| if (148..156).contains(&at) { b' ' } else { *byte });
     let Some(sum) = number(&head[148..156]) else { return false };
@@ -148,7 +146,7 @@ fn is_header(head: &[u8; BLOCK]) -> bool {
     bytes().map(u64::from).sum::<u64>() == sum || i64::try_from(sum) == Ok(signed)
 }
 
-/// 여덟 가지 숫자로 적은 값. 거기에 다 들어가지 않는 큰 값은 바이트 그대로 적는다.
+/// 여덟 가지 숫자로 적은 값. 거기에 다 들어가지 않는 큰 값은 바이트 그대로 적음
 fn number(field: &[u8]) -> Option<u64> {
     if field[0] & 0x80 != 0 {
         let first = u64::from(field[0] & 0x7F);
@@ -179,7 +177,7 @@ struct Marks {
 }
 
 impl Marks {
-    /// `길이 이름=값`을 한 줄에 하나씩 적어 둔다. 길이에는 줄 전체가 들어간다.
+    /// `길이 이름=값`을 한 줄에 하나씩 적어 둠. 길이에는 줄 전체가 들어감
     fn read(&mut self, mut data: &[u8]) {
         while let Some(space) = data.iter().position(|byte| *byte == b' ') {
             let length = std::str::from_utf8(&data[..space]).ok().and_then(|length| length.parse::<usize>().ok());
@@ -208,7 +206,7 @@ fn since_1970(text: &str) -> Option<SystemTime> {
     SystemTime::UNIX_EPOCH.checked_add(Duration::new(seconds.parse().ok()?, nanos))
 }
 
-/// 앞머리에서 읽은 것 하나. 이름은 글자표를 정한 다음에 읽는다.
+/// 앞머리에서 읽은 것 하나. 이름은 글자표를 정한 다음에 읽음
 struct Head {
     name: Vec<u8>,
     says_utf8: bool,
@@ -220,7 +218,7 @@ enum Source {
     Pressed(Box<dyn Read>),
 }
 
-/// tar를 앞에서부터 하나씩 읽는다. 목록을 만들 때와 풀 때 똑같이 세어야, 몇 번째 것인지로 찾을 수 있다.
+/// tar를 앞에서부터 하나씩 읽음. 목록을 만들 때와 풀 때 세는 차례가 같아야 함
 struct Walk<'a> {
     source: Source,
     quit: &'a dyn Fn() -> bool,
@@ -259,7 +257,7 @@ impl<'a> Walk<'a> {
         fill(source, &mut self.buffer[..most]).map_err(|error| Trouble::io(&error))
     }
 
-    /// 다음 칸. 다 읽었으면 `None`이다.
+    /// 다음 칸. 다 읽었으면 `None`
     fn block(&mut self) -> Result<Option<[u8; BLOCK]>, Trouble> {
         self.check()?;
         match self.fill(BLOCK)? {
@@ -270,7 +268,7 @@ impl<'a> Walk<'a> {
     }
 
     fn enter(&mut self, size: u64) -> Result<(), Trouble> {
-        /// 이보다 큰 파일은 없다. 더하다가 넘치지 않게 여기서 막는다
+        /// 이보다 큰 파일은 없음. 더하다가 넘치지 않게 여기서 막음
         const MOST: u64 = 1 << 62;
         if size > MOST {
             return Err(Trouble::Damaged);
@@ -279,7 +277,7 @@ impl<'a> Walk<'a> {
         Ok(())
     }
 
-    /// 지금 것의 내용을 `out`에 넘긴다.
+    /// 지금 것의 내용을 `out`에 넘김
     fn body(&mut self, out: &mut dyn FnMut(&[u8]) -> io::Result<()>) -> Result<(), Trouble> {
         while self.left > 0 {
             self.check()?;
@@ -294,7 +292,7 @@ impl<'a> Walk<'a> {
         Ok(())
     }
 
-    /// 지금 것의 남은 데를 지나간다.
+    /// 지금 것의 남은 데를 지나감
     fn leave(&mut self) -> Result<(), Trouble> {
         if let Source::Plain(source) = &mut self.source {
             let (size, at) = (source.size(), source.stream_position().map_err(|error| Trouble::io(&error))?);
@@ -302,7 +300,7 @@ impl<'a> Walk<'a> {
             if end > size {
                 return Err(Trouble::Damaged);
             }
-            // 맨 끝에는 자리를 채우지 않은 것도 있다.
+            // 맨 끝에는 자리를 채우지 않은 것도 있음
             let next = end.saturating_add(self.pad).min(size);
             source.seek(SeekFrom::Start(next)).map_err(|error| Trouble::io(&error))?;
         } else {
@@ -315,7 +313,7 @@ impl<'a> Walk<'a> {
 
     /// 다음 것의 앞에 따로 적힌 글
     fn note(&mut self, size: u64) -> Result<Vec<u8>, Trouble> {
-        /// 이름 하나를 적는 데 이보다 많이 쓰지는 않는다
+        /// 이름 하나를 적는 데 이보다 많이 쓰지는 않음
         const MOST: u64 = 16 << 20;
         if size > MOST {
             return Err(Trouble::Damaged);
@@ -330,13 +328,13 @@ impl<'a> Walk<'a> {
         Ok(note)
     }
 
-    /// 다음 것. 앞의 것을 다 읽지 않았으면 지나간다.
+    /// 다음 것. 앞의 것을 다 읽지 않았으면 지나감
     fn next(&mut self) -> Result<Option<Head>, Trouble> {
         self.leave()?;
         let (mut marks, mut is_marked, mut long) = (Marks::default(), false, None);
         loop {
             let Some(head) = self.block()? else { return Ok(None) };
-            // 끝에는 빈 칸을 적어 둔다.
+            // 끝에는 빈 칸을 적어 둠
             if head == [0; BLOCK] {
                 self.is_over = true;
                 return Ok(None);
@@ -377,20 +375,20 @@ impl<'a> Walk<'a> {
             goes_on = self.block()?.ok_or(Trouble::Damaged)?[504] != 0;
         }
         let size = marks.size.or(self.all.size).unwrap_or(size);
-        // 다른 파일을 가리키는 것과 폴더, 장치에는 내용이 없는데도 크기를 적어 두는 프로그램이 있다.
+        // 링크, 폴더, 장치에도 크기를 적어 두는 프로그램이 있음
         let is_bare = matches!(kind, b'2'..=b'6') || kind == b'1' && !is_marked;
         self.enter(if is_bare { 0 } else { size })?;
         let says_utf8 = marks.path.is_some() && !marks.is_raw;
         let name = marks.path.or(long).or_else(|| self.all.path.clone()).unwrap_or_else(|| {
             let (name, above) = (text(&head[..100]), text(&head[345..500]));
-            // GNU의 옛 형식은 이 자리에 다른 것을 적는다.
+            // GNU의 옛 형식은 이 자리에 다른 것을 적음
             if head[257..263] == *b"ustar\0" && !above.is_empty() {
                 [above, b"/", name].concat()
             } else {
                 name.to_vec()
             }
         });
-        // 옛 형식에는 폴더라는 표시가 없다.
+        // 옛 형식에는 폴더라는 표시가 없음
         let is_dir = matches!(kind, b'5' | b'D') || matches!(kind, 0 | b'0') && name.ends_with(b"/");
         let seconds = number(&head[136..148]).map(Duration::from_secs);
         let listed = Listed {
@@ -411,7 +409,7 @@ impl<'a> Walk<'a> {
         Ok(Head { name, says_utf8, listed })
     }
 
-    /// 끝까지 읽어 본다. 눌러 둔 것은 다 풀어 보아야 온전한지 안다.
+    /// 끝까지 읽어 봄. 눌러 둔 것은 다 풀어야 온전한지 알 수 있음
     fn finish(&mut self) -> Result<(), Trouble> {
         if let Source::Pressed(_) = self.source {
             while self.fill(CHUNK)? > 0 {
@@ -423,7 +421,7 @@ impl<'a> Walk<'a> {
 }
 
 pub fn list(path: &Path, press: Press, quit: &dyn Fn() -> bool) -> Result<Vec<Listed>, Trouble> {
-    /// 목록을 담는 데 쓸 메모리. 작게 눌러 둔 것이 끝없이 많은 항목으로 풀리기도 한다
+    /// 목록을 담는 데 쓸 메모리. 작게 눌러 둔 것이 끝없이 많은 항목으로 풀리기도 함
     const MOST: usize = 512 << 20;
     let source = Joined::open(path)?;
     let may_lack = source.may_lack();
@@ -439,7 +437,7 @@ pub fn list(path: &Path, press: Press, quit: &dyn Fn() -> bool) -> Result<Vec<Li
                 }
                 heads.push(head);
             }
-            // 끝이라는 표시를 적지 않는 프로그램도 있지만, 나눈 것이면 뒤의 조각이 없는 것이다.
+            // 끝이라는 표시를 적지 않는 프로그램도 있지만, 나눈 것이면 뒤의 조각이 없는 것
             Ok(None) if may_lack && !walk.is_over => break Some(Trouble::Damaged),
             Ok(None) => {
                 is_cut = false;
@@ -450,7 +448,7 @@ pub fn list(path: &Path, press: Press, quit: &dyn Fn() -> bool) -> Result<Vec<Li
     };
     let warning = match broken {
         None => None,
-        // 망가진 곳의 앞까지는 풀 수 있다. 조각이 모자란 것이면 나머지를 찾는 것이 먼저다.
+        // 망가진 곳의 앞까지는 풀 수 있음. 조각이 모자란 것이면 나머지를 찾는 것이 먼저
         Some(Trouble::Damaged) if !heads.is_empty() && !may_lack => Some(if is_cut {
             Listed::rest("여기부터 손상되어 읽을 수 없습니다")
         } else {
@@ -487,7 +485,7 @@ pub fn run(path: &Path, press: Press, wanted: &BTreeSet<usize>, pipe: &Pipe) -> 
     Ok(())
 }
 
-/// 파일 하나만 누른 것. 크기는 적혀 있지 않거나 믿을 수 없어서 풀어 보며 센다.
+/// 파일 하나만 누른 것. 크기는 적혀 있지 않거나 믿을 수 없어서 풀어 보며 셈
 pub fn list_single(path: &Path, press: Press, quit: &dyn Fn() -> bool) -> Result<Vec<Listed>, Trouble> {
     let mut walk = Walk::new(Joined::open(path)?, press, quit);
     let mut size = 0;

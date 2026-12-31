@@ -18,7 +18,7 @@ import { useReading } from './reading';
 import { CODE_STYLE, Source } from './Source';
 import type { ViewerProps } from './viewer';
 
-/** 이보다 긴 문서는 여기까지만 꾸며서 보여 준다. 나머지는 원문에서 본다. */
+/** 이보다 긴 문서는 여기까지만 꾸며서 보여 줌. 나머지는 원문에서 봄 */
 const MOST = 8 * 1024 * 1024;
 
 interface Place {
@@ -30,14 +30,9 @@ interface Place {
 
 export default function Markdown({ entry, ...rest }: ViewerProps) {
   const [place] = useState(() => placeIn<Place>(entry.path));
-  const [view, setView] = useState(place.raw ? 'raw' : 'document');
   return (
     <TwoViews
-      {...rest} value={view}
-      onChange={(next) => {
-        place.raw = next === 'raw';
-        setView(next);
-      }}
+      {...rest} place={place}
       views={[
         { value: 'document', label: '문서', show: (props) => <Rendered entry={entry} {...props} /> },
         { value: 'raw', label: '원문', show: (props) => <Source entry={entry} {...props} /> },
@@ -86,7 +81,7 @@ function Rendered({ entry, on, onReady, onTrouble }: ViewerProps) {
       let slug = href.slice(1);
       try {
         slug = decodeURIComponent(slug);
-      } catch { /* 적힌 그대로 찾는다. */ }
+      } catch { /* 적힌 그대로 찾음 */ }
       [...page.current!.querySelectorAll<HTMLElement>('[data-slug]')].find((title) => title.dataset.slug === slug.toLowerCase())
         ?.scrollIntoView({ behavior: still() ? 'instant' : 'smooth' });
       return true;
@@ -126,7 +121,7 @@ function Rendered({ entry, on, onReady, onTrouble }: ViewerProps) {
   );
 }
 
-/** 문서에 든 코드도 코드 파일을 볼 때와 같은 모양으로 칠한다. */
+/** 문서에 든 코드도 코드 파일을 볼 때와 같은 모양으로 칠함 */
 async function paintCode(page: Element) {
   for (const code of page.querySelectorAll<HTMLElement>('code[data-language]')) {
     const found = code.dataset.language && LanguageDescription.matchLanguageName(languages, code.dataset.language, false);
@@ -141,6 +136,6 @@ async function paintCode(page: Element) {
         painted.append(Object.assign(document.createElement('span'), { className: classes, textContent: part }));
       }, () => painted.append('\n'));
       code.replaceChildren(painted);
-    } catch { /* 칠하지 못해도 읽을 수는 있다. */ }
+    } catch { /* 칠하지 못해도 읽을 수 있음 */ }
   }
 }

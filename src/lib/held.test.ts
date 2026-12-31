@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Entry } from '../bindings/core';
 import { forget, KEPT, markOf, share } from './held';
 
-/** 문서를 여는 척한다. 열 때마다, 덮을 때마다 `log`에 적는다. */
+/** 문서를 여는 척함. 열 때마다, 덮을 때마다 `log`에 적음 */
 let log: string[] = [];
 let broken: (error: unknown) => void = () => {};
 const open = (name: string, result: Promise<unknown> = Promise.resolve()) => (life: AbortSignal, failed: (error: unknown) => void) => {
@@ -23,7 +23,7 @@ afterEach(() => {
 
 it('작게 보던 문서를 크게 열어도 한 번만 읽고, 모두 다 본 뒤에 덮는다', async () => {
   const [small, large] = [new AbortController(), new AbortController()];
-  // 작은 것이 아직 열리는 중이어도 함께 기다린다.
+  // 작은 것이 아직 열리는 중이어도 함께 기다림
   const both = [share('가', open('가'), small.signal), share('가', open('가'), large.signal)];
   expect(await Promise.all(both)).toEqual(['가', '가']);
   small.abort();
@@ -74,7 +74,7 @@ it('보는 동안 못 쓰게 된 문서는 모두에게 알리고, 새로 고치
   first.abort();
   second.abort();
 
-  // 새로 고치는 동안에도 보던 것은 그대로 있다가, 새것이 나온 다음에 덮는다.
+  // 새로 고치는 동안에도 보던 것은 그대로 있다가, 새것이 나온 다음에 덮음
   const [old, fresh] = [new AbortController(), new AbortController()];
   await share('가', open('가'), old.signal);
   forget();

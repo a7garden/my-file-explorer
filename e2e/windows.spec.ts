@@ -1,4 +1,4 @@
-/** Windows에서만 되는 것. 여기서는 본보기 자료로 화면이 올바른 일을 시키는지까지 본다. */
+/** Windows에서만 되는 것. 여기서는 본보기 자료로 화면이 올바른 일을 시키는지까지 봄 */
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { BuildGoal } from '../src/bindings/core';
@@ -47,7 +47,7 @@ test('누른 곳에 맞는 우클릭 메뉴가 나온다', async ({ page }) => {
   await expectMenu(page, ['복원', '완전 삭제', '속성', '휴지통 비우기']);
 });
 
-/** 찾기 칸에 적고 Enter를 누른다. */
+/** 찾기 칸에 적고 Enter를 누름 */
 async function find(page: Page, text: string) {
   await page.keyboard.press('Control+f');
   await page.locator('.search input').fill(text);
@@ -138,7 +138,7 @@ test('미리 볼 수 있는 파일은 메뉴에서도 크게 연다', async ({ p
   await expect(title).toHaveText('소개 문구.md');
   await page.keyboard.press('Escape');
   await expect(page.locator('.preview')).toHaveCount(0);
-  // 최근 파일에서 열면, 닫았을 때 홈으로 돌아온다.
+  // 최근 파일에서 열면, 닫았을 때 홈으로 돌아옴
   await side(page, '홈').click();
   await page.locator('.recent', { hasText: '첫 화면 시안.png' }).click({ button: 'right' });
   await page.locator('.menu-item', { hasText: '미리보기' }).click();
@@ -156,7 +156,7 @@ test('실행 파일과 바로 가기에는 맞는 항목이 더해진다', async
   await row(page, '설치.exe').click({ button: 'right' });
   await page.locator('.menu-item', { hasText: '관리자 권한으로 실행' }).click();
   await expect.poll(() => calls(page, 'run_as_admin')).toEqual([{ path: 'D:\\백업\\설치.exe' }]);
-  // 바로 가기의 이름에는 .lnk를 적지 않는다.
+  // 바로 가기의 이름에는 .lnk를 적지 않음
   await row(page, '계산기').click({ button: 'right' });
   await page.locator('.menu-item', { hasText: '대상이 있는 폴더 열기' }).click();
   await expect(page.locator('.crumbs')).toContainText('System32');
@@ -220,9 +220,9 @@ test('탭과 즐겨찾기를 창 밖에 놓으면 새 창으로 넘긴다', asyn
     await page.mouse.down();
     await page.mouse.move(x + 10, y + 10, { steps: 3 });
     await page.mouse.move(x + 10, -30, { steps: 4 });
-    // 안에 있는 동안에는 작은 창을 준비만 하고, 나가면 보여 준다. 창 안의 표시는 사라진다.
+    // 안에 있는 동안에는 작은 창을 준비만 하고, 나가면 보여 줌. 창 안의 표시는 사라짐
     await expect.poll(async () => (await calls(page, 'drag_tab')).at(-1)).toMatchObject({ outside: true });
-    // 멈추지 않고 포인터를 계속 따라간다.
+    // 멈추지 않고 포인터를 계속 따라감
     const before = (await calls(page, 'drag_tab')).length;
     await page.mouse.move(x + 40, -60);
     await expect.poll(async () => (await calls(page, 'drag_tab')).length).toBeGreaterThan(before);
@@ -232,13 +232,13 @@ test('탭과 즐겨찾기를 창 밖에 놓으면 새 창으로 넘긴다', asyn
   const tab = (await page.locator('.tab').first().boundingBox())!;
   await out(tab.x + 40, tab.y + 16);
   await expect.poll(() => calls(page, 'drop_tab')).toMatchObject([{ only: false, tab: { panes: [{ at: 0, visits: [{ place: { path: SITE } }] }] } }]);
-  // 넘긴 탭은 이 창에서 사라진다.
+  // 넘긴 탭은 이 창에서 사라짐
   await expect(page.locator('.tab')).toHaveCount(1);
   const favorite = (await side(page, '다운로드').boundingBox())!;
   await out(favorite.x + 60, favorite.y + 16);
   await expect.poll(async () => (await calls(page, 'drop_tab')).at(-1)).toMatchObject({ tab: { panes: [{ visits: [{ place: { path: `${HOME}\\Downloads` } }] }] } });
 
-  // Ctrl을 누르고 놓으면 같은 곳이 새 창에 하나 더 열리고, 원래 탭은 남는다. 탭이 하나뿐이어도 창을 옮기지 않는다.
+  // Ctrl을 누르고 놓으면 새 창에 하나 더 열리고 원래 탭은 남음. 탭이 하나여도 같음
   await expect(page.locator('.tab')).toHaveCount(1);
   await page.keyboard.down('Control');
   const last = (await page.locator('.tab').first().boundingBox())!;
@@ -282,7 +282,7 @@ test('다른 창에서 끌고 온 탭을 끼워 넣는다', async ({ page }) => 
   core.emit({ type: 'tabDrop', data: { x, tab: { panes: [{ visits: [{ ...visit, place: { kind: 'home' }, selected: [] }, visit], at: 1 }], focus: 0, pinned: false } } });
   await expect(page.locator('.tab')).toHaveCount(3);
   await expect(page.locator('.tab').nth(1)).toHaveAttribute('aria-selected', 'true');
-  // 고른 파일과 뒤로 가기 기록도 함께 온다.
+  // 고른 파일과 뒤로 가기 기록도 함께 옴
   await expect(row(page, '회의록 2.docx')).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Alt+ArrowLeft');
   await expect(page.locator('.home')).toBeVisible();
@@ -298,7 +298,7 @@ test('입력 창이 떠 있어도 창을 옮기고 내릴 수 있고, 적던 것
   await page.keyboard.press('F2');
   const name = page.locator('.row input');
   await expect(name).toBeFocused();
-  // 이름을 고치다가 창을 내려도 고치던 칸은 닫히지 않는다.
+  // 이름을 고치다가 창을 내려도 고치던 칸은 닫히지 않음
   await page.getByRole('button', { name: '최소화' }).click();
   expect(await window_(page, 'minimize')).toHaveLength(1);
   await expect(name).toBeFocused();
@@ -318,7 +318,7 @@ test('입력 창이 떠 있어도 창을 옮기고 내릴 수 있고, 적던 것
   expect(await window_(page, 'minimize')).toHaveLength(2);
   await page.waitForTimeout(300);
   await expect(dialog).toBeVisible();
-  // 탭 줄은 여전히 막 뒤에 있어서, 누르면 창이 닫힌다.
+  // 탭 줄은 여전히 막 뒤에 있어서, 누르면 창이 닫힘
   await page.mouse.click(...(await spot('.tab')));
   await expect(dialog).toHaveCount(0);
 });
@@ -328,7 +328,7 @@ test('최대화 버튼의 자리를 Windows에 알리고, 그 위의 마우스�
   const maximize = page.locator('[data-maximize]');
   const places = async () => (await calls(page, 'cover_maximize')) as { area: { right: number; top: number; width: number; height: number } }[];
   expect(await places()).toEqual([{ area: { right: 48, top: 0, width: 48, height: 40 } }]);
-  // 창의 크기만 바뀌면 다시 알리지 않는다.
+  // 창의 크기만 바뀌면 다시 알리지 않음
   await page.setViewportSize({ width: 1000, height: 700 });
   await expect.poll(async () => (await maximize.boundingBox())!.x).toBe(904);
   expect(await places()).toHaveLength(1);
@@ -344,7 +344,7 @@ test('최대화 버튼의 자리를 Windows에 알리고, 그 위의 마우스�
   await expect(page.locator('.menu')).toHaveCount(0);
   core.emit({ type: 'maxButton', data: 'click' });
   await expect.poll(() => window_(page, 'toggle_maximize')).toHaveLength(1);
-  // 옆의 버튼에 마우스를 올렸을 때와 같은 색이다.
+  // 옆의 버튼에 마우스를 올렸을 때와 같은 색
   const lowering = page.locator('.window-buttons button').first();
   const color = (button: Locator) => button.evaluate((element) => getComputedStyle(element).backgroundColor);
   await lowering.hover();
@@ -363,7 +363,7 @@ test('닫을지 묻는 동안 작업이 끝나면 그대로 닫는다', async ({
   await expect(dialog).toHaveCount(0);
   core.emit({ type: 'closing' });
   await expect(dialog).toBeVisible();
-  // 옮기지 못한 파일이 있으면 닫지 않고 보여 준다.
+  // 옮기지 못한 파일이 있으면 닫지 않고 보여 줌
   const failure = { path: `${SITE}\\일정.xlsx`, name: '일정.xlsx', error: { code: 'inUse', message: '', path: null, program: '엑셀' } };
   core.emit({ type: 'jobs', data: [job({ phase: 'done', failures: [failure] as never })] });
   await expect(dialog).toHaveCount(0);
@@ -382,7 +382,7 @@ test('같은 이름을 묻는 동안 다른 일의 소식이 와도, 묻던 이�
   const dialog = page.getByRole('dialog');
   const replace = dialog.getByRole('group', { name: '모두에 적용' }).getByRole('button', { name: '바꾸기' });
   await replace.click();
-  // 자주 오는 소식에는 겹친 이름의 목록이 빠져 있다.
+  // 자주 오는 소식에는 겹친 이름의 목록이 빠져 있음
   for (const progress of [0.2, 0.4, 0.6]) core.emit({ type: 'jobs', data: [job({ phase: 'needsDecision' }), job({ id: 2, firstName: '영상.mp4', progress })] });
   await expect(page.locator('.pill')).toContainText('외 1건');
   await expect(dialog).toContainText('같은 이름이 2개 있습니다');
@@ -409,7 +409,7 @@ test('인터넷에서 받은 프로젝트는 실수로 Enter를 눌러도 빌드
   await expect(dialog).toHaveCount(0);
   expect(await calls(page, 'build')).toEqual([]);
 
-  // 읽고 직접 눌러야 실행한다. 보여 준 명령을 그대로 넘겨, 그사이 달라졌으면 핵심이 거절한다.
+  // 읽고 직접 눌러야 실행함. 보여 준 명령을 그대로 넘겨, 그사이 달라졌으면 핵심이 거절함
   await inProject(page, 'APK 만들기');
   await dialog.getByRole('button', { name: '빌드 실행' }).click();
   await expect.poll(() => calls(page, 'build')).toEqual([{ path: APP, goal: 'releaseApk', agreed: planOf(APP, 'releaseApk').command }]);
@@ -432,7 +432,7 @@ test('큰 프로젝트를 묶을 때는 살펴보는 동안 알리고, 다 보�
   show();
   await expect(dialog).toContainText('빼는 것');
   await expect(dialog.getByRole('button', { name: '묶기' })).toBeFocused();
-  // 비밀 파일과 Git 기록은 고르지 않으면 들어가지 않는다.
+  // 비밀 파일과 Git 기록은 고르지 않으면 들어가지 않음
   await page.keyboard.press('Enter');
   await expect.poll(() => calls(page, 'bundle')).toMatchObject([{ path: APP, dest: 'C:\\dev', extras: { git: false, secrets: false } }]);
   await expect(dialog).toHaveCount(0);
@@ -481,7 +481,7 @@ test('묻지 않기로 한 빌드는 설정에서 모두 되돌린다', async ({
 
 test('컴퓨터가 바빠도 작은 미리보기가 아이콘에 멈추지 않는다', async ({ page }) => {
   await open(page, at(LONGS));
-  // 화면이 밀리면 다 그린 바로 다음에 기다리던 타이머가 울리기도 한다. 늘 그 차례로 울리게 한다.
+  // 화면이 밀리면 그린 직후에 타이머가 울리기도 함. 늘 그 차례로 울리게 함
   await page.evaluate(() => {
     const { setTimeout: start, clearTimeout: stop } = window;
     const waiting = new Map<number, () => void>();
@@ -525,7 +525,7 @@ test('키보드만으로 영역을 오가고 메뉴를 연다', async ({ page })
   });
   await row(page, '일정.xlsx').click();
   expect(await area()).toBe('pane-body');
-  // 오른쪽 패널이 다 나와야 거기로도 간다.
+  // 오른쪽 패널이 다 나와야 거기로도 감
   await expect(page.locator('.panel button').first()).toBeVisible();
   const seen: unknown[] = [];
   for (let i = 0; i < 4; i++) {
@@ -535,7 +535,7 @@ test('키보드만으로 영역을 오가고 메뉴를 연다', async ({ page })
   expect(seen).toEqual(['panel', 'sidebar', 'toolbar', 'pane-body']);
   await page.keyboard.press('Shift+F10');
   await expect(page.locator('.menu')).toBeFocused();
-  // 맨 윗줄은 옆으로 오가고, 위아래로는 줄 하나로 친다.
+  // 맨 윗줄은 옆으로 오가고, 위아래로는 줄 하나로 침
   const cells = page.locator('.menu-cell');
   for (const [key, at] of [['ArrowDown', 0], ['ArrowRight', 1], ['ArrowLeft', 0], ['ArrowLeft', 3], ['ArrowUp', 3], ['ArrowRight', 0], ['ArrowRight', 1]] as const) {
     await page.keyboard.press(key);
@@ -601,7 +601,7 @@ test('원래 탐색기의 왼쪽 목록에 있던 것이 모두 있다', async (
     '집 NAS', '회사 자료', '작업실 PC',
     '로컬 디스크 (C:)', '작업 SSD (D:)', '민지의 S24', '네트워크', 'Linux', '휴지통',
   ]);
-  // 홈은 탭과 같은 줄에 있어서 그 위에 빈칸이 없다.
+  // 홈은 탭과 같은 줄에 있어서 그 위에 빈칸이 없음
   const [home, tab] = [(await side(page, '홈').boundingBox())!, (await page.locator('.tab').first().boundingBox())!];
   expect(home.y + home.height / 2).toBeCloseTo(tab.y + tab.height / 2, 0);
 
@@ -610,14 +610,14 @@ test('원래 탐색기의 왼쪽 목록에 있던 것이 모두 있다', async (
   await expect(page.locator('.tab').first()).toContainText('민지의 S24');
   await expect(page.locator('.side-item[aria-current]')).toHaveText(['민지의 S24']);
 
-  // 휴대폰을 끊거나 클라우드를 설치하면 바로 바뀐다.
+  // 휴대폰을 끊거나 클라우드를 설치하면 바로 바뀜
   core.emit({ type: 'locations', data: [{ kind: 'cloud', name: 'OneDrive - 개인', path: `${HOME}\\OneDrive` }, { kind: 'network', name: '네트워크', path: NETWORK }] });
   await expect.poll(async () => (await names()).slice(-4)).toEqual(['작업 SSD (D:)', 'OneDrive - 개인', '네트워크', '휴지통']);
 });
 
 test('켜는 동안 알아낸 디스크와 위치도 빠뜨리지 않는다', async ({ page }) => {
   const core: ReturnType<typeof sample> = sample({}, {
-    // 첫 상태를 읽은 다음, 그 답이 화면에 닿기 전에 바뀌었다.
+    // 첫 상태를 읽은 다음, 그 답이 화면에 닿기 전에 바뀌었음
     boot: async () => {
       core.emit({ type: 'disks', data: core.boot.disks });
       core.emit({ type: 'locations', data: core.boot.locations });
@@ -639,7 +639,7 @@ test('네트워크에서 컴퓨터와 공유 폴더를 거쳐 들어간다', asy
   await expect(crumbs).toHaveText(['네트워크']);
   await expect(page.locator('.star')).toHaveCount(0);
 
-  // 컴퓨터는 파일이 아니라서 옮기거나 지우는 일이 없다.
+  // 컴퓨터는 파일이 아니라서 옮기거나 지우는 일이 없음
   await row(page, 'NAS').click();
   for (const key of ['Control+c', 'Control+x', 'Control+v', 'F2', 'Delete', 'Shift+Delete', 'Alt+Enter', 'Control+Shift+n']) await page.keyboard.press(key);
   await row(page, 'NAS').click({ button: 'right' });
@@ -658,7 +658,7 @@ test('네트워크에서 컴퓨터와 공유 폴더를 거쳐 들어간다', asy
   await expect(crumbs).toHaveText(['네트워크', 'NAS', '가족 사진']);
   await expect(page.locator('.star')).toBeVisible();
 
-  // 위로 올라가면 방금 나온 것이 골라져 있다.
+  // 위로 올라가면 방금 나온 것이 골라져 있음
   await page.keyboard.press('Alt+ArrowUp');
   await expect(row(page, '가족 사진')).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Alt+ArrowUp');
@@ -666,7 +666,7 @@ test('네트워크에서 컴퓨터와 공유 폴더를 거쳐 들어간다', asy
   await expect(page.getByRole('button', { name: '상위 폴더' })).toBeDisabled();
 
   for (const cmd of ['copy', 'paste', 'trash', 'delete', 'rename', 'show_properties', 'new_folder', 'windows_menu']) expect(await calls(page, cmd), cmd).toEqual([]);
-  // 바뀌는지 지켜보는 것은 폴더뿐이다.
+  // 바뀌는지 지켜보는 것은 폴더뿐
   const watched = (await calls(page, 'watch') as { dirs: string[] }[]).flatMap(({ dirs }) => dirs);
   expect(watched).toContain(`${NAS}\\가족 사진`);
   expect(watched).not.toContain(NAS);
@@ -715,7 +715,7 @@ test('다른 컴퓨터에 연결하지 못하면 까닭과 할 수 있는 일을
   await empty.getByRole('button', { name: '기본 탐색기로 열기' }).click();
   await expect.poll(() => calls(page, 'open_in_explorer')).toEqual([{ path: NAS }]);
 
-  // 거기서 로그인하고 이 창으로 돌아오면 바로 열린다.
+  // 거기서 로그인하고 이 창으로 돌아오면 바로 열림
   code = null;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(empty).toContainText('공유한 폴더가 없습니다');
@@ -734,7 +734,7 @@ test('다른 컴퓨터에 연결하지 못하면 까닭과 할 수 있는 일을
 test('사이드바에서 네트워크와 Linux를 펼친다', async ({ page }) => {
   await open(page, at(`${NAS}\\가족 사진`));
   await expect(row(page, '제주 바다.jpg')).toBeVisible();
-  // 지금 폴더까지 한 번에 펼친다.
+  // 지금 폴더까지 한 번에 펼침
   await page.keyboard.press('Control+Shift+e');
   await expect(page.locator('.side-item[aria-current]')).toHaveText(['가족 사진']);
   await expect(side(page, 'LIVINGROOM-PC')).toBeVisible();
@@ -773,7 +773,7 @@ test('공유 폴더는 끌어서 등록하고, 휴대폰으로 끌면 복사한�
   const phone = (await side(page, '민지의 S24').boundingBox())!;
   await drag((await row(page, '일정.xlsx').boundingBox())!, { x: phone.x + 60, y: phone.y + 16 });
   await expect(page.locator('.drag-label')).toHaveText('1개 복사 · 민지의 S24');
-  // 컴퓨터를 고르기 전에는 놓을 자리가 아니다.
+  // 컴퓨터를 고르기 전에는 놓을 자리가 아님
   const network = (await side(page, '네트워크').boundingBox())!;
   await page.mouse.move(network.x + 60, network.y + 16, { steps: 3 });
   await expect(page.locator('.drag-label')).not.toContainText('네트워크');
@@ -790,7 +790,7 @@ test('폴더를 고르는 창에서도 휴대폰과 네트워크로 들어간다
   await item('네트워크').dblclick();
   await item('NAS').dblclick();
   await expect(item('가족 사진')).toBeVisible();
-  // 컴퓨터 자체는 폴더가 아니다.
+  // 컴퓨터 자체는 폴더가 아님
   await dialog.getByRole('button', { name: '등록', exact: true }).click();
   await expect(dialog.getByRole('alert')).toHaveText('그 안에 있는 폴더를 골라 주세요');
   await item('가족 사진').click();
@@ -847,14 +847,14 @@ test('프로젝트 폴더는 고친 구성대로 만들고, 따라 만든 것은
   await page.keyboard.type('카페 새 단장');
   expect(await written()).toEqual(['기획과 제안', '계약과 견적', '견적서', '회의록', '보고서', '자료']);
 
-  // 고치고, 안에 넣고, 안에 든 것까지 뺀다. 빼면 그 자리에 온 줄의 같은 버튼으로 가서 이어서 뺄 수 있다.
+  // 고치고, 안에 넣고, 통째로 뺌. 빼면 그 자리에 온 줄의 같은 버튼으로 감
   await folders.nth(3).fill('회의');
   await button(5, '안에 폴더 추가').click();
   await page.keyboard.type('사진');
   await button(1, '빼기').click();
   expect(await written()).toEqual(['기획과 제안', '회의', '보고서', '자료', '사진']);
   await expect(button(1, '빼기')).toBeFocused();
-  // 아래 칸에는 안쪽 폴더까지 한 번에 적고, Enter를 누르면 이어서 적는다.
+  // 아래 칸에는 안쪽 폴더까지 한 번에 적고, Enter를 누르면 이어서 적음
   const more = box.getByLabel('폴더 추가', { exact: true });
   await more.fill('도면/평면도');
   await more.press('Enter');
@@ -862,7 +862,7 @@ test('프로젝트 폴더는 고친 구성대로 만들고, 따라 만든 것은
   await expect(more).toHaveValue('');
   await page.keyboard.type('납품');
 
-  // 쓸 수 없는 이름은 만들기 전에 그 줄에서 알린다.
+  // 쓸 수 없는 이름은 만들기 전에 그 줄에서 알림
   await folders.nth(2).fill('보고서?');
   await box.getByRole('button', { name: '만들기' }).click();
   await expect(box.getByRole('alert')).toContainText('쓸 수 없');
@@ -882,7 +882,7 @@ test('프로젝트 폴더는 고친 구성대로 만들고, 따라 만든 것은
   expect((await calls(page, 'new_folders')).at(-1)).toEqual({ dir: SITE, name: '카페 2호점', inside });
   expect(await calls(page, 'set_settings')).toEqual([{ settings: expect.objectContaining({ projectFolders: inside }) }]);
 
-  // 다른 폴더를 따라 만들 때는 그 폴더의 이름에서 시작하고, 적어 둔 구성은 그대로다.
+  // 다른 폴더를 따라 만들 때는 그 폴더의 이름에서 시작하고, 적어 둔 구성은 그대로
   await row(page, '코드').click({ button: 'right' });
   await pick(page, '다른 폴더로', '같은 구성으로 새 폴더');
   await expect(box).toContainText('‘코드’와 같은 구성으로 새 폴더');
@@ -929,7 +929,7 @@ test('사라지는 모습은 잠깐만 남고, 누를 수도 읽을 수도 없�
   await expect(page.locator('.menu')).toBeVisible();
   await settled(page);
   await page.keyboard.press('Escape');
-  // 메뉴는 곧바로 없어지고, 보이는 것은 그림자뿐이다.
+  // 메뉴는 곧바로 없어지고, 보이는 것은 그림자뿐
   await expect(page.locator('.menu')).toHaveCount(0);
   await expect(page.locator('.stage')).toHaveAttribute('inert', '');
   await expect(page.locator('.stage')).toHaveCSS('pointer-events', 'none');

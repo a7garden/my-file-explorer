@@ -1,9 +1,9 @@
-/** 폴더를 그 자리에 펼친 목록. 화면과 상관없는 계산만 한다. */
+/** 폴더를 그 자리에 펼친 목록. 화면과 상관없는 계산만 함 */
 
 import type { Entry } from '../bindings/core';
 import type { Group } from './sort';
 
-/** 펼친 폴더의 안. 아직 읽는 중이거나 열지 못했을 수도 있다. */
+/** 펼친 폴더의 안. 아직 읽는 중이거나 열지 못했을 수도 있음 */
 export interface Inside {
   entries: Entry[];
   state: 'ready' | 'reading' | 'failed';
@@ -26,7 +26,7 @@ export interface Node {
 
 export interface Unfolded {
   groups: Group[];
-  /** 바깥에 있는 파일은 적지 않는다. */
+  /** 바깥에 있는 파일은 적지 않음 */
   nodes: ReadonlyMap<string, Node>;
   /** 안의 것이 나와 있는 폴더와, 그 아래에 딸린 줄의 수 */
   blocks: ReadonlyMap<string, number>;
@@ -35,7 +35,7 @@ export interface Unfolded {
 }
 
 interface Rules {
-  /** 보일 것만 남겨 차례대로 놓는다. */
+  /** 보일 것만 남겨 차례대로 놓음 */
   arrange: (entries: Entry[]) => Entry[];
   /** 접혀 있으면 undefined */
   inside: (path: string) => Inside | undefined;
@@ -43,7 +43,7 @@ interface Rules {
   fits?: (entry: Entry) => boolean;
 }
 
-/** `groups`에는 바깥의 것이 이미 차례대로 놓여 있다. 묶음은 바깥에만 있고, 안의 것은 폴더를 따라간다. */
+/** `groups`에는 바깥의 것이 이미 차례대로 놓여 있음. 안의 것은 폴더를 따라감 */
 export function unfoldGroups(groups: Group[], { arrange, inside, fits }: Rules): Unfolded {
   const nodes = new Map<string, Node>();
   const blocks = new Map<string, number>();
@@ -53,7 +53,7 @@ export function unfoldGroups(groups: Group[], { arrange, inside, fits }: Rules):
     for (const entry of entries) {
       const at = out.push(entry);
       const found = entry.isDir ? inside(entry.path) : undefined;
-      // 안쪽 폴더가 먼저 적히지 않게 자리를 잡아 둔다. 맞는 것이 없으면 지운다.
+      // 안쪽 폴더가 먼저 적히지 않게 자리를 잡아 둠. 맞는 것이 없으면 지움
       const node: Node = { depth, parent, open: found !== undefined };
       const own = depth > 0 || entry.isDir;
       if (own) nodes.set(entry.path, node);

@@ -1,7 +1,5 @@
-//! 앞에서부터 차례대로만 읽히는 압축 파일.
-//!
-//! zip은 어느 파일이든 바로 찾아가 풀 수 있지만, 7z나 rar, 눌러 둔 tar는 여러 파일을 이어 붙여 눌러 두어서 앞의 것부터 풀어야 한다.
-//! 푸는 일은 딴 스레드에 맡기고, 나오는 것을 차례대로 받아 적는다. 받는 쪽이 늦으면 푸는 쪽도 기다린다.
+//! 앞에서부터 차례대로만 읽히는 압축 파일(7z, rar, 눌러 둔 tar)
+//! 푸는 일은 딴 스레드에 맡기고 나오는 대로 적음. 받는 쪽이 늦으면 푸는 쪽도 기다림
 
 use super::{
     formats::{Kind, Trouble},
@@ -31,11 +29,11 @@ const AHEAD: usize = 16;
 /// 아무것도 오지 않을 때 그만두라고 했는지 보는 사이
 const BEAT: Duration = Duration::from_millis(100);
 
-/// 푸는 스레드가 보내는 것. 앞의 숫자는 몇 번째 파일인지다.
+/// 푸는 스레드가 보내는 것. 앞의 숫자는 몇 번째 파일인지
 enum Message {
     Data(usize, Vec<u8>),
     Done(usize, Result<(), Trouble>),
-    /// 더 풀 수 없다. 아직 오지 않은 것은 모두 이 까닭으로 풀지 못한다
+    /// 더 풀 수 없음. 아직 오지 않은 것은 모두 이 까닭으로 풀지 못함
     End(Trouble),
 }
 
@@ -56,7 +54,7 @@ impl Pipe {
         let _ = self.out.send(Message::Done(at, result));
     }
 
-    /// `at`번째 파일을 적을 곳. `tells`면 다 적고 `flush`할 때 끝났다고 알린다.
+    /// `at`번째 파일을 적을 곳. `tells`면 다 적고 `flush`할 때 끝났다고 알림
     pub fn tap(&self, at: usize, tells: bool) -> Tap {
         Tap { pipe: self.clone(), at: Some(at), tells }
     }
@@ -99,7 +97,7 @@ impl Write for Tap {
 pub struct Stream {
     path: PathBuf,
     kind: Kind,
-    /// 풀 것들. 나머지는 건너뛴다
+    /// 풀 것들. 나머지는 건너뜀
     wanted: BTreeSet<usize>,
     run: Option<Run>,
 }
@@ -107,7 +105,7 @@ pub struct Stream {
 struct Run {
     messages: Receiver<Message>,
     is_over: Arc<AtomicBool>,
-    /// 여기부터는 아직 받기 시작하지 않았다
+    /// 여기부터는 아직 받기 시작하지 않았음
     next: usize,
     trouble: Option<Trouble>,
 }
@@ -129,13 +127,13 @@ impl Stream {
         self.kind
     }
 
-    /// 앞으로 이것들만 푼다.
+    /// 앞으로 이것들만 풀기
     pub fn expect<'a>(&mut self, entries: impl Iterator<Item = &'a Entry>) {
         self.wanted = entries.filter(|entry| entry.size > 0).map(|entry| entry.at).collect();
         self.run = None;
     }
 
-    /// 다음에 풀 때 처음부터 다시 읽는다.
+    /// 다음에 풀 때 처음부터 다시 읽음
     pub fn restart(&mut self) {
         self.run = None;
     }
@@ -154,7 +152,7 @@ impl Stream {
         self.run = Some(Run { messages, is_over, next: from, trouble: None });
     }
 
-    /// 파일 하나를 받아 `out`에 적는다. 앞에서부터 차례로 부르면 한 번에 이어서 푼다.
+    /// 파일 하나를 받아 `out`에 적음. 앞에서부터 부르면 한 번에 이어서 풀림
     pub fn unpack(
         &mut self,
         entry: &Entry,
@@ -162,7 +160,7 @@ impl Stream {
         out: &mut dyn Write,
         progress: &mut dyn FnMut(u64) -> bool,
     ) -> Result<(), Trouble> {
-        // 빈 파일은 풀 것이 없다. 형식에 따라서는 어디에 있는지도 적혀 있지 않다.
+        // 빈 파일은 풀 것이 없음. 형식에 따라서는 어디에 있는지도 적혀 있지 않음
         if entry.size == 0 {
             return Ok(());
         }
@@ -179,7 +177,7 @@ impl Stream {
             match run.messages.recv_timeout(BEAT) {
                 Ok(Message::Data(at, data)) if at == entry.at => {
                     done += data.len() as u64;
-                    // 몇 바이트짜리라고 적어 두고 디스크를 가득 채우는 것도 있다.
+                    // 몇 바이트짜리라고 적어 두고 디스크를 가득 채우는 것도 있음
                     if done > entry.size {
                         self.run = None;
                         return Err(Trouble::Damaged);
@@ -193,7 +191,7 @@ impl Stream {
                 Ok(Message::Done(at, result)) if at == entry.at => {
                     return result.and(if done == entry.size { Ok(()) } else { Err(Trouble::Damaged) });
                 }
-                // 앞에서 받다가 그만둔 파일의 나머지가 오거나, 이 파일이 나올 때까지 앞의 것을 풀고 있다.
+                // 앞에서 받다가 그만둔 파일의 나머지가 오거나, 이 파일이 나올 때까지 앞의 것을 풀고 있음
                 Ok(Message::Data(..) | Message::Done(..)) | Err(RecvTimeoutError::Timeout) => {
                     if !progress(done) {
                         self.run = None;

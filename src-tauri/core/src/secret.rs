@@ -1,9 +1,9 @@
-//! 비밀번호.
+//! 비밀번호
 
 use serde::Deserialize;
 use std::fmt;
 
-/// 기록이나 오류 문구에 섞여 나가지 않고, 다 쓰면 메모리에서 지워지는 글자.
+/// 기록이나 오류 문구에 섞여 나가지 않고, 다 쓰면 메모리에서 지워지는 글자
 #[derive(Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(transparent)]
 pub struct Secret(String);
@@ -13,7 +13,7 @@ impl Secret {
         Self(text.into())
     }
 
-    /// 접속하거나 자격 증명 관리자에 맡길 때만 부른다.
+    /// 접속하거나 자격 증명 관리자에 맡길 때만 부름
     pub fn reveal(&self) -> &str {
         &self.0
     }
@@ -31,7 +31,7 @@ impl Drop for Secret {
     }
 }
 
-/// 컴파일러가 ‘쓰지 않는 값’이라며 건너뛰지 못하게 0으로 덮는다.
+/// 컴파일러가 ‘쓰지 않는 값’이라며 건너뛰지 못하게 0으로 덮음
 pub fn wipe<T: Default>(buffer: &mut [T]) {
     for item in buffer {
         unsafe { std::ptr::write_volatile(item, T::default()) };

@@ -1,4 +1,4 @@
-//! 다른 컴퓨터의 공유 폴더에 접속하고, 비밀번호를 Windows 자격 증명 관리자에 맡긴다.
+//! 다른 컴퓨터의 공유 폴더에 접속하고, 비밀번호를 Windows 자격 증명 관리자에 맡김
 
 use super::win32;
 use crate::{
@@ -32,7 +32,7 @@ use windows::{
     },
 };
 
-/// 0으로 끝나는 글자. 비밀번호를 담기도 해서 버릴 때 지운다.
+/// 0으로 끝나는 글자. 비밀번호를 담기도 해서 버릴 때 지움
 struct Wide(Vec<u16>);
 
 impl Wide {
@@ -59,7 +59,7 @@ pub fn share_of(path: &Path) -> Option<PathBuf> {
     paths::share(path)
 }
 
-/// Windows가 접속하는 이름. 컴퓨터만 적은 주소는 누구나 갖고 있는 `IPC$`로 로그인한다.
+/// Windows가 접속하는 이름. 컴퓨터만 적은 주소는 어디에나 있는 `IPC$`로 로그인함
 fn remote_name(share: &Path) -> String {
     let shown = paths::display(share);
     if paths::server(share).is_some() {
@@ -69,12 +69,12 @@ fn remote_name(share: &Path) -> String {
     }
 }
 
-/// 드라이브 문자를 쓰지 않고 접속한다. Windows에 다시 로그인하면 사라지는 접속이다.
+/// 드라이브 문자를 쓰지 않고 접속함. Windows에 다시 로그인하면 사라지는 접속
 pub fn connect(share: &Path, login: &Login) -> Result<()> {
     let name = remote_name(share);
     let mut done = add(&name, share, login);
     if done == ERROR_SESSION_CREDENTIAL_CONFLICT {
-        // 한 컴퓨터에는 한 아이디로만 접속할 수 있다. 쓰지 않고 남아 있는 접속이면 끊고 다시 한다.
+        // 한 컴퓨터에는 한 아이디로만 접속할 수 있음. 쓰지 않고 남아 있는 접속이면 끊고 다시 함
         let computer = name.split('\\').nth(2).unwrap_or_default();
         for left in [name.clone(), format!(r"\\{computer}\IPC$")] {
             let _ = cancel(&left);
@@ -103,7 +103,7 @@ fn add(name: &str, share: &Path, login: &Login) -> WIN32_ERROR {
 
 fn refused(code: WIN32_ERROR) -> AppError {
     if code == ERROR_EXTENDED_ERROR {
-        // 네트워크 프로그램이 알려 준 까닭을 그대로 전한다.
+        // 네트워크 프로그램이 알려 준 까닭을 그대로 전함
         let (mut number, mut text, mut provider) = (0, [0u16; 512], [0u16; 128]);
         let _ = unsafe { WNetGetLastErrorW(&mut number, &mut text, &mut provider) };
         let text = super::from_wide(&text);
@@ -113,13 +113,13 @@ fn refused(code: WIN32_ERROR) -> AppError {
     }
     let mut error = AppError::from(io::Error::from_raw_os_error(code.0 as i32));
     if code == ERROR_BAD_NET_NAME {
-        // 컴퓨터는 답했지만 그런 이름으로 공유한 폴더가 없다.
+        // 컴퓨터는 답했지만 그런 이름으로 공유한 폴더가 없음
         error.code = ErrorCode::NotFound;
     }
     error
 }
 
-/// 열려 있는 파일이 있으면 끊지 않고 `InUse`를 돌려준다.
+/// 열려 있는 파일이 있으면 끊지 않고 `InUse`를 돌려줌
 pub fn disconnect(share: &Path) -> Result<()> {
     cancel(&remote_name(share))
 }
@@ -130,7 +130,7 @@ fn cancel(name: &str) -> Result<()> {
     loop {
         match unsafe { WNetCancelConnection2W(name.read(), NET_CONNECT_FLAGS(0), false) } {
             ERROR_SUCCESS | ERROR_NOT_CONNECTED => return Ok(()),
-            // 방금 닫은 파일을 Windows가 마저 정리하는 동안 기다린다.
+            // 방금 닫은 파일을 Windows가 마저 정리하는 동안 기다림
             ERROR_OPEN_FILES | ERROR_DEVICE_IN_USE if wait < Duration::from_millis(400) => {
                 thread::sleep(wait);
                 wait *= 2;
@@ -143,7 +143,7 @@ fn cancel(name: &str) -> Result<()> {
     }
 }
 
-/// 남은 용량. 알려 주지 않는 서버도 있다.
+/// 남은 용량. 알려 주지 않는 서버도 있음
 pub fn space(path: &Path) -> Option<Space> {
     if paths::server(path).is_some() {
         return None;
@@ -167,7 +167,7 @@ pub fn save_password(key: &str, user: &str, password: &Secret) -> Result<()> {
     let credential = CREDENTIALW {
         Type: CRED_TYPE_GENERIC,
         TargetName: target.write(),
-        // 끝의 0은 빼고 맡긴다.
+        // 끝의 0은 빼고 맡김
         CredentialBlobSize: ((secret.0.len() - 1) * size_of::<u16>()) as u32,
         CredentialBlob: secret.0.as_mut_ptr().cast(),
         Persist: CRED_PERSIST_LOCAL_MACHINE,

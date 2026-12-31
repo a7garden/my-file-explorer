@@ -1,12 +1,11 @@
-//! 자리를 옮겨도 읽어 둔 것을 버리지 않는 읽기.
+//! 자리를 옮겨도 읽어 둔 것을 버리지 않는 읽기
 
 use super::split::Joined;
 use std::io::{self, Read, Seek, SeekFrom};
 
 const HELD: usize = 256 << 10;
 
-/// zip은 파일마다 앞머리로 자리를 옮겨 가며 읽는다. 표준 라이브러리의 버퍼는 그때마다 읽어 둔 것을 버려서,
-/// 작은 파일이 많으면 같은 곳을 거듭 읽는다.
+/// zip을 읽는 버퍼. 표준 버퍼는 자리를 옮길 때마다 비워져 작은 파일이 많으면 거듭 읽음
 pub struct Window {
     file: Joined,
     /// 다음에 읽을 자리

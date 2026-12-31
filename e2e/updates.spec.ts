@@ -1,12 +1,11 @@
-/** 새 버전을 알리고, 받아서 설치하고, 하던 그대로 다시 켜지는지 본다. 서버도 서명도 진짜고, 설치 프로그램만 가짜다. */
+/** 새 버전을 알리고, 받고, 설치하고, 다시 켜지는지 봄. 설치 프로그램만 가짜 */
 
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import type { App } from './app';
-import { expect, test } from './app';
+import { expect, test, type App } from './app';
 
 const NEW = '0.2.9';
 const SETUP = Buffer.alloc(400_000, 'MZ 설치 프로그램');
@@ -17,7 +16,7 @@ let otherKey: string;
 
 const cli = (...args: string[]) => execFileSync('npx', ['tauri', 'signer', ...args], { cwd: join(import.meta.dirname, '..'), stdio: 'pipe' });
 
-/** 배포할 때와 똑같이 서명한다. */
+/** 배포할 때와 똑같이 서명함 */
 function sign(content: Buffer, version: string): string {
   const file = join(keys, `setup-${version}-${content.length}.exe`);
   writeFileSync(file, content);
@@ -37,7 +36,7 @@ test.afterAll(() => rmSync(keys, { recursive: true, force: true }));
 interface Release {
   version?: string;
   signature?: string;
-  /** 설치 파일을 보내는 방법. 없으면 한 번에 다 보낸다. */
+  /** 설치 파일을 보내는 방법. 없으면 한 번에 다 보냄 */
   send?: (answer: ServerResponse) => void;
 }
 
@@ -71,7 +70,7 @@ test('새 버전이 나오면 알리고, 한 번 누르면 받아서 설치하�
   const server = await serve({});
   app.files({ 'A/가.txt': '가', 'B/나.txt': '나' });
   await app.start(env(app, server.url));
-  // 지난번 창을 되살리지 않는 설정이어도, 업데이트하느라 꺼진 것은 이어 간다.
+  // 지난번 창을 되살리지 않는 설정이어도, 업데이트하느라 꺼진 것은 이어 감
   await app.settings('열기');
   await app.page.getByText('앱을 켤 때 지난번 창과 탭 되살리기').click();
   await app.page.getByRole('button', { name: '닫기' }).last().click();
@@ -92,12 +91,12 @@ test('새 버전이 나오면 알리고, 한 번 누르면 받아서 설치하�
   await expect(app.toast()).toHaveText(`${NEW} 버전으로 업데이트했습니다`);
   await expect(app.row('나.txt')).toBeVisible();
   await expect(app.page.getByRole('tab')).toHaveCount(2);
-  // 같은 버전을 다시 권하지 않는다.
+  // 같은 버전을 다시 권하지 않음
   await expect.poll(() => server.asked.filter((url) => url === '/latest.json').length, { timeout: 8_000 }).toBeGreaterThan(2);
   await app.page.waitForTimeout(300);
   await expect(card(app)).toHaveCount(0);
 
-  // 알리는 것은 한 번뿐이고, 그다음부터는 설정대로 홈에서 시작한다.
+  // 알리는 것은 한 번뿐이고, 그다음부터는 설정대로 홈에서 시작함
   await app.restart({ ...env(app, server.url), EXPLORER_VERSION: NEW });
   await expect(app.page.getByRole('tab')).toHaveCount(1);
   await expect(app.toast()).toHaveCount(0);
@@ -130,7 +129,7 @@ test('옮기던 파일이 있으면 다 옮길 때까지 기다리고, 그동안
 });
 
 test('내려받는 만큼 막대가 차고, 그만두면 처음으로 돌아온다', async ({ app }) => {
-  // 절반만 보내고 기다린다.
+  // 절반만 보내고 기다림
   const server = await serve({ send: (answer) => void answer.write(SETUP.subarray(0, SETUP.length / 2)) });
   await app.start(env(app, server.url));
   await expect(card(app)).toBeVisible({ timeout: 8_000 });
@@ -140,7 +139,7 @@ test('내려받는 만큼 막대가 차고, 그만두면 처음으로 돌아온�
   await card(app).getByRole('button', { name: '업데이트 취소' }).click();
   await expect(card(app)).toContainText(`새 버전 ${NEW}`);
   await expect(app.toast()).toHaveCount(0);
-  // 다른 서버에서 끊긴 것은 알린다.
+  // 다른 서버에서 끊긴 것은 알림
   await card(app).getByRole('button', { name: '업데이트' }).click();
   await expect(card(app)).toContainText('내려받는 중 50%');
   await server.close();
@@ -179,7 +178,7 @@ test('설정에서 직접 확인하고, 자동으로 확인하지 않게 할 수
   await dialog.getByText('새 버전 자동으로 확인').click();
   release.version = NEW;
 
-  // 끄면 켤 때도 물어보지 않는다.
+  // 끄면 켤 때도 물어보지 않음
   await app.restart(env(app, server.url));
   dialog = app.page.getByRole('dialog');
   const before = server.asked.length;
@@ -227,7 +226,7 @@ test('앱에 들어 있는 공개 프로그램과 그 사용 조건을 설정에
   // 화면에 쓴 것, 문서 엔진과 그 안에 든 것, 글꼴, 핵심에 쓴 것
   for (const name of ['react ', '@rhwp/core ', '@silurus/ooxml ', 'pretendard ', 'tauri ', 'calamine ']) await expect(text).toContainText(name);
   await expect(text).toContainText('Permission is hereby granted, free of charge');
-  // 시험에만 쓰는 것은 앱에 들어가지 않는다.
+  // 시험에만 쓰는 것은 앱에 들어가지 않음
   await expect(text).not.toContainText('@playwright/test ');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: '설정' }).getByRole('tab', { name: '업데이트' })).toHaveAttribute('aria-selected', 'true');

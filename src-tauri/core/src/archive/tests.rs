@@ -8,7 +8,7 @@ use encoding_rs::EUC_KR;
 use std::{fs, io::Cursor};
 use unicode_normalization::UnicodeNormalization;
 
-/// 다른 프로그램이 만든 것처럼, 한 바이트씩 적어 만드는 zip의 파일 하나. 누르지 않고 그대로 넣는다.
+/// 한 바이트씩 적어 만드는 zip의 파일 하나. 누르지 않고 그대로 넣음
 #[derive(Clone, Default)]
 pub struct Raw {
     pub name: Vec<u8>,
@@ -72,7 +72,6 @@ impl Lab {
         Package::open(&self.put("묶음.zip", zip_of(items)), &[]).unwrap()
     }
 
-    /// 고른 것을 압축한다.
     fn pack(&self, paths: &[PathBuf], password: Option<&str>) -> PathBuf {
         let to = self.0.path().join("만든 것.zip");
         let _ = fs::remove_file(&to);
@@ -110,7 +109,7 @@ fn lists_what_will_be_made() {
     assert_eq!(contents.top(), Some(Top::Folder("사진")));
     assert_eq!((contents.files(), contents.size()), (2, 12));
     assert_eq!(read(&mut zip, &contents.entries[1], None).unwrap(), "파도".as_bytes());
-    // 적힌 시각은 이 컴퓨터의 시각이다.
+    // 적힌 시각은 이 컴퓨터의 시각
     let time = zip.modified(&contents.entries[1]).unwrap();
     assert_eq!(platform::local_time(time), Some([2024, 5, 3, 14, 13, 20]));
 }
@@ -174,7 +173,7 @@ fn damaged_files_do_not_spoil_the_others() {
     let (mut zip, contents) = Package::open(&lab.put("묶음.zip", &bytes), &[]).unwrap();
     let each: Vec<_> = contents.entries.iter().map(|entry| read(&mut zip, entry, None).ok()).collect();
     assert_eq!(each, [Some("처음 것".into()), None, Some("끝의 것".into())]);
-    // 한 바이트씩 망가뜨려도 멈추거나 꺼지지 않고, 밖을 가리키는 이름이 나오지 않는다.
+    // 한 바이트씩 망가뜨려도 멈추거나 꺼지지 않고, 밖을 가리키는 이름이 나오지 않음
     let whole = zip_of(&[raw("a/b.txt", "내용"), Raw { made_by: 3, ..raw("c.txt", "다른 내용") }]);
     for at in 0..whole.len() {
         for value in [0, 0x7F, 0xFF, b'/'] {
@@ -189,13 +188,13 @@ fn damaged_files_do_not_spoil_the_others() {
     }
 }
 
-/// 하나씩 풀어 이름과 내용을 모은다.
+/// 하나씩 풀어 이름과 내용을 모음
 fn texts(zip: &mut Package, contents: &Contents) -> Vec<(String, String)> {
     let read = |entry| String::from_utf8(read(zip, entry, None).unwrap()).unwrap();
     names(contents).into_iter().zip(contents.entries.iter().map(read).collect::<Vec<_>>()).collect()
 }
 
-/// 같은 이름을 두 번 넣는 프로그램이 있다. 하나만 풀고 다 풀었다고 하면 나머지를 잃는다.
+/// 같은 이름을 두 번 넣는 프로그램이 있음. 하나만 풀고 다 풀었다고 하면 나머지를 잃음
 #[test]
 fn files_of_the_same_name_all_come_out() {
     let lab = Lab::new();
@@ -214,7 +213,7 @@ fn files_of_the_same_name_all_come_out() {
     let wanted =
         [("견적서.txt", "하나"), ("하늘.txt", "둘"), ("견적서.txt", "셋"), ("하늘.txt", "넷"), ("견적서.txt", "다섯")]
             .map(|(name, text)| (name.to_string(), text.to_string()));
-    // 앞에 다른 것이 붙어서 적힌 자리가 밀려 있어도 같다.
+    // 앞에 다른 것이 붙어서 적힌 자리가 밀려 있어도 같음
     for bytes in [zip.clone(), [b"MZ program", &zip[..]].concat()] {
         let (mut zip, contents) = Package::open(&lab.put("묶음.zip", &bytes), &[]).unwrap();
         assert_eq!(texts(&mut zip, &contents), wanted);
@@ -223,7 +222,7 @@ fn files_of_the_same_name_all_come_out() {
     }
 }
 
-/// 든 것의 수는 65,535까지만 적을 수 있다. 넘으면 따로 적어야 하는데, 그냥 처음부터 다시 세는 프로그램이 있다.
+/// 수는 65,535까지만 적을 수 있고, 넘으면 처음부터 다시 세는 프로그램이 있음
 #[test]
 fn more_files_than_a_zip_can_count_all_come_out() {
     let lab = Lab::new();
@@ -348,7 +347,7 @@ fn unreadable_files_leave_no_zip() {
     assert_eq!(parcel.unwrap_err().code, ErrorCode::Cancelled);
 }
 
-/// 옛 방식(ZipCrypto)으로 잠근 zip. 한글 Windows의 압축 프로그램이 아직도 많이 쓴다.
+/// 옛 방식(ZipCrypto)으로 잠근 zip. 한글 Windows의 압축 프로그램이 아직 많이 씀
 fn old_lock(name: &str, data: &[u8], password: &[u8]) -> Vec<u8> {
     let mut zip = ::zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options = ::zip::write::SimpleFileOptions::default().with_deprecated_encryption(password).unwrap();
@@ -365,7 +364,7 @@ fn passwords_of_old_programs_fit_too() {
         for written in [password.as_bytes(), &old] {
             let path = lab.put("잠긴 것.zip", old_lock("견적서.txt", "3,000원".as_bytes(), written));
             let (mut zip, contents) = Package::open(&path, &[]).unwrap();
-            // 틀린 비밀번호는 256번에 한 번 앞부분만으로는 맞는 것처럼 보인다.
+            // 틀린 비밀번호는 256번에 한 번 앞부분만으로는 맞는 것처럼 보임
             let wrong: Vec<_> = (0..600).map(|n| Secret::new(format!("틀림{n}"))).collect();
             assert_eq!(zip.unlock(&contents, &wrong).unwrap_err().code, ErrorCode::Locked);
             let key = zip.unlock(&contents, &[Secret::new(password)]).unwrap();
@@ -396,10 +395,10 @@ fn a_new_zip_is_named_after_what_goes_in() {
     assert_eq!(named(&[folder.join("v1.2")]).name, "v1.2.zip");
     assert_eq!(named(&[a.clone(), b.clone()]).name, "견적서 모음.zip");
     assert_eq!(named(std::slice::from_ref(&a)).dest, paths::display(&folder));
-    // 한 폴더에서 고르지 않았으면 부를 이름이 없다.
+    // 한 폴더에서 고르지 않았으면 부를 이름이 없음
     let far = lab.put("표.xlsx", "내용");
     assert_eq!(named(&[a.clone(), b, far]).name, "기획안 외 2개.zip");
-    // 이미 있는 이름은 권하지 않는다. 다른 폴더를 고르면 그 폴더에서 다시 본다.
+    // 이미 있는 이름은 권하지 않음. 다른 폴더를 고르면 그 폴더에서 다시 봄
     fs::write(folder.join("기획안.zip"), "").unwrap();
     assert_eq!(named(std::slice::from_ref(&a)).name, "기획안 (2).zip");
     assert_eq!(plan(&[a], "zip", Some(lab.0.path().to_path_buf()), &|_| true).name, "기획안.zip");
@@ -413,7 +412,7 @@ fn the_new_zip_goes_beside_unless_that_is_not_allowed() {
     let item = Path::new(if cfg!(windows) { r"D:\일\앱" } else { "/일/앱" });
     let beside = item.parent().unwrap();
     assert_eq!(usual_dest(item, &|_| true), beside);
-    // 다운로드 폴더가 없는 컴퓨터에서는 달리 둘 데가 없다.
+    // 다운로드 폴더가 없는 컴퓨터에서는 달리 둘 데가 없음
     let downloads = platform::known_folders().into_iter().find(|folder| folder.name == "다운로드");
     let elsewhere = downloads.map_or(beside.to_path_buf(), |folder| folder.path.into());
     assert_eq!(usual_dest(item, &|_| false), elsewhere);

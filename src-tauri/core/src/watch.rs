@@ -1,4 +1,4 @@
-//! 열어 둔 폴더가 바뀌면 알린다.
+//! 열어 둔 폴더가 바뀌면 알림
 
 use crate::{error::guarded, paths, platform};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
@@ -16,15 +16,15 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// 한꺼번에 많이 바뀔 때 이 시간 동안 모아서 한 번만 알린다.
+/// 한꺼번에 많이 바뀔 때 이 시간 동안 모아서 한 번만 알림
 const GATHER: Duration = Duration::from_millis(100);
-/// 알린 지 `GOING_ON`도 안 되어 또 바뀌면 두 배씩 늘려 이만큼까지 모은다.
-/// 파일 수천 개를 옮기는 동안 큰 폴더를 쉬지 않고 다시 읽으면 화면이 끊긴다.
+/// 알린 지 `GOING_ON`도 안 되어 또 바뀌면 두 배씩 늘려 이만큼까지 모음
+/// 파일 수천 개를 옮기는 동안 큰 폴더를 쉬지 않고 다시 읽으면 화면이 끊김
 const GATHER_MOST: Duration = Duration::from_secs(1);
 const GOING_ON: Duration = Duration::from_millis(500);
-/// 바뀐 것을 놓칠 만큼 쏟아질 때 기다리는 시간. 모두 다시 읽어야 하므로 잦아든 다음에 한다
+/// 바뀐 것을 놓칠 만큼 쏟아질 때 기다리는 시간. 모두 다시 읽어야 하므로 잦아든 다음에 함
 const FLOODED: Duration = if cfg!(test) { Duration::from_millis(300) } else { Duration::from_secs(2) };
-/// 감시를 풀어 달라고 하고 기다리는 시간. 여느 디스크는 바로 끝나고, 대답이 없는 컴퓨터에서만 다 기다린다
+/// 감시를 풀어 달라고 하고 기다리는 시간. 대답이 없는 컴퓨터에서만 다 기다림
 const PATIENCE: Duration = Duration::from_secs(3);
 /// 꺼낼 수 있는 디스크의 폴더를 들여다보는 간격
 const GLANCE: Duration = if cfg!(test) { Duration::from_millis(150) } else { Duration::from_secs(2) };
@@ -37,7 +37,7 @@ type Handles = BTreeMap<String, (PathBuf, RecursiveMode)>;
 
 enum Change {
     Dir(PathBuf),
-    /// 무엇이 바뀌었는지 놓쳤다. 보고 있던 것을 모두 적는다
+    /// 무엇이 바뀌었는지 놓쳤음. 보고 있던 것을 모두 적음
     Any(Active),
 }
 
@@ -47,7 +47,7 @@ pub struct Wanted {
     pub dirs: Vec<PathBuf>,
     /// `dirs` 가운데 안의 폴더를 펼쳐 보고 있는 것
     pub trees: Vec<PathBuf>,
-    /// `dirs` 가운데 하위 폴더의 파일까지 한꺼번에 보고 있는 것. 안쪽 어디가 바뀌어도 이 폴더가 바뀌었다고 알린다
+    /// 하위 폴더의 파일까지 한꺼번에 보고 있는 `dirs`. 안쪽이 바뀌어도 이 폴더가 바뀌었다고 알림
     pub whole: Vec<PathBuf>,
 }
 
@@ -63,19 +63,20 @@ struct Told {
 struct Plan {
     /// 창마다 보고 있는 폴더
     wanted: HashMap<String, Wanted>,
-    /// 잠시 놓아준 폴더. 그 안을 감시하면 Windows에서 폴더를 옮길 수 없다
+    /// 잠시 놓아준 폴더. 그 안을 감시하면 Windows에서 폴더를 옮길 수 없음
     released: Vec<PathBuf>,
     paused: Active,
 }
 
-/// 디스크나 컴퓨터 하나에서 지켜볼 것. `trees`는 안쪽까지 볼 폴더이고, 그 가운데 `whole`은 안쪽이 바뀌어도 그 폴더가 바뀌었다고 알릴 것이다.
+/// 디스크나 컴퓨터 하나에서 지켜볼 것. `trees`는 안쪽까지 볼 폴더
+/// 그 가운데 `whole`은 안쪽이 바뀌어도 그 폴더가 바뀌었다고 알릴 것
 struct Target {
     dirs: Active,
     trees: Active,
     whole: Active,
 }
 
-/// 디스크나 컴퓨터 하나를 맡은 스레드에 시킨 일. 몇 번 시켰고 그 가운데 몇 번째까지 했는지를 센다.
+/// 디스크나 컴퓨터 하나를 맡은 스레드에 시킨 일. 몇 번 시켰고 몇 번째까지 했는지 셈
 #[derive(Default)]
 struct Lane {
     turns: Mutex<Turns>,
@@ -87,15 +88,13 @@ struct Lane {
 struct Turns {
     asked: u64,
     done: u64,
-    /// 놓아주었다가 다시 보는 폴더. 그동안 바뀐 것은 알 수 없으므로 바뀐 것으로 친다
+    /// 놓아주었다가 다시 보는 폴더. 그동안 바뀐 것은 알 수 없으므로 바뀐 것으로 침
     missed: Vec<PathBuf>,
     over: bool,
 }
 
-/// 디스크와 컴퓨터마다 스레드를 따로 두고 지켜본다.
-///
-/// 꺼진 컴퓨터의 폴더를 보고 있으면 Windows가 몇십 초씩 대답하지 않는다. 그동안에도 다른 곳은 그대로 지켜보고,
-/// 부른 쪽은 기다리지 않는다. 폴더를 넘길 때마다 부르는 것이라, 기다리게 하면 앱 전체가 멈춘다.
+/// 디스크와 컴퓨터마다 스레드를 따로 두고 지켜봄. 부른 쪽은 기다리지 않음
+/// 꺼진 컴퓨터의 폴더를 보고 있으면 Windows가 몇십 초씩 대답하지 않아 앱 전체가 멈추기 때문
 pub struct DirWatcher {
     plan: Arc<Mutex<Plan>>,
     lanes: Mutex<HashMap<String, Arc<Lane>>>,
@@ -105,7 +104,7 @@ pub struct DirWatcher {
     wake: Sender<()>,
 }
 
-/// 살아 있는 동안 그 폴더 안을 감시하지 않는다.
+/// 살아 있는 동안 그 폴더 안을 감시하지 않음
 pub struct Released<'a>(&'a DirWatcher, PathBuf);
 
 impl DirWatcher {
@@ -136,7 +135,7 @@ impl DirWatcher {
                         Err(RecvTimeoutError::Disconnected) => return,
                     };
                 }
-                // 한 번 알리지 못했다고 그만두면, 그 뒤로는 바뀐 것이 화면에 나오지 않는다.
+                // 한 번 알리지 못했다고 그만두면, 그 뒤로는 바뀐 것이 화면에 나오지 않음
                 let _ = guarded(|| on_change(dirty.into_values().collect()));
                 told_at = Some(Instant::now());
             }
@@ -148,7 +147,7 @@ impl DirWatcher {
         Self { plan: Arc::default(), lanes: Mutex::default(), tx, glanced, is_ejectable, wake }
     }
 
-    /// 창 하나가 지금 보고 있는 폴더를 알려 준다. 비어 있으면 감시를 그만둔다.
+    /// 창 하나가 지금 보고 있는 폴더를 알려 줌. 비어 있으면 감시를 그만둠
     pub fn set(&self, window: &str, wanted: Wanted) {
         let mut plan = self.plan.lock();
         let mut roots: BTreeSet<String> = wanted.dirs.iter().map(|dir| root_of(dir)).collect();
@@ -162,7 +161,7 @@ impl DirWatcher {
         roots.iter().for_each(|root| self.lane(root).ask());
     }
 
-    /// 다시 부를 때까지 그 폴더 안을 감시하지 않는다. 접속하지 않은 주소에 쓴다.
+    /// 다시 부를 때까지 그 폴더 안을 감시하지 않음. 접속하지 않은 주소에 씀
     pub fn pause(&self, dir: &Path) {
         self.plan.lock().paused.insert(paths::key(dir), dir.to_path_buf());
         self.let_go(dir);
@@ -176,7 +175,7 @@ impl DirWatcher {
         }
     }
 
-    /// 이제 등록한 주소가 아니다. 감시를 바로 시작하지는 않고, 다음에 열면 여느 폴더처럼 본다.
+    /// 이제 등록한 주소가 아님. 감시를 바로 시작하지는 않고, 다음에 열면 여느 폴더처럼 봄
     pub fn forget(&self, dir: &Path) {
         self.plan.lock().paused.remove(&paths::key(dir));
     }
@@ -187,7 +186,7 @@ impl DirWatcher {
         Released(self, dir.to_path_buf())
     }
 
-    /// 그 안을 감시하던 것이 모두 풀릴 때까지 기다린다. 대답이 없는 곳이면 조금만 기다린다.
+    /// 그 안을 감시하던 것이 모두 풀릴 때까지 기다림. 대답이 없는 곳이면 조금만 기다림
     fn let_go(&self, dir: &Path) {
         let Some(lane) = self.lanes.lock().get(&root_of(dir)).cloned() else { return };
         if self.plan.lock().is_seen(dir) {
@@ -270,7 +269,7 @@ impl Lane {
         self.turned.notify_all();
     }
 
-    /// 지금까지 시킨 것을 다 할 때까지 기다린다.
+    /// 지금까지 시킨 것을 다 할 때까지 기다림
     fn wait(&self) {
         let until = Instant::now() + PATIENCE;
         let mut turns = self.turns.lock();
@@ -278,7 +277,7 @@ impl Lane {
         while turns.done < asked && !self.turned.wait_until(&mut turns, until).timed_out() {}
     }
 
-    /// 새로 시킨 것이 있을 때까지 기다린다. 끝났으면 `None`
+    /// 새로 시킨 것이 있을 때까지 기다림. 끝났으면 `None`
     fn next(&self) -> Option<(u64, Vec<PathBuf>)> {
         let mut turns = self.turns.lock();
         while turns.done == turns.asked && !turns.over {
@@ -300,7 +299,7 @@ struct Keeper {
     plan: Arc<Mutex<Plan>>,
     tx: Sender<Change>,
     told: Arc<Mutex<Told>>,
-    /// 감시하면 Windows가 ‘사용 중’으로 보고 USB를 꺼내 주지 않는다. 그런 폴더는 가끔 들여다보기만 한다
+    /// 감시하면 Windows가 ‘사용 중’으로 보고 USB를 꺼내 주지 않는 폴더. 가끔 들여다보기만 함
     glanced: Arc<Mutex<Glanced>>,
     is_ejectable: fn(&Path) -> bool,
     wake: Sender<()>,
@@ -334,7 +333,7 @@ impl Keeper {
             all.retain(|_, (dir, _)| root_of(dir) != self.root);
             all.extend(next);
         }
-        // 새로 들어온 폴더의 지금 모습을 바로 봐 둔다.
+        // 새로 들어온 폴더의 지금 모습을 바로 봐 둠
         let _ = self.wake.send(());
         let Some(watcher) = watcher else { return };
         let mut handles = self.lane.handles.lock();
@@ -348,12 +347,12 @@ impl Keeper {
                 kept
             });
             for (key, (dir, mode)) in next {
-                // 사라졌거나 감시할 수 없는 폴더는 빼 두고, 다음에 다시 시도한다.
+                // 사라졌거나 감시할 수 없는 폴더는 빼 두고, 다음에 다시 시도함
                 if !handles.contains_key(&key) && watcher.watch(&dir, mode).is_ok() {
                     handles.insert(key, (dir, mode));
                 }
             }
-            // 안쪽까지 한꺼번에 볼 수 없는 곳이면 펼친 폴더를 하나씩 본다.
+            // 안쪽까지 한꺼번에 볼 수 없는 곳이면 펼친 폴더를 하나씩 봄
             let before = trees.len();
             trees.retain(|key, dir| handles.contains_key(key) || covered(&handles, dir));
             if trees.len() == before {
@@ -381,8 +380,8 @@ fn covered(handles: &Handles, dir: &Path) -> bool {
     handles.values().any(|(root, mode)| *mode == RecursiveMode::Recursive && root != dir && paths::is_inside(dir, root))
 }
 
-/// 펼쳐 본 폴더는 맨 위의 것 하나로 안쪽까지 본다.
-/// 폴더마다 따로 감시하면, 그동안 다른 프로그램이 그 위에 있는 폴더의 이름을 바꾸거나 옮길 수 없다.
+/// 펼쳐 본 폴더는 맨 위의 것 하나로 안쪽까지 봄
+/// 폴더마다 감시하면 다른 프로그램이 그 위 폴더의 이름을 바꾸거나 옮길 수 없음
 fn handles_for(wanted: &Active, trees: &Active) -> Handles {
     let inner = |dir: &Path| trees.values().any(|root| root != dir && paths::is_inside(dir, root));
     let mode = |key| if trees.contains_key(key) { RecursiveMode::Recursive } else { RecursiveMode::NonRecursive };
@@ -413,7 +412,7 @@ fn glance(dir: &Path) -> u64 {
             let flags = platform::flags(&name.to_string_lossy(), &meta);
             (meta.len(), meta.modified().ok(), flags.hidden, flags.system, flags.read_only).hash(&mut hash);
         }
-        // 읽히는 순서가 달라도 같은 값이 나오게 더한다.
+        // 읽히는 순서가 달라도 같은 값이 나오게 더함
         sum.wrapping_add(hash.finish())
     })
 }
@@ -447,7 +446,7 @@ mod tests {
     use std::fs;
 
     impl DirWatcher {
-        /// 폴더를 알려 주고, 정말로 지켜보기 시작할 때까지 기다린다.
+        /// 폴더를 알려 주고, 정말로 지켜보기 시작할 때까지 기다림
         fn see(&self, window: &str, wanted: Wanted) {
             self.set(window, wanted);
             self.lanes.lock().values().for_each(|lane| lane.wait());
@@ -472,7 +471,7 @@ mod tests {
             fs::write(tmp.path().join(format!("{n}.txt")), b"x").unwrap();
         }
         assert_eq!(wait(&rx).unwrap(), [tmp.path()]);
-        // 읽기만 해서는 다시 알리지 않는다.
+        // 읽기만 해서는 다시 알리지 않음
         while rx.recv_timeout(Duration::from_millis(400)).is_ok() {}
         let _ = fs::read_dir(tmp.path()).unwrap().count();
         assert!(rx.recv_timeout(Duration::from_millis(400)).is_err());
@@ -493,7 +492,7 @@ mod tests {
         }
         let told = rx.try_iter().count();
         assert!((2..=6).contains(&told), "{told}번");
-        // 마지막에 바뀐 것까지 알리고, 잠잠해진 다음에는 다시 바로 알린다.
+        // 마지막에 바뀐 것까지 알리고, 잠잠해진 다음에는 다시 바로 알림
         assert!(wait(&rx).is_some());
         while rx.recv_timeout(GOING_ON * 2).is_ok() {}
         let started = Instant::now();
@@ -527,13 +526,13 @@ mod tests {
         let watcher = DirWatcher::with(|_| true, move |dirs| tx.send(dirs).unwrap());
         watcher.see("main", only(&[&inner]));
         assert!(watcher.lanes.lock()[&root_of(&inner)].handles.lock().is_empty());
-        // 바뀐 것이 없으면 알리지 않는다.
+        // 바뀐 것이 없으면 알리지 않음
         assert!(rx.recv_timeout(GLANCE * 4).is_err());
         fs::write(inner.join("a.txt"), "1").unwrap();
         assert_eq!(wait(&rx).unwrap(), std::slice::from_ref(&inner));
         fs::write(inner.join("a.txt"), "길어진 내용").unwrap();
         assert_eq!(wait(&rx).unwrap(), std::slice::from_ref(&inner));
-        // 열어 두고 있지 않으므로 바깥 폴더째 옮기거나 디스크를 뺄 수 있고, 사라진 것도 알아챈다.
+        // 열어 두고 있지 않으므로 바깥 폴더째 옮기거나 디스크를 뺄 수 있고, 사라진 것도 알아챔
         fs::rename(&outer, tmp.path().join("옮김")).unwrap();
         assert_eq!(wait(&rx).unwrap(), [inner]);
         assert!(rx.recv_timeout(GLANCE * 4).is_err());
@@ -552,7 +551,7 @@ mod tests {
             fs::write(inner.join("1"), b"").unwrap();
             assert!(rx.recv_timeout(Duration::from_millis(400)).is_err());
         }
-        // 놓아준 동안 놓친 것이 있으므로, 다시 보기 시작하면 한 번 알린다.
+        // 놓아준 동안 놓친 것이 있으므로, 다시 보기 시작하면 한 번 알림
         assert_eq!(wait(&rx).unwrap(), std::slice::from_ref(&inner));
         fs::write(inner.join("2"), b"").unwrap();
         assert_eq!(wait(&rx).unwrap(), [inner]);
@@ -560,7 +559,7 @@ mod tests {
 
     #[test]
     fn an_unfolded_tree_is_watched_from_its_root_only() {
-        // Wine은 지켜보기 전부터 있던 하위 폴더 안에서 바뀐 것을 알려 주지 않는다.
+        // Wine은 지켜보기 전부터 있던 하위 폴더 안에서 바뀐 것을 알려 주지 않음
         if crate::platform::on_wine() {
             return;
         }
@@ -572,7 +571,7 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let watcher = DirWatcher::new(move |dirs| tx.send(dirs).unwrap());
         let handles = || watcher.lanes.lock()[&root_of(&root)].handles.lock().values().cloned().collect::<Vec<_>>();
-        // 사이드바에서 펼친 것처럼 따로 보던 폴더도 트리 안에 들면 함께 본다.
+        // 사이드바에서 펼친 것처럼 따로 보던 폴더도 트리 안에 들면 함께 봄
         watcher.see("main", only(&[&root, &dir("가")]));
         assert_eq!(handles().len(), 2);
         watcher.see("main", Wanted { trees: vec![root.clone()], ..only(&[&root, &dir("가"), &dir("가/나")]) });
@@ -581,19 +580,19 @@ mod tests {
         fs::write(dir("가/나/1.txt"), b"").unwrap();
         assert!(wait(&rx).unwrap().contains(&dir("가/나")));
         while rx.recv_timeout(Duration::from_millis(300)).is_ok() {}
-        // 펼치지 않은 폴더 안에서 바뀐 것은 알리지 않는다.
+        // 펼치지 않은 폴더 안에서 바뀐 것은 알리지 않음
         fs::write(dir("가/나/다/2.txt"), b"").unwrap();
         fs::write(dir("접힘/3.txt"), b"").unwrap();
         while let Ok(dirs) = rx.recv_timeout(Duration::from_millis(400)) {
             assert!(!dirs.contains(&dir("가/나/다")) && !dirs.contains(&dir("접힘")), "{dirs:?}");
         }
-        // 하위 폴더까지 한꺼번에 보면 안쪽 어디가 바뀌어도 그 폴더가 바뀌었다고 알린다.
+        // 하위 폴더까지 한꺼번에 보면 안쪽 어디가 바뀌어도 그 폴더가 바뀌었다고 알림
         watcher.see("main", Wanted { whole: vec![root.clone()], ..only(&[&root]) });
         assert_eq!(handles(), [(root.clone(), RecursiveMode::Recursive)]);
         while rx.recv_timeout(Duration::from_millis(300)).is_ok() {}
         fs::write(dir("가/나/다/4.txt"), b"").unwrap();
         assert_eq!(wait(&rx).unwrap(), std::slice::from_ref(&root));
-        // 모두 접으면 다시 그 폴더만 본다.
+        // 모두 접으면 다시 그 폴더만 봄
         watcher.see("main", only(&[&root]));
         assert_eq!(handles(), [(root, RecursiveMode::NonRecursive)]);
     }
@@ -612,7 +611,7 @@ mod tests {
     #[test]
     fn a_computer_that_does_not_answer_holds_up_nothing_else() {
         static OFF: Mutex<()> = Mutex::new(());
-        // 꺼진 컴퓨터는 접속이 끊길 때까지 대답하지 않는다.
+        // 꺼진 컴퓨터는 접속이 끊길 때까지 대답하지 않음
         fn asks(dir: &Path) -> bool {
             drop(root_of(dir).contains("꺼진").then(|| OFF.lock()));
             false

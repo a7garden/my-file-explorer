@@ -1,10 +1,10 @@
-//! 사진을 찍을 때 남은 기록을 읽고, 풀어낸 사진을 화면이 읽을 수 있는 파일로 만든다.
+//! 사진을 찍을 때 남은 기록을 읽고, 풀어낸 사진을 화면이 읽을 수 있는 파일로 만듦
 
 use crate::model::PictureInfo;
 use exif::{Exif, In, Reader, Tag, Value};
 use std::{fs::File, io::BufReader, path::Path};
 
-/// 기록이 없거나 읽을 수 없으면 비어 있다. 사진을 보는 데는 지장이 없다.
+/// 기록이 없거나 읽을 수 없으면 비어 있음. 사진을 보는 데는 지장이 없음
 pub fn read(path: &Path) -> PictureInfo {
     let read = || Reader::new().read_from_container(&mut BufReader::new(File::open(path).ok()?)).ok();
     read().map(|exif| info(&exif)).unwrap_or_default()
@@ -28,7 +28,7 @@ fn info(exif: &Exif) -> PictureInfo {
     PictureInfo {
         taken: taken.as_deref().and_then(moment),
         camera: match (maker, model) {
-            // ‘Canon Canon EOS R6’처럼 회사 이름이 두 번 나오지 않게 한다.
+            // ‘Canon Canon EOS R6’처럼 회사 이름이 두 번 나오지 않게 함
             (Some(maker), Some(model)) if !starts_with(&model, first_word(&maker)) => Some(format!("{maker} {model}")),
             (maker, model) => model.or(maker),
         },
@@ -47,7 +47,7 @@ fn starts_with(text: &str, word: &str) -> bool {
     text.to_lowercase().starts_with(&word.to_lowercase())
 }
 
-/// `2024:05:03 14:13:20`을 `2024-05-03T14:13:20`으로. 비워 둔 시각(`0000:00:00`)이나 이상한 글자는 버린다.
+/// `2024:05:03 14:13:20`을 `2024-05-03T14:13:20`으로. 비워 둔 시각이나 이상한 글자는 버림
 fn moment(text: &str) -> Option<String> {
     let shape = text.len() == 19
         && text.bytes().zip(*b"0000:00:00 00:00:00").all(
@@ -65,12 +65,12 @@ fn moment(text: &str) -> Option<String> {
     real.then(|| format!("{}-{}-{}T{}", &text[..4], &text[5..7], &text[8..10], &text[11..]))
 }
 
-/// 압축하지 않는 그림 파일(BMP). 화면이 가장 빨리 읽는다. `pixels`는 위에서부터 적은 BGRA다.
+/// 압축하지 않는 그림 파일(BMP). 화면이 가장 빨리 읽음. `pixels`는 위에서부터 적은 BGRA
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn bmp(pixels: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
     const HEAD: usize = 54;
     let row = width as usize * 3;
-    // 한 줄의 길이는 4의 배수여야 한다.
+    // 한 줄의 길이는 4의 배수여야 함
     let padding = row.next_multiple_of(4) - row;
     let size = HEAD + (row + padding) * height as usize;
     if pixels.is_empty() || pixels.len() != width as usize * height as usize * 4 {
@@ -78,7 +78,7 @@ pub fn bmp(pixels: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
     }
     let mut out = Vec::with_capacity(size);
     out.extend_from_slice(b"BM");
-    // 높이가 음수면 위에서부터 적은 것이다. 한 점에 24비트를 쓴다.
+    // 높이가 음수면 위에서부터 적은 것. 한 점에 24비트를 씀
     for number in [size as u32, 0, HEAD as u32, 40, width, height.wrapping_neg(), 24 << 16 | 1, 0, 0, 0, 0, 0, 0] {
         out.extend_from_slice(&number.to_le_bytes());
     }
@@ -89,15 +89,15 @@ pub fn bmp(pixels: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// 비치는 데까지 담는 그림 파일(PNG). `pixels`는 위에서부터 적은 BGRA다.
-/// 비치는 데가 없으면 색만 담는다. 화면은 그것을 보고 테두리를 그릴지 정한다.
+/// 비치는 데까지 담는 그림 파일(PNG). `pixels`는 위에서부터 적은 BGRA
+/// 비치는 데가 없으면 색만 담음. 화면은 그것을 보고 테두리를 정함
 pub fn png(mut pixels: Vec<u8>, width: u32, height: u32) -> Option<Vec<u8>> {
     if pixels.is_empty() || pixels.len() != width as usize * height as usize * 4 {
         return None;
     }
     pixels.chunks_exact_mut(4).for_each(|pixel| pixel.swap(0, 2));
     let alphas = || pixels.chunks_exact(4).map(|pixel| pixel[3]);
-    // 투명도를 적지 않는 프로그램은 모두 0으로 남겨 둔다.
+    // 투명도를 적지 않는 프로그램은 모두 0으로 남겨 둠
     let solid = alphas().all(|alpha| alpha == 255) || alphas().all(|alpha| alpha == 0);
     if solid {
         pixels = pixels.chunks_exact(4).flat_map(|pixel| [pixel[0], pixel[1], pixel[2]]).collect();
@@ -111,7 +111,7 @@ pub fn png(mut pixels: Vec<u8>, width: u32, height: u32) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// 그림 파일(PNG)에서 그림이 끝나는 데까지. 복사해 둔 것에는 뒤에 쓰지 않는 자리가 붙기도 한다. 온전하지 않으면 `None`
+/// PNG에서 그림이 끝나는 데까지. 복사해 둔 것에는 뒤에 쓰지 않는 자리가 붙기도 함. 온전하지 않으면 `None`
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn whole_png(bytes: &[u8]) -> Option<&[u8]> {
     let mut at = 8;
@@ -119,7 +119,7 @@ pub fn whole_png(bytes: &[u8]) -> Option<&[u8]> {
         return None;
     }
     loop {
-        // 조각마다 길이 4, 이름 4, 내용, 확인하는 값 4바이트가 이어진다.
+        // 조각마다 길이 4, 이름 4, 내용, 확인하는 값 4바이트가 이어짐
         let (size, name) = (bytes.get(at..at + 4)?, bytes.get(at + 4..at + 8)?);
         at += 12 + u32::from_be_bytes(size.try_into().ok()?) as usize;
         if at > bytes.len() {

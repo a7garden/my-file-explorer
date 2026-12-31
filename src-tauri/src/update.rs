@@ -1,7 +1,5 @@
-//! 새 버전이 나왔는지 GitHub에 물어보고, 시키면 받아서 설치한 다음 앱을 다시 켠다.
-//!
-//! 물어볼 주소와 서명을 확인할 열쇠는 앱을 빌드할 때 정해진다. 화면은 무엇을 받을지 고를 수 없고,
-//! 이 열쇠로 서명하지 않았거나 알려 준 버전과 다른 파일은 설치하지 않는다.
+//! 새 버전이 나왔는지 GitHub에 묻고, 시키면 받아서 설치한 다음 앱을 다시 켬
+//! 물어볼 주소와 열쇠는 빌드할 때 정해짐. 이 열쇠로 서명하지 않았거나 버전이 다른 파일은 설치하지 않음
 
 use crate::{app::emit, windows, App};
 use explorer_core::{
@@ -21,10 +19,10 @@ use std::{
 use tauri::{async_runtime, AppHandle, Manager, Runtime};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
-/// 앱을 켤 때는 화면을 띄우는 일이 먼저다. 시험할 때는 오래 기다리지 않는다.
+/// 앱을 켤 때는 화면을 띄우는 일이 먼저. 시험할 때는 오래 기다리지 않음
 const FIRST: Duration = Duration::from_millis(if cfg!(debug_assertions) { 500 } else { 3000 });
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
-/// 아직 인터넷에 이어지지 않았을 때처럼 물어보지 못했으면 조금 뒤에 다시 묻는다.
+/// 아직 인터넷에 이어지지 않았을 때처럼 물어보지 못했으면 조금 뒤에 다시 물음
 const AGAIN: Duration = Duration::from_secs(10 * 60);
 
 pub struct Updates {
@@ -56,12 +54,12 @@ impl Updates {
         self.state.lock().clone()
     }
 
-    /// 업데이트하느라 껐다 켠 것이면 설정과 상관없이 하던 그대로 이어 간다.
+    /// 업데이트하느라 껐다 켠 것이면 설정과 상관없이 하던 그대로 이어 감
     pub fn is_fresh(&self) -> bool {
         self.fresh.load(Ordering::Relaxed)
     }
 
-    /// 업데이트했다고 한 번만 알린다.
+    /// 업데이트했다고 한 번만 알림
     pub fn take_fresh(&self) -> bool {
         self.fresh.swap(false, Ordering::Relaxed)
     }
@@ -86,7 +84,7 @@ impl Updates {
         self.change(handle, |state| (state.phase, state.progress) = (phase, 0.0));
     }
 
-    /// 하고 있는 일이 없을 때만 시작한다.
+    /// 하고 있는 일이 없을 때만 시작함
     fn begin<R: Runtime>(&self, handle: &AppHandle<R>, phase: UpdatePhase) -> bool {
         let mut free = false;
         self.change(handle, |state| {
@@ -112,7 +110,7 @@ fn app<R: Runtime>(handle: &AppHandle<R>) -> Arc<App> {
     handle.state::<Arc<App>>().inner().clone()
 }
 
-/// 켤 때 한 번, 그 뒤로 몇 시간마다 물어본다. 시키지 않은 일이라 물어보지 못해도 알리지 않는다.
+/// 켤 때 한 번, 그 뒤로 몇 시간마다 물어봄. 시키지 않은 일이라 실패해도 알리지 않음
 pub fn watch<R: Runtime>(handle: AppHandle<R>) {
     let app = app(&handle);
     if !app.updates.state().supported {
@@ -129,7 +127,7 @@ pub fn watch<R: Runtime>(handle: AppHandle<R>) {
     thread::Builder::new().name("update".into()).spawn(watch).expect("새 버전을 확인하는 스레드를 만들지 못했습니다");
 }
 
-/// 새 버전이 있는지 물어본다. 이미 확인하거나 받는 중이면 그대로 둔다.
+/// 새 버전이 있는지 물어봄. 이미 확인하거나 받는 중이면 그대로 둠
 pub async fn check<R: Runtime>(handle: &AppHandle<R>) -> Result<()> {
     let updates = &app(handle).updates;
     if !updates.begin(handle, UpdatePhase::Checking) {
@@ -150,18 +148,18 @@ pub async fn check<R: Runtime>(handle: &AppHandle<R>) -> Result<()> {
 async fn ask<R: Runtime>(handle: &AppHandle<R>) -> Result<Option<Update>, Error> {
     let updater = handle
         .updater_builder()
-        // 전체 시간은 재지 않는다. 느려도 받고 있으면 기다리고, 답이 끊기면 그만둔다.
+        // 전체 시간은 재지 않음. 느려도 받고 있으면 기다리고, 답이 끊기면 그만둠
         .configure_client(|client| {
             client.connect_timeout(Duration::from_secs(10)).read_timeout(Duration::from_secs(30))
         })
-        // 앱을 켤 때 넘겨받은 폴더를 또 열지 않게, 인자 없이 다시 켜기만 한다.
+        // 앱을 켤 때 넘겨받은 폴더를 또 열지 않게, 인자 없이 다시 켜기만 함
         .restart_after_install(false)
         .installer_arg("/R")
         .build()?;
     updater.check().await
 }
 
-/// 새 버전을 받아 설치하고 앱을 다시 켠다. 잘되면 앱이 끝나므로 돌아오지 않는다.
+/// 새 버전을 받아 설치하고 앱을 다시 켬. 잘되면 앱이 끝나므로 돌아오지 않음
 pub async fn install<R: Runtime>(handle: &AppHandle<R>) -> Result<()> {
     let updates = &app(handle).updates;
     let Some(found) = updates.found.lock().clone() else { return Ok(()) };
@@ -169,7 +167,7 @@ pub async fn install<R: Runtime>(handle: &AppHandle<R>) -> Result<()> {
     if !updates.begin(handle, UpdatePhase::Downloading) {
         return Ok(());
     }
-    // 찾은 지 오래되었으면 그사이에 더 새 버전이 나왔을 수 있다.
+    // 찾은 지 오래되었으면 그사이에 더 새 버전이 나왔을 수 있음
     let update = match ask(handle).await {
         Ok(Some(newer)) => {
             updates.remember(handle, Some(newer.clone()));
@@ -187,7 +185,7 @@ fn run<R: Runtime>(handle: &AppHandle<R>, update: &Update) -> Result<()> {
     let app = app(handle);
     let updates = &app.updates;
     let installer = download(handle, update)?;
-    // 옮기던 파일이 있으면 다 옮길 때까지 기다린다.
+    // 옮기던 파일이 있으면 다 옮길 때까지 기다림
     while app.engine.busy() {
         if updates.cancelled.load(Ordering::Relaxed) {
             return Err(AppError::cancelled());
@@ -196,7 +194,7 @@ fn run<R: Runtime>(handle: &AppHandle<R>, update: &Update) -> Result<()> {
         thread::sleep(Duration::from_millis(200));
     }
     updates.enter(handle, UpdatePhase::Installing);
-    // 창이 사라지기 전에 무슨 일인지 읽을 틈을 준다.
+    // 창이 사라지기 전에 무슨 일인지 읽을 틈을 줌
     thread::sleep(Duration::from_millis(600));
     windows::save(handle);
     app.connections.close();
@@ -219,7 +217,7 @@ fn download<R: Runtime>(handle: &AppHandle<R>, update: &Update) -> Result<Vec<u8
         let mut read = 0;
         let count = |size: usize, total: Option<u64>| {
             read += size;
-            // 1%가 바뀔 때마다 알린다.
+            // 1%가 바뀔 때마다 알림
             let progress = total
                 .filter(|total| *total > 0)
                 .map_or(0.0, |total| (read as f64 / total as f64 * 100.0).floor() / 100.0);
@@ -238,13 +236,13 @@ fn download<R: Runtime>(handle: &AppHandle<R>, update: &Update) -> Result<Vec<u8
     }
 }
 
-/// 설치 프로그램을 띄우고 앱을 끝낸다. 설치가 끝나면 설치 프로그램이 앱을 다시 켠다.
+/// 설치 프로그램을 띄우고 앱을 끝냄. 설치가 끝나면 설치 프로그램이 앱을 다시 켬
 #[cfg(windows)]
 fn start(update: &Update, installer: &[u8]) -> Result<(), Error> {
     update.install(installer)
 }
 
-/// 리눅스에서는 시험만 한다. 받은 파일을 정해 준 자리에 두고 끝낸다.
+/// 리눅스에서는 시험만 함. 받은 파일을 정해 준 자리에 두고 끝냄
 #[cfg(not(windows))]
 fn start(_: &Update, installer: &[u8]) -> Result<(), Error> {
     let place = std::env::var_os("EXPLORER_INSTALLER").ok_or(Error::InvalidUpdaterFormat)?;

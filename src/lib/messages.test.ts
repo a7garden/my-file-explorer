@@ -13,7 +13,7 @@ const failed = (...codes: ErrorCode[]): Partial<Job> => ({
 describe('일을 마친 뒤의 말', () => {
   it('모두 건너뛰어 바뀐 것이 없으면 했다고 하지 않는다', () => {
     for (const kind of ['copy', 'move', 'unpack', 'takeOut'] as const) expect(finished(job({ kind, results: [] })), kind).toBe('바뀐 것이 없습니다');
-    // 지우고 나면 남는 것이 없는 일은 결과로 알 수 없다.
+    // 지우고 나면 남는 것이 없는 일은 결과로 알 수 없음
     expect(finished(job({ kind: 'trash', count: 3, results: [] }))).toBe('3개 항목을 휴지통으로 옮겼습니다');
     expect(finished(job({ kind: 'undo', results: [] }))).toBe('실행을 취소했습니다');
   });
@@ -21,9 +21,9 @@ describe('일을 마친 뒤의 말', () => {
   it('다 하지 못했으면 몇 개를 무엇하지 못했는지 적는다', () => {
     expect(notDone(job({ kind: 'copy', ...failed('locked', 'notFound') }))).toBe('2개를 복사하지 못했습니다');
     expect(notDone(job({ kind: 'restore', ...failed('notInBin') }))).toBe('1개를 복원하지 못했습니다');
-    // 하나라도 읽지 못하면 zip을 만들지 않으므로 수를 세지 않는다.
+    // 하나라도 읽지 못하면 zip을 만들지 않으므로 수를 세지 않음
     expect(notDone(job({ kind: 'pack', ...failed('locked', 'locked') }))).toBe('압축하지 못했습니다');
-    // 찾은 뒤에 바뀐 것은 일부러 지우지 않은 것이다.
+    // 찾은 뒤에 바뀐 것은 일부러 지우지 않은 것
     expect(notDone(job({ kind: 'clean', ...failed('verifyFailed') }))).toBe('1개를 그대로 두었습니다');
     expect(notDone(job({ kind: 'clean', ...failed('verifyFailed', 'locked') }))).toBe('2개를 비우지 못했습니다');
   });

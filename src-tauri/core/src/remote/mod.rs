@@ -1,7 +1,6 @@
-//! SFTP, FTP, WebDAV 서버. 디스크가 아니어서, 폴더를 읽고 파일을 주고받는 일을 모두 여기에서 직접 한다.
-//!
-//! 서버 안의 자리는 `sftp://192.168.0.20/home/사진`처럼 적는다. 접속은 `connections`가 정하고,
-//! 여기서는 시키는 대로 접속해서 묻는 일만 한다.
+//! SFTP, FTP, WebDAV 서버. 폴더를 읽고 파일을 주고받는 일을 직접 함
+//! 서버 안의 자리는 `sftp://192.168.0.20/home/사진`처럼 적음
+//! 언제 접속할지는 `connections`가 정하고, 여기서는 시키는 대로 접속해 묻기만 함
 
 mod dav;
 mod digest;
@@ -37,12 +36,12 @@ use std::{
 
 /// 접속을 기다리는 시간
 const PATIENCE: Duration = Duration::from_secs(12);
-/// 이만큼 아무 말이 없으면 끊긴 것으로 본다
+/// 이만큼 아무 말이 없으면 끊긴 것으로 봄
 const SILENCE: Duration = Duration::from_secs(45);
 /// 한 번에 주고받는 크기
 const BLOCK: usize = 256 << 10;
 
-/// 서버와 이야기하는 스레드. 서버를 쓰지 않으면 만들지 않는다.
+/// 서버와 이야기하는 스레드. 서버를 쓰지 않으면 만들지 않음
 static RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -56,7 +55,7 @@ static RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item {
     pub name: String,
-    /// 링크면 가리키는 것을 따른다
+    /// 링크면 가리키는 것을 따름
     pub is_dir: bool,
     pub is_link: bool,
     pub size: u64,
@@ -86,19 +85,18 @@ impl Item {
     }
 }
 
-/// 받은 것을 넘겨받는다. 오류를 돌려주면 그만 받는다.
+/// 받은 것을 넘겨받음. 오류를 돌려주면 그만 받음
 pub type Sink<'a> = &'a mut dyn FnMut(&[u8]) -> Result<()>;
 
-/// 접속한 서버 하나. 여러 스레드에서 함께 써도 된다.
-///
-/// 자리는 모두 `/`로 시작하는 서버 안의 경로다. 접속이 끊기면 `Disconnected`를 돌려주고, 다시 접속하지는 않는다.
+/// 접속한 서버 하나. 여러 스레드에서 함께 써도 됨. 자리는 모두 `/`로 시작하는 서버 안의 경로
+/// 접속이 끊기면 `Disconnected`를 돌려주고 다시 접속하지는 않음
 pub trait Server: Send + Sync {
     fn list(&self, dir: &str, quit: &dyn Fn() -> bool) -> Result<Vec<Item>>;
 
     /// 없으면 `NotFound`
     fn stat(&self, path: &str) -> Result<Item>;
 
-    /// 크기만 묻는다.
+    /// 크기만 물음
     fn size(&self, path: &str) -> Result<u64> {
         self.stat(path).map(|item| item.size)
     }
@@ -108,33 +106,33 @@ pub trait Server: Send + Sync {
         false
     }
 
-    /// `from`번째 바이트부터 끝까지 받는다.
+    /// `from`번째 바이트부터 끝까지 받음
     fn read(&self, path: &str, from: u64, sink: Sink) -> Result<()>;
 
-    /// `from`번째 바이트부터 적는다. `size`는 다 적었을 때의 크기다. `from`이 0이면 새로 만든다.
+    /// `from`번째 바이트부터 적음. `size`는 다 적었을 때의 크기. `from`이 0이면 새로 만듦
     fn write(&self, path: &str, from: u64, size: u64, source: &mut (dyn Read + Send)) -> Result<()>;
 
-    /// 적다가 끊긴 파일이 `size`만큼 있을 때, 믿고 이어서 적을 수 있는 자리. 이어 적지 못하는 서버면 0
+    /// 적다가 끊긴 파일이 `size`만큼 있을 때 이어서 적을 수 있는 자리. 못 하는 서버면 0
     fn resume_from(&self, size: u64) -> u64 {
         size
     }
 
     fn make_dir(&self, path: &str) -> Result<()>;
 
-    /// 자리를 옮긴다. 그 자리에 다른 것이 있으면 `AlreadyExists`
+    /// 자리를 옮김. 그 자리에 다른 것이 있으면 `AlreadyExists`
     fn rename(&self, from: &str, to: &str) -> Result<()>;
 
-    /// 서버 안에서 파일 하나를 복사한다. 그럴 수 없는 서버면 `None`
+    /// 서버 안에서 파일 하나를 복사함. 그럴 수 없는 서버면 `None`
     fn copy(&self, _from: &str, _to: &str, _quit: &dyn Fn() -> bool) -> Option<Result<()>> {
         None
     }
 
     fn remove_file(&self, path: &str) -> Result<()>;
 
-    /// 비어 있을 때만 지운다.
+    /// 비어 있을 때만 지움
     fn remove_dir(&self, path: &str) -> Result<()>;
 
-    /// 고친 때를 원본과 맞춘다. 그럴 수 없는 서버면 그냥 둔다.
+    /// 고친 때를 원본과 맞춤. 그럴 수 없는 서버면 그냥 둠
     fn set_modified(&self, _path: &str, _modified: i64) {}
 
     fn space(&self, _path: &str) -> Option<Space> {
@@ -158,11 +156,11 @@ pub struct Login {
 /// 접속하는 동안 사용자와 주고받는 것
 pub trait Talk {
     fn cancelled(&self) -> bool;
-    /// 답할 때까지 기다린다. 그만두면 `Cancelled`
+    /// 답할 때까지 기다림. 그만두면 `Cancelled`
     fn ask(&self, question: Question) -> Result<Secret>;
 }
 
-/// 시키지 않은 접속. 물어볼 것이 생기면 접속하지 않고 로그인이 필요하다고 한다.
+/// 시키지 않은 접속. 물어볼 것이 생기면 접속하지 않고 로그인이 필요하다고 함
 pub struct Silent;
 
 impl Talk for Silent {
@@ -191,11 +189,11 @@ impl Talk for Until<'_> {
 /// 접속한 결과
 pub struct Joined {
     pub server: Arc<dyn Server>,
-    /// 믿기로 한 것. 다음에는 이것과 같으면 묻지 않는다
+    /// 믿기로 한 것. 다음에는 이것과 같으면 묻지 않음
     pub trust: Option<String>,
-    /// 접속하면서 바뀐 방식. FTP로 시작했다가 FTPS로 바꾸기도 한다
+    /// 접속하면서 바뀐 방식. FTP로 시작했다가 FTPS로 바꾸기도 함
     pub scheme: Scheme,
-    /// 접속한 번호. 웹 주소는 다른 번호로 보내기도 한다
+    /// 접속한 번호. 웹 주소는 다른 번호로 보내기도 함
     pub port: Option<u16>,
     /// 폴더를 적지 않았을 때 처음에 여는 폴더
     pub home: String,
@@ -204,7 +202,7 @@ pub struct Joined {
 /// 암호화하지 않아도 된다고 한 연결에 적어 두는 것
 const PLAIN: &str = "plain";
 
-/// `trust`는 전에 믿기로 한 것이다. 처음 보거나 달라졌으면 `talk`로 묻는다.
+/// `trust`는 전에 믿기로 한 것. 처음 보거나 달라졌으면 `talk`로 물음
 pub fn join(spot: &Spot, login: &Login, trust: Option<&str>, talk: &dyn Talk) -> Result<Joined> {
     match spot.scheme {
         Scheme::Sftp => sftp::join(spot, login, trust, talk),
@@ -213,7 +211,7 @@ pub fn join(spot: &Spot, login: &Login, trust: Option<&str>, talk: &dyn Talk) ->
     }
 }
 
-/// 그만두었는지 보면서 기다린다.
+/// 그만두었는지 보면서 기다림
 async fn patiently<T>(work: impl Future<Output = Result<T>>, limit: Duration, quit: &dyn Fn() -> bool) -> Result<T> {
     let watch = async {
         while !quit() {
@@ -251,12 +249,12 @@ fn not_empty() -> AppError {
     AppError::other("폴더가 비어 있지 않습니다")
 }
 
-/// 폴더에 든 것의 이름인지. `../밖`이나 `C:/a`처럼 다른 자리를 이름이라고 적어 보내면 그 말대로 하지 않는다.
+/// 폴더에 든 것의 이름인지. `../밖`이나 `C:/a`처럼 다른 자리를 가리키면 받지 않음
 fn is_name(name: &str) -> bool {
     !matches!(name, "" | "." | "..") && !name.contains(['/', '\0'])
 }
 
-/// `/a/b/c` → (`/a/b`, `c`). 맨 위는 이름이 비어 있다
+/// `/a/b/c` → (`/a/b`, `c`). 맨 위는 이름이 비어 있음
 fn split(path: &str) -> (&str, &str) {
     let path = path.trim_end_matches('/');
     match path.rsplit_once('/') {
@@ -266,7 +264,7 @@ fn split(path: &str) -> (&str, &str) {
     }
 }
 
-/// 폴더 안에 든 것 모두. 링크로 이어진 폴더에는 들어가지 않는다. `found`가 거짓을 돌려주면 그만둔다.
+/// 폴더 안에 든 것 모두. 링크로 이어진 폴더에는 들어가지 않음. `found`가 거짓이면 그만둠
 pub fn walk(
     server: &dyn Server,
     dir: &str,
@@ -278,7 +276,7 @@ pub fn walk(
     while let Some(dir) = pending.pop_front() {
         let items = match server.list(&dir, quit) {
             Ok(items) => items,
-            // 볼 수 없는 폴더는 건너뛴다. 맨 처음 폴더라면 까닭을 알린다.
+            // 볼 수 없는 폴더는 건너뜀. 맨 처음 폴더라면 까닭을 알림
             Err(error) if is_first || matches!(error.code, ErrorCode::Cancelled | ErrorCode::Disconnected) => {
                 return Err(error)
             }

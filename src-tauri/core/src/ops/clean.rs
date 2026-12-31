@@ -1,6 +1,5 @@
-//! 디스크 정리. 앱이 찾아 보여 준 것 가운데 고른 것만 지운다.
-//!
-//! 프로그램이 다시 만드는 것은 바로 지우고, 내 파일은 휴지통으로 옮긴다. 누가 쓰고 있는 것은 건드리지 않고 센다.
+//! 디스크 정리에서 고른 것만 지움
+//! 프로그램이 다시 만드는 것은 바로 지우고, 내 파일은 휴지통으로 옮김. 누가 쓰는 것은 건너뜀
 
 use super::{
     engine::{Engine, Flow, Job, Spec, PER_FILE},
@@ -29,7 +28,7 @@ pub struct Picks {
 }
 
 impl Engine {
-    /// 찾아 둔 것 가운데 고른 것을 지운다.
+    /// 찾아 둔 것 가운데 고른 것을 지움
     pub fn clean(self: &Arc<Self>, window: &str, scan: Arc<Scan>, picks: Picks) -> u64 {
         self.start(window, Spec::Clean(scan, picks))
     }
@@ -60,7 +59,7 @@ impl Engine {
         for what in scan.take(&picks.ids, picks.seen) {
             self.checkpoint(job)?;
             match what {
-                // 찾은 뒤에 그 프로그램을 켰을 수도 있다.
+                // 찾은 뒤에 그 프로그램을 켰을 수도 있음
                 What::Junk(spot) => {
                     let found = spot.pieces(&|| self.checkpoint(job).is_err());
                     if spot.is_used() {
@@ -108,10 +107,8 @@ impl Engine {
         Ok(())
     }
 
-    /// 한 덩어리를 지우고, 지우지 못하고 남은 것을 잰다.
-    ///
-    /// 폴더는 이름부터 바꿔 본다. 안의 파일을 하나라도 누가 열어 두었으면 Windows가 바꿔 주지 않으므로,
-    /// 켜져 있는 프로그램의 것을 반쯤 지우는 일이 없다.
+    /// 한 덩어리를 지우고 남은 것을 잼. 폴더는 이름부터 바꿔 봄
+    /// 누가 쓰고 있으면 이름이 바뀌지 않아, 켜진 프로그램의 것을 반쯤 지우는 일이 없음
     fn wipe(&self, job: &Job, piece: &Piece) -> crate::clean::Measure {
         let path = piece.path.as_path();
         let _released = self.release(path);
@@ -135,7 +132,7 @@ impl Engine {
         measure(path, &|| false)
     }
 
-    /// 한꺼번에 비우면 얼마나 했는지 알 수 없고 멈출 수도 없어서, 조금씩 나눠 비운다.
+    /// 한꺼번에 비우면 얼마나 했는지 알 수 없고 멈출 수도 없어서, 조금씩 나눠 비움
     fn empty_bin(&self, job: &Job, root: &Path, ids: &HashSet<String>, cleaned: &mut Cleaned) -> Result<(), Flow> {
         const AT_ONCE: usize = 100;
         if ids.is_empty() {
@@ -161,7 +158,7 @@ impl Engine {
     }
 }
 
-/// 찾았을 때와 같은지, 버려도 된다고 한 까닭이 아직 맞는지 지우기 바로 전에 다시 본다.
+/// 찾았을 때와 같은지, 버려도 된다고 한 까닭이 아직 맞는지 지우기 바로 전에 다시 봄
 fn check(one: &Mine, tick: transfer::Progress) -> Result<()> {
     let changed = |text: &str| AppError::new(ErrorCode::VerifyFailed, text).at(&one.path);
     if !one.is_there() {

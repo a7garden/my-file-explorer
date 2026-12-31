@@ -6,7 +6,7 @@
   min-width: 0;
   min-height: 0;
 }
-/* 홈은 탭과 같은 줄에 있고, 아래 목록이 길어도 늘 보인다. */
+/* 홈은 탭과 같은 줄에 있고, 아래 목록이 길어도 늘 보임 */
 .side-top { flex: none; padding: 4px var(--w-bar) 0 8px; }
 .side-list { flex: 1; min-height: 0; padding: 0 0 8px 8px; overflow: hidden auto; scrollbar-gutter: stable; }
 .side-item {
@@ -28,7 +28,7 @@
 .side-item[data-dim] { color: var(--text-tertiary); }
 .side-item[data-dragging] { opacity: 0.5; }
 
-/* 아이콘에 마우스를 올리면 펼치는 화살표로 바뀐다. */
+/* 아이콘에 마우스를 올리면 펼치는 화살표로 바뀜 */
 .side-icon { position: relative; flex: none; width: 16px; height: 16px; }
 .side-icon > * { position: absolute; inset: 0; }
 .side-icon > button { display: grid; place-items: center; inset: -8px; opacity: 0; border-radius: var(--radius-sm); }
@@ -78,7 +78,7 @@
 .side-hint { padding: var(--s-4) 8px var(--s-8); }
 .side-section[data-over] { border-radius: var(--radius-sm); }
 
-/* 새 버전이 나왔을 때만 맨 아래에 나온다. */
+/* 새 버전이 나왔을 때만 맨 아래에 나옴 */
 .sidebar > .fold { flex: none; }
 .side-update {
   margin: 8px var(--w-bar) 8px 8px;

@@ -1,4 +1,4 @@
-//! 모아 둔 것. 파일은 제자리에 있고, 무엇을 담았는지만 적어 둔다.
+//! 모아 둔 것. 파일은 제자리에 있고, 무엇을 담았는지만 적어 둠
 
 use crate::{
     error::{AppError, Result},
@@ -13,7 +13,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// 이보다 많으면 폴더째 담는 편이 낫다.
+/// 이보다 많으면 폴더째 담는 편이 나음
 const MAX_ITEMS: usize = 5000;
 
 #[derive(Default)]
@@ -22,14 +22,14 @@ pub struct Shelf(Mutex<State>);
 #[derive(Default)]
 struct State {
     items: Vec<Held>,
-    /// 지금 가져가는 중인 것. 화면에는 보이지 않고, 다 가져가지 못하면 되돌아온다
+    /// 지금 가져가는 중인 것. 화면에는 보이지 않고, 다 가져가지 못하면 되돌아옴
     out: Vec<Held>,
 }
 
 /// 담아 둔 것 하나
 #[derive(Debug, Clone)]
 pub struct Held {
-    /// `paths::key`. 많이 담겨 있어도 빨리 견주려고 미리 만들어 둔다
+    /// `paths::key`. 많이 담겨 있어도 빨리 견주려고 미리 만들어 둠
     key: String,
     entry: Entry,
 }
@@ -43,10 +43,10 @@ impl Held {
         Path::new(&self.entry.path)
     }
 
-    /// `dir` 자신이거나 그 안에 있는지. `dir`도 `paths::key`다.
+    /// `dir` 자신이거나 그 안에 있는지. `dir`도 `paths::key`
     fn is_inside(&self, dir: &str) -> bool {
         let rest = self.key.strip_prefix(dir);
-        // 서버의 주소는 늘 `/`로 적는다.
+        // 서버의 주소는 늘 `/`로 적음
         rest.is_some_and(|rest| rest.is_empty() || rest.starts_with([std::path::MAIN_SEPARATOR, '/']))
     }
 
@@ -81,13 +81,13 @@ impl Shelf {
         entries(self.0.lock().items.iter())
     }
 
-    /// 적어 둘 것. 앱이 갑자기 꺼져도 잃지 않도록 가져가는 중인 것까지 담는다.
+    /// 적어 둘 것. 앱이 갑자기 꺼져도 잃지 않도록 가져가는 중인 것까지 담음
     pub fn to_save(&self) -> Vec<Entry> {
         let state = self.0.lock();
         entries(state.out.iter().chain(&state.items))
     }
 
-    /// 새로 담은 수를 돌려준다. 이미 담긴 것과 담긴 폴더 안의 것은 다시 담지 않는다.
+    /// 새로 담은 수를 돌려줌. 이미 담긴 것과 담긴 폴더 안의 것은 다시 담지 않음
     pub fn add(&self, new: Vec<Entry>) -> Result<usize> {
         let mut state = self.0.lock();
         let held = keys(&state.items);
@@ -107,7 +107,7 @@ impl Shelf {
         self.keep(|item| !gone.contains(&item.key))
     }
 
-    /// 지운 폴더와 그 안에 있던 것을 뺀다.
+    /// 지운 폴더와 그 안에 있던 것을 뺌
     pub fn drop_inside(&self, dir: &Path) -> bool {
         let dir = paths::key(dir);
         self.keep(|item| !item.is_inside(&dir))
@@ -120,7 +120,7 @@ impl Shelf {
         state.items.len() != before
     }
 
-    /// 자리가 바뀐 것과 그 안에 있던 것이 새 자리를 가리키게 한다.
+    /// 자리가 바뀐 것과 그 안에 있던 것이 새 자리를 가리키게 함
     pub fn follow(&self, from: &Path, to: &Path) -> bool {
         let old = paths::key(from);
         let mut changed = false;
@@ -134,9 +134,9 @@ impl Shelf {
         changed
     }
 
-    /// 앱 밖에서 지워진 것을 빼고, 바뀐 크기와 날짜를 다시 적는다. `open`은 지금 들여다봐도 되는 자리인지 알려 준다.
+    /// 앱 밖에서 지워진 것을 빼고 바뀐 크기와 날짜를 다시 적음. `open`은 들여다봐도 되는 자리인지
     pub fn check(&self, open: &mut dyn FnMut(&Path) -> bool) -> bool {
-        // 디스크가 깨어나는 데 오래 걸리기도 한다. 읽는 동안 잡고 있지 않는다.
+        // 디스크가 깨어나는 데 오래 걸리기도 함. 읽는 동안 잡고 있지 않음
         let (mut gone, mut fresh) = (Vec::new(), Vec::new());
         for before in self.entries() {
             let path = Path::new(&before.path);
@@ -157,12 +157,12 @@ impl Shelf {
         self.remove(&gone) || !fresh.is_empty()
     }
 
-    /// 담긴 것을 모두 꺼낸다. 다 가져간 뒤에는 `settle`을 부른다.
+    /// 담긴 것을 모두 꺼냄. 다 가져간 뒤에는 `settle`을 부름
     pub fn take_all(&self) -> Vec<Held> {
         self.take(|_| true)
     }
 
-    /// `list`에 있는 것과 그것이 들어 있는 폴더만 꺼낸다.
+    /// `list`에 있는 것과 그것이 들어 있는 폴더만 꺼냄
     pub fn take_with(&self, list: &[PathBuf]) -> Vec<Held> {
         let wanted = holders(list);
         self.take(|item| wanted.contains(&item.key))
@@ -176,7 +176,7 @@ impl Shelf {
         taken
     }
 
-    /// 가져가지 못한 `left`나 그것이 든 폴더는 다시 담는다. 그사이에 사라진 것은 담지 않는다.
+    /// 가져가지 못한 `left`나 그것이 든 폴더는 다시 담음. 그사이에 사라진 것은 담지 않음
     pub fn settle(&self, taken: &[Held], left: &[PathBuf]) {
         let left = holders(left);
         let is_there = |path: &Path| paths::is_remote(path) || paths::exists(path) || !platform::is_connected(path);

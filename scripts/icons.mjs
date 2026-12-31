@@ -1,8 +1,7 @@
 /**
- * 앱 아이콘을 만든다. `node scripts/icons.mjs`
- *
- * 앱 안에서 쓰는 노란 폴더에 흰 목록이 꽂혀 있는 그림이다. 색은 화면에서 쓰는 것과 같다(tokens.css).
- * 큰 그림 하나를 줄이면 작업 표시줄 크기에서 줄과 네모가 뭉개지므로, 크기마다 픽셀에 딱 맞는 자리에 새로 그린다.
+ * 앱 아이콘 만들기. `node scripts/icons.mjs`
+ * 노란 폴더에 흰 목록이 꽂힌 그림. 색은 tokens.css와 같음
+ * 줄이면 작은 크기에서 뭉개지므로 크기마다 픽셀에 맞춰 새로 그림
  */
 
 import { writeFileSync } from 'node:fs';
@@ -14,9 +13,10 @@ const OUT = new URL('../src-tauri/icons/', import.meta.url);
 const SIZES = [16, 20, 24, 28, 30, 32, 36, 40, 48, 56, 60, 64, 72, 80, 96, 128, 256];
 
 /**
- * 부분마다의 자리(픽셀).
- * back: 뒷면의 위 끝과 탭의 폭, step: 탭이 내려간 자리, card: 흰 목록의 왼쪽과 위, rows: 두 줄의 위 끝,
- * mark: 색 네모의 크기와 왼쪽, line: 글줄의 두께와 왼쪽, 두 줄의 길이, front: 앞면의 위 끝, end: 아래 끝
+ * 부분마다의 위치(픽셀)
+ * back: 뒷면의 위 끝과 탭의 폭, step: 탭이 내려간 자리
+ * card: 흰 목록의 왼쪽과 위, rows: 두 줄의 위 끝, mark: 색 네모의 크기와 왼쪽
+ * line: 글줄의 두께와 왼쪽, 두 줄의 길이, front: 앞면의 위 끝, end: 아래 끝
  */
 const PLANS = {
   16: { back: [3, 6], step: 5, card: [2, 0], rows: [2, 6], mark: [3, 4], line: [1, 8, 4, 3], front: 10, end: 15 },
@@ -64,7 +64,7 @@ function svg(size) {
 `;
 }
 
-/** 여러 크기의 PNG를 하나로 묶은 ico. 머리 6바이트, 장마다 16바이트, 그 뒤로 그림이 이어진다. */
+/** 여러 크기의 PNG를 묶은 ico. 머리 6바이트, 장마다 16바이트, 그 뒤에 그림 */
 function ico(images) {
   const head = Buffer.alloc(6 + 16 * images.length);
   head.writeUInt16LE(1, 2);

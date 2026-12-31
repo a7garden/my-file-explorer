@@ -1,4 +1,4 @@
-//! 디스크에 있는 것과 서버에 있는 것을 같은 눈으로 본다.
+//! 디스크에 있는 것과 서버에 있는 것을 같은 눈으로 봄
 
 use super::engine::Volumes;
 use crate::{
@@ -19,7 +19,7 @@ use std::{
 pub enum What {
     File,
     Dir,
-    /// 디스크에 있으면 무엇을 가리키는지는 아직 모른다. 서버에 있으면 파일을 가리킨다
+    /// 디스크에 있으면 무엇을 가리키는지는 아직 모름. 서버에 있으면 파일을 가리킴
     Link,
     /// 폴더를 가리키는 링크
     DirLink,
@@ -71,7 +71,7 @@ impl About {
     }
 }
 
-/// 서버에 바로 묻는다. 쉬는 동안 끊겼으면 다시 접속해서 한 번 더 묻는다.
+/// 서버에 바로 물음. 쉬는 동안 끊겼으면 다시 접속해서 한 번 더 물음
 pub fn ask<T>(volumes: &dyn Volumes, path: &Path, work: impl Fn(&dyn Server, &str) -> Result<T>) -> Result<T> {
     let once = || {
         let (server, place) = volumes.server(path)?;
@@ -89,7 +89,7 @@ pub fn far_entry(volumes: &dyn Volumes, path: &Path) -> Result<Entry> {
 
 type Names = HashMap<String, About>;
 
-/// 할 일을 적는 동안 쓰는 눈. 서버의 폴더는 한 번만 묻는다.
+/// 할 일을 적는 동안 쓰는 눈. 서버의 폴더는 한 번만 물음
 pub struct Eyes<'a> {
     volumes: &'a dyn Volumes,
     quit: &'a dyn Fn() -> bool,
@@ -117,7 +117,7 @@ impl<'a> Eyes<'a> {
         ask(self.volumes, path, |server, place| server.stat(place).map(|item| About::far(&item)))
     }
 
-    /// 디스크의 링크가 가리키는 것. 서버와 주고받을 때는 링크를 그대로 옮길 수 없다.
+    /// 디스크의 링크가 가리키는 것. 서버와 주고받을 때는 링크를 그대로 옮길 수 없음
     pub fn follow(&self, path: &Path, about: About) -> About {
         if about.what != What::Link || paths::is_remote(path) {
             return about;
@@ -129,7 +129,7 @@ impl<'a> Eyes<'a> {
         }
     }
 
-    /// 그 자리에 있는 것. 서버면 그 폴더를 통째로 읽어 두고 거기에서 찾는다.
+    /// 그 자리에 있는 것. 서버면 그 폴더를 통째로 읽어 두고 거기에서 찾음
     pub fn there(&self, path: &Path) -> Result<Option<About>> {
         if !paths::is_remote(path) {
             return Ok(path.symlink_metadata().ok().map(|meta| About::near(&meta)));
@@ -150,7 +150,7 @@ impl<'a> Eyes<'a> {
         if found.is_some() || !name.starts_with('.') {
             return Ok(found);
         }
-        // 점으로 시작하는 이름은 목록에 적어 주지 않는 서버가 있다.
+        // 점으로 시작하는 이름은 목록에 적어 주지 않는 서버가 있음
         let look = |server: &dyn Server, place: &str| match server.hides_names() {
             true => server.stat(place).map(|item| Some(About::far(&item))),
             false => Ok(None),
@@ -166,7 +166,7 @@ impl<'a> Eyes<'a> {
     }
 
     fn names(&self, dir: &Path) -> Result<Option<Names>> {
-        // 이제 만들 폴더인지는 그것이 들어갈 폴더를 이미 읽었으면 묻지 않아도 안다.
+        // 들어갈 폴더를 이미 읽었으면 묻지 않아도 이제 만들 폴더인지 알 수 있음
         let above = dir.parent().filter(|_| !paths::is_root(dir)).map(paths::key);
         let is_new = above.is_some_and(|above| match self.dirs.borrow().get(&above) {
             Some(Some(names)) => !names.contains_key(&paths::file_name(dir)),
@@ -187,12 +187,12 @@ impl<'a> Eyes<'a> {
         ask(self.volumes, dir, |server, place| server.list(place, self.quit))
     }
 
-    /// 서버의 그 자리에 무엇이 있는지. 물어볼 수 없으면 없는 것으로 친다. 있는 것을 덮어쓰지 않는 일은 서버가 맡는다.
+    /// 서버의 그 자리에 무엇이 있는지. 물어볼 수 없으면 없는 것으로 침. 덮어쓰지 않는 일은 서버가 맡음
     pub fn is_there(&self, path: &Path) -> bool {
         paths::is_remote(path) && self.there(path).is_ok_and(|there| there.is_some())
     }
 
-    /// 폴더에 든 것과, 그것이 `to` 안에서 놓일 자리. 이름순이고, 같은 이름을 물을 때도 이 차례로 나온다.
+    /// 폴더에 든 것과 그것이 `to` 안에서 놓일 자리. 이름순이고, 같은 이름도 이 차례로 물음
     pub fn inside(&self, from: &Path, to: &Path) -> Result<Vec<(PathBuf, PathBuf, About)>> {
         let mut out = Vec::new();
         if paths::is_remote(from) {
@@ -218,12 +218,12 @@ impl<'a> Eyes<'a> {
     }
 }
 
-/// 서버에 있던 이름을 이 컴퓨터에서 쓸 수 있게 고친다.
+/// 서버에 있던 이름을 이 컴퓨터에서 쓸 수 있게 고침
 pub fn near_name(name: &str) -> String {
     paths::usable_name(&name.replace(remote::BACKSLASH, "_"))
 }
 
-/// 서버에서는 `a.txt`와 `A.txt`가 다른 파일이다. 한 폴더에 받을 때 겹치면 번호를 붙인다.
+/// 서버에서는 `a.txt`와 `A.txt`가 다른 파일. 한 폴더에 받을 때 겹치면 번호를 붙임
 fn landing(name: &str, is_dir: bool, used: &mut HashSet<String>) -> String {
     let name = near_name(name);
     let (stem, ext) = paths::split_name(&name, is_dir);

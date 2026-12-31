@@ -1,4 +1,4 @@
-//! 이름 변경과 새로 만들기. 바로 끝나는 일이라 작업 목록에 올리지 않는다.
+//! 이름 변경과 새로 만들기. 바로 끝나는 일이라 작업 목록에 올리지 않음
 
 use super::{
     history::Action,
@@ -20,9 +20,8 @@ use std::{
 };
 use unicode_normalization::UnicodeNormalization;
 
-/// 고른 것의 새 자리를 고른 차례대로 정한다. 아무것도 바꾸지 않으므로, 누르기 전에 미리 보여 줄 때도 쓴다.
-///
-/// 확장자는 그대로 두고, 다른 파일의 이름과 겹치면 번호를 붙인다. 바뀌지 않는 것은 원래 자리가 나온다.
+/// 고른 것의 새 자리를 고른 차례대로 정함. 아무것도 바꾸지 않아 미리 보여 줄 때도 씀
+/// 확장자는 그대로 두고, 다른 이름과 겹치면 번호를 붙임
 pub fn new_names(list: &[PathBuf], how: &Renaming) -> Result<Vec<PathBuf>> {
     match how {
         Renaming::Number { base } => numbered(list, base),
@@ -42,7 +41,7 @@ fn numbered(list: &[PathBuf], base: &str) -> Result<Vec<PathBuf>> {
         Ok(loop {
             number += 1;
             let to = from.with_file_name(format!("{base} ({number}){ext}"));
-            // 고르지 않은 파일의 이름은 건너뛴다.
+            // 고르지 않은 파일의 이름은 건너뜀
             if !paths::exists(&to) || sources.contains(&paths::key(&to)) {
                 break to;
             }
@@ -52,7 +51,7 @@ fn numbered(list: &[PathBuf], base: &str) -> Result<Vec<PathBuf>> {
 }
 
 fn replaced(list: &[PathBuf], find: &str, to: &str) -> Result<Vec<PathBuf>> {
-    // 맥에서 온 이름은 자음과 모음이 풀려 있어, 붙여 적은 다음에 찾는다.
+    // 맥에서 온 이름은 자음과 모음이 풀려 있어, 붙여 적은 다음에 찾음
     let find: Vec<char> = find.nfc().collect();
     let wanted = |from: &PathBuf| -> Result<Option<(String, bool)>> {
         let name: String = paths::file_name(from).nfc().collect();
@@ -68,7 +67,7 @@ fn replaced(list: &[PathBuf], find: &str, to: &str) -> Result<Vec<PathBuf>> {
         Ok((changed != name).then_some((changed, is_dir)))
     };
     let wanted = list.iter().map(wanted).collect::<Result<Vec<_>>>()?;
-    // 이름을 내놓고 떠나는 것의 자리에는 다른 것이 와도 된다.
+    // 이름을 내놓고 떠나는 것의 자리에는 다른 것이 와도 됨
     let leaving: HashSet<String> =
         list.iter().zip(&wanted).filter(|(_, to)| to.is_some()).map(|(from, _)| paths::key(from)).collect();
     let mut taken = HashSet::new();
@@ -87,7 +86,7 @@ fn replaced(list: &[PathBuf], find: &str, to: &str) -> Result<Vec<PathBuf>> {
     Ok(list.iter().zip(wanted).map(&mut place).collect())
 }
 
-/// `find`를 모두 `to`로 바꾼다. 영문자는 크기가 달라도 찾는다. 들어 있지 않으면 `None`
+/// `find`를 모두 `to`로 바꿈. 대소문자는 가리지 않음. 들어 있지 않으면 `None`
 fn replace_all(text: &str, find: &[char], to: &str) -> Option<String> {
     let letters: Vec<char> = text.chars().collect();
     let mut out = String::new();
@@ -109,7 +108,7 @@ fn replace_all(text: &str, find: &[char], to: &str) -> Option<String> {
 }
 
 impl Engine {
-    /// `admin`은 권한이 없다고 알린 뒤 사용자가 계속하기로 했을 때의 창이다. Windows의 관리자 확인 창을 거친다.
+    /// `admin`은 권한이 없어 관리자로 계속하기로 했을 때의 창. Windows의 확인 창을 거침
     pub fn rename(&self, path: &Path, name: &str, admin: Option<isize>) -> Result<PathBuf> {
         paths::validate_name(name).map_err(|e| e.at(path))?;
         if paths::is_root(path) {
@@ -124,7 +123,7 @@ impl Engine {
             self.record("이름 변경", vec![Action::Moved { from: path.to_path_buf(), to: to.clone() }]);
             return Ok(to);
         }
-        // 대소문자만 바꾸는 것은 같은 파일이므로 막지 않는다.
+        // 대소문자만 바꾸는 것은 같은 파일이므로 막지 않음
         if paths::exists(&to) && !paths::same(path, &to) {
             return Err(AppError::new(ErrorCode::AlreadyExists, "같은 이름이 이미 있습니다").at(&to));
         }
@@ -139,7 +138,7 @@ impl Engine {
         Ok(to)
     }
 
-    /// 여러 개의 이름을 한꺼번에 바꾼다. 하나라도 안 되면 아무것도 바꾸지 않는다.
+    /// 여러 개의 이름을 한꺼번에 바꿈. 하나라도 안 되면 아무것도 바꾸지 않음
     pub fn rename_many(&self, list: &[PathBuf], how: &Renaming) -> Result<Vec<PathBuf>> {
         let pairs: Vec<_> = list.iter().cloned().zip(new_names(list, how)?).collect();
         let sources: HashSet<String> = list.iter().map(|p| paths::key(p)).collect();
@@ -151,13 +150,13 @@ impl Engine {
             done.push(Action::Moved { from: from.to_path_buf(), to: to.to_path_buf() });
             Ok(())
         };
-        // 폴더와 그 안에 든 것을 함께 골랐으면 안쪽부터 바꾼다. 바깥부터 바꾸면 안에 든 것의 자리가 달라진다.
+        // 폴더와 그 안의 것을 함께 골랐으면 안쪽부터 바꿈. 바깥부터 바꾸면 안쪽의 자리가 달라짐
         let mut depths: BTreeMap<usize, Vec<(&PathBuf, &PathBuf)>> = BTreeMap::new();
         for (from, to) in pairs.iter().filter(|(from, to)| from != to) {
             depths.entry(from.components().count()).or_default().push((from, to));
         }
         let result = depths.values().rev().try_for_each(|pairs| {
-            // 새 이름이 아직 바꾸지 않은 다른 파일과 겹치면 임시 이름을 거친다.
+            // 새 이름이 아직 바꾸지 않은 다른 파일과 겹치면 임시 이름을 거침
             if !pairs.iter().any(|(_, to)| sources.contains(&paths::key(to))) {
                 return pairs.iter().try_for_each(|(from, to)| move_one(from, to));
             }
@@ -167,7 +166,7 @@ impl Engine {
             steps.iter().try_for_each(|(_, aside, to)| move_one(aside, to))
         });
         if result.is_err() {
-            // 하나라도 안 되면 모두 원래대로 돌린다.
+            // 하나라도 안 되면 모두 원래대로 돌림
             for action in done.iter().rev() {
                 if let Action::Moved { from, to } = action {
                     let _ = platform::rename(to, from);
@@ -181,7 +180,7 @@ impl Engine {
         if depths.len() < 2 {
             return Ok(pairs.into_iter().map(|(_, to)| to).collect());
         }
-        // 그것이 든 폴더의 이름도 바뀌었으면 바뀐 폴더 안의 자리를 알려 준다.
+        // 그것이 든 폴더의 이름도 바뀌었으면 바뀐 폴더 안의 자리를 알려 줌
         let names: HashMap<String, &Path> = pairs.iter().map(|(from, to)| (paths::key(from), to.as_path())).collect();
         let now = |from: &PathBuf| {
             let mut parts: Vec<&Path> = from.ancestors().collect();
@@ -203,7 +202,7 @@ impl Engine {
         Ok(path)
     }
 
-    /// `dir`에 새 폴더를 만들고 고른 것을 모두 넣는다. 하나라도 안 되면 아무것도 바꾸지 않는다.
+    /// `dir`에 새 폴더를 만들고 고른 것을 모두 넣음. 하나라도 안 되면 아무것도 바꾸지 않음
     pub fn new_folder_with(&self, list: &[PathBuf], dir: &Path) -> Result<PathBuf> {
         if let Some(path) = list.iter().find(|path| paths::is_inside(dir, path)) {
             return Err(AppError::new(ErrorCode::IntoItself, "폴더를 그 폴더 안에 넣을 수 없습니다").at(path));
@@ -216,7 +215,7 @@ impl Engine {
         let mut done: Vec<(PathBuf, PathBuf)> = Vec::new();
         let result = list.iter().try_for_each(|from| {
             let is_dir = from.symlink_metadata().at(from)?.is_dir();
-            // 찾은 것을 묶을 때는 서로 다른 폴더에 있던 같은 이름이 만나기도 한다.
+            // 찾은 것을 묶을 때는 서로 다른 폴더에 있던 같은 이름이 만나기도 함
             let to = paths::free_name(&folder, &paths::file_name(from), is_dir, &|_| false);
             let _released = self.watcher().release(from);
             platform::rename(from, &to).at(from).map_err(|e| who_uses(from, e))?;
@@ -235,7 +234,7 @@ impl Engine {
         Ok(folder)
     }
 
-    /// 서버에서는 같은 서버의 것끼리만 묶는다.
+    /// 서버에서는 같은 서버의 것끼리만 묶음
     fn far_group(&self, list: &[PathBuf], folder: PathBuf) -> Result<PathBuf> {
         let volume = self.volumes().of(&folder);
         if let Some(path) = list.iter().find(|path| self.volumes().of(path) != volume) {
@@ -264,7 +263,7 @@ impl Engine {
         Ok(folder)
     }
 
-    /// `ext`는 `.txt`처럼 점까지 적는다.
+    /// `ext`는 `.txt`처럼 점까지 적음
     pub fn new_file(&self, dir: &Path, ext: &str) -> Result<PathBuf> {
         let template = platform::new_templates()
             .into_iter()
@@ -272,7 +271,7 @@ impl Engine {
             .ok_or_else(|| AppError::unsupported("만들 수 없는 종류입니다"))?;
         let name = format!("새 {}{}", template.name, template.ext);
         if paths::is_remote(dir) {
-            // 이 컴퓨터에서 만들어 올린다.
+            // 이 컴퓨터에서 만들어 올림
             let made = partial_path(&std::env::temp_dir());
             let content = platform::create_from_template(&template.ext, &made).and_then(|()| fs::read(&made).at(&made));
             throw(&made);
@@ -290,7 +289,7 @@ impl Engine {
         Ok(made)
     }
 
-    /// 복사해 둔 글자나 그림을 새 파일로 적는다. 이름은 `그림 2026-12-25 021530.png`처럼 붙여넣은 때로 짓는다.
+    /// 복사해 둔 글자나 그림을 새 파일로 적음. 이름은 `그림 2026-12-25 021530.png`처럼 지음
     pub fn new_file_with(&self, dir: &Path, kind: &str, ext: &str, content: &[u8]) -> Result<PathBuf> {
         let [year, month, day, hour, minute, second] = platform::local_time(SystemTime::now()).unwrap_or_default();
         let name = format!("{kind} {year}-{month:02}-{day:02} {hour:02}{minute:02}{second:02}{ext}");
@@ -303,7 +302,7 @@ impl Engine {
         Ok(made)
     }
 
-    /// 고른 항목의 바로 가기를 `dir`에 만든다.
+    /// 고른 항목의 바로 가기를 `dir`에 만듦
     pub fn link(&self, targets: &[PathBuf], dir: &Path) -> Result<Vec<PathBuf>> {
         let mut made = Vec::new();
         let mut result = Ok(());
@@ -320,7 +319,7 @@ impl Engine {
         result.map(|()| made)
     }
 
-    /// 목록에서만 빠지고 폴더는 그대로다.
+    /// 목록에서만 빠지고 폴더는 그대로
     pub fn remove_favorite(&self, id: i64) -> Result<()> {
         if let Some(removed) = self.store().remove_favorite(id)? {
             self.record("즐겨찾기 해제", vec![Action::FavoriteRemoved(removed)]);

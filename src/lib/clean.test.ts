@@ -33,7 +33,7 @@ describe('찾은 것 모으기', () => {
     expect(groups.browser.items).toEqual([{ ...chrome, bytes: MB }]);
     expect(groups.browser.all).toEqual({ count: 1, bytes: MB });
     expect(gone).toEqual([edge]);
-    // 되돌려서 다시 나타나면 같은 번호로 온다.
+    // 되돌려서 다시 나타나면 같은 번호로 옴
     expect(names(absorb(groups, { items: [edge], gone: [] }, UNTOUCHED).groups, 'browser')).toEqual(['Edge', 'Chrome']);
   });
 
@@ -84,7 +84,7 @@ describe('고르기', () => {
     const [chrome, edge] = [make('browser', 'Chrome', { inUse: true }), make('browser', 'Edge')];
     const first = found([chrome, edge]);
     expect([first.browser.state, first.browser.chosen, picksOf(first)]).toEqual([true, { count: 1, bytes: MB }, [edge.id]]);
-    // 모두 켜져 있으면 표시는 그대로 두고, 지금은 지울 수 없다고만 알린다.
+    // 모두 켜져 있으면 표시는 그대로 두고, 지금은 지울 수 없다고만 알림
     const busy = found([{ ...edge, inUse: true }], UNTOUCHED, first).browser;
     expect([busy.state, busy.off, busy.chosen.count, first.browser.off]).toEqual([true, true, 0, false]);
     expect(picksOf(found([{ ...chrome, inUse: false }], UNTOUCHED, first))).toEqual([chrome.id, edge.id]);
@@ -171,7 +171,7 @@ describe('적을 말', () => {
     expect(question({ junk: some, bin: none, own: none })).toMatchObject({ title: '3MB를 바로 비웁니다', danger: false, body: '프로그램이 필요할 때 다시 만듭니다' });
     const own = { count: 12, bytes: MB };
     expect(question({ junk: some, bin: none, own })).toMatchObject({ danger: false, body: '내 파일 12개는 휴지통으로 옮깁니다' });
-    // 되돌릴 수 없는 것이 있으면 그것부터 알린다.
+    // 되돌릴 수 없는 것이 있으면 그것부터 알림
     expect(question({ junk: some, bin: some, own })).toMatchObject({ danger: true, body: '휴지통에 있던 24개는 되돌릴 수 없습니다' });
   });
 

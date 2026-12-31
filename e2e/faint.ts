@@ -1,4 +1,4 @@
-/** 어두운 화면에서 바탕에 묻히는 글자와, 밝은 채로 남은 바탕을 찾는다. */
+/** 어두운 화면에서 바탕에 묻히는 글자와, 밝은 채로 남은 바탕을 찾음 */
 
 import type { Page } from '@playwright/test';
 import { settled } from './shim';
@@ -11,10 +11,10 @@ interface Seen {
   bright: string[];
 }
 
-/** 어두운 화면에서도 밝아야 하는 것. 문서의 종이다. */
+/** 어두운 화면에서도 밝아야 하는 것. 문서의 종이 */
 const PAPER = '.paper, .thumb-paper, .shot-paper, .shot-book, .cells';
 
-/** 페이지 안에서 돈다. */
+/** 페이지 안에서 실행 */
 function look(paper: string): Seen {
   const read = (text: string): Rgba => {
     const [r = 0, g = 0, b = 0, a = 1] = (text.match(/-?[\d.]+(e-?\d+)?/g) ?? []).map(Number);
@@ -72,7 +72,7 @@ async function inTheme(page: Page, colorScheme: 'light' | 'dark'): Promise<Seen>
   return page.evaluate(look, PAPER);
 }
 
-/** 같은 화면을 밝게도 어둡게도 보고, 어두울 때만 읽기 어려운 것을 알린다. */
+/** 같은 화면을 밝게도 어둡게도 보고, 어두울 때만 읽기 어려운 것을 알림 */
 export async function findFaint(page: Page): Promise<string[]> {
   const day = await inTheme(page, 'light');
   const night = await inTheme(page, 'dark');

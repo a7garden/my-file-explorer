@@ -12,7 +12,7 @@ import { Cancel, Dialog } from './Dialog';
 import { Field } from './Field';
 import { askPlace, MakePlace, toFix } from './MakeFile';
 
-/** 틀려도 닫지 않고 그 자리에서 다시 적게 한다. 맞으면 하려던 일이 이어진다. */
+/** 틀려도 닫지 않고 그 자리에서 다시 적게 함. 맞으면 하려던 일이 이어짐 */
 export function Unlock({ path, answer }: { path: string; answer: (yes: boolean) => void }) {
   const [password, setPassword] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
@@ -41,12 +41,12 @@ export function Unlock({ path, answer }: { path: string; answer: (yes: boolean) 
   );
 }
 
-/** 다른 프로그램마다 한글 비밀번호를 다르게 적어서, 받은 사람이 맞게 적어도 열리지 않을 수 있다. */
+/** 프로그램마다 한글 비밀번호를 다르게 적어서, 받은 사람이 맞게 적어도 열리지 않을 수 있음 */
 const isPlain = (password: string) => /^[ -~]*$/.test(password);
 
 type Problem = { at: 'name' | 'dest' | 'password'; text: string };
 
-/** 이름과 만들 곳은 이미 적혀 있어서 Enter만 눌러도 된다. */
+/** 이름과 만들 곳은 이미 적혀 있어서 Enter만 눌러도 됨 */
 export function PackDialog(dialog: Open & { kind: 'pack' }) {
   const { paths, plan } = dialog;
   const [typed, setTyped] = useState(dialog.name);

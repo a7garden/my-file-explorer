@@ -1,8 +1,8 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
 /**
- * 떠 있는 것의 바깥을 누르면 그 순간에 `leave`를 부른다. 누름을 제 일에만 쓰고 더 알리지 않는 곳도, 눌러도 아무 일이 없는 막힌
- * 버튼도 있어서 누구보다 먼저 듣는다. `except`는 바깥에 있지만 여닫는 일을 스스로 하는 것의 선택자다.
+ * 떠 있는 것의 바깥을 누르면 그 순간에 `leave`를 부름. `except`는 스스로 여닫는 바깥 것의 선택자
+ * 누름을 더 알리지 않는 곳과 막힌 버튼이 있어서 누구보다 먼저 들음
  */
 export function useOutside(box: RefObject<Element | null>, leave: (event: PointerEvent) => void, except?: string) {
   const latest = useRef(leave);
@@ -17,7 +17,7 @@ export function useOutside(box: RefObject<Element | null>, leave: (event: Pointe
   }, [except]);
 }
 
-/** 다른 프로그램을 눌렀거나 창의 크기를 바꾸기 시작하면 부른다. 메뉴는 그동안 엉뚱한 자리에 남아 있지 않는다. */
+/** 다른 프로그램을 눌렀거나 창의 크기를 바꾸기 시작하면 부름. 메뉴가 엉뚱한 자리에 남지 않음 */
 export function useWindowLeft(leave: () => void) {
   const latest = useRef(leave);
   latest.current = leave;

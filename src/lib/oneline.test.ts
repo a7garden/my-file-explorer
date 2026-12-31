@@ -1,4 +1,4 @@
-/** 한 줄에 다 나오지 않을 설명이 다시 생기지 않게 지킨다. 화면마다 그려 보는 시험은 `e2e/layout.spec.ts`에 있다. */
+/** 한 줄에 다 나오지 않을 설명이 다시 생기지 않게 함. 그려 보는 시험은 `e2e/layout.spec.ts` */
 
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
@@ -7,7 +7,7 @@ import { brief, spanOf } from './format';
 import { explain, explainConnect, explainFolder, explainPreview } from './messages';
 import { explainTrouble, remedyFor, warningFor, type Obstacle } from './projects';
 
-/** 창 하나와 알림 하나에 들어가는 글의 너비. 한글 한 자가 1이다. */
+/** 창 하나와 알림 하나에 들어가는 글의 너비. 한글 한 자가 1 */
 const [WINDOW, TOAST] = [33, 48];
 const fits = (room: number, ...texts: (string | null | undefined)[]) => {
   for (const text of texts) if (text) expect(spanOf(text), text).toBeLessThanOrEqual(room);

@@ -1,4 +1,4 @@
-//! 이 컴퓨터에 켠 서버와 정말로 주고받아 본다.
+//! 이 컴퓨터에 켠 서버와 정말로 주고받아 봄
 
 use super::*;
 use crate::{
@@ -19,7 +19,7 @@ use std::{
     time::Instant,
 };
 
-/// 디스크는 진짜를 쓰고, 서버는 `Connections`가 맡는다. 뒤의 것이 참이면 디스크도 빠져 있다.
+/// 디스크는 진짜, 서버는 `Connections`. 뒤의 것이 참이면 디스크도 빠져 있음
 struct Both(Connections, AtomicBool);
 
 impl Volumes for Both {
@@ -121,7 +121,7 @@ impl Lab {
     }
 }
 
-/// 아래의 모든 것. 폴더는 `/`로 끝난다.
+/// 아래의 모든 것. 폴더는 `/`로 끝남
 fn tree(top: &Path) -> Vec<String> {
     fn walk(top: &Path, dir: &Path, out: &mut Vec<String>) {
         for item in fs::read_dir(dir).unwrap().flatten() {
@@ -174,7 +174,7 @@ fn a_folder_goes_up_and_comes_back_the_same() {
         if matches!(kind, Kind::Sftp | Kind::Ftp | Kind::Ftps) {
             assert_eq!(modified(&lab.near("받은 것/사진/메모.txt")), 1_700_000_000, "{kind:?}");
         }
-        // 받은 것은 휴지통으로 되돌리면 된다. 올린 것은 되돌릴 수 없다고 알린다.
+        // 받은 것은 휴지통으로 되돌리면 됨. 올린 것은 되돌릴 수 없다고 알림
         lab.done(lab.engine.undo("main").unwrap());
         assert!(lab.near_tree("받은 것").is_empty());
         let undone = lab.engine.wait(lab.engine.undo("main").unwrap());
@@ -194,7 +194,7 @@ fn moving_leaves_the_original_in_the_recycle_bin_or_takes_it_off_the_server() {
         assert_eq!(lab.server_tree(), ["일/", "일/a.txt", "일/안/", "일/안/b.txt"]);
         assert!(lab.near_tree("집").is_empty());
 
-        // 원본은 휴지통에 폴더째 있다. 서버의 것은 그대로 남고, 되돌리지 못했다고 알린다.
+        // 원본은 휴지통에 폴더째 있음. 서버의 것은 그대로 남고, 되돌리지 못했다고 알림
         let undone = lab.engine.wait(lab.engine.undo("main").unwrap());
         assert_eq!((undone.failures.len(), lab.near_tree("집").len()), (1, 4));
         assert_eq!(lab.server_tree().len(), 4);
@@ -238,7 +238,7 @@ fn the_same_name_is_asked_about_on_both_sides() {
         assert_eq!(lab.server_tree(), ["a (2).txt", "a.txt"], "{kind:?}");
         assert_eq!(lab.host.read("a.txt"), "내 것".as_bytes());
 
-        // 받으면서 바꾼 것은 되돌리면 예전 파일이 휴지통에서 돌아온다.
+        // 받으면서 바꾼 것은 되돌리면 예전 파일이 휴지통에서 돌아옴
         lab.host.put("a.txt", "더 새 것");
         let id = lab.send(Mode::Copy, &[lab.far("a.txt")], lab.near("집"));
         lab.answer(id, ConflictChoice::Replace);
@@ -249,7 +249,7 @@ fn the_same_name_is_asked_about_on_both_sides() {
     }
 }
 
-/// 목록에 없는 것이 그 자리에 있으면 덮어쓰지 않고 묻는다.
+/// 목록에 없는 것이 그 자리에 있으면 덮어쓰지 않고 물음
 #[test]
 fn a_name_that_the_server_does_not_list_is_asked_about_too() {
     let lab = Lab::new(Kind::OldFtp);
@@ -269,7 +269,7 @@ fn a_name_that_the_server_does_not_list_is_asked_about_too() {
     assert_eq!((lab.host.read(".htaccess"), lab.server_tree().len()), ("내 것".into(), 1));
 }
 
-/// 파일이 많은 폴더의 목록은 크다. 올리는 파일마다 다시 받으면 올리는 것보다 오래 걸린다.
+/// 파일이 많은 폴더의 목록은 큼. 올리는 파일마다 다시 받으면 올리는 것보다 오래 걸림
 #[test]
 fn an_old_server_is_not_asked_for_the_whole_list_for_every_file() {
     let lab = Lab::new(Kind::OldFtp);
@@ -301,7 +301,7 @@ fn a_dropped_line_is_picked_up_where_it_was() {
     }
 }
 
-/// 이어 주고받지 못하게 해 둔 FTP 서버면 처음부터 다시 한다.
+/// 이어 주고받지 못하게 해 둔 FTP 서버면 처음부터 다시 함
 #[test]
 fn a_server_that_cannot_go_on_starts_over() {
     let lab = Lab::new(Kind::Ftp);
@@ -320,7 +320,7 @@ fn a_server_that_cannot_go_on_starts_over() {
     assert!(lab.server_tree().is_empty());
 }
 
-/// 받던 것이 상한 채로 이어 받으면 크기는 맞고 속은 다르다. 그대로 원본을 지우면 온전한 것이 어디에도 없다.
+/// 상한 채로 이어 받으면 크기만 맞음. 그대로 원본을 지우면 온전한 것이 어디에도 없음
 #[test]
 fn what_was_picked_up_again_is_read_through_before_the_original_goes() {
     for kind in [Kind::Sftp, Kind::Ftp, Kind::Dav] {
@@ -358,7 +358,7 @@ fn what_was_picked_up_again_is_read_through_before_the_original_goes() {
     }
 }
 
-/// 받아 적던 디스크가 빠졌다가 돌아왔으면 먼저 다 받은 것도 믿을 수 없다.
+/// 받아 적던 디스크가 빠졌다가 돌아왔으면 먼저 다 받은 것도 믿을 수 없음
 #[test]
 fn a_disk_that_was_pulled_out_is_not_trusted_with_the_only_copy() {
     let lab = Lab::new(Kind::Sftp);
@@ -380,7 +380,7 @@ fn a_disk_that_was_pulled_out_is_not_trusted_with_the_only_copy() {
     assert_eq!(lab.host.read("일/가.txt"), "먼저 받은 것".as_bytes());
 }
 
-/// 서버가 다시 켜지면서 방금 받은 것을 잃었으면, 이 컴퓨터의 원본이라도 남아 있어야 한다.
+/// 서버가 다시 켜지면서 방금 받은 것을 잃었으면, 이 컴퓨터의 원본이라도 남아 있어야 함
 #[test]
 fn a_server_that_came_back_is_asked_what_it_still_has() {
     let lab = Lab::new(Kind::Sftp);
@@ -397,7 +397,7 @@ fn a_server_that_came_back_is_asked_what_it_still_has() {
     assert_eq!(lab.near_tree("집"), ["일/", "일/가.txt"]);
 }
 
-/// 끊긴 서버에 올려 둔 것을 치우려고 하나마다 접속을 기다리지 않는다.
+/// 끊긴 서버에 올려 둔 것을 치우려고 하나마다 접속을 기다리지 않음
 #[test]
 fn giving_up_on_a_server_that_is_gone_does_not_wait_for_every_file() {
     let lab = Lab::new(Kind::Sftp);
@@ -430,13 +430,13 @@ fn a_move_that_is_given_up_leaves_everything_as_it_was() {
         assert_eq!(lab.near_tree("집"), ["일/", "일/가.txt", "일/나.bin"], "{kind:?}");
         assert!(fs::read(lab.near("집/일/나.bin")).unwrap() == noise(3_000_000));
 
-        // 끊긴 동안에는 서버에 남은 것을 치울 수 없다. 다시 이어지면 치운다.
+        // 끊긴 동안에는 서버에 남은 것을 치울 수 없음. 다시 이어지면 치움
         lab.host.ways.is_down.store(false, Ordering::SeqCst);
         assert!(lab.connections.alive(&lab.connections.of(&lab.root)));
         lab.engine.sweep_far(&lab.root);
         assert!(!lab.server_tree().iter().any(|name| name.contains("moving")), "{:?}", lab.server_tree());
 
-        // 끊기지 않았으면 올리던 것까지 모두 치운다.
+        // 끊기지 않았으면 올리던 것까지 모두 치움
         lab.write("집/이/다.bin", noise(3_000_000));
         lab.host.ways.is_full.store(true, Ordering::SeqCst);
         let before = lab.server_tree();
@@ -469,7 +469,7 @@ fn things_move_about_inside_the_server() {
         lab.host.put("일/a.txt", "가");
         lab.host.put("일/안/b.txt", "나");
         lab.host.put("보관/일/c.txt", "다");
-        // 이름이 같은 폴더는 합친다.
+        // 이름이 같은 폴더는 합침
         lab.done(lab.send(Mode::Move, &[lab.far("일")], lab.far("보관")));
         let merged = ["보관/", "보관/일/", "보관/일/a.txt", "보관/일/c.txt", "보관/일/안/", "보관/일/안/b.txt"];
         assert_eq!(lab.server_tree(), merged, "{kind:?}");
@@ -477,7 +477,7 @@ fn things_move_about_inside_the_server() {
         let before = ["보관/", "보관/일/", "보관/일/c.txt", "일/", "일/a.txt", "일/안/", "일/안/b.txt"];
         assert_eq!(lab.server_tree(), before, "{kind:?}");
 
-        // 같은 자리에 붙여넣으면 복사본이 생긴다.
+        // 같은 자리에 붙여넣으면 복사본이 생김
         lab.done(lab.send(Mode::Copy, &[lab.far("일")], lab.far("")));
         let copied: Vec<_> = lab.server_tree().into_iter().filter(|name| name.contains("복사본")).collect();
         let expected = ["일 - 복사본/", "일 - 복사본/a.txt", "일 - 복사본/안/", "일 - 복사본/안/b.txt"];
@@ -565,7 +565,7 @@ fn an_edited_file_takes_the_place_of_the_one_on_the_server() {
     }
 }
 
-/// 올리지 못했다가 ‘다시 시도’로 올린 것도 올린 것이다. 알리지 않으면 앱을 켤 때 또 묻는다.
+/// 올리지 못했다가 ‘다시 시도’로 올린 것도 올린 것. 알리지 않으면 앱을 켤 때 또 물음
 #[test]
 fn an_edited_file_that_went_up_on_the_second_try_is_told_too() {
     let lab = Lab::new(Kind::Sftp);
@@ -608,7 +608,7 @@ fn an_original_that_changed_meanwhile_is_kept() {
     assert_eq!(lab.engine.drop_source(&far, mark).unwrap_err().code, ErrorCode::VerifyFailed);
     assert!(lab.host.has("a.txt"));
 
-    // 복사만 끝난 것은 내용을 견주어 보고 지운다.
+    // 복사만 끝난 것은 내용을 견주어 보고 지움
     let near = lab.write("집/a.txt", "처음");
     let compare = |from: &Path, to: &Path| lab.engine.compare(from, to, &mut |_| true).map_err(|error| error.code);
     assert_eq!(compare(&far, &near), Err(ErrorCode::VerifyFailed));
@@ -618,7 +618,7 @@ fn an_original_that_changed_meanwhile_is_kept() {
     assert_eq!(compare(&near, &far), Err(ErrorCode::VerifyFailed));
 }
 
-/// 폴더로 이어진 길은 따라가지 않는다. 지울 때 그 너머의 것까지 지우지 않는다.
+/// 폴더로 이어진 길은 따라가지 않음. 지울 때 그 너머의 것까지 지우지 않음
 #[cfg(windows)]
 #[test]
 fn a_joined_folder_is_left_behind() {

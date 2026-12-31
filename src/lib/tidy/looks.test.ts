@@ -26,17 +26,17 @@ test('고르는 곳에 없는 모양을 말로 부탁했으면 고른 것이 없
   const asked = wish({ style: { shape: 'dot' } });
   expect(lookIn(asked)).toBe(null);
   expect(patternOf(plan(facts, asked).style)).toBe('제목 2026.12.03');
-  // 말로 부탁했어도 고르는 곳에 있는 모양이면 그것을 고른 것이다.
+  // 말로 부탁했어도 고르는 곳에 있는 모양이면 그것을 고른 것
   expect(lookIn(wish({ style: { place: 'back', gap: '_' } }))).toBe('behind');
 });
 
 test('모양을 바꿔도 따로 부탁한 것은 남는다', () => {
   expect(withLook(wish({ off: ['copy'] }), 'under').off).toEqual(['copy']);
-  // 이름을 그대로 두던 것은 다시 고친다.
+  // 이름을 그대로 두던 것은 다시 고침
   expect(withLook(withLook(wish({ off: ['empty'] }), 'still'), 'apart').off).toEqual(['empty']);
   const joined = wish({ style: { gap: '_', inner: '_' } });
   expect(withLook(joined, 'apart').style).toEqual({ ...LOOKS.apart.style, inner: '_' });
-  // 낱말 사이를 부탁한 것을 거두면 날짜 옆도 함께 돌아온다. 고른 모양은 그대로다.
+  // 낱말 사이를 부탁한 것을 거두면 날짜 옆도 함께 돌아옴. 고른 모양은 그대로
   expect(unjoined(joined).style).toEqual({});
   expect(unjoined(withLook(joined, 'under')).style).toEqual(LOOKS.under.style);
 });

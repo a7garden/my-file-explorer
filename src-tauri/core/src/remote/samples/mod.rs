@@ -1,4 +1,4 @@
-//! 시험할 때 이 컴퓨터 안에서 켜는 서버. 임시 폴더 하나를 보여 준다.
+//! 시험할 때 이 컴퓨터 안에서 켜는 서버. 임시 폴더 하나를 보여 줌
 
 mod dav;
 mod ftp;
@@ -46,36 +46,36 @@ pub enum Kind {
 
 pub const KINDS: [Kind; 7] = [Kind::Sftp, Kind::Ftp, Kind::Ftps, Kind::OldFtp, Kind::Dav, Kind::DavDigest, Kind::Davs];
 
-/// 서버가 하는 짓. 시험하는 동안에도 바꿀 수 있다.
+/// 서버가 하는 짓. 시험하는 동안에도 바꿀 수 있음
 pub struct Ways {
     pub root: PathBuf,
-    /// 이만큼 더 주고받으면 끊는다. 음수면 끊지 않는다
+    /// 이만큼 더 주고받으면 끊음. 음수면 끊지 않음
     cut: AtomicI64,
-    /// 끊고 나서 아무도 받지 않는다
+    /// 끊고 나서 아무도 받지 않음
     pub is_down: AtomicBool,
-    /// 끊을 때 아예 꺼진다
+    /// 끊을 때 아예 꺼짐
     pub dies: AtomicBool,
     pub joined: AtomicUsize,
-    /// 비밀번호 다음에 번호를 하나 더 묻는다
+    /// 비밀번호 다음에 번호를 하나 더 물음
     pub asks_code: AtomicBool,
     pub takes_guests: AtomicBool,
-    /// 이 키로도 들어갈 수 있다(SHA-256 지문)
+    /// 이 키로도 들어갈 수 있음(SHA-256 지문)
     pub key: Mutex<Option<String>>,
-    /// 비밀번호를 받고는 말없이 끊는다. SFTP 서버만 본다
+    /// 비밀번호를 받고는 말없이 끊음. SFTP 서버만 봄
     pub cuts_login: AtomicBool,
-    /// 비밀번호를 받고는 아무 말이 없다. SFTP 서버만 본다
+    /// 비밀번호를 받고는 아무 말이 없음. SFTP 서버만 봄
     pub stalls_login: AtomicBool,
-    /// 보는 것은 누구나 할 수 있고, 바꾸려면 로그인해야 한다. WebDAV 서버만 본다
+    /// 보는 것은 누구나 할 수 있고, 바꾸려면 로그인해야 함. WebDAV 서버만 봄
     pub shows_all: AtomicBool,
-    /// 이 주소로 가라고 한다. WebDAV 서버만 본다
+    /// 이 주소로 가라고 함. WebDAV 서버만 봄
     pub sends_to: Mutex<Option<String>>,
-    /// 내용을 반만 보내고 아무 말이 없다. WebDAV 서버만 본다
+    /// 내용을 반만 보내고 아무 말이 없음. WebDAV 서버만 봄
     pub stalls_midway: AtomicBool,
-    /// 받은 것을 적을 자리가 없다
+    /// 받은 것을 적을 자리가 없음
     pub is_full: AtomicBool,
-    /// 파일의 크기를 물어도 모르는 명령이라고 한다. 오래된 FTP 서버만 본다
+    /// 파일의 크기를 물어도 모르는 명령이라고 함. 오래된 FTP 서버만 봄
     pub knows_little: AtomicBool,
-    /// 이어 주고받기와 덮어쓰기를 막아 두었다. FTP 서버만 본다
+    /// 이어 주고받기와 덮어쓰기를 막아 두었음. FTP 서버만 봄
     pub starts_over: AtomicBool,
     /// 맨 위 폴더에 있지도 않으면서 있다고 적는 이름
     pub odd_names: Mutex<Vec<&'static str>>,
@@ -86,7 +86,7 @@ pub struct Ways {
 }
 
 impl Ways {
-    /// `size`만큼 주고받아도 되는지. 끊을 때가 되면 `false`다.
+    /// `size`만큼 주고받아도 되는지. 끊을 때가 되면 `false`
     fn spend(&self, size: usize) -> bool {
         if self.is_down.load(Ordering::Relaxed) {
             return false;
@@ -96,7 +96,7 @@ impl Ways {
             return true;
         }
         let left = left - size as i64;
-        // 한 번 끊고 나면 다시 받는다.
+        // 한 번 끊고 나면 다시 받음
         self.cut.store(if left > 0 { left } else { -1 }, Ordering::Relaxed);
         if left <= 0 && self.dies.load(Ordering::Relaxed) {
             self.is_down.store(true, Ordering::Relaxed);
@@ -158,7 +158,7 @@ fn certified() -> Arc<ServerConfig> {
     Arc::new(config)
 }
 
-/// 오는 손님마다 스레드를 하나씩 붙인다.
+/// 오는 손님마다 스레드를 하나씩 붙임
 fn serve(ways: Arc<Ways>, work: impl Fn(TcpStream, Arc<Ways>) + Send + Sync + 'static) -> u16 {
     let door = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = door.local_addr().unwrap().port();
@@ -237,12 +237,12 @@ pub fn login() -> Login {
     Login { user: USER.into(), password: Some(Secret::new(PASSWORD)), key: None, guest: false }
 }
 
-/// 묻는 것마다 적어 두고, 정해 둔 대로 답한다.
+/// 묻는 것마다 적어 두고, 정해 둔 대로 답함
 #[derive(Default)]
 pub struct Yes {
     pub asked: Mutex<Vec<Question>>,
     pub refuses: AtomicBool,
-    /// 암호화하지 않는다고 할 때 암호화하자고 한다
+    /// 암호화하지 않는다고 할 때 암호화하자고 함
     pub encrypts: AtomicBool,
 }
 

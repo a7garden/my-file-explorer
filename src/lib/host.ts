@@ -1,4 +1,4 @@
-/** 핵심(Rust)에 시킬 수 있는 일 전부. 이름은 src-tauri/src/commands.rs와 같다. */
+/** 핵심(Rust)에 시킬 수 있는 일 전부. 이름은 src-tauri/src/commands.rs와 같음 */
 
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
@@ -58,17 +58,17 @@ import type {
   WordsPart,
 } from '../bindings/core';
 
-export type Dropped = 'left' | 'windowMoved';
+type Dropped = 'left' | 'windowMoved';
 
 type Args = Record<string, unknown>;
 
-/** `again`이면 문제가 풀렸으니 다시 하고, `declined`면 사용자가 그만둔 것이다. */
-export type Recovery = 'again' | 'declined' | 'pass';
+/** `again`이면 문제가 풀렸으니 다시 하고, `declined`면 사용자가 그만둔 것 */
+type Recovery = 'again' | 'declined' | 'pass';
 let recover: (error: AppError) => Promise<Recovery> = () => Promise.resolve('pass');
-/** 로그인처럼 사용자가 답해야 풀리는 문제를 맡을 곳을 정한다. */
+/** 로그인처럼 사용자가 답해야 풀리는 문제를 맡을 곳을 정함 */
 export const recoverWith = (handle: typeof recover) => void (recover = handle);
 
-/** 사용자가 시킨 일. 로그인이나 수정 허용이 필요하면 물어본 다음, 하려던 일을 그대로 이어서 한다. */
+/** 사용자가 시킨 일. 로그인이나 수정 허용이 필요하면 물어본 다음 하려던 일을 이어서 함 */
 async function ask<T>(cmd: string, args?: Args, keepError = false): Promise<T> {
   for (;;) {
     try {
@@ -88,11 +88,11 @@ export const host = {
   ready: () => invoke<void>('ready'),
   saveTabs: (tabs: unknown) => invoke<void>('save_tabs', { tabs }),
   openWindow: (tabs: unknown) => invoke<void>('open_window', { tabs }),
-  /** 바탕화면이나 다른 프로그램에서 연 폴더. 한 번 가져가면 비워진다. */
+  /** 바탕화면이나 다른 프로그램에서 연 폴더. 한 번 가져가면 비워짐 */
   askedFolders: () => invoke<string[]>('asked_folders'),
   closeWindow: (all = false) => invoke<void>('close_window', { all }),
   leave: (finish: boolean) => invoke<void>('leave', { finish }),
-  /** 최대화 버튼의 자리. 알려 두면 Windows 11이 그 버튼에서 화면 나누기를 보여 준다. */
+  /** 최대화 버튼의 자리. 알려 두면 Windows 11이 그 버튼에서 화면 나누기를 보여 줌 */
   coverMaximize: (area: ButtonArea) => invoke<void>('cover_maximize', { area }),
   dragTab: (title: string, outside: boolean) => invoke<void>('drag_tab', { title, outside }),
   dragTabEnd: () => invoke<void>('drag_tab_end'),
@@ -100,16 +100,16 @@ export const host = {
 
   // 업데이트
   checkUpdate: () => invoke<void>('check_update'),
-  /** 잘되면 앱이 꺼졌다 켜지므로 답이 오지 않는다. */
+  /** 잘되면 앱이 꺼졌다 켜지므로 답이 오지 않음 */
   installUpdate: () => invoke<void>('install_update'),
   cancelUpdate: () => invoke<void>('cancel_update'),
 
   // 보기
-  /** `quiet`이면 사용자가 시킨 것이 아니다. 새로 접속하지도, 로그인을 묻지도 않는다. */
+  /** `quiet`이면 사용자가 시킨 것이 아님. 새로 접속하지도, 로그인을 묻지도 않음 */
   listDir: (id: number, path: string, visit: boolean, quiet: boolean) =>
     quiet ? invoke<Entry[]>('list_dir', { id, path, visit, quiet }) : ask<Entry[]>('list_dir', { id, path, visit, quiet }, true),
   cancel: (id: number) => invoke<void>('cancel', { id }),
-  /** `dirs` 가운데 `trees`는 안의 폴더를 펼쳐 보고 있는 것이고, `whole`은 하위 폴더의 파일까지 한꺼번에 보고 있는 것이다. */
+  /** `trees`는 안의 폴더를 펼쳐 보는 것, `whole`은 하위 폴더의 파일까지 한꺼번에 보는 것 */
   watch: (dirs: string[], trees: string[], whole: string[]) => invoke<void>('watch', { dirs, trees, whole }),
   entry: (path: string) => invoke<Entry>('entry', { path }),
   /** 이 폴더가 압축 파일이거나 그 안에 있으면 그 압축 파일 */
@@ -117,19 +117,19 @@ export const host = {
   resolve: (text: string, base: string | null) => ask<Resolved>('resolve', { text, base }),
   complete: (text: string) => invoke<string[]>('complete', { text }),
   folderSize: (id: number, path: string) => ask<void>('folder_size', { id, path }),
-  /** `root` 안의 크기를 모두 세기 시작한다. 센 것은 `surveyLook`으로 가져온다. */
+  /** `root` 안의 크기를 모두 세기 시작함. 센 것은 `surveyLook`으로 가져옴 */
   survey: (id: number, root: string) => ask<void>('survey', { id, root }),
-  /** `dir`에서 지금까지 센 것. 세는 중이면 `patience`밀리초까지 기다렸다가 온다. 핵심이 이미 버렸으면 null이다. */
+  /** `dir`에서 지금까지 센 것. 세는 중이면 `patience`밀리초까지 기다림. 핵심이 이미 버렸으면 null */
   surveyLook: (id: number, dir: string, largest: boolean, patience: number) =>
     invoke<SurveyView | null>('survey_look', { id, dir, largest, patience }),
-  /** 이미 센 폴더를 다시 읽게 한다. 달라진 것은 `surveyLook`으로 가져온다. */
+  /** 이미 센 폴더를 다시 읽게 함. 달라진 것은 `surveyLook`으로 가져옴 */
   surveyReread: (id: number, dir: string) => invoke<void>('survey_reread', { id, dir }),
   surveyPause: (id: number, paused: boolean) => invoke<void>('survey_pause', { id, paused }),
   surveyForget: (id: number) => invoke<void>('survey_forget', { id }),
 
-  // 폴더 정리. `root` 안의 자리는 모두 `root`에서부터 `/`로 이어 적은 것이다.
+  // 폴더 정리. `root` 안의 자리는 모두 `root`에서부터 `/`로 이어 적은 것
   tidyLook: (id: number, root: string) => ask<TidyLook>('tidy_look', { id, root }),
-  /** 이름을 짓는 데 쓸, 파일 안에 적힌 것. 차례는 `paths`와 같다. */
+  /** 이름을 짓는 데 쓸, 파일 안에 적힌 것. 차례는 `paths`와 같음 */
   tidyDetails: (id: number, root: string, paths: string[]) => invoke<TidyDetail[]>('tidy_details', { id, root, paths }),
   /** 크기가 같은 파일 가운데 내용까지 똑같은 것끼리 */
   tidySame: (id: number, root: string, paths: string[]) => invoke<string[][]>('tidy_same', { id, root, paths }),
@@ -138,50 +138,51 @@ export const host = {
   tidyWish: (root: string) => invoke<string | null>('tidy_wish', { root }),
   setTidyWish: (root: string, wish: string | null) => invoke<void>('set_tidy_wish', { root, wish }),
 
-  // 디스크 정리. 지울 때는 찾아 준 것의 번호만 보낸다.
+  // 디스크 정리. 지울 때는 찾아 준 것의 번호만 보냄
   cleanStart: (id: number, disk: string) => invoke<void>('clean_start', { id, disk }),
-  /** `since` 뒤로 달라진 것. 찾는 중이면 잠깐 기다렸다가 온다. 핵심이 이미 버렸으면 null이다. */
+  /** `since` 뒤로 달라진 것. 찾는 중이면 잠깐 기다림. 핵심이 이미 버렸으면 null */
   cleanLook: (id: number, since: number) => invoke<CleanView | null>('clean_look', { id, since }),
-  /** 찾은 것이 아직 그대로인지 다시 보게 한다. 달라진 것은 `cleanLook`으로 가져온다. */
+  /** 찾은 것이 아직 그대로인지 다시 보게 함. 달라진 것은 `cleanLook`으로 가져옴 */
   cleanRecheck: (id: number) => invoke<void>('clean_recheck', { id }),
   cleanForget: (id: number) => invoke<void>('clean_forget', { id }),
-  /** `seen`은 고를 때 `cleanLook`이 알려 준 차례. 그 뒤에 휴지통에 들어온 것은 지우지 않는다. */
+  /** `seen`은 고를 때 `cleanLook`이 알려 준 차례. 그 뒤에 휴지통에 들어온 것은 지우지 않음 */
   clean: (id: number, picks: number[], seen: number) => invoke<void>('clean', { id, picks, seen }),
   openStorageSettings: () => invoke<void>('open_storage_settings'),
   openDriveOptimizer: () => invoke<void>('open_drive_optimizer'),
 
   /**
-   * 찾기 시작하고 먼저 찾은 것을 받는다. 다 찾은 것이 아니면 `searchMore`로 이어서 받는다.
-   * `root`가 없으면 컴퓨터 전체에서 찾고, `asked`가 없으면 하위 폴더에 든 파일을 모두 모은다.
+   * 찾기 시작하고 먼저 찾은 것을 받음. 나머지는 `searchMore`로 이어서 받음
+   * `root`가 없으면 컴퓨터 전체에서 찾고, `asked`가 없으면 하위 폴더의 파일을 모두 모음
    */
   search: (id: number, root: string | null, asked: Asked | null, includeHidden: boolean) =>
     ask<SearchProgress>('search_in', { id, root, asked, includeHidden }),
   searchMore: (id: number) => ask<SearchProgress>('search_more', { id }),
-  /** 이미 저장한 검색이면 거짓. `root`가 없으면 컴퓨터 전체다. */
+  /** 이미 저장한 검색이면 거짓. `root`가 없으면 컴퓨터 전체 */
   saveSearch: (text: string, root: string | null, name: string | null = null) => invoke<boolean>('save_search', { text, root, name }),
   renameSearch: (id: number, label: string) => invoke<void>('rename_search', { id, label }),
   removeSearch: (id: number) => invoke<void>('remove_search', { id }),
   addSearched: (text: string) => invoke<void>('add_searched', { text }),
   forgetSearched: () => invoke<void>('forget_searched'),
 
-  // 미리보기. 첫 번째 것만 새로 접속하거나 로그인을 묻는다. `id`와 `task`는 그만둘 때 `cancel`에 넘기는 번호다.
+  // 미리보기. 첫 번째 것만 새로 접속하거나 로그인을 물음
+  // `id`와 `task`는 그만둘 때 `cancel`에 넘기는 번호
   previewFile: (path: string) => ask<Entry>('preview_file', { path }),
-  /** 지나가다 보일 서버의 파일을 받아 둔다. 로그인을 묻지 않는다. */
+  /** 지나가다 보일 서버의 파일을 받아 둠. 로그인을 묻지 않음 */
   fetchFile: (path: string) => invoke<Entry>('preview_file', { path }),
   previewText: (id: number, path: string, encoding: Encoding | null, from: number) =>
     invoke<TextPart>('preview_text', { id, path, encoding, from }),
   previewBytes: (path: string, from: number, to: number) => invoke<ArrayBuffer>('preview_bytes', { path, from, to }),
   pictureInfo: (path: string) => invoke<PictureInfo>('picture_info', { path }),
-  /** 가장 긴 변이 `side`인 축소판(PNG). 만들 수 없는 파일이면 비어 있다. */
+  /** 가장 긴 변이 `side`인 축소판(PNG). 만들 수 없는 파일이면 비어 있음 */
   thumbnail: (path: string, side: number) => invoke<ArrayBuffer>('thumbnail', { path, side }),
-  /** `quiet`이면 지나가다 보인 것이라 비밀번호를 묻지 않는다. `id`는 그만둘 때 `cancel`에 넘기는 번호다. */
+  /** `quiet`이면 지나가다 보인 것이라 비밀번호를 묻지 않음. `id`는 그만둘 때 `cancel`에 넘기는 번호 */
   listArchive: (id: number, path: string, quiet = false) =>
     quiet ? invoke<Archive>('list_archive', { id, path }) : ask<Archive>('list_archive', { id, path }, true),
   /** 모양을 그릴 수 없는 워드와 PPT 문서에서 글만 */
   readWords: (path: string) => invoke<WordsPart[]>('read_words', { path }),
-  /** 엑셀 파일의 시트. `id`는 그만둘 때 `cancel`에 넘기는 번호다. */
+  /** 엑셀 파일의 시트. `id`는 그만둘 때 `cancel`에 넘기는 번호 */
   listSheets: (id: number, path: string) => invoke<SheetInfo[]>('list_sheets', { id, path }),
-  /** 다 본 표는 `closeTable`로 덮는다. 나머지는 모두 여기서 준 번호로 부른다. */
+  /** 다 본 표는 `closeTable`로 덮음. 나머지는 모두 여기서 준 번호로 부름 */
   openTable: (id: number, path: string, options: TableOptions) => invoke<TableInfo>('open_table', { id, path, options }),
   tableRows: (id: number, from: number, count: number) => invoke<TableRow[]>('table_rows', { id, from, count }),
   sortTable: (id: number, task: number, column: number | null, descending: boolean) =>
@@ -208,11 +209,11 @@ export const host = {
   moveFavorite: (id: number, to: number) => invoke<void>('move_favorite', { id, to }),
   relocateFavorite: (from: string, to: string) => ask<void>('relocate_favorite', { from, to }),
 
-  // 연결한 주소. `task`는 기다리다가 그만둘 때 `cancel`에 넘기는 번호이고, 서버가 묻는 것(`serverAsks`)에도 그 번호가 붙어 온다.
+  // 연결한 주소. `task`는 그만둘 때 `cancel`에 넘기는 번호. 서버가 묻는 것(`serverAsks`)에도 붙어 옴
   readAddress: (text: string) => invoke<Address | null>('read_address', { text }),
   addConnection: (task: number, draft: ConnectionDraft) => invoke<Connection>('add_connection', { task, draft }),
   editConnection: (task: number, id: number, draft: ConnectionDraft) => invoke<Connection>('edit_connection', { task, id, draft }),
-  /** `answer`가 null이면 접속하지 않는다. */
+  /** `answer`가 null이면 접속하지 않음 */
   answerServer: (task: number, answer: string | null) => invoke<void>('answer_server', { task, answer }),
   /** 고르지 않고 닫으면 null */
   chooseKey: () => invoke<string | null>('choose_key'),
@@ -232,12 +233,12 @@ export const host = {
   delete: (paths: string[]) => ask<void>('delete', { paths }),
   rename: (path: string, name: string, admin: boolean) => ask<string>('rename', { path, name, admin }),
   renameMany: (paths: string[], how: Renaming) => ask<string[]>('rename_many', { paths, how }),
-  /** `renameMany`가 바꿀 이름을 고른 차례대로. 아무것도 바꾸지 않는다. */
+  /** `renameMany`가 바꿀 이름을 고른 차례대로. 아무것도 바꾸지 않음 */
   planNames: (paths: string[], how: Renaming) => invoke<string[]>('plan_names', { paths, how }),
   newFolder: (dir: string, admin: boolean) => ask<string>('new_folder', { dir, admin }),
-  /** `paths`를 모두 넣은 새 폴더를 `dir`에 만든다. */
+  /** `paths`를 모두 넣은 새 폴더를 `dir`에 만듦 */
   newFolderWith: (paths: string[], dir: string) => ask<string>('new_folder_with', { paths, dir }),
-  /** `name` 폴더와 그 안의 폴더들을 한 번에 만든다. 안쪽 폴더는 `계약/견적서`처럼 적는다. */
+  /** `name` 폴더와 그 안의 폴더들을 한 번에 만듦. 안쪽 폴더는 `계약/견적서`처럼 적음 */
   newFolders: (dir: string, name: string, inside: string[]) => ask<string>('new_folders', { dir, name, inside }),
   /** 폴더 안에 든 폴더들의 이름 */
   folderTree: (path: string) => ask<FolderTree>('folder_tree', { path }),
@@ -254,44 +255,44 @@ export const host = {
   dismissJob: (id: number) => invoke<void>('dismiss_job', { id }),
 
   // 모아 두기
-  /** 새로 담은 수. 이미 담았거나 담아 둔 폴더의 안에 있는 것이면 세지 않는다. */
+  /** 새로 담은 수. 이미 담았거나 담아 둔 폴더의 안에 있는 것이면 세지 않음 */
   shelve: (paths: string[]) => ask<number>('shelve', { paths }),
   unshelve: (paths: string[]) => invoke<void>('unshelve', { paths }),
-  /** 앱 밖에서 지워진 것을 뺀다. */
+  /** 앱 밖에서 지워진 것을 뺌 */
   checkShelf: () => invoke<void>('check_shelf'),
   sendShelf: (mode: TransferMode, dir: string) => ask<void>('send_shelf', { mode, dir }),
 
-  // 프로젝트. 무엇을 실행할지는 핵심이 정하고, 여기서는 폴더와 만들 것만 고른다.
+  // 프로젝트. 무엇을 실행할지는 핵심이 정하고, 여기서는 폴더와 만들 것만 고름
   projectAt: (path: string) => invoke<Project | null>('project_at', { path }),
   planBuild: (path: string, goal: BuildGoal) => invoke<BuildPlan>('plan_build', { path, goal }),
-  /** 이 프로젝트에서 처음 실행하는 명령이면 `agreed`에 사용자가 보고 허락한 명령을 넣는다. */
+  /** 이 프로젝트에서 처음 실행하는 명령이면 `agreed`에 사용자가 보고 허락한 명령을 넣음 */
   build: (path: string, goal: BuildGoal, agreed: string | null) => invoke<number>('build', { path, goal, agreed }),
   /** 빌드 도구가 적은 것을 `from`번째 줄부터. 치운 작업이면 null */
   buildLog: (id: number, from: number) => invoke<BuildLog | null>('build_log', { id, from }),
   allowedBuilds: () => invoke<string[]>('allowed_builds'),
   forgetBuilds: () => invoke<void>('forget_builds'),
-  /** `id`는 그만둘 때 `cancel`에 넘기는 번호다. */
+  /** `id`는 그만둘 때 `cancel`에 넘기는 번호 */
   planBundle: (id: number, path: string) => ask<BundlePlan>('plan_bundle', { id, path }),
   bundle: (path: string, dest: string, extras: BundleExtras) => ask<void>('bundle', { path, dest, extras }),
 
   // 압축
-  /** 잠긴 압축 파일의 비밀번호를 모르면 물어본 다음에 시작한다. */
+  /** 잠긴 압축 파일의 비밀번호를 모르면 물어본 다음에 시작함 */
   unpack: (paths: string[], dest: string | null) => ask<void>('unpack', { paths, dest }),
-  /** 맞는 비밀번호면 앱을 닫을 때까지 기억하고 참을 돌려준다. */
+  /** 맞는 비밀번호면 앱을 닫을 때까지 기억하고 참을 돌려줌 */
   unlock: (path: string, password: string) => invoke<boolean>('unlock', { path, password }),
-  /** `dest`가 없으면 고른 것의 옆이다. 거기에 쓸 수 없으면 다른 폴더를 권한다. */
+  /** `dest`가 없으면 고른 것의 옆. 거기에 쓸 수 없으면 다른 폴더를 권함 */
   planPack: (paths: string[], dest: string | null) => ask<PackPlan>('plan_pack', { paths, dest }),
   pack: (paths: string[], dest: string, name: string, password: string | null) => ask<void>('pack', { paths, dest, name, password }),
 
   // 사진 변환, PDF로 묶기, PDF 쪽 빼내기
-  /** `dest`가 없으면 원본의 옆이다. */
+  /** `dest`가 없으면 원본의 옆 */
   convertPictures: (paths: string[], format: PictureFormat, longest: number | null, dest: string | null) =>
     ask<void>('convert_pictures', { paths, format, longest, dest }),
   planMerge: (paths: string[], dest: string | null) => ask<PackPlan>('plan_merge', { paths, dest }),
-  /** 사진은 `turns`만큼 오른쪽으로 돌려 한 쪽에 `per`장씩 놓는다. */
+  /** 사진은 `turns`만큼 오른쪽으로 돌려 한 쪽에 `per`장씩 놓음 */
   mergePdfs: (paths: string[], turns: number[], per: number, dest: string, name: string) =>
     ask<void>('merge_pdfs', { paths, turns, per, dest, name }),
-  /** 쪽은 1부터 센다. `auto`는 사람이 적지 않은 이름이라는 뜻이다. 그런 이름이 이미 있으면 번호를 붙인다. */
+  /** 쪽은 1부터 셈. `auto`는 사람이 적지 않은 이름이라는 뜻. 이미 있으면 번호를 붙임 */
   extractPages: (path: string, pages: number[], dest: string, name: string, auto: boolean) =>
     ask<void>('extract_pages', { path, pages, dest, name, auto }),
 
@@ -302,21 +303,24 @@ export const host = {
 
   // 클립보드와 끌어 놓기
   copy: (paths: string[], cut: boolean) => ask<void>('copy', { paths, cut }),
-  /** 글자나 그림을 복사해 두었으면 파일로 만들어 그 경로를 준다. `picture`이면 글자와 함께 있는 그림을 붙여넣는다. */
+  /**
+   * 글자나 그림을 복사해 두었으면 파일로 만들어 그 경로를 줌
+   * `picture`면 글자와 함께 있는 그림을 붙여넣음
+   */
   paste: (dir: string, picture: boolean) => ask<string | null>('paste', { dir, picture }),
   dragOut: (paths: string[]) => ask<void>('drag_out', { paths }),
   modifiers: () => invoke<Modifiers>('modifiers'),
 
   // 서버에서 받아 다른 프로그램으로 연 뒤에 고친 파일
-  /** 그사이 서버의 파일도 바뀌었으면 `anyway`일 때만 올린다. */
+  /** 그사이 서버의 파일도 바뀌었으면 `anyway`일 때만 올림 */
   sendEdited: (id: string, anyway: boolean) => ask<void>('send_edited', { id, anyway }),
   leaveEdited: (id: string) => invoke<void>('leave_edited', { id }),
 
-  // Windows 기능. `id`는 서버의 파일을 받다가 그만둘 때 `cancel`에 넘기는 번호다.
+  // Windows 기능. `id`는 서버의 파일을 받다가 그만둘 때 `cancel`에 넘기는 번호
   open: (id: number, path: string) => ask<void>('open', { id, path }),
   openWith: (id: number, path: string, program: string | null) => ask<void>('open_with', { id, path, program }),
   programs: (path: string) => invoke<Programs>('programs', { path }),
-  /** 이 종류의 파일을 늘 어떤 프로그램으로 열지 Windows가 묻는다. */
+  /** 이 종류의 파일을 늘 어떤 프로그램으로 열지 Windows가 물음 */
   changeProgram: (path: string) => ask<void>('change_program', { path }),
   runAsAdmin: (path: string) => ask<void>('run_as_admin', { path }),
   openTerminal: (dir: string) => ask<void>('open_terminal', { dir }),
@@ -334,26 +338,26 @@ export const host = {
   // 설정
   setSettings: (settings: Settings) => invoke<void>('set_settings', { settings }),
   setView: (path: string, view: ViewChange) => invoke<void>('set_view', { path, view }),
-  /** 폴더마다 바꾼 것을 지우고 모두 이 보기로 한다. */
+  /** 폴더마다 바꾼 것을 지우고 모두 이 보기로 함 */
   setEveryView: (view: FolderView) => invoke<void>('set_every_view', { view }),
 };
 
 export const appWindow = getCurrentWebviewWindow();
 
-/** 이 창에 오는 알림. 다른 창에만 보낸 것은 오지 않는다. */
+/** 이 창에 오는 알림. 다른 창에만 보낸 것은 오지 않음 */
 export const onCore = (handle: (event: CoreEvent) => void) =>
   appWindow.listen<CoreEvent>('core', (event) => handle(event.payload));
 
-/** 실행 파일과 바로 가기의 아이콘 주소. 파일이 바뀌면 새로 읽도록 시각을 붙인다. */
+/** 실행 파일과 바로 가기의 아이콘 주소. 파일이 바뀌면 새로 읽도록 시각을 붙임 */
 export const iconUrl = (path: string, modified: number) => `${convertFileSrc(path, 'icon')}?v=${modified}`;
 
-/** 그림과 영상의 주소. 파일이 바뀌면 새로 읽도록 시각을 붙인다. */
+/** 그림과 영상의 주소. 파일이 바뀌면 새로 읽도록 시각을 붙임 */
 export const previewUrl = (path: string, modified = 0) => `${convertFileSrc(path, 'preview')}?v=${modified}`;
 
 /** 핵심이 한 번에 주는 양 */
 const PIECE = 16 * 1024 * 1024;
 
-/** 파일을 통째로 읽는다. 엔진이 문서 전체를 달라고 할 때 쓴다. */
+/** 파일을 통째로 읽음. 엔진이 문서 전체를 달라고 할 때 씀 */
 export async function wholeFile(path: string, size: number, signal: AbortSignal): Promise<ArrayBuffer> {
   if (size <= PIECE) return host.previewBytes(path, 0, size);
   const whole = new Uint8Array(size);
@@ -365,10 +369,10 @@ export async function wholeFile(path: string, size: number, signal: AbortSignal)
 }
 
 let lastId = 0;
-/** 읽거나 찾는 일에 붙이는 번호. 그만둘 때 쓴다. */
+/** 읽거나 찾는 일에 붙이는 번호. 그만둘 때 씀 */
 export const nextId = () => ++lastId;
 
-/** 핵심이 준 오류인지. 화면에서 난 오류에도 `code`가 붙은 것이 있는데, 그것은 모두 `Error`이다. */
+/** 핵심이 준 오류인지. `code`가 붙은 화면의 오류는 모두 `Error` */
 export const isAppError = (error: unknown): error is AppError =>
   typeof error === 'object' && error !== null && !(error instanceof Error) && 'code' in error && 'message' in error;
 

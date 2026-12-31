@@ -1,4 +1,4 @@
-/** 등록한 주소. 로그인이나 수정 허용, 압축 파일의 비밀번호가 필요하면 여기서 묻고, 하려던 일을 그대로 이어서 하게 한다. */
+/** 등록한 주소. 로그인, 수정 허용, 압축 파일의 비밀번호를 여기서 묻고 하려던 일을 이어서 함 */
 
 import type { AppError, Connection, ErrorCode } from '../bindings/core';
 import { host, recoverWith } from '../lib/host';
@@ -21,7 +21,7 @@ export const isBroken = (error: AppError) => BROKEN.includes(error.code);
 const asked = new Map<string, Promise<boolean>>();
 let turn: Promise<unknown> = Promise.resolve();
 
-/** 여러 곳에서 같은 것을 기다리면 한 번만 묻고, 서로 다른 것은 차례로 묻는다. */
+/** 여러 곳에서 같은 것을 기다리면 한 번만 묻고, 서로 다른 것은 차례로 물음 */
 function ask(about: Asking): Promise<boolean> {
   const key = `${about.kind} ${about.kind === 'unlock' ? about.path : about.connection.id}`;
   const before = asked.get(key);
@@ -36,12 +36,15 @@ function ask(about: Asking): Promise<boolean> {
   return answered;
 }
 
-/** 로그인 창을 띄운다. 로그인했으면 참이고, 그때는 이미 접속해 있다. */
+/** 로그인 창을 띄움. 로그인했으면 참이고, 그때는 이미 접속해 있음 */
 export const askLogin = (connection: Connection, error: AppError) => ask({ kind: 'login', connection, error });
 
-/** 바꾸거나 지우기 전에 부른다. 보기 전용으로 연결한 곳이면 수정을 허용할지 묻는다. 압축 파일 안은 바꿀 길이 없다. */
+/** 바꾸거나 지우기 전에 부름. 보기 전용인 곳이면 수정을 허용할지 물음. 압축 파일 안은 바꿀 수 없음 */
 export async function mayChange(paths: string[]): Promise<boolean> {
-  if (isPackedIn(paths)) return notify('압축 파일 안은 바꿀 수 없습니다'), false;
+  if (isPackedIn(paths)) {
+    notify('압축 파일 안은 바꿀 수 없습니다');
+    return false;
+  }
   for (const path of paths) {
     const connection = connectionOf(core(), path);
     if (!connection?.readOnly) continue;
@@ -53,7 +56,7 @@ export async function mayChange(paths: string[]): Promise<boolean> {
 }
 
 recoverWith(async (error) => {
-  // 암호를 건 문서는 여기서 열 수 없다.
+  // 암호를 건 문서는 여기서 열 수 없음
   if (error.code === 'locked' && error.path !== null && isArchive(nameOf(error.path))) {
     return (await ask({ kind: 'unlock', path: error.path })) ? 'again' : 'declined';
   }
@@ -64,7 +67,7 @@ recoverWith(async (error) => {
   return 'pass';
 });
 
-/** 등록한 주소가 달라졌다. 보고 있던 탭과 묻고 있던 창도 함께 맞춘다. */
+/** 등록한 주소가 달라졌음. 보고 있던 탭과 묻고 있던 창도 함께 맞춤 */
 export function onConnections(next: Connection[]) {
   const before = core().connections;
   useCore.setState({ connections: next });
@@ -77,7 +80,7 @@ export function onConnections(next: Connection[]) {
   const { question } = useUi.getState();
   if (!question || question.kind === 'unlock') return;
   const now = next.find((item) => item.id === question.connection.id);
-  // 다른 창에서 먼저 답했거나 목록에서 뺐으면 더 묻지 않는다.
+  // 다른 창에서 먼저 답했거나 목록에서 뺐으면 더 묻지 않음
   if (!now) question.answer(false);
   else if (question.kind === 'login' && now.live && !question.connection.live) question.answer(true);
 }

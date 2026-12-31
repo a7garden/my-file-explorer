@@ -1,4 +1,4 @@
-//! 원래 탐색기나 다른 프로그램과 파일, 글자, 그림을 주고받는다.
+//! 원래 탐색기나 다른 프로그램과 파일, 글자, 그림을 주고받음
 
 use super::shell::{data_object, pixels_of};
 use crate::{
@@ -36,7 +36,7 @@ use windows::{
 struct Opened;
 
 impl Opened {
-    /// 다른 프로그램이 잠깐 쓰고 있으면 조금 기다린다.
+    /// 다른 프로그램이 잠깐 쓰고 있으면 조금 기다림
     fn new() -> Result<Self> {
         let mut last = None;
         for _ in 0..20 {
@@ -61,7 +61,7 @@ fn effect_format() -> u32 {
     unsafe { RegisterClipboardFormatW(CFSTR_PREFERREDDROPEFFECT) }
 }
 
-/// 투명한 데까지 담은 그림. 웹 브라우저와 캡처 도구가 넣어 준다.
+/// 투명한 데까지 담은 그림. 웹 브라우저와 캡처 도구가 넣어 줌
 fn png_format() -> u32 {
     unsafe { RegisterClipboardFormatW(w!("PNG")) }
 }
@@ -100,13 +100,13 @@ pub(super) unsafe fn put(format: u32, data: &[u8]) -> Result<()> {
         std::ptr::copy_nonoverlapping(data.as_ptr(), at.cast(), data.len());
         let _ = GlobalUnlock(*memory);
         SetClipboardData(format, Some(HANDLE(memory.0)))?;
-        // 이제 Windows가 이 메모리를 맡는다.
+        // 이제 Windows가 이 메모리를 맡음
         std::mem::forget(memory);
     }
     Ok(())
 }
 
-/// 복사해 둔 것. 글자와 그림은 있는지만 본다. 붙여넣기 전에는 읽지 않는다.
+/// 복사해 둔 것. 글자와 그림은 있는지만 봄. 붙여넣기 전에는 읽지 않음
 pub fn clipboard() -> Clipboard {
     let (paths, cut) = files().unwrap_or_default();
     let picture = has(png_format()) || has(number(CF_BITMAP));
@@ -134,7 +134,7 @@ fn files() -> Option<(Vec<String>, bool)> {
     }
 }
 
-/// 클립보드를 연 다음에 부른다.
+/// 클립보드를 연 다음에 부름
 unsafe fn get(format: u32) -> Option<Vec<u8>> {
     unsafe {
         let memory = HGLOBAL(GetClipboardData(format).ok()?.0);
@@ -148,7 +148,7 @@ unsafe fn get(format: u32) -> Option<Vec<u8>> {
     }
 }
 
-/// 복사해 둔 글자. 비어 있으면 없는 것으로 본다.
+/// 복사해 둔 글자. 비어 있으면 없는 것으로 봄
 pub fn clipboard_text() -> Option<String> {
     let _opened = Opened::new().ok()?;
     let bytes = unsafe { get(number(CF_UNICODETEXT)) }?;
@@ -157,7 +157,7 @@ pub fn clipboard_text() -> Option<String> {
     (!text.is_empty()).then(|| String::from_utf16_lossy(&text))
 }
 
-/// 복사해 둔 그림. 그림 파일(PNG)에 담아 돌려준다.
+/// 복사해 둔 그림. 그림 파일(PNG)에 담아 돌려줌
 pub fn clipboard_picture() -> Option<Vec<u8>> {
     let _opened = Opened::new().ok()?;
     let ready = unsafe { get(png_format()) };
@@ -166,12 +166,12 @@ pub fn clipboard_picture() -> Option<Vec<u8>> {
     }
     let bitmap = HBITMAP(unsafe { GetClipboardData(number(CF_BITMAP)) }.ok()?.0);
     let (mut pixels, width, height) = unsafe { pixels_of(bitmap) }?;
-    // 화면을 찍은 그림에는 투명도 자리에 뜻 없는 값이 남아 있곤 하다. 투명한 그림은 위의 PNG로 온다.
+    // 화면을 찍은 그림의 투명도 자리에는 뜻 없는 값이 남아 있곤 함. 투명한 그림은 위의 PNG로 옴
     pixels.chunks_exact_mut(4).for_each(|pixel| pixel[3] = 255);
     picture::png(pixels, width, height)
 }
 
-/// 잘라낸 파일을 옮긴 뒤에는 다시 붙여넣을 수 없게 비운다.
+/// 잘라낸 파일을 옮긴 뒤에는 다시 붙여넣을 수 없게 비움
 pub fn clear_clipboard() {
     if let Ok(_opened) = Opened::new() {
         let _ = unsafe { EmptyClipboard() };
@@ -183,10 +183,10 @@ pub fn clipboard_signature() -> u32 {
     unsafe { GetClipboardSequenceNumber() }
 }
 
-/// 다른 프로그램으로 끌어 놓는다. 놓을 때까지 돌아오지 않으며, 창을 만든 스레드에서 불러야 한다.
-/// 무엇을 할지는 받는 쪽이 정하고, 원본을 옮기는 일도 받는 쪽이 한다. `movable`이 거짓이면 복사만 하게 한다.
+/// 다른 프로그램으로 끌어 놓음. 놓을 때까지 돌아오지 않으며, 창을 만든 스레드에서 불러야 함
+/// 무엇을 할지는 받는 쪽이 정함. `movable`이 거짓이면 복사만 하게 함
 pub fn drag_out(paths: &[PathBuf], movable: bool, owner: isize) -> Result<()> {
-    // 놓은 뒤에도 받는 쪽이 내용을 가져갈 수 있어, 한 번 준비하면 앱을 끌 때까지 둔다.
+    // 놓은 뒤에도 받는 쪽이 내용을 가져갈 수 있어, 한 번 준비하면 앱을 끌 때까지 둠
     thread_local!(static OLE: bool = unsafe { OleInitialize(None) }.is_ok());
     OLE.with(|_| ());
     let data = data_object(paths)?;
@@ -198,7 +198,7 @@ pub fn drag_out(paths: &[PathBuf], movable: bool, owner: isize) -> Result<()> {
 
 pub fn modifiers() -> Modifiers {
     let pressed = |key: u16| unsafe { GetAsyncKeyState(i32::from(key)) } < 0;
-    // 왼손잡이 설정이면 물리 버튼이 바뀌어 있다.
+    // 왼손잡이 설정이면 물리 버튼이 바뀌어 있음
     let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
     Modifiers {
         ctrl: pressed(VK_CONTROL.0),

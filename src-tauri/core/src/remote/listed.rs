@@ -1,6 +1,5 @@
-//! FTP 서버가 글로 적어 준 폴더 목록을 읽는다.
-//!
-//! 새 서버는 정해진 모양(MLSD)으로, 오래된 서버는 유닉스의 `ls -l`이나 DOS의 `dir`처럼 적는다.
+//! FTP 서버가 글로 적어 준 폴더 목록 읽기
+//! 새 서버는 정해진 모양(MLSD)으로, 오래된 서버는 유닉스의 `ls -l`이나 DOS의 `dir`처럼 적음
 
 use super::{is_name, names::Names, Item};
 use crate::{listing::millis, platform};
@@ -29,7 +28,7 @@ pub fn from_utc(text: &str) -> Option<i64> {
 pub fn utc_text(at: i64) -> String {
     let seconds = at.div_euclid(1000);
     let (day, rest) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
-    // 날수에서 해와 달을 거꾸로 찾는다.
+    // 날수에서 해와 달을 거꾸로 찾음
     let shifted = day + 719_468;
     let era = shifted.div_euclid(146_097);
     let of_era = shifted - era * 146_097;
@@ -87,7 +86,7 @@ fn words(line: &[u8]) -> Vec<(&str, usize)> {
     let mut from = 0;
     for (at, byte) in line.iter().chain([&b' ']).enumerate() {
         if *byte == b' ' {
-            // 사용자의 이름처럼 읽지 못해도 되는 말은 물음표로 둔다.
+            // 사용자의 이름처럼 읽지 못해도 되는 말은 물음표로 둠
             if at > from {
                 out.push((std::str::from_utf8(&line[from..at]).unwrap_or("?"), at));
             }
@@ -123,7 +122,8 @@ fn local(year: u16, month: u16, day: u16, (hour, minute): (u16, u16)) -> i64 {
     platform::from_local([year, month, day, hour, minute, 0]).map_or(0, |time| millis(Ok(time)))
 }
 
-/// `-rw-r--r--   1 minji users   1234 Jan 12 10:30 이름.txt`. 시각은 서버가 있는 곳의 것이라 이 컴퓨터와 같다고 본다.
+/// `-rw-r--r--   1 minji users   1234 Jan 12 10:30 이름.txt`
+/// 시각은 서버가 있는 곳의 것이라 이 컴퓨터와 같다고 봄
 fn unix(line: &[u8], now: [u16; 6]) -> Option<(Item, &[u8])> {
     let kind = *line.first().filter(|kind| b"-dlbcps".contains(kind))?;
     let words = words(line);
@@ -142,13 +142,13 @@ fn unix(line: &[u8], now: [u16; 6]) -> Option<(Item, &[u8])> {
         let day = after(1).and_then(|day| day.trim_end_matches('일').parse::<u16>().ok()).filter(|day| *day <= 31);
         let (Some(day), Some(last)) = (day, after(2)) else { continue };
         let time = match (clock(last), last.parse()) {
-            // 해를 적지 않은 것은 여섯 달 안의 것이다.
+            // 해를 적지 않은 것은 여섯 달 안의 것
             (Some(time), _) => {
                 let is_later = (month, day) > (now[1], now[2] + 1);
                 local(now[0] - u16::from(is_later), month, day, time)
             }
             (None, Ok(year)) => local(year, month, day, (0, 0)),
-            // 달처럼 보였을 뿐이다. `marketing 12 Jan`에서 앞의 것은 모둠의 이름이다.
+            // 달처럼 보였을 뿐. `marketing 12 Jan`에서 앞의 것은 모둠의 이름
             _ => continue,
         };
         found = Some((at + 2, size, time));
@@ -180,7 +180,7 @@ fn dos(line: &[u8]) -> Option<(Item, &[u8])> {
     let is_dir = size.eq_ignore_ascii_case("<dir>");
     let is_link = matches!(size.to_ascii_uppercase().as_str(), "<JUNCTION>" | "<SYMLINKD>" | "<SYMLINK>");
     let bytes = if is_dir || is_link { 0 } else { size.replace(',', "").parse().ok()? };
-    // 폴더의 이름은 열 칸쯤 띄우고 적는다. 파일의 이름은 한 칸 뒤에서 시작한다.
+    // 폴더의 이름은 열 칸쯤 띄우고 적음. 파일의 이름은 한 칸 뒤에서 시작함
     let rest = line.get(end + 1..)?;
     let from = if is_dir || is_link { rest.iter().position(|byte| *byte != b' ')? } else { 0 };
     let modified = local(year, month, day, clock(time)?);
@@ -262,7 +262,7 @@ mod tests {
         let items = read(&line, false, &names);
         assert_eq!(items[0].name, "보고서.txt");
         assert_eq!(names.write("/자료/보고서.txt"), [encoding_rs::EUC_KR.encode("/자료/").0.as_ref(), &raw].concat());
-        // UTF-8로 적힌 이름은 그대로 보낸다.
+        // UTF-8로 적힌 이름은 그대로 보냄
         let modern = Names::default();
         assert_eq!(modern.write(&format!("/{}", modern.read("가\\나".as_bytes()))), "/가\\나".as_bytes());
     }

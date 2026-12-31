@@ -1,4 +1,4 @@
-/** 문제가 생겼을 때 보여 줄 말. 무엇이 안 되는지 한 줄로 적는다. */
+/** 문제가 생겼을 때 보여 줄 말. 무엇이 안 되는지 한 줄로 적음 */
 
 import type { AppError, Job } from '../bindings/core';
 import { doneText } from './clean';
@@ -36,7 +36,7 @@ export function explain(error: AppError): string {
   }
 }
 
-/** 암호를 건 문서가 아니라 잠긴 압축 파일인지. 비밀번호를 적으면 열 수 있다. */
+/** 암호를 건 문서가 아니라 잠긴 압축 파일인지. 비밀번호를 적으면 열 수 있음 */
 export const isLockedArchive = ({ code, path }: AppError) => code === 'locked' && path !== null && isArchive(nameOf(path));
 
 /** 미리 보여 주지 못한 까닭 */
@@ -64,10 +64,10 @@ export function explainPreview(error: AppError): string {
   }
 }
 
-/** SSH 키로 들어가지 못한 것인지. 키가 왜 안 되는지는 핵심이 알려 준다. */
+/** SSH 키로 들어가지 못한 것인지. 키가 왜 안 되는지는 핵심이 알려 줌 */
 export const isAboutKey = ({ code, message }: AppError) => (code === 'wrongPassword' || code === 'loginNeeded') && message.includes('키');
 
-/** 주소에 연결하거나 로그인하지 못한 까닭. `path`는 연결하려던 주소다. */
+/** 주소에 연결하거나 로그인하지 못한 까닭. `path`는 연결하려던 주소 */
 export function explainConnect(error: AppError, path: string): string {
   const computer = brief(computerOf(path) || nameOf(path));
   if (isAboutKey(error)) return error.message;
@@ -87,7 +87,7 @@ export function explainConnect(error: AppError, path: string): string {
     case 'disconnected':
       return `${computer}에 연결할 수 없습니다`;
     case 'unsupported':
-      // 보통 웹사이트다. WebDAV 서버만 폴더로 볼 수 있다.
+      // 보통 웹사이트. WebDAV 서버만 폴더로 볼 수 있음
       return /^https?:/i.test(path) ? '이 주소는 파일 목록을 제공하지 않습니다' : error.message;
     default:
       return error.message || `${computer}에 연결할 수 없습니다`;
@@ -139,10 +139,10 @@ const VERB: Record<Job['kind'], [doing: string, done: string, failed: string]> =
   extract: ['쪽을 빼내는 중', '만들었습니다', '쪽을 빼내지 못했습니다'],
 };
 
-/** 되돌리기와 다시 실행은 무엇을 했는지 이름 대신 일로 말한다. 디스크 정리는 여러 곳의 것을 한꺼번에 비워서 부를 이름이 없다. */
+/** 이름 대신 일로 말할 것. 되돌리기와 다시 실행, 여러 곳을 한꺼번에 비우는 디스크 정리 */
 const isPlain = (job: Job) => job.kind === 'undo' || job.kind === 'redo' || job.kind === 'clean';
 
-/** 진행 막대에 적는 말. ‘4개’와 ‘복사 중’. 하나뿐이면 앞의 것은 이름이라 길면 가운데를 줄인다. */
+/** 진행 막대에 적는 말. ‘4개’와 ‘복사 중’. 하나뿐이면 이름을 적고, 길면 가운데를 줄임 */
 export function doing(job: Job): [what: string, doing: string] {
   const what = isPlain(job) ? '' : job.count === 1 ? job.firstName.normalize('NFC') : `${count(job.count)}개`;
   switch (job.phase) {
@@ -166,19 +166,22 @@ export function doing(job: Job): [what: string, doing: string] {
   }
 }
 
-/** 디스크 정리에서 찾은 뒤에 바뀐 것뿐인지. 일부러 지우지 않은 것이다. */
+/** 디스크 정리에서 찾은 뒤에 바뀐 것뿐인지. 일부러 지우지 않은 것 */
 export const isLeftAlone = (job: Job) => job.kind === 'clean' && job.failures.every(({ error }) => error.code === 'verifyFailed');
 
-/** 다 하지 못한 일의 제목. ‘3개를 복사하지 못했습니다’. 하나라도 읽지 못하면 만들지 않으므로, 파일 하나를 만드는 일은 개수를 세지 않는다. */
+/**
+ * 다 하지 못한 일의 제목. ‘3개를 복사하지 못했습니다’
+ * 파일 하나를 만드는 일은 하나라도 읽지 못하면 만들지 않아 개수를 세지 않음
+ */
 export function notDone(job: Job): string {
   const failed = isLeftAlone(job) ? '그대로 두었습니다' : VERB[job.kind][2];
   return ['bundle', 'pack', 'merge', 'extract'].includes(job.kind) ? failed : `${count(job.failures.length)}개를 ${failed}`;
 }
 
-/** 다른 곳을 가리키는 링크는 푼 자리 밖을 건드릴 수 있어 zip에 넣지도, 풀지도 않는다. */
+/** 다른 곳을 가리키는 링크는 푼 자리 밖을 건드릴 수 있어 zip에 넣지도, 풀지도 않음 */
 export const linksText = (links: number) => `링크 ${count(links)}개는 뺐습니다`;
 
-/** 서버나 압축 파일에서 연 것을 다른 이름으로 저장하면 앱의 폴더에 남는다. 켤 때 찾기 쉬운 곳으로 옮기고 알린다. */
+/** 앱의 폴더에 저장한 것을 켤 때 찾기 쉬운 곳으로 옮겼다고 알림 */
 export const broughtText = (paths: readonly string[]) =>
   `${paths.length === 1 ? quoted(brief(nameOf(paths[0]!)), object) : `따로 저장한 ${count(paths.length)}개를`} 다운로드로 옮겼습니다`;
 
@@ -188,7 +191,7 @@ export function finished(job: Job): string {
   if (job.cleaned && (job.phase !== 'cancelled' || job.cleaned.freed || job.cleaned.moved)) return doneText(job.cleaned);
   if (isPlain(job) && job.kind !== 'clean') return verb;
   if (job.phase === 'cancelled') return '작업을 그만두었습니다';
-  // 모두 건너뛰었거나, 잘라낸 것을 있던 폴더에 도로 붙여넣었다.
+  // 모두 건너뛰었거나, 잘라낸 것을 있던 폴더에 도로 붙여넣었음
   if (['copy', 'move', 'unpack', 'takeOut'].includes(job.kind) && !job.results.length && !job.links) return '바뀐 것이 없습니다';
   if (job.kind === 'tidy') return `‘${brief(job.firstName)}’ 폴더를 ${verb}`;
   const without = job.links ? ` · ${linksText(job.links)}` : '';

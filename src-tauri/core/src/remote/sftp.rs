@@ -1,4 +1,4 @@
-//! SFTP. SSH로 들어가서 파일을 주고받는다.
+//! SFTP. SSH로 들어가서 파일을 주고받음
 
 use super::{
     already, is_name, lost, missing, names::Names, needs_login, not_empty, patiently, wrong_password, Item, Joined,
@@ -30,7 +30,7 @@ use std::{
 };
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
-/// 서버의 지문이 전에 믿기로 한 것과 같은지 본다.
+/// 서버의 지문이 전에 믿기로 한 것과 같은지 봄
 struct Checker {
     trusted: Option<String>,
     seen: Arc<Mutex<Option<String>>>,
@@ -51,7 +51,7 @@ impl client::Handler for Checker {
         Ok(is_known)
     }
 
-    /// 여러 번 틀려서 끊는 서버는 그만하자고 말하고 끊는다. 그런 말이 없었는지를 적어 둔다.
+    /// 여러 번 틀려서 끊는 서버는 그만하자고 말하고 끊음. 그런 말이 없었는지를 적어 둠
     async fn disconnected(&mut self, reason: DisconnectReason<russh::Error>) -> std::result::Result<(), russh::Error> {
         match reason {
             DisconnectReason::ReceivedDisconnect(_) => Ok(()),
@@ -92,7 +92,7 @@ fn from_sftp(error: SftpError) -> AppError {
     AppError::new(code, format!("서버가 하지 못했다고 합니다: {}", status.error_message))
 }
 
-/// 파일을 읽고 적다가 난 오류. 서버가 한 말이 안에 들어 있다.
+/// 파일을 읽고 적다가 난 오류. 서버가 한 말이 안에 들어 있음
 fn from_file(error: std::io::Error) -> AppError {
     if error.kind() == ErrorKind::TimedOut {
         return lost("서버가 답하지 않습니다");
@@ -104,7 +104,7 @@ fn from_file(error: std::io::Error) -> AppError {
     }
 }
 
-/// 버전 3에는 자리가 모자란다는 번호가 없어서 말로만 알려 준다.
+/// 버전 3에는 자리가 모자란다는 번호가 없어서 말로만 알려 줌
 fn refused(said: &str) -> ErrorCode {
     let said = said.to_lowercase();
     if said.contains("space") || said.contains("quota") {
@@ -125,7 +125,7 @@ pub fn join(spot: &Spot, login: &Login, trust: Option<&str>, talk: &dyn Talk) ->
         match RUNTIME.block_on(dial(spot, checker, talk)) {
             Ok(handle) => break (handle, was_cut),
             Err(error) => {
-                // 지문이 달라서 그만둔 것이면 묻고 다시 한다.
+                // 지문이 달라서 그만둔 것이면 묻고 다시 함
                 let Some(fingerprint) = seen.lock().take().filter(|seen| trust.as_ref() != Some(seen)) else {
                     return Err(error);
                 };
@@ -190,13 +190,14 @@ struct Entry<'a> {
     talk: &'a dyn Talk,
 }
 
-/// 로그인하는 말에 서버가 답하기를 기다린다. 사용자가 적는 동안은 재지 않는다.
+/// 로그인하는 말에 서버가 답하기를 기다림. 사용자가 적는 동안은 재지 않음
 async fn answer<T>(talk: &dyn Talk, work: impl Future<Output = std::result::Result<T, russh::Error>>) -> Result<T> {
     patiently(async { work.await.map_err(from_ssh) }, SILENCE, &|| talk.cancelled()).await
 }
 
 impl Entry<'_> {
-    /// 아무 말 없이 끊겨도 라이브러리는 거절당했다고 한다. 비밀번호가 틀린 것으로 적어 두면 다시 로그인할 때까지 접속하지 않는다.
+    /// 아무 말 없이 끊겨도 라이브러리는 거절당했다고 함
+    /// 비밀번호가 틀린 것으로 적어 두면 다시 로그인할 때까지 접속하지 않게 됨
     fn told(&self, answer: AuthResult) -> Result<AuthResult> {
         match answer {
             AuthResult::Failure { remaining_methods, .. }
@@ -215,7 +216,7 @@ impl Entry<'_> {
         if let Some(path) = &login.key {
             let key = keys::load_secret_key(path, password).map_err(|error| key_error(error, password))?;
             let hash = match key.algorithm().is_rsa() {
-                // 답하지 않는 서버는 오래된 것이라 SHA-1만 안다.
+                // 답하지 않는 서버는 오래되어 SHA-1만 아는 것
                 true => answer(talk, self.handle.best_supported_rsa_hash()).await?.unwrap_or(None),
                 false => None,
             };
@@ -231,7 +232,7 @@ impl Entry<'_> {
                 }
             };
         }
-        // 무엇으로 들어갈 수 있는지부터 물어본다. 틀린 비밀번호를 두 번 보내면 계정이 잠기기도 한다.
+        // 무엇으로 들어갈 수 있는지부터 물어봄. 틀린 비밀번호를 두 번 보내면 계정이 잠기기도 함
         let told = answer(talk, self.handle.authenticate_none(user)).await?;
         let methods = match self.told(told)? {
             AuthResult::Success => return Ok(()),
@@ -252,7 +253,7 @@ impl Entry<'_> {
         }
     }
 
-    /// 하나는 맞았고, 서버가 하나를 더 묻는다.
+    /// 하나는 맞았고, 서버가 하나를 더 물음
     async fn go_on(&mut self, methods: &MethodSet) -> Result<()> {
         if methods.contains(&MethodKind::KeyboardInteractive) && self.converse(None).await? {
             return Ok(());
@@ -268,8 +269,8 @@ impl Entry<'_> {
         }
     }
 
-    /// 서버가 묻는 대로 답한다. 아무것도 묻지 않고 거절하면 `false`다.
-    /// 가려 적는 첫 물음에는 비밀번호로 답하고, 나머지는 사용자에게 묻는다.
+    /// 서버가 묻는 대로 답함. 아무것도 묻지 않고 거절하면 `false`
+    /// 가려 적는 첫 물음에는 비밀번호로 답하고, 나머지는 사용자에게 물음
     async fn converse(&mut self, password: Option<&str>) -> Result<bool> {
         let mut unused = password;
         let mut was_asked = false;
@@ -287,7 +288,7 @@ impl Entry<'_> {
                             answers.push(password.to_string());
                             continue;
                         }
-                        // 적어 준 비밀번호가 틀리면 같은 말을 다시 묻는 서버가 있다.
+                        // 적어 준 비밀번호가 틀리면 같은 말을 다시 묻는 서버가 있음
                         if password.is_some() && !prompt.echo && asks_password(&prompt.prompt) {
                             return Err(wrong_password());
                         }
@@ -297,7 +298,7 @@ impl Entry<'_> {
                     }
                     let told = self.handle.authenticate_keyboard_interactive_respond(answers);
                     match answer(self.talk, told).await {
-                        // 너무 여러 번 틀렸다고 말하고 끊었다.
+                        // 너무 여러 번 틀렸다고 말하고 끊었음
                         Err(_) if self.handle.is_closed() && !self.was_cut.load(Ordering::Acquire) => {
                             return Err(wrong_password())
                         }
@@ -323,7 +324,7 @@ struct Sftp {
 }
 
 impl Sftp {
-    /// 서버가 답할 때까지 기다린다. 답이 너무 늦으면 끊긴 것으로 본다.
+    /// 서버가 답할 때까지 기다림. 답이 너무 늦으면 끊긴 것으로 봄
     fn wait<T>(&self, work: impl Future<Output = std::result::Result<T, SftpError>>) -> Result<T> {
         self.within(async { work.await.map_err(from_sftp) })
     }
@@ -348,7 +349,7 @@ impl Sftp {
             is_link,
             size: about.size.unwrap_or(0),
             modified: about.mtime.map_or(0, |at| i64::from(at) * 1000),
-            // 쓸 수 있는 사람이 아무도 없는 것만. 내가 쓸 수 있는지는 해 봐야 안다.
+            // 쓸 수 있는 사람이 아무도 없는 것만. 내가 쓸 수 있는지는 해 봐야 알 수 있음
             read_only: about.permissions.is_some_and(|mode| mode & 0o222 == 0),
         }
     }
@@ -385,7 +386,7 @@ impl Server for Sftp {
                 RUNTIME.spawn(async move { (at, session.metadata(path).await) })
             });
             for asked in asked.collect::<Vec<_>>() {
-                // 가리키는 것이 없으면 링크 자신을 보여 준다.
+                // 가리키는 것이 없으면 링크 자신을 보여 줌
                 if let Ok((at, Ok(about))) = RUNTIME.block_on(asked) {
                     items[at] = Self::item(std::mem::take(&mut items[at].name), &about, true);
                 }
@@ -438,12 +439,12 @@ impl Server for Sftp {
                 size => self.wait_file(file.write_all(&block[..size]))?,
             }
         }
-        // 보낸 것을 서버가 모두 받았다고 할 때까지 기다린다.
+        // 보낸 것을 서버가 모두 받았다고 할 때까지 기다림
         self.wait_file(file.close())
     }
 
-    /// 답을 기다리지 않고 여러 조각을 잇달아 보내므로, 앞의 것은 못 적고 뒤의 것만 적혔을 수 있다.
-    /// 한꺼번에 보내는 것은 32KB씩 열여섯 조각이라 그보다 넉넉히 앞에서부터 다시 적는다.
+    /// 여러 조각을 잇달아 보내므로 뒤의 것만 적혔을 수 있음
+    /// 한꺼번에 보내는 것은 32KB씩 열여섯 조각이라, 그보다 넉넉히 앞에서부터 다시 적음
     fn resume_from(&self, size: u64) -> u64 {
         size.saturating_sub(1 << 20)
     }
@@ -456,7 +457,7 @@ impl Server for Sftp {
     }
 
     fn rename(&self, from: &str, to: &str) -> Result<()> {
-        // 그 자리의 것을 덮어쓰는 서버도 있어서 먼저 본다.
+        // 그 자리의 것을 덮어쓰는 서버도 있어서 먼저 봄
         match self.stat(to) {
             Ok(_) => return Err(already()),
             Err(error) if error.code != ErrorCode::NotFound => return Err(error),

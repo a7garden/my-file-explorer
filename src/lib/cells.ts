@@ -1,4 +1,4 @@
-/** 엑셀 시트에서 고른 칸으로 하는 일. 줄과 열은 엑셀처럼 1부터 센다. */
+/** 엑셀 시트에서 고른 칸으로 하는 일. 줄과 열은 엑셀처럼 1부터 셈 */
 
 import type { Worksheet, XlsxSelectionState } from '@silurus/ooxml/xlsx';
 import { fold } from './search';
@@ -9,7 +9,7 @@ type Row = Worksheet['rows'][number];
 type Cell = Row['cells'][number];
 type Chosen = Pick<XlsxSelectionState, 'areas'>;
 
-/** 칸에 보이는 글. 날짜와 금액은 서식이 붙은 모습이다. */
+/** 칸에 보이는 글. 날짜와 금액은 서식이 붙은 모습 */
 export type TextOf = (cell: Cell) => string;
 
 export interface Spot {
@@ -59,7 +59,7 @@ export const holds = ({ areas }: Chosen, { row, col }: Spot) => areas.some((area
 
 const within = (list: number[], from: number, to: number) => list.reduce((count, one) => count + Number(one >= from && one <= to), 0);
 
-/** 고른 곳을 겹치지 않게 나눈 가로띠. 여러 곳을 겹치게 골라도 한 칸은 한 번만 나온다. */
+/** 고른 곳을 겹치지 않게 나눈 가로띠. 여러 곳을 겹치게 골라도 한 칸은 한 번만 나옴 */
 interface Band {
   top: number;
   bottom: number;
@@ -67,11 +67,13 @@ interface Band {
   spans: [number, number][];
 }
 
-/** 줄이나 열을 통째로 골랐으면 글이 있는 데까지만 본다. */
+/** 줄이나 열을 통째로 골랐으면 글이 있는 데까지만 봄 */
 function bandsOf({ areas }: Chosen, { end }: Outline): Band[] {
   const blocks = areas.map((area) => ({
     top: 1, left: 1, bottom: end.row, right: end.col,
-    ...(area.kind === 'cells' ? area : area.kind === 'rows' ? { top: area.firstRow, bottom: area.lastRow } : area.kind === 'columns' ? { left: area.firstColumn, right: area.lastColumn } : {}),
+    ...(area.kind === 'cells' ? area
+      : area.kind === 'rows' ? { top: area.firstRow, bottom: area.lastRow }
+      : area.kind === 'columns' ? { left: area.firstColumn, right: area.lastColumn } : {}),
   }));
   const edges = [...new Set(blocks.flatMap(({ top, bottom }) => [top, bottom + 1]))].sort((a, b) => a - b);
   return edges.slice(0, -1).flatMap((top, i) => {
@@ -86,7 +88,7 @@ function bandsOf({ areas }: Chosen, { end }: Outline): Band[] {
   });
 }
 
-/** 고른 곳에서 보이는 칸의 수. 숨긴 줄과 열은 세지 않는다. */
+/** 고른 곳에서 보이는 칸의 수. 숨긴 줄과 열은 세지 않음 */
 export function countOf(chosen: Chosen, sheet: Sheet): number {
   const outline = outlineOf(sheet);
   return bandsOf(chosen, outline).reduce((sum, { top, bottom, spans }) => {
@@ -113,7 +115,7 @@ function* cellsOf(chosen: Chosen, sheet: Sheet): Generator<Cell> {
 
 // ── 더하기 ────────────────────────────────────────────────────
 
-/** 엑셀에서는 날짜도 숫자다. 날짜, 시각, 전화번호처럼 보이는 것은 더해도 뜻이 없다. */
+/** 엑셀에서는 날짜도 숫자. 날짜, 시각, 전화번호처럼 보이는 것은 더해도 뜻이 없음 */
 const NOT_AMOUNT = /[\d\p{L}][-/:]\s?\d|\d[-/]\p{L}|\d\.\s\d|\d\.\d+\.\d|[년월일시분초]|오[전후]|\d\s?[AP]M/iu;
 
 function decimalsOf(number: number): number {
@@ -131,7 +133,7 @@ export interface Total {
 }
 
 export function totalOf(chosen: Chosen, sheet: Sheet, textOf: TextOf): Total {
-  /** 서식이 같으면 날짜인지도 같다. */
+  /** 서식이 같으면 날짜인지도 같음 */
   const amounts = new Map<number | undefined, boolean>();
   let [count, sum, decimals] = [0, 0, 0];
   for (const cell of cellsOf(chosen, sheet)) {
@@ -142,7 +144,7 @@ export function totalOf(chosen: Chosen, sheet: Sheet, textOf: TextOf): Total {
     sum += cell.value.number;
     decimals = Math.max(decimals, decimalsOf(cell.value.number));
   }
-  // 소수를 이진수로 더하면서 생긴 0.30000000000000004 같은 꼬리를 떼고, 엑셀처럼 열 자리까지만 적는다.
+  // 0.30000000000000004 같은 소수의 꼬리를 떼고, 엑셀처럼 열 자리까지만 적음
   const neat = (number: number, digits: number) => {
     const whole = String(Math.trunc(Math.abs(number))).length;
     return grouped(String(Number(number.toFixed(Math.min(digits, Math.max(0, 10 - whole))))));
@@ -152,7 +154,7 @@ export function totalOf(chosen: Chosen, sheet: Sheet, textOf: TextOf): Total {
 
 // ── 오래 걸릴 수 있는 일 ──────────────────────────────────────
 
-/** 칸이 많아도 화면이 멈추지 않게, 조금 할 때마다 쉰다. */
+/** 칸이 많아도 화면이 멈추지 않게, 조금 할 때마다 쉼 */
 function breather() {
   let since = performance.now();
   return async () => {
@@ -164,12 +166,12 @@ function breather() {
 
 const quote = (text: string) => (/["\t\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
 
-/** 엑셀에 붙여넣으면 칸이 그대로 나뉘는 글. 고른 줄과 열만 남기고, 줄 끝의 빈칸은 적지 않는다. */
+/** 엑셀에 붙여넣으면 칸이 그대로 나뉘는 글. 고른 줄과 열만 남기고, 줄 끝의 빈칸은 적지 않음 */
 export async function copyOf(chosen: Chosen, sheet: Sheet, textOf: TextOf): Promise<string> {
   const outline = outlineOf(sheet);
   const bands = bandsOf(chosen, outline);
   const rest = breather();
-  // 어느 줄에서든 고른 열에는 자리를 준다. 떨어진 열을 골랐으면 붙어서 나온다.
+  // 어느 줄에서든 고른 열에는 자리를 줌. 떨어진 열을 골랐으면 붙어서 나옴
   const places = new Map<number, number>();
   for (const [from, to] of bands.flatMap(({ spans }) => spans).sort((a, b) => a[0] - b[0])) {
     for (let col = from; col <= to; col++) if (!places.has(col) && !sheet.colHidden?.[col]) places.set(col, places.size);
@@ -184,7 +186,7 @@ export async function copyOf(chosen: Chosen, sheet: Sheet, textOf: TextOf): Prom
       for (const cell of row?.cells ?? []) {
         const place = places.get(cell.col);
         if (place === undefined || !spans.some(([from, to]) => cell.col >= from && cell.col <= to)) continue;
-        // 돈의 서식은 줄을 맞추려고 앞뒤와 빼기표 뒤를 띄운다. 숫자는 그 빈칸을 빼야 엑셀이 숫자로 받는다.
+        // 돈의 서식은 줄을 맞추려고 앞뒤와 빼기표 뒤를 띄움. 그 빈칸을 빼야 엑셀이 숫자로 받음
         const text = quote(cell.value.type === 'number' ? textOf(cell).trim().replace(/^-\s+/, '-') : textOf(cell));
         if (!text) continue;
         line += '\t'.repeat(place - at) + text;
@@ -197,7 +199,7 @@ export async function copyOf(chosen: Chosen, sheet: Sheet, textOf: TextOf): Prom
   return lines.join('\r\n');
 }
 
-/** 시트에서 글이 있는 칸. 한 번 만들어 두면 글자를 칠 때마다 바로 찾는다. */
+/** 시트에서 글이 있는 칸. 한 번 만들어 두면 글자를 칠 때마다 바로 찾음 */
 export interface Written {
   spots: Spot[];
   texts: string[];
@@ -224,12 +226,15 @@ export const spotsOf = ({ spots, texts }: Written, words: string[]): Spot[] =>
 
 // ── 옮겨 다니기 ───────────────────────────────────────────────
 
-/** 이 칸이 들어 있는 병합한 칸. 병합하지 않았으면 그 칸 하나다. */
+/** 이 칸이 들어 있는 병합한 칸. 병합하지 않았으면 그 칸 하나 */
 export const blockAt = ({ mergeCells }: Sheet, { row, col }: Spot) =>
   mergeCells.find(({ top, left, bottom, right }) => row >= top && row <= bottom && col >= left && col <= right)
   ?? { top: row, left: col, bottom: row, right: col };
 
-/** 아래와 오른쪽으로 몇 칸 옮긴 자리. 숨긴 줄과 열은 건너뛰고, 병합한 칸은 한 칸으로 센다. 끝없이 옮기면 글이 있는 데까지 간다. */
+/**
+ * 아래와 오른쪽으로 몇 칸 옮긴 자리
+ * 숨긴 줄과 열은 건너뛰고, 병합한 칸은 한 칸으로 셈. 끝없이 옮기면 글이 있는 데까지 감
+ */
 export function moved(sheet: Sheet, from: Spot, down: number, right: number): Spot {
   const { end, hiddenRows, hiddenColumns } = outlineOf(sheet);
   const block = blockAt(sheet, from);

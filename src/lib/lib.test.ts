@@ -60,7 +60,7 @@ describe('경로', () => {
       ['C:\\가', 'D:\\가'], ['C:\\1.txt', 'C:\\.임시'], ['C:\\2.txt', 'C:\\1.txt'], ['C:\\.임시', 'C:\\2.txt'], ['D:\\가\\안', 'E:\\밖'],
     ]);
     expect(['c:\\가\\사진.jpg', 'C:\\가', 'C:\\가나', 'C:\\가\\안\\3.txt'].map(follow)).toEqual(['D:\\가\\사진.jpg', 'D:\\가', 'C:\\가나', 'E:\\밖\\3.txt']);
-    // 이름을 서로 바꾼 것은 임시 이름을 거친다.
+    // 이름을 서로 바꾼 것은 임시 이름을 거침
     expect(['C:\\1.txt', 'C:\\2.txt', 'C:\\3.txt'].map(follow)).toEqual(['C:\\2.txt', 'C:\\1.txt', 'C:\\3.txt']);
   });
 
@@ -116,7 +116,7 @@ describe('적는 방법', () => {
     expect(when(at(2026, 11, 21, 17, 8), now)).toBe('어제 17:08');
     expect(when(at(2026, 11, 19), now)).toBe('12월 19일');
     expect(when(at(2025, 6, 20), now)).toBe('2025년 7월 20일');
-    // 자정을 막 넘겨도 몇 분 전이면 그렇게 적는다.
+    // 자정을 막 넘겨도 몇 분 전이면 그렇게 적음
     expect(when(at(2026, 11, 21, 23, 50), at(2026, 11, 22, 0, 10))).toBe('20분 전');
     expect(remaining(20)).toBe('20초 남음');
   });
@@ -150,7 +150,7 @@ describe('한글 찾기', () => {
     for (const typed of ['ㅋㅍㅎㄹ', '카페ㅎㄹ', 'ㅋㅍ ㅎㄹ', 'ㅋ펳', 'ㅎㄹㄱㅈㅅ', 'ㅎㄹㄱㅈㅅ.p', 'ㄱㅈㅅ.pdf']) expect(matches('2026_카페 하루-견적서.pdf', typed), typed).toBe(true);
     expect(matches('견적서.pdf', 'ㄳ')).toBe(false);
     expect(matches('감사 인사.hwp', 'ㄳㅇㅅ')).toBe(true);
-    // 받침은 초성이 아니고, 다 친 글자는 적은 그대로 맞아야 한다.
+    // 받침은 초성이 아니고, 다 친 글자는 적은 그대로 맞아야 함
     expect(matches('목록.txt', 'ㄱ')).toBe(false);
     expect(matches('달력.txt', '다ㄹ')).toBe(false);
     expect(matches('가을남자.txt', '강남')).toBe(false);

@@ -1,6 +1,6 @@
 /**
- * 디스크 정리. 찾고 지우는 일은 핵심이 하고, 여기서는 찾은 것을 이어서 가져오고 무엇을 골랐는지 적어 둔다.
- * 모두 이 창의 메모리에만 있고, 정리하던 화면으로 돌아갈 길이 없어지면 함께 사라진다.
+ * 디스크 정리. 찾고 지우는 일은 핵심이 하고, 여기서는 찾은 것과 고른 것을 적어 둠
+ * 모두 이 창의 메모리에만 있고, 정리하던 화면으로 돌아갈 길이 없어지면 함께 사라짐
  */
 
 import { create } from 'zustand';
@@ -11,10 +11,11 @@ import {
 import { host, nextId, toAppError } from '../lib/host';
 import { pathKey, samePath } from '../lib/paths';
 import { core, useCore, type CoreState } from './core';
+import { whenLeft } from './leaving';
 import { cleanOf, selectFor, useTabs, type Pane } from './tabs';
 import { confirm, report } from './ui';
 
-/** 이 컴퓨터에 달린 디스크만 정리한다. 네트워크의 것은 다른 사람도 쓴다. */
+/** 이 컴퓨터에 달린 디스크만 정리함. 네트워크의 것은 다른 사람도 씀 */
 export const canClean = (path: string) => core().disks.some((disk) => (disk.kind === 'fixed' || disk.kind === 'removable') && samePath(disk.path, path));
 
 export interface Cleaning {
@@ -43,7 +44,7 @@ function change(key: string, next: Partial<Cleaning>) {
 
 // ── 고르기 ────────────────────────────────────────────────────
 
-/** 고르거나 뺀다. 갈래를 통째로 하려면 `kinds`에 넣는다. */
+/** 고르거나 뺌. 갈래를 통째로 하려면 `kinds`에 넣음 */
 export function pick(root: string, { kinds = [], items = [] }: { kinds?: readonly CleanKind[]; items?: readonly CleanItem[] }, on: boolean) {
   const key = pathKey(root);
   const now = useClean.getState()[key];
@@ -53,7 +54,7 @@ export function pick(root: string, { kinds = [], items = [] }: { kinds?: readonl
   change(key, { choice, groups: rechoose(now.groups, new Set([...kinds, ...items.map(({ kind }) => kind)]), choice) });
 }
 
-/** 갈래를 펼치거나 접는다. */
+/** 갈래를 펼치거나 접음 */
 export function unfoldKind(root: string, kind: CleanKind, on: boolean) {
   const key = pathKey(root);
   const now = useClean.getState()[key];
@@ -63,7 +64,7 @@ export function unfoldKind(root: string, kind: CleanKind, on: boolean) {
 /** 이 창에서 비우는 중인지 */
 export const isCleaning = ({ jobs }: Pick<CoreState, 'jobs'> = core()) => jobs.some(({ kind, phase }) => kind === 'clean' && phase !== 'done' && phase !== 'cancelled');
 
-/** 고른 것을 비운다. 묻는 동안 더 찾은 것은 넣지 않고, 물을 때 보고 있던 것만 지운다. */
+/** 고른 것을 비움. 묻는 동안 더 찾은 것은 넣지 않고, 물을 때 보고 있던 것만 지움 */
 export async function startClean(root: string) {
   const key = pathKey(root);
   const [now, session] = [useClean.getState()[key], sessions.get(key)];
@@ -94,13 +95,11 @@ interface Session {
 
 const sessions = new Map<string, Session>();
 
-/** 바뀌었다는 알림이 잇달아 올 때 이만큼 모으고, 다시 살펴보는 일은 이만큼씩 띄운다. */
+/** 바뀌었다는 알림이 잇달아 올 때 이만큼 모으고, 다시 살펴보는 일은 이만큼씩 띄움 */
 const GATHER = 400;
 const REST = 3000;
-/** 떠난 뒤에도 이만큼은 찾아 둔 것을 둔다. */
-const KEEP = 5 * 60_000;
 
-/** 찾은 것을 이어서 가져온다. 다 찾을 때까지, 보고 있는 동안만 한다. */
+/** 찾은 것을 이어서 가져옴. 다 찾을 때까지, 보고 있는 동안만 함 */
 async function follow(key: string, session: Session) {
   session.again = true;
   if (session.busy) return;
@@ -111,7 +110,7 @@ async function follow(key: string, session: Session) {
       if (!session.id) await host.cleanStart((session.id = nextId()), session.root);
       const { id } = session;
       const view = await host.cleanLook(id, session.turn);
-      // 기다리는 동안 처음부터 다시 찾기로 했으면 버린다. 핵심이 찾은 것을 버렸어도 다시 찾는다.
+      // 기다리는 동안 처음부터 다시 찾기로 했으면 버림. 핵심이 찾은 것을 버렸어도 다시 찾음
       if (session.id !== id) session.again = true;
       else if (!view) restart(key, session);
       else {
@@ -137,7 +136,7 @@ function show(key: string, view: CleanView) {
   if (gone.length) unselect(now.root, new Set(gone.map(rowKey)));
 }
 
-/** 없어진 것을 골라 두고 있으면, 이제 없는 파일을 미리 보고 있게 된다. */
+/** 없어진 것을 골라 두고 있으면, 이제 없는 파일을 미리 보고 있게 됨 */
 function unselect(root: string, gone: Set<string>) {
   for (const pane of Object.values(useTabs.getState().panes) as Pane[]) {
     const now = cleanOf(pane);
@@ -148,14 +147,14 @@ function unselect(root: string, gone: Set<string>) {
   }
 }
 
-/** 핵심에 맡긴 것을 거두고, 다음에 가져올 때 처음부터 다시 찾게 한다. 고른 것과 펼친 것은 그대로다. */
+/** 핵심에 맡긴 것을 거두고, 다음에 가져올 때 처음부터 다시 찾음. 고른 것과 펼친 것은 그대로 */
 function restart(key: string, session: Session) {
   if (session.id) void host.cleanForget(session.id).catch(() => {});
   Object.assign(session, { id: 0, turn: 0, again: true });
   change(key, UNSEEN);
 }
 
-/** 찾아 둔 것이 아직 그대로인지 다시 살펴보게 하고, 달라진 것을 가져온다. */
+/** 찾아 둔 것이 아직 그대로인지 다시 살펴보게 하고, 달라진 것을 가져옴 */
 function recheck(key: string, session: Session) {
   if (!session.id || session.waking) return;
   session.waking = window.setTimeout(async () => {
@@ -169,7 +168,7 @@ function recheck(key: string, session: Session) {
 
 // ── 보고 있는 칸 ──────────────────────────────────────────────
 
-/** 이 칸이 디스크를 정리하는 동안. 돌려주는 것을 부르면 그만 본다. */
+/** 이 칸이 디스크를 정리하는 동안. 돌려주는 것을 부르면 그만 봄 */
 export function followCleaning(root: string): () => void {
   const key = pathKey(root);
   let session = sessions.get(key);
@@ -179,26 +178,26 @@ export function followCleaning(root: string): () => void {
     useClean.setState({ [key]: { root, ...UNSEEN, choice: UNTOUCHED, open: [] } });
   }
   session.watched += 1;
-  // 떠나 있는 동안 파일을 옮겼거나 켜져 있던 앱을 껐을 수도 있다.
+  // 떠나 있는 동안 파일을 옮겼거나 켜져 있던 앱을 껐을 수도 있음
   recheck(key, session);
   void follow(key, session);
   return () => void (session.watched -= 1);
 }
 
-/** 파일이 바뀌었거나 창으로 돌아왔다. 켜져 있던 앱을 닫고 온 것일 수도 있다. */
+/** 파일이 바뀌었거나 창으로 돌아왔음. 켜져 있던 앱을 닫고 온 것일 수도 있음 */
 export function wakeCleaning() {
   for (const [key, session] of sessions) if (session.watched) recheck(key, session);
 }
 
 window.addEventListener('focus', wakeCleaning);
 
-// 다 비웠으면 핵심이 그 자리의 크기를 이미 다시 재 두었다. 다시 살펴보기를 기다리지 않고 바로 가져온다.
+// 다 비웠으면 핵심이 크기를 이미 다시 재 둠. 다시 살펴보기를 기다리지 않고 바로 가져옴
 useCore.subscribe((now, before) => {
   if (!sessions.size || now.jobs === before.jobs || !isCleaning(before) || isCleaning(now)) return;
   for (const [key, session] of sessions) void follow(key, session);
 });
 
-/** 새로 고침을 눌렀다. */
+/** 새로 고침을 눌렀음 */
 export function searchAgain(root: string | undefined) {
   const key = root === undefined ? '' : pathKey(root);
   const session = sessions.get(key);
@@ -210,28 +209,9 @@ export function searchAgain(root: string | undefined) {
 function forget(key: string, session: Session) {
   restart(key, session);
   clearTimeout(session.waking);
-  clearTimeout(session.leaving);
   sessions.delete(key);
   const { [key]: _, ...rest } = useClean.getState();
   useClean.setState(rest, true);
 }
 
-useTabs.subscribe(({ panes }, before) => {
-  if (panes === before.panes || !sessions.size) return;
-  const all: Pane[] = Object.values(panes);
-  const rootsOf = (visits: { clean?: string }[]) => new Set(visits.flatMap(({ clean }) => (clean === undefined ? [] : [pathKey(clean)])));
-  const used = rootsOf(all.map((pane) => pane.visits[pane.at]!));
-  const passed = rootsOf(all.flatMap((pane) => pane.visits));
-  for (const [key, session] of [...sessions]) {
-    if (used.has(key)) {
-      clearTimeout(session.leaving);
-      session.leaving = 0;
-    } else if (!passed.has(key)) forget(key, session);
-    else {
-      session.leaving ||= window.setTimeout(() => {
-        session.leaving = 0;
-        restart(key, session);
-      }, KEEP);
-    }
-  }
-});
+whenLeft('clean', sessions, restart, forget);

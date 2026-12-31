@@ -1,4 +1,4 @@
-/** 프로젝트 폴더를 만드는 창. 안에 함께 만들 폴더를 보면서 고친다. */
+/** 프로젝트 폴더를 만드는 창. 안에 함께 만들 폴더를 보면서 고침 */
 
 import { Folder, FolderPlus, Plus, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
@@ -16,14 +16,14 @@ import { toFix } from './MakeFile';
 export function NewFolders({ dir, inside, like, isCut }: Open & { kind: 'newFolders' }) {
   const [name, setName] = useState(like?.normalize('NFC') ?? '');
   const [branches, setBranches] = useState(() => growBranches(inside, like !== null));
-  /** 아래 칸에 적는 중인 폴더. 넣지 않고 만들기를 눌러도 빠뜨리지 않는다. */
+  /** 아래 칸에 적는 중인 폴더. 넣지 않고 만들기를 눌러도 빠뜨리지 않음 */
   const [more, setMore] = useState('');
   const [problem, setProblem] = useState<{ at: 'name' | number; text: string } | null>(null);
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const first = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
-  /** 다시 그린 다음에 포커스를 둘 줄과, 그 줄에서 누를 것. 그런 줄이 없으면 맨 아래 칸에 둔다. */
+  /** 다시 그린 다음에 포커스를 둘 줄과 그 줄에서 누를 것. 그런 줄이 없으면 맨 아래 칸 */
   const next = useRef<{ id: number | null; at: string } | null>(null);
 
   useLayoutEffect(() => {
@@ -103,7 +103,7 @@ export function NewFolders({ dir, inside, like, isCut }: Open & { kind: 'newFold
               icon={X} label="빼기" small
               onClick={() => {
                 const rest = dropBranch(branches, id);
-                // 이어서 여러 줄을 뺄 수 있게, 그 자리에 온 줄의 같은 버튼으로 간다.
+                // 이어서 여러 줄을 뺄 수 있게, 그 자리에 온 줄의 같은 버튼으로 감
                 next.current = { id: rest[i]?.id ?? null, at: '[aria-label="빼기"]' };
                 change(rest);
               }}
@@ -115,7 +115,7 @@ export function NewFolders({ dir, inside, like, isCut }: Open & { kind: 'newFold
           <input
             value={more} aria-label="폴더 추가" placeholder="폴더 추가" spellCheck={false} onChange={(event) => setMore(event.target.value)}
             onKeyDown={(event: KeyboardEvent) => {
-              // 적은 것이 있으면 넣고 이어서 적는다. 비어 있으면 만들기를 누른 것이다.
+              // 적은 것이 있으면 넣고 이어서 적음. 비어 있으면 만들기를 누른 것
               if (event.key !== 'Enter' || event.nativeEvent.isComposing || !more.trim()) return;
               event.preventDefault();
               add();

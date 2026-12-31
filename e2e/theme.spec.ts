@@ -1,4 +1,4 @@
-/** 밝은 화면과 어두운 화면. 글자가 묻히지 않는지는 layout.spec.ts가 모든 장면에서 본다. */
+/** 밝은 화면과 어두운 화면. 글자가 묻히는지는 layout.spec.ts가 봄 */
 
 import type { Page } from '@playwright/test';
 import { expect, look, shown, test } from './app';
@@ -59,7 +59,7 @@ test('문서의 종이와 엑셀의 칸은 어두운 화면에서도 희다', as
     await page.keyboard.press('Escape');
   }
   await look(app, '다.xlsx');
-  /** 칸 사이의 빈 곳. 엔진이 그린 그림에서 바로 읽는다. */
+  /** 칸 사이의 빈 곳. 엔진이 그린 그림에서 바로 읽음 */
   const cell = () => shown(page).locator('.cells canvas').first().evaluate((canvas: HTMLCanvasElement) => {
     const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d')!;
     copy.drawImage(canvas, 0, 0);

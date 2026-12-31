@@ -24,7 +24,7 @@ test('복사해 붙여넣으면 같은 이름은 묻고, 묻지 않고 덮어쓰
   await page.keyboard.press('Control+v');
   await dialog.getByRole('button', { name: '둘 다 보관' }).click();
   await expect(app.row('보고서 (2).txt')).toBeVisible();
-  // 새로 생긴 것을 골라 준다.
+  // 새로 생긴 것을 골라 줌
   await expect.poll(() => app.selected()).toEqual(['보고서 (2).txt']);
   expect(readFileSync(app.path('B/보고서.txt'), 'utf8')).toBe('원래');
 
@@ -61,7 +61,7 @@ test('앞의 것을 알리는 소식이 늦게 와도, 방금 복사하거나 �
   await page.keyboard.press('Control+Shift+0');
   await app.row('먼저.txt').click();
   await page.keyboard.press('Control+c');
-  // 바쁜 컴퓨터처럼, 시킨 일이 `__next`를 부를 때마다 하나씩만 나가게 한다.
+  // 바쁜 컴퓨터처럼, 시킨 일이 `__next`를 부를 때마다 하나씩만 나가게 함
   await page.evaluate(() => {
     const held = window as unknown as { __core: (cmd: string, args: unknown) => Promise<unknown>; __next: () => void; __waiting: (() => void)[] };
     const core = held.__core;
@@ -75,7 +75,7 @@ test('앞의 것을 알리는 소식이 늦게 와도, 방금 복사하거나 �
   const waiting = () => page.evaluate(() => (window as unknown as { __waiting: unknown[] }).__waiting.length);
   const next = () => page.evaluate(() => (window as unknown as { __next: () => void }).__next());
 
-  // 단에서 고른 폴더를 복사해 그대로 붙여넣으면, 그 안이 아니라 옆에 놓인다.
+  // 단에서 고른 폴더를 복사해 그대로 붙여넣으면, 그 안이 아니라 옆에 놓임
   await app.row('폴더').click();
   await page.keyboard.press('Control+c');
   await page.evaluate((path) => (window as unknown as { __emit: (event: string, payload: unknown) => void }).__emit('core', {
@@ -85,7 +85,7 @@ test('앞의 것을 알리는 소식이 늦게 와도, 방금 복사하거나 �
   await next();
   await expect.poll(() => app.has('A/폴더 - 복사본/안.txt')).toBe(true);
 
-  // 보기를 잇달아 바꾸면 앞의 보기로 되돌아가 보이지 않는다.
+  // 보기를 잇달아 바꾸면 앞의 보기로 되돌아가 보이지 않음
   const list = page.locator('.list');
   await page.keyboard.press('Control+Shift+2');
   await page.keyboard.press('Control+Shift+6');
@@ -110,13 +110,13 @@ test('복사한 글자와 그림을 붙여넣으면 파일이 된다', async ({ 
   const made = () => readdirSync(app.path('A')).filter((name) => name !== '가.txt').sort();
   expect(made()).toEqual([expect.stringMatching(/^글자 \d{4}-\d{2}-\d{2} \d{6}\.txt$/)]);
   expect(app.read(`A/${made()[0]}`)).toBe('첫 줄\n둘째 줄');
-  // 생긴 파일이 골라지고, 이름을 고치라고 붙잡지 않는다.
+  // 생긴 파일이 골라지고, 이름을 고치라고 붙잡지 않음
   await expect.poll(() => app.selected()).toEqual(made());
   await expect(page.getByLabel('새 이름')).toHaveCount(0);
   await app.toast().getByRole('button', { name: '실행 취소' }).click();
   await expect.poll(made).toEqual([]);
 
-  // 글자와 그림이 함께 있으면 글자가 먼저고, 그림은 메뉴에서 붙인다.
+  // 글자와 그림이 함께 있으면 글자가 먼저고, 그림은 메뉴에서 붙임
   app.files({ '복사한 것/그림.png': picture });
   await app.next('clipboard');
   await page.locator('.scroller').click({ button: 'right', position: { x: 300, y: 300 } });
@@ -127,7 +127,7 @@ test('복사한 글자와 그림을 붙여넣으면 파일이 된다', async ({ 
   expect(readFileSync(app.path('A', made()[0]!)).equals(picture)).toBe(true);
   await expect.poll(() => app.selected()).toEqual(made());
 
-  // 파일을 복사하면 파일이 먼저다.
+  // 파일을 복사하면 파일이 먼저
   await app.row('가.txt').click();
   await page.keyboard.press('Control+c');
   await page.keyboard.press('Control+v');
@@ -157,7 +157,7 @@ test('고른 것을 새 폴더 하나로 묶고, 이름을 짓고, 한 번에 �
   expect(app.read('A/묶음/다/속.txt')).toBe('속');
   await expect.poll(() => app.names()).toEqual(['마', '묶음', '라.txt']);
 
-  // 이름을 지은 것을 되돌리고, 묶은 것을 되돌린다.
+  // 이름을 지은 것을 되돌리고, 묶은 것을 되돌림
   await page.keyboard.press('Control+z');
   await expect(app.row('새 폴더')).toBeVisible();
   await page.keyboard.press('Control+z');
@@ -168,7 +168,7 @@ test('고른 것을 새 폴더 하나로 묶고, 이름을 짓고, 한 번에 �
   await page.keyboard.press('Control+z');
   await expect(app.row('가.txt')).toBeVisible();
 
-  // 찾아서 여러 폴더에 흩어져 있던 것을 고르면, 보고 있던 폴더에 묶고 그 폴더로 돌아온다.
+  // 찾아서 여러 폴더에 흩어져 있던 것을 고르면, 보고 있던 폴더에 묶고 그 폴더로 돌아옴
   await page.keyboard.press('Control+f');
   await page.getByPlaceholder(/찾기/).fill('가.txt');
   await page.keyboard.press('Enter');
@@ -184,7 +184,7 @@ test('고른 것을 새 폴더 하나로 묶고, 이름을 짓고, 한 번에 �
   await expect(page.getByPlaceholder(/찾기/)).toHaveValue('');
 });
 
-/** 프로젝트 폴더를 만드는 창에 늘어선 폴더. 안쪽 폴더는 앞에 `-`를 붙인다. */
+/** 프로젝트 폴더를 만드는 창에 늘어선 폴더. 안쪽 폴더는 앞에 `-`를 붙임 */
 const branchesOf = (page: Page) => page.getByRole('dialog').locator('.branches > li[data-id]').evaluateAll((rows) =>
   rows.map((row) => '-'.repeat(Number(getComputedStyle(row).getPropertyValue('--depth'))) + row.querySelector('input')!.value));
 
@@ -200,12 +200,12 @@ test('프로젝트 폴더를 구성대로 한 번에 만들고, 고친 구성은
   await app.pick('새로 만들기', '프로젝트 폴더');
   await expect(box.getByLabel('이름', { exact: true })).toBeFocused();
   expect(await branchesOf(page)).toEqual(['기획과 제안', '계약과 견적', '회의록', '보고서', '자료']);
-  // 이름을 적지 않으면 만들지 않는다.
+  // 이름을 적지 않으면 만들지 않음
   await page.keyboard.press('Enter');
   await expect(box.getByRole('alert')).toContainText('이름을 입력해 주세요');
   await page.keyboard.type('카페 새 단장');
 
-  // 빼면 그다음 줄의 같은 버튼으로 가서, 이어서 뺄 수 있다.
+  // 빼면 그다음 줄의 같은 버튼으로 가서, 이어서 뺄 수 있음
   await line('기획과 제안').hover();
   await line('기획과 제안').getByRole('button', { name: '빼기' }).click();
   await expect(line('계약과 견적').getByRole('button', { name: '빼기' })).toBeFocused();
@@ -215,7 +215,7 @@ test('프로젝트 폴더를 구성대로 한 번에 만들고, 고친 구성은
   await page.keyboard.type('사진');
   await page.keyboard.press('Enter');
   await expect(more).toBeFocused();
-  // 넣지 않고 만들기를 눌러도 적던 것까지 만든다.
+  // 넣지 않고 만들기를 눌러도 적던 것까지 만듦
   await page.keyboard.type('도면');
   expect(await branchesOf(page)).toEqual(['계약과 견적', '-견적서', '회의록', '보고서', '자료', '사진']);
   await box.getByRole('button', { name: '만들기' }).click();
@@ -224,7 +224,7 @@ test('프로젝트 폴더를 구성대로 한 번에 만들고, 고친 구성은
   expect(readdirSync(app.path('A/카페 새 단장')).sort()).toEqual(['계약과 견적', '도면', '보고서', '사진', '자료', '회의록'].sort());
   expect(app.has('A/카페 새 단장/계약과 견적/견적서')).toBe(true);
 
-  // 한 번에 되돌리고 다시 만든다.
+  // 한 번에 되돌리고 다시 만듦
   await page.keyboard.press('Control+z');
   await expect(app.row('카페 새 단장')).toHaveCount(0);
   await page.keyboard.press('Control+y');
@@ -249,7 +249,7 @@ test('안에 든 폴더만 똑같이 새로 만든다', async ({ app }) => {
   await app.pick('다른 폴더로', '같은 구성으로 새 폴더');
   await expect(app.toast()).toContainText('안에 든 폴더가 없습니다');
 
-  // 찾은 결과에서 고른 것이면, 만든 곳으로 데려다준다.
+  // 찾은 결과에서 고른 것이면, 만든 곳으로 데려다줌
   await app.go(app.home);
   await page.keyboard.press('Control+f');
   await page.getByPlaceholder(/찾기/).fill('2025 봄');
@@ -266,7 +266,7 @@ test('안에 든 폴더만 똑같이 새로 만든다', async ({ app }) => {
   expect(readdirSync(app.path('행사/2026 봄')).sort()).toEqual(['계약', '사진']);
   expect(readdirSync(app.path('행사/2026 봄/계약/견적서'))).toEqual([]);
 
-  // 따라 만든 구성은 프로젝트 폴더의 구성을 바꾸지 않는다.
+  // 따라 만든 구성은 프로젝트 폴더의 구성을 바꾸지 않음
   await page.getByRole('button', { name: '더보기' }).click();
   await app.pick('새로 만들기', '프로젝트 폴더');
   expect(await branchesOf(page)).toEqual(['기획과 제안', '계약과 견적', '회의록', '보고서', '자료']);
@@ -313,7 +313,7 @@ test('이름에 든 글자를 한꺼번에 바꾸고, 바꾸기 전에 모두 �
   await expect(dialog).toContainText('이 글자가 든 이름이 없습니다');
   await dialog.getByLabel('찾을 글자').fill('img');
   await dialog.getByLabel('바꿀 글자').fill('사진');
-  // 크기가 다른 영문자도 찾고, 고르지 않은 파일과 겹치면 번호가 붙는다.
+  // 크기가 다른 영문자도 찾고, 고르지 않은 파일과 겹치면 번호가 붙음
   await expect.poll(lines).toEqual(['IMG_1.jpg → 사진_1.jpg', 'img → 사진', 'img_2.jpg → 사진_2 (2).jpg']);
   await expect(dialog).toContainText('4개 가운데 3개가 바뀝니다');
   await dialog.getByLabel('바꿀 글자').fill('a/b');
@@ -336,7 +336,7 @@ test('이름을 바꾸고, 한꺼번에 바꾸고, 되돌리고 다시 실행한
   await app.row('가.txt').click();
   await page.keyboard.press('F2');
   const field = page.getByLabel('새 이름');
-  // 확장자는 빼고 골라져 있다.
+  // 확장자는 빼고 골라져 있음
   expect(await field.evaluate((input: HTMLInputElement) => input.value.slice(input.selectionStart!, input.selectionEnd!))).toBe('가');
   await field.fill('나.txt');
   await field.press('Enter');
@@ -379,7 +379,7 @@ test('이름 바꾸기나 붙여넣기가 끝나기 전에 다른 것을 고르�
   await page.keyboard.press('Control+c');
   await app.go(app.path('B'));
   await expect(app.row('다.txt')).toBeVisible();
-  // 붙여넣기가 시작되자마자 맨 위의 것을 고른다.
+  // 붙여넣기가 시작되자마자 맨 위의 것을 고름
   await page.evaluate(() => {
     const holder = window as unknown as { __emit: (event: string, payload: { type: string }) => void };
     const emit = holder.__emit;
@@ -394,7 +394,7 @@ test('이름 바꾸기나 붙여넣기가 끝나기 전에 다른 것을 고르�
   await expect(app.row('하.txt')).toBeVisible();
   await page.waitForTimeout(200);
   expect(await app.selected()).toEqual(['다.txt']);
-  // 그사이 고른 것이 없으면 새로 들어온 것을 골라 준다.
+  // 그사이 고른 것이 없으면 새로 들어온 것을 골라 줌
   await page.keyboard.press('Control+v');
   await page.getByRole('dialog').getByRole('button', { name: '둘 다 보관' }).click();
   await expect.poll(() => app.selected()).toEqual(['하 (2).txt']);
@@ -420,7 +420,7 @@ test('수백 개를 붙여넣거나 되돌려도 앞의 것만이 아니라 모�
   await expect(status).toContainText('항목 0개');
   await page.keyboard.press('Control+z');
   await expect(status).toContainText('300개 선택');
-  // 껐다 켜면 고른 것은 풀려 있다. 일부만 골라져 있으면 모두 고른 줄 알기 쉽다.
+  // 껐다 켜면 고른 것은 풀려 있음. 일부만 골라져 있으면 모두 고른 줄 알기 쉬움
   await app.settled();
   await app.restart();
   await expect(app.page.locator('footer.status')).toContainText('항목 300개');
@@ -432,7 +432,7 @@ test('이름을 바꾸면 옛 이름이 도로 보이지 않고, 답이 늦어�
   await app.start();
   const { page } = app;
   await app.go(app.path('A'));
-  // 큰 폴더처럼 목록은 늦게 다시 읽히고, 꺼진 컴퓨터처럼 이름은 시킬 때까지 바뀌지 않게 한다.
+  // 큰 폴더처럼 목록은 늦게 다시 읽히고, 꺼진 컴퓨터처럼 이름은 시킬 때까지 바뀌지 않게 함
   await page.evaluate(() => {
     const held = window as unknown as { __core: (cmd: string, args: unknown) => Promise<unknown>; __let: () => void };
     const core = held.__core;
@@ -508,7 +508,7 @@ test('지우자마자 되돌리면 그 앞에 한 일이 아니라 지운 것이
     await expect.poll(() => app.has(`A/${name}`)).toBe(true);
     expect(app.has('A/바꿈.txt')).toBe(true);
   }
-  // 이어서 누르면 그다음 것이 되돌아온다.
+  // 이어서 누르면 그다음 것이 되돌아옴
   await page.keyboard.press('Control+z');
   await expect(app.row('가.txt')).toBeVisible();
 });
@@ -522,7 +522,7 @@ test('알림의 실행 취소는 알린 그 일만 되돌리고, 다른 일을 �
   await app.row('가.txt').click();
   await page.keyboard.press('Delete');
   await expect(undo).toBeVisible();
-  // 이제 되돌리기는 새 폴더를 되돌린다. 지웠다는 알림의 버튼이 남아 있으면 엉뚱한 것을 되돌린다.
+  // 이제 되돌리기는 새 폴더를 되돌림. 지웠다는 알림의 버튼이 남아 있으면 엉뚱한 것을 되돌림
   await page.keyboard.press('Control+Shift+n');
   await expect(page.getByLabel('새 이름')).toHaveValue('새 폴더');
   await expect(app.toast()).toHaveCount(0);
@@ -534,7 +534,7 @@ test('알림의 실행 취소는 알린 그 일만 되돌리고, 다른 일을 �
   await expect(app.row('나.txt')).toBeVisible();
   expect(app.has('A/새 폴더')).toBe(true);
 
-  // 건너뛰어서 바뀐 것이 없으면 되돌릴 것도 없다.
+  // 건너뛰어서 바뀐 것이 없으면 되돌릴 것도 없음
   await app.row('다.txt').click();
   await page.keyboard.press('Control+c');
   await app.go(app.path('B'));
@@ -590,7 +590,7 @@ test('Ctrl+Shift+C는 고른 것의 경로를, 고르지 않았으면 보고 있
   await app.all();
   expect((await copied(page, ['Control+Shift+c'])).split('\r\n')).toEqual([app.path('A/가.txt'), app.path('A/나.txt')]);
   await expect(app.toast()).toHaveText('경로를 복사했습니다');
-  // 휴지통에 있는 것은 경로가 없다.
+  // 휴지통에 있는 것은 경로가 없음
   await page.keyboard.press('Delete');
   await app.side('휴지통').click();
   await app.row('가.txt').click();
@@ -624,7 +624,7 @@ test('휴지통에서는 하나만 골라도 복원하는 버튼이 나오고, �
   await expect(page.locator('.empty')).toHaveText('휴지통이 비어 있습니다');
   await expect(empty).toHaveCount(0);
 
-  // 비운 것은 되살릴 수 없다고 알리고, 소용없는 ‘다시 시도’는 두지 않는다.
+  // 비운 것은 되살릴 수 없다고 알리고, 소용없는 ‘다시 시도’는 두지 않음
   await page.keyboard.press('Control+z');
   await expect(app.row('가.txt')).toBeVisible();
   await page.keyboard.press('Control+z');
@@ -684,14 +684,14 @@ test('지우거나 옮겨서 없어진 것은 고른 것에서도 빠지고, 화
   await page.keyboard.press('ArrowUp');
   await expect.poll(() => app.selected()).toEqual(['2.txt']);
 
-  // 맨 끝의 것을 지웠으면 남은 것 가운데 맨 끝이다.
+  // 맨 끝의 것을 지웠으면 남은 것 가운데 맨 끝
   await app.row('9.txt').click();
   await page.keyboard.press('Delete');
   await expect(app.row('9.txt')).toHaveCount(0);
   await page.keyboard.press('ArrowDown');
   await expect.poll(() => app.selected()).toEqual(['8.txt']);
 
-  // 다른 프로그램이 지운 것만 빠진다.
+  // 다른 프로그램이 지운 것만 빠짐
   await page.keyboard.press('Shift+ArrowUp');
   await page.keyboard.press('Shift+ArrowUp');
   await expect.poll(() => app.selected()).toEqual(['6.txt', '7.txt', '8.txt']);
@@ -699,7 +699,7 @@ test('지우거나 옮겨서 없어진 것은 고른 것에서도 빠지고, 화
   await expect(page.locator('.status')).toContainText('2개 선택');
   await expect.poll(() => app.selected()).toEqual(['6.txt', '8.txt']);
 
-  // 끌어서 다른 폴더로 옮긴 것도 빠진다.
+  // 끌어서 다른 폴더로 옮긴 것도 빠짐
   await app.drag(app.row('8.txt'), app.row('끝'));
   await expect.poll(() => app.has('A/끝/6.txt') && app.has('A/끝/8.txt')).toBe(true);
   await expect(app.row('8.txt')).toHaveCount(0);
@@ -763,7 +763,7 @@ test('끌거나 영역을 고르다가 목록의 끝에 닿으면 저절로 넘�
   const scrolled = () => list.evaluate((element) => element.scrollTop);
   const box = (await list.boundingBox())!;
 
-  // 영역을 고르던 포인터가 아래로 벗어나면 넘어가면서 이어서 고르고, 돌아오면 멈춘다.
+  // 영역을 고르던 포인터가 아래로 벗어나면 넘어가면서 이어서 고르고, 돌아오면 멈춤
   await page.mouse.move(box.x + 330, box.y + 100);
   await page.mouse.down();
   await page.mouse.move(box.x + 100, box.y + box.height - 60, { steps: 4 });
@@ -779,7 +779,7 @@ test('끌거나 영역을 고르다가 목록의 끝에 닿으면 저절로 넘�
   await expect(page.locator('footer.status')).toContainText(/\d+개 선택/);
   expect(Number((await page.locator('footer.status').textContent())!.match(/(\d+)개 선택/)![1])).toBeGreaterThan(before);
 
-  // 파일을 끌 때에는 끝에 가까이만 가도 넘어간다.
+  // 파일을 끌 때에는 끝에 가까이만 가도 넘어감
   await page.keyboard.press('Home');
   await expect.poll(scrolled).toBe(0);
   await app.drag(app.row('자료 001.txt'), { x: box.x + 200, y: box.y + box.height - 12 }, { before: async () => {
@@ -801,7 +801,7 @@ test('끌어서 폴더에 넣고, Ctrl을 누르면 복사하고, 다른 디스�
     await expect.poll(() => app.has('A/폴더/가.txt') && !app.has('A/가.txt')).toBe(true);
     await expect(app.row('가.txt')).toHaveCount(0);
 
-    // 표시의 글자가 짧아져도 포인터 바로 옆에 남고, 창의 오른쪽 끝에서는 밖으로 나가지 않는다.
+    // 표시의 글자가 짧아져도 포인터 바로 옆에 남고, 창의 오른쪽 끝에서는 밖으로 나가지 않음
     await app.drag(app.row(long), { x: 900, y: 20 }, { before: async () => {
       expect((await label.boundingBox())!.x).toBeCloseTo(914, 0);
       await page.mouse.move(page.viewportSize()!.width - 6, 400);
@@ -813,7 +813,7 @@ test('끌어서 폴더에 넣고, Ctrl을 누르면 복사하고, 다른 디스�
     await expect.poll(() => app.has('A/폴더/나.txt') && app.has('A/나.txt')).toBe(true);
 
     await app.invoke('add_favorite', { path: other, label: '외장' });
-    // 표시 이름으로 알려 준다. 다른 디스크라도 Shift를 누르면 옮긴다.
+    // 표시 이름으로 알려 줌. 다른 디스크라도 Shift를 누르면 옮김
     await app.drag(app.row('다.txt'), app.side('외장'), { keys: ['Shift'], before: () => expect(label).toHaveText('1개 이동 · 외장') });
     await expect.poll(() => app.has('A/다.txt')).toBe(false);
     expect(readFileSync(`${other}/다.txt`, 'utf8')).toBe('다');
@@ -875,13 +875,13 @@ test('큰 파일을 옮기는 동안 진행률이 나오고 멈추고 취소할 
     const before = await pill.locator('small').textContent();
     await page.waitForTimeout(300);
     expect(await pill.locator('small').textContent()).toBe(before);
-    // 옮기는 동안에도 다른 폴더를 쓸 수 있다.
+    // 옮기는 동안에도 다른 폴더를 쓸 수 있음
     await app.go(app.path('A'));
     await expect(app.row('영상 5.bin')).toBeVisible();
     await pill.getByRole('button', { name: '계속' }).click();
     await pill.getByRole('button', { name: '취소' }).click();
     await expect(pill).toHaveCount(0);
-    // 확인이 끝난 것만 옮겨지고, 나머지 원본은 남는다. 어느 쪽에도 없는 파일은 없다.
+    // 확인이 끝난 것만 옮겨지고, 나머지 원본은 남음. 어느 쪽에도 없는 파일은 없음
     const { existsSync } = await import('node:fs');
     for (let i = 0; i < 6; i++) expect(app.has(`A/영상 ${i}.bin`) || existsSync(`${other}/영상 ${i}.bin`)).toBe(true);
     expect(app.has('A/영상 5.bin')).toBe(true);
@@ -891,7 +891,7 @@ test('큰 파일을 옮기는 동안 진행률이 나오고 멈추고 취소할 
 });
 
 test('권한이 없는 파일은 끝난 것과 나누어 알리고 다시 시도한다', async ({ app }) => {
-  // 관리자로 돌면 권한이 막히지 않으므로, 지울 수 없는 파일 대신 이미 사라진 파일로 확인한다.
+  // 관리자로 돌면 권한이 막히지 않으므로, 지울 수 없는 파일 대신 이미 사라진 파일로 확인함
   app.files({ 'A/1.txt': '1', 'A/2.txt': '2', 'B/': '' });
   await app.start();
   const { page } = app;
@@ -930,7 +930,7 @@ test('되돌리지 못한 것은 까닭을 알리고, 고친 다음 다시 시�
   await dialog.getByRole('button', { name: '다시 시도' }).click();
   await expect.poll(() => app.read('A/가.txt')).toBe('가');
   expect(app.has('B/가.txt')).toBe(false);
-  // 끝난 일도, 옮겨 간 파일을 두고 하는 버튼들도 아래에 남아 있지 않는다.
+  // 끝난 일도, 옮겨 간 파일을 두고 하는 버튼들도 아래에 남아 있지 않음
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('.pill')).toHaveCount(0);
 });

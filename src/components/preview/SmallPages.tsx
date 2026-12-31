@@ -1,16 +1,16 @@
-/** 쪽을 작게 그린 그림. 문서 옆의 축소판과, 쪽을 고르는 창이 함께 쓴다. */
+/** 쪽을 작게 그린 그림. 문서 옆의 축소판과, 쪽을 고르는 창이 함께 씀 */
 
 import { useEffect, useMemo, useRef } from 'react';
 import type { Paged } from '../../lib/paged';
 
 /** 그림의 너비 */
 export const PAGE_WIDTH = 112;
-/** 그려 둔 그림의 수. 다시 올라가도 새로 그리지 않는다. */
+/** 그려 둔 그림의 수. 다시 올라가도 새로 그리지 않음 */
 const KEPT = 200;
 
 type Draw = (page: number, signal: AbortSignal) => Promise<HTMLCanvasElement>;
 
-/** 다른 것을 보는 데 방해되지 않게 한 장씩 그린다. */
+/** 다른 것을 보는 데 방해되지 않게 한 장씩 그림 */
 export function useSmallPages(doc: Paged, edition: number): Draw {
   const kept = useMemo(() => new Map<number, HTMLCanvasElement>(), [doc, edition]);
   const line = useRef(Promise.resolve());
@@ -33,7 +33,7 @@ export function useSmallPages(doc: Paged, edition: number): Draw {
 
 interface Props {
   page: number;
-  /** 바뀌면 다시 그린다. */
+  /** 바뀌면 다시 그림 */
   edition: number;
   height: number;
   hidden?: boolean;

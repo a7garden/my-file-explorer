@@ -8,8 +8,9 @@ export function columnName(index: number): string {
 }
 
 /**
- * 열마다 보일 너비. 적힌 글에 맞추되 `most`까지만 넓힌다. 자리(`space`)가 남으면 그보다 긴 열을 조금 모자란 것부터 마저 넓히고, 그래도 남는 자리는 오른쪽에 둔다.
- * 고르게 늘려 채우면 열이 몇 개 없는 표는 칸 사이가 벌어져 한 줄로 읽기 어렵다.
+ * 열마다 보일 너비. 적힌 글에 맞추되 `most`까지만 넓힘
+ * 자리(`space`)가 남으면 조금 모자란 열부터 마저 넓히고, 그래도 남으면 오른쪽에 둠
+ * 고르게 늘려 채우면 칸 사이가 벌어져 한 줄로 읽기 어려움
  */
 export function columnWidths(needs: readonly number[], most: number, space: number): number[] {
   const widths = needs.map((need) => Math.min(need, most));
@@ -22,19 +23,19 @@ export function columnWidths(needs: readonly number[], most: number, space: numb
   return widths;
 }
 
-/** `-1234567.5`를 `-1,234,567.5`로. 자릿수가 아무리 많아도 바뀌지 않게 글자인 채로 다룬다. */
+/** `-1234567.5`를 `-1,234,567.5`로. 자릿수가 많아도 바뀌지 않게 글자인 채로 다룸 */
 export function grouped(number: string): string {
   const [whole, ...rest] = number.split('.');
   return [whole!.replace(/\B(?=(\d{3})+$)/g, ','), ...rest].join('.');
 }
 
 /**
- * 크롬이 그릴 수 있는 높이에는 끝이 있다. 아주 긴 표는 이 높이까지만 만들고,
- * 스크롤 막대의 자리를 실제 자리로 바꾸어 센다.
+ * 크롬이 그릴 수 있는 높이에는 끝이 있음
+ * 아주 긴 표는 이 높이까지만 만들고, 스크롤 막대의 자리를 실제 자리로 바꾸어 셈
  */
 const TALLEST = 8_000_000;
 
-export interface Track {
+interface Track {
   /** 만들 높이 */
   tall: number;
   /** 스크롤한 자리에서 실제 자리로 */
@@ -47,7 +48,7 @@ export function track(full: number, room: number, tallest = TALLEST): Track {
   const same = (at: number) => at;
   if (full <= tallest) return { tall: full, topOf: same, scrollOf: same };
   const [scrolls, tops] = [tallest - room, full - room];
-  // 처음과 끝에서는 스크롤한 만큼 그대로 움직여야 끝까지 한 번에 닿는다.
+  // 처음과 끝에서는 스크롤한 만큼 그대로 움직여야 끝까지 한 번에 닿음
   const edge = Math.min(room * 8, scrolls / 4);
   const ratio = (tops - edge * 2) / (scrolls - edge * 2);
   return {

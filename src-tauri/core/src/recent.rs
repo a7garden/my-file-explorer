@@ -1,4 +1,4 @@
-//! 최근 파일과 자주 가는 폴더.
+//! 최근 파일과 자주 가는 폴더
 
 use crate::{
     connections::Peek,
@@ -16,11 +16,11 @@ use std::{
 
 const MAX_ITEMS: usize = 400;
 const DAYS: i64 = 90;
-/// 등록하지 않은 폴더는 30일 안에 이만큼 열어야 ‘자주 가는 폴더’에 나온다.
+/// 등록하지 않은 폴더는 30일 안에 이만큼 열어야 ‘자주 가는 폴더’에 나옴
 const SUGGEST_AFTER: u32 = 5;
 const FREQUENT: usize = 4;
 
-/// 답하지 않는 네트워크 폴더에서 화면이 멈추지 않게, 드라이브나 서버마다 한 번만 물어본다.
+/// 답하지 않는 네트워크 폴더에서 화면이 멈추지 않게, 드라이브나 서버마다 한 번만 물어봄
 #[derive(Default)]
 pub struct Reachable(HashMap<PathBuf, bool>);
 
@@ -31,8 +31,8 @@ impl Reachable {
     }
 }
 
-/// 운영체제가 기억하는 파일, 이 앱에서 연 파일, 즐겨찾기 폴더에서 바뀐 파일을 합친다.
-/// `peek`은 그 자리를 들여다봐도 되는지 알려 준다. 접속하지 않은 다른 컴퓨터의 파일은 넣지 않는다.
+/// 운영체제가 기억하는 파일, 이 앱에서 연 파일, 즐겨찾기 폴더에서 바뀐 파일을 합침
+/// `peek`은 들여다봐도 되는 자리인지. 접속하지 않은 다른 컴퓨터의 파일은 넣지 않음
 pub fn files(store: &Store, now: i64, peek: &dyn Fn(&Path) -> Peek) -> Result<Vec<RecentItem>> {
     let mut latest: HashMap<String, (PathBuf, i64)> = HashMap::new();
     let mut add = |path: PathBuf, at: i64| {
@@ -56,7 +56,7 @@ pub fn files(store: &Store, now: i64, peek: &dyn Fn(&Path) -> Peek) -> Result<Ve
     let mut items: Vec<_> = latest
         .into_iter()
         .filter(|(key, (path, at))| {
-            // 시계가 앞서 있던 파일이 맨 위에 붙어 있지 않게 미래 시각은 하루까지만 받는다.
+            // 시계가 앞서 있던 파일이 맨 위에 붙어 있지 않게 미래 시각은 하루까지만 받음
             *at > now - DAYS * DAY_MS
                 && *at < now + DAY_MS
                 && *at > cleared
@@ -67,7 +67,7 @@ pub fn files(store: &Store, now: i64, peek: &dyn Fn(&Path) -> Peek) -> Result<Ve
         .collect();
     items.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
 
-    // 지워진 파일은 빼고, 필요한 만큼만 확인한다.
+    // 지워진 파일은 빼고, 필요한 만큼만 확인함
     let found = items.into_iter().filter(|(path, _)| open(path)).filter_map(|(path, time)| {
         let meta = fs::metadata(&path).ok().filter(|m| m.is_file())?;
         Some(RecentItem {
@@ -99,8 +99,8 @@ fn visible(dir: &Path) -> impl Iterator<Item = (PathBuf, fs::Metadata)> {
     })
 }
 
-/// 30일 안에 연 폴더 가운데 지금도 있는 것. 많이 연 것부터 준다.
-/// `shown`은 화면이 기억하는, 방금 보던 폴더다. 연 기록이 없어도 지금 있으면 맨 뒤에 넣는다.
+/// 30일 안에 연 폴더 가운데 지금도 있는 것. 많이 연 것부터
+/// `shown`은 화면이 방금 보던 폴더. 연 기록이 없어도 지금 있으면 맨 뒤에 넣음
 pub fn visited(
     store: &Store,
     now: i64,
@@ -118,7 +118,7 @@ pub fn visited(
     Ok(visits.map(folder).collect())
 }
 
-/// 접속하지 않은 연결은 있는 것으로 본다. 누르면 접속해서 열린다.
+/// 접속하지 않은 연결은 있는 것으로 봄. 누르면 접속해서 열림
 fn is_present(path: &Path, peek: &dyn Fn(&Path) -> Peek, reachable: &mut Reachable) -> bool {
     match peek(path) {
         Peek::Now => reachable.check(path) && path.is_dir(),
@@ -127,7 +127,7 @@ fn is_present(path: &Path, peek: &dyn Fn(&Path) -> Peek, reachable: &mut Reachab
     }
 }
 
-/// 많이 여는 폴더 4개. 기록이 모자라면 즐겨찾기 순서로 채운다.
+/// 많이 여는 폴더 4개. 기록이 모자라면 즐겨찾기 순서로 채움
 pub fn frequent(store: &Store, now: i64, peek: &dyn Fn(&Path) -> Peek) -> Result<Vec<FrequentFolder>> {
     let favorites: Vec<_> = store.favorites()?.into_iter().filter(|f| f.is_dir).collect();
     let by_key: HashMap<String, &crate::model::Favorite> =
@@ -258,7 +258,7 @@ mod tests {
         let name = |name: &str, seen| (name.to_string(), false, seen);
         assert_eq!(look(Peek::Now), (1, vec![name("자료", true), name("사진", true)]));
         assert_eq!(look(Peek::Asleep), (0, vec![name("자료", false), name("사진", false)]));
-        // 등록하지 않은 주소는 권하지 않는다. 즐겨찾기는 사용자가 넣은 것이라 그대로 둔다.
+        // 등록하지 않은 주소는 권하지 않음. 즐겨찾기는 사용자가 넣은 것이라 그대로 둠
         assert_eq!(look(Peek::Stranger), (0, vec![name("사진", false)]));
     }
 
@@ -276,10 +276,10 @@ mod tests {
         let look = |peek| visited(&store, now, vec![], &|_| peek).unwrap();
         let folder = |dir: &Path, count, ago| VisitedFolder { path: paths::display(dir), count, last: now - ago };
         assert_eq!(look(Peek::Now), [folder(&often, 2, 4000), folder(&once, 1, 2000)]);
-        // 접속하지 않은 곳은 있는지 확인하지 않고 권한다. 등록을 지운 곳은 권하지 않는다.
+        // 접속하지 않은 곳은 있는지 확인하지 않고 권함. 등록을 지운 곳은 권하지 않음
         assert_eq!(look(Peek::Asleep).len(), 3);
         assert!(look(Peek::Stranger).is_empty());
-        // 화면이 방금 보던 폴더는 기록이 없어도 넣는다. 그사이에 지운 것은 넣지 않는다.
+        // 화면이 방금 보던 폴더는 기록이 없어도 넣음. 그사이에 지운 것은 넣지 않음
         let shown = vec![tmp.path().to_path_buf(), often.clone(), gone, tmp.path().join("없던 폴더")];
         let here = VisitedFolder { path: paths::display(tmp.path()), count: 0, last: 0 };
         let found = visited(&store, now, shown, &|_| Peek::Now).unwrap();

@@ -1,4 +1,4 @@
-//! 그림과 영상을 화면에 내보낸다. 영상은 보는 자리부터 조금씩만 읽는다.
+//! 그림과 영상을 화면에 내보냄. 영상은 보는 자리부터 조금씩만 읽음
 
 use super::text::bytes;
 use crate::{
@@ -10,7 +10,7 @@ use std::path::Path;
 /// 영상을 볼 때 한 번에 내보내는 양
 const PIECE: u64 = 2 << 20;
 
-/// 화면에 돌려줄 답. HTTP와 같은 규칙을 따른다
+/// 화면에 돌려줄 답. HTTP와 같은 규칙을 따름
 #[derive(Debug, Default, PartialEq)]
 pub struct Reply {
     pub status: u16,
@@ -20,7 +20,7 @@ pub struct Reply {
     pub body: Vec<u8>,
 }
 
-/// 화면이 스스로 그리거나 틀 수 있는 형식. 이 밖의 파일은 이 길로 내보내지 않는다.
+/// 화면이 스스로 그리거나 틀 수 있는 형식. 이 밖의 파일은 이 길로 내보내지 않음
 fn kind(ext: &str) -> Option<&'static str> {
     Some(match ext {
         "jpg" | "jpeg" | "jfif" => "image/jpeg",
@@ -31,7 +31,7 @@ fn kind(ext: &str) -> Option<&'static str> {
         "svg" => "image/svg+xml",
         "bmp" => "image/bmp",
         "ico" => "image/x-icon",
-        // mov도 mp4와 짜임이 같다.
+        // mov도 mp4와 짜임이 같음
         "mp4" | "m4v" | "mov" => "video/mp4",
         "webm" => "video/webm",
         "mp3" => "audio/mpeg",
@@ -44,7 +44,7 @@ fn kind(ext: &str) -> Option<&'static str> {
     })
 }
 
-/// `range`는 화면이 물어본 자리(`bytes=0-1023`)다. 없으면 통째로 준다.
+/// `range`는 화면이 물어본 자리(`bytes=0-1023`). 없으면 통째로 줌
 pub fn serve(path: &Path, range: Option<&str>) -> Result<Reply> {
     let ext = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
     if matches!(ext.as_str(), "heic" | "heif") {
@@ -64,7 +64,7 @@ pub fn serve(path: &Path, range: Option<&str>) -> Result<Reply> {
     Ok(Reply { status: 206, kind, range: Some(format!("bytes {from}-{last}/{size}")), body })
 }
 
-/// `bytes=100-199`, `bytes=100-`, `bytes=-100`이 뜻하는 자리. 끝은 들어가지 않는다.
+/// `bytes=100-199`, `bytes=100-`, `bytes=-100`이 뜻하는 자리. 끝은 들어가지 않음
 fn wanted(range: &str, size: u64) -> Option<(u64, u64)> {
     let (from, to) = range.trim().strip_prefix("bytes=")?.split(',').next()?.trim().split_once('-')?;
     let (from, to) = match (from.trim(), to.trim()) {
@@ -93,7 +93,7 @@ mod tests {
         assert_eq!((whole.status, whole.kind, whole.range), (200, "video/mp4", None));
         assert!(whole.body == data);
 
-        // 끝을 말하지 않으면 한 조각만 준다. 화면은 이어지는 자리부터 다시 묻는다.
+        // 끝을 말하지 않으면 한 조각만 줌. 화면은 이어지는 자리부터 다시 물음
         let first = ask("bytes=0-");
         assert_eq!((first.status, first.range.as_deref()), (206, Some("bytes 0-2097151/5242880")));
         assert!(first.body == data[..2 << 20]);

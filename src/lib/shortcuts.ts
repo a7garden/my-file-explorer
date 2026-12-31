@@ -1,11 +1,11 @@
-/** 단축키 안내에 적는 것. 자주 쓰는 키만 할 일별로 모았다. keys.ts에 키를 더하면 여기에도 적는다. */
+/** 단축키 안내에 적는 것. 자주 쓰는 키만 할 일별로 모음. keys.ts에 키를 더하면 여기에도 적음 */
 
-export interface Shortcut {
+interface Shortcut {
   /** 할 일 */
   what: string;
-  /** 누를 것. 두 가지를 함께 적을 때는 나란히 놓는다. */
+  /** 누를 것. 두 가지를 함께 적을 때는 나란히 놓음 */
   keys: string[];
-  /** keys.ts에서 부르는 이름. 표가 아니라 따로 다루는 키에는 없다. */
+  /** keys.ts에서 부르는 이름. 표가 아니라 따로 다루는 키에는 없음 */
   codes?: string[];
 }
 
@@ -65,7 +65,7 @@ export const SHORTCUTS: { title: string; items: Shortcut[] }[] = [
   ] },
 ];
 
-/** 다른 프로그램이나 원래 탐색기의 손버릇대로 눌러도 되게 둔 키. 같은 일을 하는 키가 안내에 있거나, 안내를 여는 키다. */
+/** 손버릇대로 눌러도 되게 둔 키. 같은 일을 하는 키가 안내에 있거나, 안내를 여는 키 */
 export const ALIASES = [
   'Ctrl+F4', 'Ctrl+KeyE', 'F3', 'Alt+KeyD', 'F4', 'Ctrl+KeyR', 'Ctrl+Shift+Tab', 'F6', 'Shift+F6', 'F1', 'Ctrl+Insert', 'Shift+Insert', 'Ctrl+Shift+KeyZ',
   'Ctrl+KeyD', 'Backspace', 'Escape', 'ContextMenu',

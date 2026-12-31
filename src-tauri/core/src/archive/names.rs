@@ -1,8 +1,5 @@
-//! 압축 파일의 이름으로 종류를 알아보고, 안에 적힌 이름을 읽는다.
-//!
-//! 이름을 어떤 글자표로 적었는지는 zip마다 다르다. 새 프로그램은 UTF-8이라고 표시해 두지만, 한글 Windows의 압축 폴더와
-//! 옛 프로그램은 표시 없이 CP949로 적고, 맥은 표시 없이 UTF-8로 적는다. 그래서 표시가 없는 이름은 한 zip에 든 것을
-//! 모두 보고 정한다.
+//! 압축 파일의 종류를 이름으로 알아보고, 안에 적힌 이름을 읽음
+//! UTF-8 표시가 없는 이름은 CP949(한글 Windows)일 수도 UTF-8(맥)일 수도 있어, 한 zip의 이름을 모두 보고 정함
 
 use crate::{
     error::{AppError, Result},
@@ -17,10 +14,10 @@ const EXTS: [&str; 13] = ["zip", "7z", "rar", "alz", "egg", "tar", "tgz", "tbz",
 const TARS: [&str; 4] = ["tgz", "tbz", "tbz2", "txz"];
 /// 파일 하나만 누르는 것
 const SINGLES: [&str; 3] = ["gz", "bz2", "xz"];
-/// 아무 데서나 잘라 `.001`부터 번호를 붙인 것은 이어 붙이기만 하면 된다. rar, alz, egg는 저마다 다르게 나눈다.
+/// `.001`부터 번호를 붙인 것은 이어 붙이면 됨. rar, alz, egg는 저마다 다르게 나눔
 const ALONE: [&str; 3] = ["rar", "alz", "egg"];
 
-/// 이름을 마지막 점에서 나눈다. 점으로 시작하기만 하는 이름에는 확장자가 없다.
+/// 이름을 마지막 점에서 나눔. 점으로 시작하기만 하는 이름에는 확장자가 없음
 fn cut(name: &str) -> Option<(&str, &str)> {
     name.rsplit_once('.').filter(|(stem, _)| !stem.is_empty())
 }
@@ -65,7 +62,7 @@ pub fn is_tar(name: &str) -> bool {
     is_one_of(ext, &TARS) || is_plain(ext) || is_one_of(ext, &SINGLES) && is_inside()
 }
 
-/// 압축 파일의 이름에서 압축한 표시를 모두 뗀 것. `자료.tar.gz`도 `자료.zip.001`도 `자료`다.
+/// 압축 표시를 모두 뗀 이름. `자료.tar.gz`와 `자료.zip.001`은 `자료`
 pub fn stem(name: &str) -> &str {
     let whole = numbered(name).map_or(name, |(stem, _)| stem);
     let (stem, ext) = cut(whole).unwrap_or((whole, ""));
@@ -75,7 +72,7 @@ pub fn stem(name: &str) -> &str {
     }
 }
 
-/// 파일 하나만 누른 것을 풀면 갖는 이름. `자료.txt.gz`는 `자료.txt`다.
+/// 파일 하나만 누른 것을 풀면 갖는 이름. `자료.txt.gz`는 `자료.txt`
 pub fn inside_single(name: &str) -> String {
     let whole = numbered(name).map_or(name, |(stem, _)| stem);
     match cut(whole) {
@@ -85,7 +82,7 @@ pub fn inside_single(name: &str) -> String {
     }
 }
 
-/// 여러 개로 나눈 것이면 모두 같고, 다른 것과는 다른 글. `key`는 [`paths::key`]로 만든 것이다.
+/// 나눈 조각끼리는 같고 다른 것과는 다른 글. `key`는 [`paths::key`]의 결과
 pub fn set_of(key: &str) -> String {
     if let Some((stem, _)) = numbered(key) {
         return format!("{stem}/001");
@@ -115,7 +112,7 @@ impl Default for Charset {
 }
 
 impl Charset {
-    /// 표시 없이 적힌 이름 하나를 본다. `by_unix`는 맥이나 Linux에서 적은 것인지다.
+    /// 표시 없이 적힌 이름 하나를 봄. `by_unix`는 맥이나 Linux에서 적은 것인지
     pub fn see(&mut self, raw: &[u8], by_unix: bool) {
         if raw.is_ascii() {
             return;
@@ -126,34 +123,33 @@ impl Charset {
         }
     }
 
-    /// 이름을 읽는다. 폴더는 `/`로 나누고, 맥이 자음과 모음으로 풀어 적은 한글은 붙인다.
+    /// 이름을 읽음. 폴더는 `/`로 나누고, 맥이 자음과 모음으로 풀어 적은 한글은 붙임
     pub fn read(self, raw: &[u8], says_utf8: bool) -> String {
         let is_utf8 = says_utf8 || raw.is_ascii() || self.fits_utf8 && self.is_utf8;
         let name = match std::str::from_utf8(raw) {
             Ok(name) if is_utf8 || is_sure(name) => name.into(),
             _ => Encoding::Cp949.decode(raw),
         };
-        // 구분자를 `\`로 적는 프로그램도 있다.
+        // 구분자를 `\`로 적는 프로그램도 있음
         name.nfc().map(|c| if c == '\\' { '/' } else { c }).collect()
     }
 }
 
-/// CP949의 두 바이트가 UTF-8의 라틴 글자로 읽히기도 한다. ‘카트’는 ‘īƮ’로도 읽힌다. 세 바이트로 적는 한글과 한자가 UTF-8로
-/// 읽히면 틀림없이 UTF-8이다.
+/// CP949가 라틴 글자로 읽히기도 함(‘카트’ → ‘īƮ’). 세 바이트 글자가 있으면 틀림없이 UTF-8
 fn is_sure(name: &str) -> bool {
     name.chars().any(|c| c >= '\u{800}')
 }
 
-/// 이름을 폴더마다 나누고, 하나하나 Windows에서 쓸 수 있게 고친다. 푸는 자리 밖을 가리키는 이름은 받지 않는다.
+/// 이름을 폴더마다 나누고 Windows에서 쓸 수 있게 고침. 밖을 가리키면 받지 않음
 pub fn parts(name: &str) -> Result<Vec<String>> {
-    /// 이보다 깊으면 지우기도 어려운 폴더가 된다.
+    /// 이보다 깊으면 지우기도 어려운 폴더가 됨
     const DEEPEST: usize = 200;
     let mut parts = Vec::new();
     for (index, part) in name.split('/').enumerate() {
         match part.as_bytes() {
             b"" | b"." => {}
             b".." => return Err(AppError::unsupported("푸는 자리 밖을 가리키는 이름이라 풀지 않았습니다")),
-            // `C:\폴더`처럼 온전한 경로로 적은 것. 드라이브를 떼고 그 안의 자리만 쓴다.
+            // `C:\폴더`처럼 온전한 경로로 적은 것. 드라이브를 떼고 그 안의 자리만 씀
             [drive, b':'] if index == 0 && drive.is_ascii_alphabetic() => {}
             _ => parts.push(paths::usable_name(part)),
         }
@@ -181,13 +177,13 @@ mod tests {
         let names = ["readme.txt", "사진/바다.jpg", "카트.txt", "똠방각하.hwp"];
         let by_windows: Vec<_> = names.map(old).into();
         assert_eq!(read(&by_windows.iter().map(Vec::as_slice).collect::<Vec<_>>(), false), names);
-        // 이것만 있으면 UTF-8의 라틴 글자로도 읽힌다.
+        // 이것만 있으면 UTF-8의 라틴 글자로도 읽힘
         assert_eq!(read(&[&old("카트.txt")], false), ["카트.txt"]);
         assert_eq!(read(&names.map(str::as_bytes), false), names);
         let by_mac = names.map(|name| name.nfd().collect::<String>());
         assert_eq!(read(&by_mac.each_ref().map(|name| name.as_bytes()), true), names);
         assert_eq!(read(&["Übersicht.pdf".as_bytes()], true), ["Übersicht.pdf"]);
-        // UTF-8이라고 표시한 이름은 다른 이름과 상관없이 그대로 읽는다.
+        // UTF-8이라고 표시한 이름은 다른 이름과 상관없이 그대로 읽음
         assert_eq!(Charset { fits_utf8: false, is_utf8: false }.read("Ü/가".as_bytes(), true), "Ü/가");
     }
 
@@ -234,7 +230,7 @@ mod tests {
             ["일.txt.gz", "일.tgz", "일.tar.gz", "일.sql.xz.001"].map(inside_single),
             ["일.txt", "일.tar", "일.tar", "일.sql"]
         );
-        // 나눈 것은 어느 것을 보아도 한 묶음이다.
+        // 나눈 것은 어느 것을 보아도 한 묶음
         for same in
             [&["일.zip.001", "일.zip.002"][..], &["일.z01", "일.z02", "일.zip"], &["일.part1.rar", "일.part2.rar"]]
         {

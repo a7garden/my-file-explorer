@@ -1,4 +1,4 @@
-/** 프로젝트에 대해 화면에 적는 말. 핵심은 무엇인지만 알려 주고, 말은 모두 여기서 고른다. */
+/** 프로젝트에 대해 화면에 적는 말. 핵심은 무엇인지만 알려 주고, 말은 모두 여기서 고름 */
 
 import type { BuildCaution, BuildGoal, BuildNeeds, BuildTrouble, Job, Project, ProjectKind, Unbuildable } from '../bindings/core';
 import { subject } from './format';
@@ -19,22 +19,22 @@ export const GOALS: Record<BuildGoal, { name: string; tag: string }> = {
 
 // ── 빌드하기 전에 갖춰야 하는 것 ──────────────────────────────
 
-/** 빌드를 막는 것. 앞의 것은 이 컴퓨터에서 갖추고, 뒤의 것은 프로젝트에서 고친다. */
+/** 빌드를 막는 것. 앞의 것은 이 컴퓨터에서 갖추고, 뒤의 것은 프로젝트에서 고침 */
 export type Obstacle = BuildNeeds | { kind: Unbuildable };
 
-export interface Remedy {
+interface Remedy {
   title: string;
   body: string;
   /** 터미널에서 실행할 명령 */
   command?: string;
-  /** 받거나 안내를 읽는 곳. 브라우저로 연다 */
+  /** 받거나 안내를 읽는 곳. 브라우저로 열기 */
   site?: { label: string; url: string };
   /** 프로젝트를 다른 곳으로 옮기거나 복사해야 하는 것 */
   carry?: 'move' | 'copy';
 }
 
 const STUDIO = { label: 'Android 스튜디오 받기', url: 'https://developer.android.com/studio' };
-/** 오래 쓰라고 나온 자바. 받을 것을 권할 때는 이 가운데 고른다 */
+/** 오래 쓰라고 나온 자바. 받을 것을 권할 때는 이 가운데 고름 */
 const LASTING = [25, 21, 17, 11, 8];
 /** Android 스튜디오에 함께 든 자바 */
 const IN_STUDIO = 21;
@@ -96,10 +96,10 @@ export function warningFor(caution: BuildCaution, goal: BuildGoal): string {
   }
 }
 
-/** 서명 열쇠를 만들고 넣는 방법. 스튜디오를 만든 곳의 안내다. */
+/** 서명 열쇠를 만들고 넣는 방법. 스튜디오를 만든 곳의 안내 */
 export const SIGNING = 'https://developer.android.com/studio/publish/app-signing';
 
-/** 빌드가 실패한 까닭이나 할 일. 자세한 것은 빌드 도구가 적은 것을 그대로 보여 준다. */
+/** 빌드가 실패한 까닭이나 할 일. 자세한 것은 빌드 도구가 적은 것을 그대로 보여 줌 */
 export function explainTrouble(trouble: BuildTrouble): string | null {
   switch (trouble) {
     case 'code':

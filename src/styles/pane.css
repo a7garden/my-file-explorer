@@ -10,10 +10,10 @@
 }
 .pane[data-banner] { --lid: calc(var(--h-bar) + var(--h-title)); }
 .pane + .pane { border-left: 1px solid var(--border); background: var(--bg-surface); transition: translate var(--t-panel) var(--ease); }
-/* 나란히 보기를 열면 오른쪽에서 밀려 들어온다. 탭을 바꿔 나타난 것이면 `data-motion`이 없다. */
+/* 나란히 보기를 열면 오른쪽에서 밀려 들어옴. 탭을 바꿔 나타난 것이면 `data-motion`이 없음 */
 @starting-style { .pane + .pane[data-motion="forward"] { translate: 100% 0; } }
 
-/* 안으로 들어가면 오른쪽에서, 밖으로 나오거나 뒤로 가면 왼쪽에서 들어온다. */
+/* 안으로 들어가면 오른쪽에서, 밖으로 나오거나 뒤로 가면 왼쪽에서 들어옴 */
 .pane[data-motion="forward"] :is(.rows, .home, .tidy, .clean-over, .empty:not(.slow)) { animation: from-right var(--t-panel) var(--ease-out); }
 .pane[data-motion="back"] :is(.rows, .home, .tidy, .clean-over, .empty:not(.slow)) { animation: from-left var(--t-panel) var(--ease-out); }
 .pane[data-motion="fade"] :is(.rows, .home, .tidy, .clean-over, .empty:not(.slow)) { animation: appear var(--t-move) var(--ease-out); }
@@ -33,7 +33,7 @@
   height: var(--h-bar);
   padding: 0 8px;
   border-bottom: 1px solid var(--border);
-  /* 뒤를 흐리게 비추면 목록을 굴리는 동안 장면마다 다시 흐려야 해서, 그래픽 장치가 없는 곳에서 크게 느려진다. */
+  /* 뒤를 흐리게 비추면 장면마다 다시 흐려야 해서, 그래픽 장치가 없는 곳에서 크게 느려짐 */
   background: var(--bg-surface);
 }
 
@@ -84,16 +84,24 @@
   height: var(--h-menu);
   padding: 0 8px;
   border-radius: var(--radius-sm);
-  /* 뒤쪽이 더 중요하므로 앞을 줄인다. */
+  /* 뒤쪽이 더 중요하므로 앞을 줄임 */
   direction: rtl;
   text-align: left;
 }
 .suggest > button[aria-selected="true"], .suggest > button:hover { background: var(--bg-hover); }
-.suggest-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px var(--s-8); min-height: var(--h-control); padding-left: 8px; }
+.suggest-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px var(--s-8);
+  min-height: var(--h-control);
+  padding-left: 8px;
+}
 .suggest-note > div { display: flex; flex-wrap: wrap; gap: var(--s-4); }
 .suggest-note > p { margin: 0; font-size: var(--f-12); word-break: keep-all; }
 
-/* 넓은 창에서는 함께 넓어진다. 오른쪽 패널이 오가도 그대로이게, 칸이 아니라 창의 너비를 따른다. */
+/* 넓은 창에서는 함께 넓어짐. 오른쪽 패널이 오가도 그대로이게 칸이 아니라 창의 너비를 따름 */
 .search { position: relative; flex: none; width: clamp(32px + 16rem, 18vw, 36rem); margin-right: 4px; }
 .search > svg { position: absolute; top: 50%; left: 8px; color: var(--text-secondary); transform: translateY(-50%); pointer-events: none; }
 .search .field { padding: 0 8px 0 32px; }
@@ -112,15 +120,25 @@
 .view-open[data-state="open"] { background: var(--bg-hover); }
 .view-open[data-state="open"] > svg:last-child { rotate: 180deg; }
 
-/* 프로젝트 폴더를 열면 살며시 나타난다. */
-.labeled { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; margin-right: 4px; padding: 0 8px; white-space: nowrap; transition: background var(--t-hover), scale var(--t-hover), opacity var(--t-move) var(--ease); }
+/* 프로젝트 폴더를 열면 살며시 나타남 */
+.labeled {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  margin-right: 4px;
+  padding: 0 8px;
+  white-space: nowrap;
+  transition: background var(--t-hover), scale var(--t-hover), opacity var(--t-move) var(--ease);
+}
 @starting-style { .labeled { opacity: 0; } }
 .labeled > svg { flex: none; }
 .labeled > svg:last-child { color: var(--text-secondary); transition: rotate var(--t-move) var(--ease); }
 .labeled[aria-expanded="true"] > svg:last-child { rotate: 180deg; }
 .toolbar .icon-button[aria-expanded="true"] { background: var(--bg-hover); }
 
-/* 자리가 모자라면 찾기 칸은 돋보기만 남기고, 누르면 경로 자리에 펼친다. */
+/* 자리가 모자라면 찾기 칸은 돋보기만 남기고, 누르면 경로 자리에 펼침 */
 @container pane (width < 80rem) {
   .labeled > span { display: none; }
 }
@@ -174,7 +192,7 @@
 @container pane (width < 16rem) {
   .survey > p { display: none; }
 }
-/* 창을 가장 좁게 하고 글자를 200%로 키워 둘로 나눈 칸. 그만 보는 버튼은 끝까지 남긴다. */
+/* 창을 가장 좁게 하고 글자를 200%로 키워 둘로 나눈 칸. 그만 보는 버튼은 끝까지 남김 */
 @container pane (width < 12rem) {
   .survey > div:last-child > button:not(:last-child) { display: none; }
 }
@@ -195,7 +213,7 @@
 .status-lock { flex: none; border-radius: var(--radius-xs); }
 :is(.status-button, .status-lock):hover { text-decoration: underline; }
 
-/* 보던 중에 끊기면 목록 아래에 나온다. 버튼이 글에서 멀어지지 않게 든 것만큼만 넓다. */
+/* 보던 중에 끊기면 목록 아래에 나옴. 버튼이 글에서 멀어지지 않게 든 것만큼만 넓음 */
 .notice {
   display: flex;
   align-items: center;
@@ -226,11 +244,11 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
-/* 마지막 줄에 한두 글자만 남지 않게 한다. */
+/* 마지막 줄에 한두 글자만 남지 않게 함 */
 .empty > p { text-wrap: balance; }
 .empty > div { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-8); }
 
-/* 0.15초 안에 열리면 보이지 않는다. */
+/* 0.15초 안에 열리면 보이지 않음 */
 .skeleton { padding-inline: 24px; animation: appear var(--t-move) 150ms both; }
 .skeleton > i { display: flex; align-items: center; height: var(--h-control); }
 .skeleton > i::before {

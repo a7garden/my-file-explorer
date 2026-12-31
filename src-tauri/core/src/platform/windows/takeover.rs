@@ -1,7 +1,6 @@
-//! 이 앱을 기본 탐색기로 지정하기. 지금 사용자의 Windows 설정만 바꾸고, 바꾸기 전의 것을 그대로 되돌린다.
-//!
-//! Windows가 정해 둔 방법은 없어서 폴더를 여는 동작을 덮어쓴다. 원래 탐색기의 창 안에서는 앞에 적은 `HERE`가 쓰여 폴더가
-//! 그 창에서 열리고, 창이 아닌 곳에서는 그것이 없는 셈이 되어 다음에 적은 `open`이 이 앱을 부른다.
+//! 이 앱을 기본 탐색기로 지정하기. 지금 사용자의 설정만 바꾸고, 바꾸기 전의 것을 그대로 되돌림
+//! 정해진 방법이 없어 폴더를 여는 동작을 덮어씀
+//! 원래 탐색기의 창 안에서는 앞에 적은 `HERE`가, 창 밖에서는 다음에 적은 `open`이 쓰여 이 앱을 부름
 
 use super::registry;
 use crate::error::Result;
@@ -28,12 +27,12 @@ pub fn is_default_explorer() -> bool {
 pub fn set_default_explorer(on: bool) -> Result<()> {
     let takeover = Takeover::of_this_app()?;
     let result = if on { takeover.turn_on() } else { takeover.turn_off() };
-    // 켜져 있는 탐색기와 바탕화면이 바로 알아차리게 한다.
+    // 켜져 있는 탐색기와 바탕화면이 바로 알아차리게 함
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
     result
 }
 
-/// 무엇을 어디에 적을지. 자리는 모두 지금 사용자의 레지스트리 안이다.
+/// 무엇을 어디에 적을지. 자리는 모두 지금 사용자의 레지스트리 안
 pub(super) struct Takeover {
     pub classes: String,
     pub backup: String,
@@ -75,7 +74,7 @@ impl Takeover {
         verbs().all(|verb| self.command(&verb).is_some_and(|command| command.starts_with(&ours)))
     }
 
-    /// 이 앱이 적은 것인지. 앱을 다른 폴더에 다시 설치했어도 알아본다.
+    /// 이 앱이 적은 것인지. 앱을 다른 폴더에 다시 설치했어도 알아봄
     fn is_ours(&self, verb: &str) -> bool {
         let name = Path::new(&self.exe).file_name().unwrap_or_default();
         self.command(verb).as_deref().and_then(program).is_some_and(|program| name.eq_ignore_ascii_case(program))
@@ -99,7 +98,7 @@ impl Takeover {
         if !is_backed_up {
             self.back_up()?;
         }
-        // 반쯤 바뀐 채로 두면 폴더를 열 길이 막힌다.
+        // 반쯤 바뀐 채로 두면 폴더를 열 길이 막힘
         self.write().inspect_err(|_| drop(self.turn_off()))
     }
 
@@ -137,7 +136,7 @@ impl Takeover {
             }
             set(&format!(r"{shell}\open"), "MUIVerb", "나만의 파일 탐색기로 열기")?;
             set(&format!(r"{shell}\open"), "Icon", &self.exe)?;
-            // 메뉴에는 `열기` 하나면 된다. 이 동작을 부르는 프로그램만 쓴다.
+            // 메뉴에는 `열기` 하나면 됨. 이 동작을 부르는 프로그램만 씀
             set(&format!(r"{shell}\explore"), "ProgrammaticAccessOnly", "")?;
             set(&format!(r"{shell}\{HERE}\command"), "DelegateExecute", IN_PLACE)?;
             set(&format!(r"{shell}\{HERE}"), "MUIVerb", "이 창에서 열기")?;
@@ -146,7 +145,7 @@ impl Takeover {
             set(&shell, "", &Self::list())?;
         }
         set(&format!(r"{WIN_E}\command"), "", &format!("\"{}\"", self.exe))?;
-        // 원래 적혀 있던 기능이 앞서지 않게 비워 둔다.
+        // 원래 적혀 있던 기능이 앞서지 않게 비워 둠
         set(&format!(r"{WIN_E}\command"), "DelegateExecute", "")
     }
 
@@ -154,7 +153,7 @@ impl Takeover {
         let (classes, saved) = (&self.classes, self.saved());
         for verb in verbs() {
             let now = format!(r"{classes}\{verb}");
-            // 그 뒤에 다른 프로그램이 제 것으로 바꿔 적었으면 그 프로그램의 것을 남긴다.
+            // 그 뒤에 다른 프로그램이 제 것으로 바꿔 적었으면 그 프로그램의 것을 남김
             let is_theirs = self.has(&now) && !self.is_ours(&verb);
             registry::remove(HKEY_CURRENT_USER, &if is_theirs { format!(r"{saved}\{verb}") } else { now })?;
         }
@@ -168,7 +167,7 @@ impl Takeover {
             registry::copy(HKEY_CURRENT_USER, &saved, classes)?;
         }
         registry::remove(HKEY_CURRENT_USER, &self.backup)?;
-        // 우리가 만들어 이제 빈 것까지 치운다.
+        // 우리가 만들어 이제 빈 것까지 치움
         for verb in verbs() {
             let mut place = verb.as_str();
             while let Some((parent, _)) = place.rsplit_once('\\') {

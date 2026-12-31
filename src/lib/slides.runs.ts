@@ -1,4 +1,4 @@
-/** PPT 엔진이 알려 준 글을, 이어서 읽을 수 있는 조각으로 바꾼다. */
+/** PPT 엔진이 알려 준 글을, 이어서 읽을 수 있는 조각으로 바꿈 */
 
 import type { PptxTextRunInfo } from '@silurus/ooxml/pptx';
 import { isBeside, type Run } from './runs';
@@ -13,7 +13,7 @@ export function runsOf(infos: Info[]): Run[] {
   });
 }
 
-/** 글은 도형의 가운데를 축으로 도형과 함께 돌거나 뒤집힌다. */
+/** 글은 도형의 가운데를 축으로 도형과 함께 돌거나 뒤집힘 */
 function placed({ inShapeX, inShapeY, w, h, shapeX, shapeY, shapeW, shapeH, rotation, textBodyRotation = 0, shapeFlipH, shapeFlipV }: Info): Pick<Run, 'x' | 'y' | 'angle'> {
   const [middle, center] = [shapeW / 2, shapeH / 2];
   if (!rotation && !textBodyRotation && !shapeFlipH && !shapeFlipV) return { x: shapeX + inShapeX, y: shapeY + inShapeY };
@@ -24,7 +24,7 @@ function placed({ inShapeX, inShapeY, w, h, shapeX, shapeY, shapeW, shapeH, rota
   };
   const corner = at(inShapeX, inShapeY);
   if (turn.a * turn.d - turn.b * turn.c > 0) return { ...corner, angle: (Math.atan2(turn.b, turn.a) * 180) / Math.PI };
-  // 거울처럼 뒤집힌 글은 자리만 맞춘다.
+  // 거울처럼 뒤집힌 글은 자리만 맞춤
   const opposite = at(inShapeX + w, inShapeY + h);
   return { x: Math.min(corner.x, opposite.x), y: Math.min(corner.y, opposite.y) };
 }
@@ -34,7 +34,7 @@ const boxOf = ({ inShapeX: x, inShapeY: y, w: width, h: height }: Info) => ({ x,
 
 function endOf(a: Info, b: Info): Run['end'] {
   if (FRAME.some((key) => a[key] !== b[key])) {
-    // 표에서 옆 칸으로 가면 탭이고, 그 밖에는 서로 다른 도형이라 이어지지 않는 글이다.
+    // 표에서 옆 칸으로 가면 탭이고, 그 밖에는 서로 다른 도형이라 이어지지 않는 글
     return a.shapeId === b.shapeId && a.tableCell && a.tableCell.row === b.tableCell?.row ? '\t' : '\n';
   }
   const gap = b.inShapeX - a.inShapeX - a.w;
@@ -42,17 +42,17 @@ function endOf(a: Info, b: Info): Run['end'] {
   return wraps(a, b) ? '' : '\n';
 }
 
-/** 엔진은 문단이 어디에서 끝나는지 알려 주지 않는다. 다음 낱말이 들어갈 자리가 없던 줄이면 한 문단이 이어진 것이다. */
+/** 엔진은 문단의 끝을 알려 주지 않음. 다음 낱말이 들어갈 자리가 없던 줄이면 이어진 것 */
 function wraps(a: Info, b: Info): boolean {
   const { shapeW, shapeH, textBodyRotation = 0 } = a;
   const long = textBodyRotation % 180 === 0 ? shapeW : shapeH;
   const start = (shapeW - long) / 2;
   const spaced = /\s$/.test(a.text);
-  // 띄어 쓰지 않은 곳에서 줄이 바뀌는 것은 한글, 한자, 가나와 붙임표뿐이다.
+  // 띄어 쓰지 않은 곳에서 줄이 바뀌는 것은 한글, 한자, 가나와 붙임표뿐
   if (!spaced && !/[-\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7a3\uff00-\uffef]$/.test(a.text)) return false;
   const first = spaced ? /^\s*\S+/.exec(b.text)?.[0] ?? b.text : Array.from(b.text)[0]!;
   const needs = (b.w * first.length) / b.text.length;
-  // 도형의 안쪽 여백은 왼쪽에 둔 만큼 오른쪽에도 있다고 본다.
+  // 도형의 안쪽 여백은 왼쪽에 둔 만큼 오른쪽에도 있다고 봄
   const inset = Math.max(0, Math.min(a.inShapeX, b.inShapeX) - start);
   return a.inShapeX + a.w + needs > start + long - Math.min(inset, a.fontSize) - 1;
 }

@@ -1,4 +1,4 @@
-/** 본보기 자료로 화면을 띄우는 도구. Windows에서만 되는 것을 볼 때 쓴다. */
+/** 본보기 자료로 화면을 띄우는 도구. Windows에서만 되는 것을 볼 때 씀 */
 
 import type { Page } from '@playwright/test';
 import type { AppError, Boot } from '../src/bindings/core';

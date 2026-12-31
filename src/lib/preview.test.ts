@@ -29,9 +29,9 @@ describe('미리보기', () => {
     }
     expect([asks('산.png', 51, false), asks('글.txt', 6, false), asks('표.csv', 90, false)]).toEqual([true, true, false]);
     expect([asks('산책.mp4', 4000, false), asks('산책.mp4', 21, true), asks('산.png', 19, true)]).toEqual([false, true, false]);
-    // 목록만 읽거나, 아예 읽지 않는다. 눌러 둔 tar는 다 풀어 보아야 목록을 안다.
+    // 목록만 읽거나 아예 읽지 않음. 눌러 둔 tar는 다 풀어야 목록을 알 수 있음
     expect([asks('일.zip', 4000, true), asks('일.tar', 4000, false), asks('일.7z.001', 4000, true), asks('일.exe', 4000, true)]).toEqual(Array(4).fill(false));
-    // 서버의 것은 통째로 받아야 목록이라도 본다.
+    // 서버의 것은 통째로 받아야 목록이라도 봄
     expect([21, 19].map((size) => isTooBig({ name: '일.zip', size: size * MB }, true, true))).toEqual([true, false]);
     expect([asks('일.tar.gz', 49, false), asks('일.tar.gz', 51, false), asks('일.tgz', 21, true), asks('일.txt.xz.001', 51, false)]).toEqual([false, true, true, true]);
   });
@@ -46,7 +46,7 @@ describe('미리보기', () => {
   it('배율은 정해 둔 단계로 움직이고 끝에서 멈춘다', () => {
     expect([nextZoom(1, 1), nextZoom(1, -1), nextZoom(0.83, 1), nextZoom(0.83, -1)]).toEqual([1.1, 0.9, 0.9, 0.75]);
     expect([nextZoom(5, 1), nextZoom(0.25, -1)]).toEqual([5, 0.25]);
-    // 화면에 맞춘 배율이 끝을 벗어나 있으면 그대로 둔다.
+    // 화면에 맞춘 배율이 끝을 벗어나 있으면 그대로 둠
     expect([nextZoom(6, 1), nextZoom(0.1, -1)]).toEqual([6, 0.1]);
     expect(nextZoom(5, 1, 16)).toBe(8);
   });
@@ -74,7 +74,7 @@ describe('문서에 적힌 그림의 자리', () => {
     for (const link of ['https://example.com/a.png', '//example.com/a.png', '\\\\nas\\a.png', '%5C%5Cnas%5Ca.png', '%2F%2Fnas/a.png', '/a.png', 'D:\\a.png', 'file:///c:/a.png', '', '#위']) {
       expect(resolveRelative('C:\\글', link), link).toBeNull();
     }
-    // 공유 폴더에 있는 문서는 그 공유 폴더 안까지만이다.
+    // 공유 폴더에 있는 문서는 그 공유 폴더 안까지만
     expect(resolveRelative('\\\\nas\\자료\\글', '../../../../다른 것/a.png')).toBe('\\\\nas\\자료\\다른 것\\a.png');
   });
 });

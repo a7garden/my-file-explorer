@@ -17,12 +17,12 @@ const CAN_ELEVATE = ['copy', 'move', 'trash', 'delete'];
 /** 다시 해도 똑같이 되지 않는 일 */
 const HOPELESS = ['intoItself', 'notInBin'];
 
-/** 압축하고 바꾸고 묶고 빼낼 때는 고른 것을, 풀 때는 zip을 읽기만 한다. 만들 곳에서 생긴 문제가 아니면 읽지 못한 것이다. */
+/** 만들 때는 고른 것을, 풀 때는 zip을 읽기만 함. 만들 곳의 문제가 아니면 읽지 못한 것 */
 const isUnread = (job: Job, { path, error }: Failure) =>
   ['accessDenied', 'inUse', 'notFound'].includes(error.code)
   && (['unpack', 'takeOut'].includes(job.kind) ? isArchive(path) : ['bundle', 'pack', 'convert', 'merge', 'extract'].includes(job.kind) && !samePath(path, job.dest ?? ''));
 
-/** 다 하지 못한 일. 끝난 것과 실패한 것을 나누어 알리고, 실패한 것만 다시 시도한다. */
+/** 다 하지 못한 일. 끝난 것과 실패한 것을 나누어 알리고, 실패한 것만 다시 시도함 */
 export function Failures({ id }: { id: number }) {
   const job = useCore((state) => state.jobs.find((other) => other.id === id));
   useEffect(() => {
@@ -42,7 +42,7 @@ export function Failures({ id }: { id: number }) {
     await host.delete(paths);
   };
   const done = job.filesDone;
-  // 하나라도 읽지 못하면 만들지 않으므로, 일부만 된 것이 없다.
+  // 하나라도 읽지 못하면 만들지 않으므로, 일부만 된 것이 없음
   const packing = ['bundle', 'pack', 'merge', 'extract'].includes(job.kind);
   const unpacking = job.kind === 'unpack' || job.kind === 'takeOut';
   const isFinal = isLeftAlone(job) || failures.every((failure) => HOPELESS.includes(failure.error.code));

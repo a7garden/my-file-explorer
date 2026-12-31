@@ -1,5 +1,5 @@
-//! Windows가 아닌 곳에서 개발하고 테스트할 때 쓰는 최소한의 구현.
-//! Windows 메뉴처럼 대신할 것이 없는 기능은 `Unsupported`를 돌려준다.
+//! Windows가 아닌 곳에서 개발하고 시험할 때 쓰는 최소한의 구현
+//! Windows 메뉴처럼 대신할 것이 없는 기능은 `Unsupported`를 돌려줌
 
 use super::{DataPlaces, Elevated, Flags, Login, Modifiers, OffLimits, UsualPlaces};
 use crate::{
@@ -35,7 +35,7 @@ pub fn flags(name: &str, meta: &Metadata) -> Flags {
     Flags { hidden: name.starts_with('.'), system: false, read_only: meta.permissions().readonly() }
 }
 
-/// 어느 디스크의 몇 번째 파일인지. 경로가 달라도 이것이 같으면 한 파일이다.
+/// 어느 디스크의 몇 번째 파일인지. 경로가 달라도 이것이 같으면 한 파일
 pub fn file_number(path: &Path) -> Option<(u64, u64)> {
     fs::metadata(path).ok().map(|meta| (meta.dev(), meta.ino()))
 }
@@ -45,7 +45,7 @@ pub fn is_online(_meta: &Metadata) -> bool {
     false
 }
 
-/// 검색 색인은 Windows에만 있다.
+/// 검색 색인은 Windows에만 있음
 pub mod index {
     use crate::model::Asked;
     use std::{
@@ -79,7 +79,7 @@ pub fn size_on_disk(_path: impl FnOnce() -> PathBuf, meta: &Metadata) -> u64 {
     meta.len()
 }
 
-/// 만든 때와 연 때는 시험에서 정할 수 없어서 보지 않는다.
+/// 만든 때와 연 때는 시험에서 정할 수 없어서 보지 않음
 pub fn arrived(meta: &Metadata) -> i64 {
     millis(meta.modified())
 }
@@ -123,14 +123,14 @@ pub fn off_limits() -> OffLimits {
     OffLimits { closed: closed.map(PathBuf::from).into_iter().chain(data).collect(), bare: bare.collect() }
 }
 
-/// 환경 변수 `EXPLORER_DATA`가 가리키는 폴더를 사용자 폴더로 보고, 그 안의 `Temp`, `Local`, `Roaming`을 쓴다.
+/// 환경 변수 `EXPLORER_DATA`의 폴더를 사용자 폴더로 보고, 안의 `Temp`, `Local`, `Roaming`을 씀
 pub fn data_places() -> Option<DataPlaces> {
     let profile = PathBuf::from(std::env::var_os("EXPLORER_DATA")?);
     let [temp, local, roaming] = ["Temp", "Local", "Roaming"].map(|name| profile.join(name));
     Some(DataPlaces { temp, local, roaming, profile })
 }
 
-/// 휴대폰, 네트워크, Linux는 Windows에만 있다.
+/// 휴대폰, 네트워크, Linux는 Windows에만 있음
 pub fn locations() -> Vec<Location> {
     Vec::new()
 }
@@ -141,15 +141,15 @@ pub fn network(_server: &str, _found: &mut dyn FnMut(String) -> bool) -> Result<
 
 // ── 공유 폴더 ─────────────────────────────────────────────────
 //
-// 다른 컴퓨터를 흉내 낸다. 환경 변수 `EXPLORER_SHARES`가 가리키는 폴더 아래의 `컴퓨터/폴더`를 공유 폴더로 본다.
-// 공유 폴더 안의 `.login`에 `아이디 비밀번호`를 적어 두면 로그인해야 열린다. `guest`라고 적은 줄이 있으면 손님도 받는다.
-// 컴퓨터나 폴더를 치우면 네트워크가 끊긴 것과 같다. 접속하고 끊은 일은 `.log`에 적는다.
+// 가짜 네트워크. 환경 변수 `EXPLORER_SHARES`의 폴더 아래 `컴퓨터/폴더`가 공유 폴더
+// `.login`에 `아이디 비밀번호`를 적으면 로그인해야 열림. `guest`라고 적은 줄이 있으면 손님도 받음
+// 컴퓨터나 폴더를 치우면 네트워크가 끊긴 것. 접속하고 끊은 일은 `.log`에 적음
 
 static SHARES: Mutex<Option<PathBuf>> = Mutex::new(None);
 /// 접속해 있는 공유 폴더와 그 아이디
 static SESSIONS: Mutex<Option<HashMap<PathBuf, String>>> = Mutex::new(None);
 
-/// 시험에서 공유 폴더를 둘 곳을 정한다.
+/// 시험에서 공유 폴더를 둘 곳을 정함
 pub fn pretend_shares(dir: &Path) {
     *SHARES.lock() = Some(dir.to_path_buf());
 }
@@ -161,7 +161,7 @@ fn shares() -> Option<PathBuf> {
 fn note(line: &str) {
     let log = shares().map(|dir| File::options().create(true).append(true).open(dir.join(".log")));
     if let Some(Ok(mut log)) = log {
-        // 함께 도는 시험들이 같은 파일에 적는다. 한 번에 써야 줄이 섞이지 않는다.
+        // 함께 도는 시험들이 같은 파일에 적음. 한 번에 써야 줄이 섞이지 않음
         let _ = log.write_all(format!("{line}\n").as_bytes());
     }
 }
@@ -224,7 +224,7 @@ pub fn space(path: &Path) -> Option<Space> {
     path.is_dir().then_some(Space { total: 4_000_000_000_000, free: 1_200_000_000_000 })
 }
 
-/// 자격 증명 관리자를 대신한다.
+/// 자격 증명 관리자를 대신함
 fn vault(key: &str) -> Option<PathBuf> {
     Some(shares()?.join(".vault").join(key.replace('/', "_")))
 }
@@ -245,7 +245,7 @@ pub fn forget_password(key: &str) {
 
 // ── 디스크 ────────────────────────────────────────────────────
 
-/// `EXPLORER_DATA`가 있으면 그 폴더도 디스크 하나로 친다.
+/// `EXPLORER_DATA`가 있으면 그 폴더도 디스크 하나로 침
 pub fn disks() -> Vec<Disk> {
     let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else { return Vec::new() };
     let pretended = data_places().map(|data| Disk {
@@ -306,7 +306,7 @@ pub fn is_connected(path: &Path) -> bool {
     share_of(path).is_none_or(|share| share.is_dir())
 }
 
-/// 다른 운영체제는 폴더를 지켜보고 있어도 디스크를 꺼내 준다.
+/// 다른 운영체제는 폴더를 지켜보고 있어도 디스크를 꺼내 줌
 pub fn is_ejectable(_path: &Path) -> bool {
     false
 }
@@ -321,7 +321,7 @@ pub fn is_far(path: &Path) -> bool {
 
 // ── 파일 ──────────────────────────────────────────────────────
 
-/// 이미 있는 파일에는 쓰지 않는다.
+/// 이미 있는 파일에는 쓰지 않음
 pub fn copy_file(from: &Path, to: &Path, progress: &mut dyn FnMut(u64) -> bool) -> io::Result<()> {
     let mut source = File::open(from)?;
     let meta = source.metadata()?;
@@ -361,14 +361,14 @@ impl UncachedReader {
         Ok(Self(File::open(path)?, vec![0; 1 << 20]))
     }
 
-    /// 다음 조각. 끝이면 비어 있다.
+    /// 다음 조각. 끝이면 비어 있음
     pub fn next_block(&mut self) -> io::Result<&[u8]> {
         let read = self.0.read(&mut self.1)?;
         Ok(&self.1[..read])
     }
 }
 
-/// 같은 이름이 있으면 실패한다.
+/// 같은 이름이 있으면 실패함
 pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
     let c = |p: &Path| CString::new(p.as_os_str().as_bytes()).map_err(io::Error::other);
     let (from, to) = (c(from)?, c(to)?);
@@ -397,12 +397,12 @@ pub fn copy_times(from: &Path, to: &Path) -> io::Result<()> {
     File::open(to)?.set_modified(fs::metadata(from)?.modified()?)
 }
 
-/// 수정한 날짜를 적는다. 폴더도 된다.
+/// 수정한 날짜를 적음. 폴더도 됨
 pub fn set_modified(path: &Path, at: SystemTime) -> io::Result<()> {
     File::open(path)?.set_modified(at)
 }
 
-/// 이 폴더에 파일을 만들 수 있는지. 만들어 보지 않고 묻기만 한다.
+/// 이 폴더에 파일을 만들 수 있는지. 만들어 보지 않고 묻기만 함
 pub fn can_add(dir: &Path) -> io::Result<()> {
     let dir = CString::new(dir.as_os_str().as_bytes())?;
     match unsafe { libc::access(dir.as_ptr(), libc::W_OK | libc::X_OK) } {
@@ -415,7 +415,7 @@ pub fn trash_code(_code: i32) -> ErrorCode {
     ErrorCode::Other
 }
 
-/// 이 파일들을 열어 둔 프로그램. 다른 사용자의 프로그램은 볼 수 없다.
+/// 이 파일들을 열어 둔 프로그램. 다른 사용자의 프로그램은 볼 수 없음
 pub fn programs_using(files: &[&Path]) -> Vec<String> {
     let list = |dir: &Path| crate::paths::items(dir).map(|one| one.path());
     let is_open = |at: PathBuf| fs::read_link(at).is_ok_and(|file| files.contains(&file.as_path()));
@@ -496,7 +496,7 @@ pub fn thumbnail(path: &Path, side: u32) -> Result<Vec<u8>> {
     picture::png(small, width, height).ok_or_else(broken)
 }
 
-/// 바꿀 사진을 푼다. 이미 `format`이고 줄일 것도 없으면 풀지 않고 `None`을 돌려준다.
+/// 바꿀 사진 풀기. 이미 `format`이고 줄일 것도 없으면 `None`
 pub fn pixels(bytes: &[u8], format: PictureFormat, longest: Option<u32>) -> Result<Option<Pixels>> {
     let size = png::Decoder::new(io::Cursor::new(bytes)).read_info().map(|reader| reader.info().size());
     let most = longest.unwrap_or(u32::MAX);
@@ -518,7 +518,7 @@ pub fn jpeg((pixels, width, height): &Pixels, quality: u8) -> Result<Vec<u8>> {
     Ok(made)
 }
 
-/// Windows가 아닌 곳에서는 PNG만 줄인다. 한 점이 차지할 자리의 가운데 색을 고른다.
+/// Windows가 아닌 곳에서는 PNG만 줄임. 한 점이 차지할 자리의 가운데 색을 고름
 fn shrunk(bytes: &[u8], side: u32) -> Option<Pixels> {
     let mut decoder = png::Decoder::new(io::Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::ALPHA | png::Transformations::STRIP_16);
@@ -588,7 +588,7 @@ pub fn elevated(_op: &Elevated, _owner: isize) -> Result<()> {
     windows_only()
 }
 
-/// 휴지통으로 보낸다. 같은 자리에서 잇달아 버린 것과 구분해야 할 때만(`exactly`) 휴지통을 읽어, 그 안에서 이것을 가리키는 이름을 알아 온다.
+/// 휴지통으로 보냄. 같은 자리에서 잇달아 버릴 때만(`exactly`) 휴지통 안의 이름을 알아 옴
 pub fn trash(path: &Path, exactly: bool) -> Result<Option<String>> {
     let ids = || -> HashSet<OsString> {
         let items = if exactly { super::trash_items().unwrap_or_default() } else { Vec::new() };
@@ -599,7 +599,7 @@ pub fn trash(path: &Path, exactly: bool) -> Result<Option<String>> {
     Ok(ids().difference(&before).next().map(|id| id.to_string_lossy().into_owned()))
 }
 
-/// 휴지통의 쪽지는 휴지통을 다루는 라이브러리가 함께 치운다.
+/// 휴지통의 쪽지는 휴지통을 다루는 라이브러리가 함께 치움
 pub fn forget_trashed(_kept: &Path) {}
 
 pub fn take_out(_item: &trash::TrashItem) -> bool {
@@ -635,8 +635,7 @@ pub fn trash_info(item: &trash::TrashItem) -> (bool, u64) {
 
 // ── 클립보드와 끌어 놓기 ──────────────────────────────────────
 //
-// 다른 프로그램이 복사한 것을 흉내 낸다. 환경 변수 `EXPLORER_COPIED`가 가리키는 폴더의 `글자.txt`와 `그림.png`를
-// 복사해 둔 글자와 그림으로 본다.
+// 다른 프로그램이 복사한 것은 환경 변수 `EXPLORER_COPIED`의 폴더에 든 `글자.txt`와 `그림.png`
 
 /// 이 앱에서 복사하거나 잘라낸 파일
 static COPIED: Mutex<Clipboard> = Mutex::new(Clipboard { paths: Vec::new(), cut: false, text: false, picture: false });
@@ -705,7 +704,7 @@ pub fn window_at(_x: i32, _y: i32) -> Option<isize> {
 
 // ── 다른 프로그램 ─────────────────────────────────────────────
 
-/// 실행한 프로그램과 그것이 띄운 것 모두. 버리면 함께 끝난다.
+/// 실행한 프로그램과 그것이 띄운 것 모두. 버리면 함께 끝남
 pub struct Group(Child);
 
 impl Group {
@@ -734,12 +733,12 @@ pub fn usual_places() -> UsualPlaces {
     }
 }
 
-/// 켜진 다음에 바뀐 환경 변수를 알려 주는 것은 Windows에만 있다.
+/// 켜진 다음에 바뀐 환경 변수를 알려 주는 것은 Windows에만 있음
 pub fn vars_now() -> HashMap<String, String> {
     HashMap::new()
 }
 
-/// 인터넷에서 받았다는 표시는 Windows에만 있다.
+/// 인터넷에서 받았다는 표시는 Windows에만 있음
 pub fn is_downloaded(_file: &Path) -> bool {
     false
 }

@@ -1,4 +1,4 @@
-/** 이름과 거기에 딸린 것은 한 줄에 붙어 있고, 남는 자리는 한쪽에 모인다. 겹치거나 줄이 나뉘는 것은 layout.spec.ts가 화면마다 본다. */
+/** 이름과 딸린 정보는 한 줄에 붙고, 남는 자리는 한쪽에 모임. 겹침은 layout.spec.ts가 봄 */
 
 import { expect, test, type Page } from '@playwright/test';
 import type { TableInfo } from '../src/bindings/core';
@@ -11,7 +11,7 @@ const DESKTOP = `${HOME}\\Desktop`;
 const recents = (names: string[]) => ({
   recent_files: () => names.map((name, i) => ({ path: `${DESKTOP}\\${name}`, name, folder: DESKTOP, time: NOW - i * 60_000, size: 2048 })),
 });
-/** 이 글들이 놓인 왼쪽과 오른쪽 끝. 칸이 아니라 글자의 자리다. */
+/** 이 글들이 놓인 왼쪽과 오른쪽 끝. 칸이 아니라 글자의 자리 */
 const inks = (page: Page, parts: string) => page.locator(parts).evaluateAll((all) => all.map((one) => {
   const range = document.createRange();
   range.selectNodeContents(one);
@@ -86,7 +86,7 @@ test('디스크 정리는 갈래마다 한 줄이고, 칸이 좁을 때만 까�
   expect(await spread(), '넓으면 한 줄').toBeLessThanOrEqual(2);
   const wide = await height();
 
-  // 내 파일을 하나 고르면 오른쪽 패널이 나와 목록이 좁아진다.
+  // 내 파일을 하나 고르면 오른쪽 패널이 나와 목록이 좁아짐
   await kind('똑같은 파일').click();
   await page.locator('.clean-line[aria-level="2"]').first().locator('.clean-note').click();
   await expect(page.locator('.shell')).toHaveAttribute('data-panel');
@@ -128,7 +128,7 @@ test('폴더 정리는 지금 이름과 새 이름, 까닭을 붙여 놓고, 창
   expect(await ends()).toEqual(end);
 });
 
-/** 고른 것을 크게 본다. */
+/** 고른 것을 크게 봄 */
 const enlarge = async (page: Page, name: string) => {
   await row(page, name).click();
   await page.keyboard.press('Space');
@@ -157,7 +157,7 @@ test('표의 미리보기는 열을 적힌 글에 맞추고, 남는 자리로 �
   await resize(page, 1920);
   const [first] = await page.locator('.sheet-row').evaluateAll((rows) => rows.map((one) => [...one.querySelectorAll('.sheet-cell')].map((cell) => Math.round(cell.getBoundingClientRect().width))));
   expect(Math.max(...first!), `칸의 너비: ${first}`).toBeLessThan(140);
-  // 끌어서 바꾼 너비는 그대로 쓴다.
+  // 끌어서 바꾼 너비는 그대로 씀
   const edge = (await page.locator('.sheet-size').first().boundingBox())!;
   await page.mouse.move(edge.x + 4, edge.y + 10);
   await page.mouse.down();

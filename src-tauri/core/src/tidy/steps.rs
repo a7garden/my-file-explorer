@@ -1,4 +1,4 @@
-//! 화면이 짠 계획을 실제 경로로 바꾼다. 정리하는 폴더를 벗어나거나 그대로 두기로 한 폴더를 건드리면 듣지 않는다.
+//! 화면이 짠 계획을 실제 경로로 바꿈. 폴더를 벗어나거나 그대로 두기로 한 폴더를 건드리면 듣지 않음
 
 use super::{join, kept, kept_unread, names_in, Borders};
 use crate::{
@@ -14,11 +14,11 @@ use std::{
 /// 지금 자리와 새 자리
 pub type Route = (PathBuf, PathBuf);
 
-/// 확인을 마친 계획. 자리는 모두 정리하기 전의 폴더 이름으로 적혀 있고, 적힌 갈래의 차례대로 한다.
+/// 확인을 마친 계획. 자리는 모두 정리하기 전의 폴더 이름으로 적고, 적힌 갈래의 차례대로 함
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Steps {
     pub root: PathBuf,
-    /// 할 수 없는 것. 나머지는 하고, 이것만 까닭을 알린다
+    /// 할 수 없는 것. 나머지는 하고, 이것만 까닭을 알림
     pub refused: Vec<(PathBuf, AppError)>,
     /// 휴지통으로 보낼 것과, 똑같아서 남겨 두는 것
     pub copies: Vec<Route>,
@@ -34,7 +34,7 @@ impl Steps {
         Self::check_within(&Borders::now(), root, plan)
     }
 
-    /// 정리하면 안 되는 자리인지는 보지 않는다. 시험용 임시 폴더는 앱의 자료를 두는 곳 안에 생긴다.
+    /// 정리하면 안 되는 자리인지는 보지 않음. 시험용 임시 폴더는 앱의 자료를 두는 곳 안에 생김
     #[cfg(test)]
     pub fn check_anywhere(root: &Path, plan: &TidyPlan) -> Result<Self> {
         Self::check_within(&Borders::default(), root, plan)
@@ -79,7 +79,7 @@ impl Steps {
         Ok(steps)
     }
 
-    /// 벗어난 자리가 하나라도 있으면 아무것도 하지 않는다. 그사이에 없어졌거나 쓸 수 없는 이름이면 그것만 뺀다.
+    /// 벗어난 자리가 하나라도 있으면 아무것도 하지 않음. 없어졌거나 쓸 수 없는 이름이면 그것만 뺌
     fn take<T>(
         &mut self,
         root: &Path,
@@ -108,12 +108,12 @@ fn split(path: &str) -> (&str, &str) {
 struct Guard<'a> {
     borders: &'a Borders,
     root: &'a Path,
-    /// 안의 것을 옮겨도 된다고 확인한 폴더. 새로 만들 폴더도 들어 있다
+    /// 안의 것을 옮겨도 된다고 확인한 폴더. 새로 만들 폴더도 들어 있음
     open: HashSet<String>,
 }
 
 impl Guard<'_> {
-    /// 안의 것을 옮겨도 되는 폴더인지 바깥 폴더부터 차례로 본다.
+    /// 안의 것을 옮겨도 되는 폴더인지 바깥 폴더부터 차례로 봄
     fn folder(&mut self, path: &str) -> Result<PathBuf> {
         let dir = join(self.root, path);
         if path.is_empty() || self.open.contains(path) {
@@ -131,7 +131,7 @@ impl Guard<'_> {
         Ok(dir)
     }
 
-    /// 있는 파일이나 폴더. 이름은 다른 운영체제에서 지은 것일 수도 있으므로 경로를 벗어나는 것만 막는다.
+    /// 있는 파일이나 폴더. 다른 운영체제에서 지은 이름일 수 있어 경로를 벗어나는 것만 막음
     fn known(&mut self, path: &str) -> Result<PathBuf> {
         let (parent, name) = split(path);
         let escapes =
@@ -149,7 +149,7 @@ impl Guard<'_> {
         Ok(full)
     }
 
-    /// 새로 만들 폴더. 그사이에 생겼으면 그것을 쓴다.
+    /// 새로 만들 폴더. 그사이에 생겼으면 그것을 씀
     fn make(&mut self, path: &str) -> Result<PathBuf> {
         let dir = self.fresh(path)?;
         if paths::exists(&dir) {

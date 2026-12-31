@@ -34,13 +34,13 @@ interface Props {
   name: string;
   place: Partial<Place>;
   on: boolean;
-  /** 값만 보여 주는 시트인지. 그런 시트에서는 그 표가 따로 찾는다. */
+  /** 값만 보여 주는 시트인지. 그런 시트에서는 그 표가 따로 찾음 */
   skips: (sheet: number) => boolean;
-  /** 시트를 넘기는 단축키이면 넘기고 참을 돌려준다. */
+  /** 시트를 넘기는 단축키이면 넘기고 참을 돌려줌 */
   turn: (key: string) => boolean;
   onGo: (sheet: number) => void;
   onShown: (sheet: number) => void;
-  /** 그릴 수 없는 시트다. */
+  /** 그릴 수 없는 시트 */
   onRefused: (sheet: number, isLarge: boolean) => void;
 }
 
@@ -48,25 +48,25 @@ interface Props {
 interface Search {
   words: string[];
   tell: (hits: Hits) => void;
-  /** 시트마다 찾은 칸. 아직 찾지 않은 시트는 없다. */
+  /** 시트마다 찾은 칸. 아직 찾지 않은 시트는 없음 */
   hits: Map<number, Spot[]>;
   now: { sheet: number; at: number } | null;
 }
 
-/** 엔진이 그리는 시트. 고르기와 스크롤은 엔진이 하고, 키보드와 찾기, 복사는 여기서 한다. */
+/** 엔진이 그리는 시트. 고르기와 스크롤은 엔진이 하고, 키보드와 찾기, 복사는 여기서 함 */
 export function Cells({ book, tabs, sheet, name, place, on, skips, turn, onGo, onShown, onRefused }: Props) {
   const room = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const [viewer, setViewer] = useState<Omit<XlsxSheetViewer, 'load'> | null>(null);
   const [scale, setScale] = useState(place.scale ?? 1);
   const [chosen, setChosen] = useState<XlsxSelectionState | null>(null);
-  /** 다 그려져 보이고 있는 시트와 그 내용. 내용은 조금 늦게 올 수 있다. */
+  /** 다 그려져 보이고 있는 시트와 그 내용. 내용은 조금 늦게 올 수 있음 */
   const drawn = useRef<number | null>(null);
   const [model, setModel] = useState<Worksheet | null>(null);
 
   const latest = useRef({ onShown, onRefused });
   latest.current = { onShown, onRefused };
-  /** 지금 그려 달라고 한 시트. 늦게 온 답은 버린다. */
+  /** 지금 그려 달라고 한 시트. 늦게 온 답은 버림 */
   const asked = useRef<number | null>(null);
   const refuse = (error: unknown) => {
     if (asked.current === null) return;
@@ -96,7 +96,7 @@ export function Cells({ book, tabs, sheet, name, place, on, skips, turn, onGo, o
       onError: refuse,
       onPartFailure: (failure) => failure.kind === 'sheet' && latest.current.onRefused(failure.sheetIndex, false),
     });
-    // 엔진이 만든 자리 위, 고른 칸의 테두리 아래에 찾은 곳을 칠한다.
+    // 엔진이 만든 자리 위, 고른 칸의 테두리 아래에 찾은 곳을 칠함
     layer.current = canvas.parentElement!.appendChild(Object.assign(document.createElement('div'), { className: 'cells-found' }));
     setViewer(made);
     return () => {
@@ -108,10 +108,10 @@ export function Cells({ book, tabs, sheet, name, place, on, skips, turn, onGo, o
   const scroller = () => room.current!.querySelector<HTMLElement>('[data-xlsx-viewport-input]')!;
 
   // ── 시트 바꾸기
-  /** 다른 시트에 있는 찾은 칸. 시트가 바뀐 다음에 그 칸으로 간다. */
+  /** 다른 시트에 있는 찾은 칸. 시트가 바뀐 다음에 그 칸으로 감 */
   const target = useRef<Spot | null>(null);
   const change = async (next: number) => {
-    // 새 시트가 다 그려질 때까지 앞의 시트를 찍어 둔 그림이 남아 있다가 비쳐 사라진다.
+    // 새 시트가 다 그려질 때까지 앞의 시트를 찍어 둔 그림이 남아 있다가 비쳐 사라짐
     const canvas = room.current!.querySelector('canvas')!;
     const veil = drawn.current === null ? null : document.createElement('canvas');
     if (veil) {
@@ -151,7 +151,7 @@ export function Cells({ book, tabs, sheet, name, place, on, skips, turn, onGo, o
     if (sheet !== null) void change(sheet);
   }, [viewer, sheet]);
 
-  // 시트의 기본 글꼴이 이 컴퓨터에 없으면 한 번 알린다.
+  // 시트의 기본 글꼴이 이 컴퓨터에 없으면 한 번 알림
   const told = useRef<() => void>(undefined);
   useEffect(() => {
     const font = model?.defaultFontFamily;
@@ -179,7 +179,7 @@ export function Cells({ book, tabs, sheet, name, place, on, skips, turn, onGo, o
     return { row: area.top === activeCell.row ? area.bottom : area.top, col: area.left === activeCell.col ? area.right : area.left };
   };
 
-  /** 칸을 고른 다음에는 화살표로 칸을 옮긴다. Shift를 누르면 이어서 고른다. */
+  /** 칸을 고른 다음에는 화살표로 칸을 옮김. Shift를 누르면 이어서 고름 */
   const key = (pressed: string, event: KeyboardEvent): boolean => {
     if (turn(pressed)) return true;
     if (!chosen || !model) return false;
@@ -201,7 +201,7 @@ export function Cells({ book, tabs, sheet, name, place, on, skips, turn, onGo, o
     void viewer!.scrollToCell(nameOf(to), { align: 'nearest' });
     return true;
   };
-  /** 고른 것 위에서 누른 오른쪽 버튼은 고른 것을 그대로 두고 메뉴만 연다. */
+  /** 고른 것 위에서 누른 오른쪽 버튼은 고른 것을 그대로 두고 메뉴만 열기 */
   const press = (event: PointerEvent) => {
     if (event.button !== 2 || !model) return;
     const at = viewer!.getCellAt(event.clientX, event.clientY);
@@ -211,7 +211,7 @@ export function Cells({ book, tabs, sheet, name, place, on, skips, turn, onGo, o
   const [total, setTotal] = useState<Total | null>(null);
   useEffect(() => {
     if (cells < 2) return setTotal(null);
-    // 끌어서 고르는 동안 칸마다 새로 세지 않는다.
+    // 끌어서 고르는 동안 칸마다 새로 세지 않음
     const timer = setTimeout(() => setTotal(totalOf(chosen!, model!, textOf)), 60);
     return () => clearTimeout(timer);
   }, [chosen, model]);
@@ -260,7 +260,7 @@ export function Cells({ book, tabs, sheet, name, place, on, skips, turn, onGo, o
       mine.hits.set(at, spots);
       if (!spots.length) continue;
       if (!mine.now) {
-        // 보던 곳에서 가장 가까운 것부터 보여 준다.
+        // 보던 곳에서 가장 가까운 것부터 보여 줌
         const near = at === drawn.current && from ? spots.findIndex((spot) => (viewer!.getCellViewportRect(spot)?.y ?? -1) >= HEAD.height * viewer!.getScale() - 1) : 0;
         mine.now = { sheet: at, at: Math.max(0, near) };
         reveal(mine);
@@ -286,7 +286,7 @@ export function Cells({ book, tabs, sheet, name, place, on, skips, turn, onGo, o
     }
   };
 
-  /** 스크롤되는 칸이 시작하는 곳. 고정한 줄과 열, 줄 번호와 열 이름 아래로 들어간 칸은 보이지 않는다. */
+  /** 스크롤되는 칸이 시작하는 곳. 고정한 줄과 열 아래로 들어간 칸은 보이지 않음 */
   const edgeOf = () => {
     const zoom = viewer!.getScale();
     const { freezeRows = 0, freezeCols = 0 } = model ?? {};
@@ -296,7 +296,7 @@ export function Cells({ book, tabs, sheet, name, place, on, skips, turn, onGo, o
       y: last && freezeRows ? last.y + last.height : HEAD.height * zoom,
     };
   };
-  /** 보이는 칸 가운데 찾은 곳을 칠한다. 스크롤하고 확대할 때마다 다시 놓는다. */
+  /** 보이는 칸 가운데 찾은 곳을 칠함. 스크롤하고 확대할 때마다 다시 놓음 */
   const paintNow = () => {
     const mine = search.current;
     const at = drawn.current;
@@ -307,7 +307,7 @@ export function Cells({ book, tabs, sheet, name, place, on, skips, turn, onGo, o
     const edge = edgeOf();
     const now = mine!.now?.sheet === at ? spots[mine!.now.at] : null;
     const boxes: HTMLElement[] = [];
-    // 줄의 차례로 늘어서 있으므로, 보이는 줄이 시작하는 곳은 반씩 나누어 찾는다.
+    // 줄의 차례로 늘어서 있으므로, 보이는 줄이 시작하는 곳은 반씩 나누어 찾음
     let [low, high] = [0, spots.length];
     while (low < high) {
       const middle = (low + high) >> 1;
@@ -355,7 +355,7 @@ export function Cells({ book, tabs, sheet, name, place, on, skips, turn, onGo, o
       <div
         ref={room} className="cells" data-on={on || undefined} inert={!on} onPointerDownCapture={press}
         onKeyDownCapture={(event) => {
-          // 엔진도 같은 키를 쓴다. 막아 두면 앱이 정한 대로만 움직인다.
+          // 엔진도 같은 키를 씀. 막아 두면 앱이 정한 대로만 움직임
           if (/^(Arrow|Enter)/.test(event.key) || (event.ctrlKey && event.code === 'KeyC')) event.preventDefault();
         }}
       />

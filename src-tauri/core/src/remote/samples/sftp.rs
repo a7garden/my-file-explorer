@@ -23,7 +23,7 @@ struct Guest {
     knows_password: bool,
 }
 
-/// 켤 때마다 키를 새로 만들어서, 다른 서버로 보인다.
+/// 켤 때마다 키를 새로 만들어서, 다른 서버로 보임
 pub fn start(ways: Arc<Ways>) -> u16 {
     let mut config = Config::default();
     config.auth_rejection_time = Duration::from_millis(1);

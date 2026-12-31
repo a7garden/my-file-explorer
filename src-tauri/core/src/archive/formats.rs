@@ -1,6 +1,5 @@
-//! zip이 아닌 압축 파일. 7z, rar, tar, 그리고 국내에서 많이 쓴 alz와 egg.
-//!
-//! 읽는 일은 저마다의 라이브러리가 하고, 여기서는 목록과 푼 것을 zip과 같은 모양으로 옮긴다. tar는 `tar.rs`가 읽는다.
+//! zip이 아닌 압축 파일(7z, rar, tar, alz, egg)
+//! 읽기는 저마다의 라이브러리가 하고, 여기서는 목록과 푼 것을 zip과 같은 모양으로 옮김
 
 use super::{
     names::Charset,
@@ -19,7 +18,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-/// 압축 파일의 종류. 이름이 아니라 맨 앞에 적힌 글자로 가린다.
+/// 압축 파일의 종류. 이름이 아니라 맨 앞에 적힌 글자로 가림
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     SevenZ,
@@ -56,7 +55,7 @@ impl Listed {
 /// 읽지 못한 까닭
 #[derive(Debug, Clone)]
 pub enum Trouble {
-    /// 비밀번호가 없거나 맞지 않다
+    /// 비밀번호가 없거나 맞지 않음
     Password,
     Damaged,
     /// 압축 파일 탓이 아니거나, 까닭을 따로 알려야 하는 것
@@ -68,7 +67,7 @@ impl Trouble {
         Self::Failed(AppError::unsupported("이 앱이 아직 풀지 못하는 방식으로 압축한 파일입니다"))
     }
 
-    /// 디스크에서 읽지 못한 것과 내용이 잘못된 것을 나눈다.
+    /// 디스크에서 읽지 못한 것과 내용이 잘못된 것을 나눔
     pub fn io(error: &io::Error) -> Self {
         match error.raw_os_error() {
             Some(code) => Self::Failed(AppError::new(
@@ -84,7 +83,7 @@ impl Trouble {
         }
     }
 
-    /// `NotFound`로 알리면 고른 파일이 없다는 말이 된다.
+    /// `NotFound`로 알리면 고른 파일이 없다는 말이 됨
     pub fn missing() -> Self {
         Self::Failed(AppError::other("나눈 압축 파일 가운데 없는 것이 있습니다"))
     }
@@ -158,19 +157,19 @@ impl From<unegg::EggError> for Trouble {
     }
 }
 
-/// 사전이 큰 7z와 rar는 메모리를 몇 GB씩 쓴다. 자리가 없는데 시작하면 앱이 꺼지므로, 지금 쓸 수 있는 만큼만 허락한다.
+/// 사전이 큰 7z와 rar는 메모리를 몇 GB씩 씀. 모자라면 앱이 꺼지므로 쓸 수 있는 만큼만 허락
 pub fn memory() -> u64 {
     let fits = |size: &u64| usize::try_from(*size).is_ok_and(|size| Vec::<u8>::new().try_reserve_exact(size).is_ok());
     (28..=32).rev().map(|bits| 1 << bits).find(fits).unwrap_or(128 << 20)
 }
 
 impl Kind {
-    /// zip이거나 모르는 것이면 `None`이다.
+    /// zip이거나 모르는 것이면 `None`
     pub fn of(source: &mut Joined, name: &str) -> io::Result<Option<Self>> {
         let mut head = [0; 8];
         source.seek(SeekFrom::Start(0))?;
         let read = source.read(&mut head)?;
-        // tar의 맨 앞에는 첫 파일의 이름이 온다. ‘PKGBUILD’처럼 다른 압축 파일의 표시와 비슷한 것도 있다.
+        // tar는 맨 앞에 파일 이름이 와서, ‘PKGBUILD’처럼 다른 압축 파일로 보이기도 함
         if head.is_ascii() && tar::holds_tar(source, Press::Plain, name)? {
             return Ok(Some(Self::Tar(Press::Plain)));
         }
@@ -193,12 +192,12 @@ impl Kind {
         matches!(self, Self::Single(_) | Self::Tar(Press::Gz | Press::Bz2 | Press::Xz))
     }
 
-    /// 틀린 비밀번호로 풀어도 손상된 것처럼 보이는지. rar는 비밀번호가 틀린 것을 따로 알려 준다.
+    /// 틀린 비밀번호가 손상처럼 보이는 형식인지. rar는 따로 알려 줌
     pub fn hides_wrong_password(self) -> bool {
         self != Self::Rar
     }
 
-    /// 오래 걸리는 것은 `quit`가 참이면 그만둔다.
+    /// 오래 걸리는 것은 `quit`가 참이면 그만둠
     pub fn list(self, path: &Path, secret: Option<&Secret>, quit: &dyn Fn() -> bool) -> Result<Vec<Listed>, Trouble> {
         match self {
             Self::SevenZ => list_7z(path, secret),
@@ -210,7 +209,7 @@ impl Kind {
         }
     }
 
-    /// `wanted`를 앞에서부터 풀어 `pipe`로 보낸다. 하나하나 끝날 때마다 알리고, 더 풀 수 없게 되었을 때만 오류를 돌려준다.
+    /// `wanted`를 앞에서부터 풀어 `pipe`로 보냄. 더 풀 수 없을 때만 오류를 돌려줌
     pub fn run(
         self,
         path: &Path,
@@ -248,7 +247,7 @@ fn list_7z(path: &Path, secret: Option<&Secret>) -> Result<Vec<Listed>, Trouble>
     };
     let locked: Vec<_> = archive.blocks.iter().map(is_locked).collect();
     let listed = archive.files.iter().zip(&archive.stream_map.file_block_index).map(|(file, block)| {
-        // Linux에서 만든 것은 위쪽 16비트에 그곳의 권한과 종류를 적는다.
+        // Linux에서 만든 것은 위쪽 16비트에 그곳의 권한과 종류를 적음
         let marks = if file.has_windows_attributes { file.windows_attributes } else { 0 };
         let is_unix_link = marks & 0x8000 != 0 && marks >> 16 & 0o170_000 == 0o120_000;
         Listed {
@@ -264,7 +263,7 @@ fn list_7z(path: &Path, secret: Option<&Secret>) -> Result<Vec<Listed>, Trouble>
     Ok(listed.collect())
 }
 
-/// 100나노초로 센 시각. 라이브러리가 바꾸어 주는 것은 터무니없는 시각을 만나면 멈춘다.
+/// 100나노초로 센 시각. 라이브러리가 바꾸어 주는 것은 터무니없는 시각을 만나면 멈춤
 pub fn since_1601(ticks: u64) -> Option<SystemTime> {
     /// 1601년부터 1970년까지
     const TO_1970: u64 = 116_444_736_000_000_000;
@@ -286,7 +285,7 @@ fn run_7z(path: &Path, secret: Option<&Secret>, wanted: &BTreeSet<usize>, pipe: 
             let index = at;
             at += 1;
             let is_wanted = left.contains(&index);
-            // 앞의 것이 끝까지 맞게 풀렸는지는 다음 것으로 넘어올 때 확인된다. 그래서 끝났다고 알리는 것은 이 뒤에 한다.
+            // 앞의 것이 맞게 풀렸는지는 다음으로 넘어올 때 확인되므로, 끝났다는 알림은 이 뒤
             let mut tap = if is_wanted { pipe.tap(index, false) } else { pipe.drain() };
             loop {
                 let read = match data.read(&mut buffer) {
@@ -306,7 +305,7 @@ fn run_7z(path: &Path, secret: Option<&Secret>, wanted: &BTreeSet<usize>, pipe: 
         if pipe.is_over() {
             return Ok(());
         }
-        // 덩어리 하나가 망가져도 다른 덩어리는 풀 수 있다.
+        // 덩어리 하나가 망가져도 다른 덩어리는 풀 수 있음
         if let Err(error) = done {
             let trouble = Trouble::from(error);
             left.iter().for_each(|at| pipe.done(*at, Err(trouble.clone())));
@@ -317,9 +316,9 @@ fn run_7z(path: &Path, secret: Option<&Secret>, wanted: &BTreeSet<usize>, pipe: 
 
 // ── rar ───────────────────────────────────────────────────────
 
-/// 나눈 것이면 옆에 있는 나머지까지, 첫 번째 파일부터 차례대로 연다.
+/// 나눈 것이면 옆의 나머지까지 첫 번째부터 차례대로 열기
 fn open_rar(path: &Path, secret: Option<&Secret>) -> Result<Vec<rars::Archive>, Trouble> {
-    // 뒤가 잘렸어도 그 앞의 것은 풀 수 있다.
+    // 뒤가 잘렸어도 그 앞의 것은 풀 수 있음
     let go_on = |_: &rars::ArchiveMember, _: &rars::Error| Ok(rars::ExtractionErrorAction::Continue);
     let options = rars::ArchiveReadOptions::with_optional_password(secret.map(|secret| secret.reveal().as_bytes()))
         .with_member_error_handler(&go_on);
@@ -330,7 +329,7 @@ fn open_rar(path: &Path, secret: Option<&Secret>) -> Result<Vec<rars::Archive>, 
     }
     let set = rars::volume_name::find_set(path);
     let volumes = set.iter().map(|path| open(path)).collect::<Result<Vec<_>, _>>()?;
-    // 옆에 있는 것만 찾아 주므로, 가운데 빠진 것이 없는지는 차례를 보고 안다.
+    // 옆에 있는 것만 찾아 주므로, 빠진 것이 없는지는 번호를 보고 판단
     let numbers: Vec<_> = set.iter().map(|path| rars::volume_name::parse(path).and_then(|name| name.index)).collect();
     let has_gap = numbers.windows(2).any(|pair| matches!(pair, [Some(a), Some(b)] if a + 1 != *b));
     let is_whole = !has_gap
@@ -351,7 +350,7 @@ fn members_of(volumes: &[rars::Archive]) -> Result<Vec<rars::ArchiveMember>, Tro
     Ok(members.finish()?)
 }
 
-/// rar 4까지는 Linux의 링크를 권한에만 적어 둔다.
+/// rar 4까지는 Linux의 링크를 권한에만 적어 둠
 fn is_rar_link(member: &rars::ArchiveMember) -> bool {
     member.meta.attr_source() == rars::AttrSource::Unix && member.meta.file_attr & 0o170_000 == 0o120_000
 }
@@ -373,7 +372,7 @@ fn list_rar(path: &Path, secret: Option<&Secret>) -> Result<Vec<Listed>, Trouble
             }
             _ => None,
         };
-        // 4와 5는 같은 압축 파일에 든 다른 파일과 내용이 같다는 표시다.
+        // 4와 5는 같은 압축 파일에 든 다른 파일과 내용이 같다는 표시
         let is_same = matches!(link, Some(4 | 5));
         Listed {
             name: charset.read(&meta.name, member.name_is_unicode()),
@@ -422,14 +421,14 @@ fn run_rar(path: &Path, secret: Option<&Secret>, wanted: &BTreeSet<usize>, pipe:
         };
         return is_done(archive.extract_with_control_and_errors(options, decide, failed).map(|_| ()));
     }
-    // 나눈 것은 고른 것만 건너뛰며 풀 수 없어, 나머지는 풀어서 버린다. 링크는 차례에서 빠진다.
+    // 나눈 것은 고른 것만 건너뛰며 풀 수 없어, 나머지는 풀어서 버림. 링크는 차례에서 빠짐
     let members = members_of(&volumes)?;
     let turn = Mutex::new(Turn::new(&members));
     let open = |meta: &rars::ExtractedEntryMeta| -> rars::Result<Box<dyn Write>> {
         let at = turn.lock().open(&meta.name);
         Ok(Box::new(if wanted.contains(&at) { pipe.tap(at, true) } else { pipe.drain() }))
     };
-    // 하나가 망가져도 나머지는 풀 수 있다.
+    // 하나가 망가져도 나머지는 풀 수 있음
     let failed = |member: &rars::ArchiveMember, error: &rars::Error| {
         let at = turn.lock().fail(&member.meta.name);
         if pipe.is_over() {
@@ -441,7 +440,7 @@ fn run_rar(path: &Path, secret: Option<&Secret>, wanted: &BTreeSet<usize>, pipe:
     is_done(rars::extract_volumes_to_with_options(&volumes, options.with_member_error_handler(&failed), open))
 }
 
-/// 나눈 rar에서 지금 몇 번째 것을 푸는지. 라이브러리는 이름만 알려 준다.
+/// 나눈 rar에서 지금 몇 번째 것을 푸는지. 라이브러리는 이름만 알려 줌
 struct Turn<'a> {
     /// 풀 차례대로 적은 번호와 이름
     order: Vec<(usize, &'a [u8])>,
@@ -457,7 +456,7 @@ impl<'a> Turn<'a> {
         Self { order, next: 0, now: None }
     }
 
-    /// 다음에 풀 것. 열지도 못하고 지나간 것이 있으면 건너뛰어, 이름이 같은 데로 간다.
+    /// 다음에 풀 것. 열지도 못하고 지나간 것이 있으면 건너뛰어, 이름이 같은 데로 감
     fn open(&mut self, name: &[u8]) -> usize {
         let left = &self.order[self.next.min(self.order.len())..];
         let skipped = left.iter().position(|(_, one)| *one == name).unwrap_or(0);
@@ -466,7 +465,7 @@ impl<'a> Turn<'a> {
         self.now.map_or(usize::MAX, |(at, _)| at)
     }
 
-    /// 풀지 못한 것. 열다가 만 것이 아니면 열지도 못한 다음 것이다.
+    /// 풀지 못한 것. 열다가 만 것이 아니면 열지도 못한 다음 것
     fn fail(&mut self, name: &[u8]) -> usize {
         match self.now.take() {
             Some((at, one)) if one == name => at,
@@ -487,7 +486,7 @@ fn list_alz(path: &Path) -> Result<Vec<Listed>, Trouble> {
         modified: entry.modified_time(),
         ..Listed::default()
     });
-    // `자료.a00`부터의 나머지가 옆에 없는 것인지, 받다가 끊긴 것인지는 적혀 있지 않다.
+    // `자료.a00`부터의 나머지가 옆에 없는 것인지, 받다가 끊긴 것인지는 적혀 있지 않음
     let rest = || Listed::rest("여기부터 잘렸거나, 나눈 압축 파일 가운데 없는 것이 있습니다");
     Ok(listed.chain(archive.is_truncated().then(rest)).collect())
 }
@@ -530,7 +529,7 @@ fn run_egg(path: &Path, secret: Option<&Secret>, wanted: &BTreeSet<usize>, pipe:
         }
         return Ok(());
     }
-    // 이어 붙여 누른 것은 처음부터 끝까지 한 번에 푼다. 폴더는 차례에서 빠진다.
+    // 이어 붙여 누른 것은 처음부터 끝까지 한 번에 풀림. 폴더는 차례에서 빠짐
     let files: Vec<_> = (0..archive.len()).filter(|at| !archive.entries()[*at].is_directory()).collect();
     let mut order = files.into_iter();
     let before = Cell::new(None);

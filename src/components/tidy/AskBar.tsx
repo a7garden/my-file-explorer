@@ -1,4 +1,7 @@
-/** 말로 고치는 칸. 치는 동안 알아들은 뜻을 보여 주고, Enter를 누르면 그대로 한다. 인터넷도 다른 프로그램도 쓰지 않는다. */
+/**
+ * 말로 고치는 칸. 치는 동안 알아들은 뜻을 보여 주고, Enter를 누르면 그대로 함
+ * 인터넷도 다른 프로그램도 쓰지 않음
+ */
 
 import { CornerDownLeft, Redo2, Undo2, WandSparkles, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
@@ -17,7 +20,7 @@ import { Fold } from '../Fold';
 import { IconButton } from '../parts';
 import { useOutside } from '../useOutside';
 
-/** 부탁이 닿는 것의 수. 하나도 없으면 하기 전에 알려 준다. */
+/** 부탁이 닿는 것의 수. 하나도 없으면 하기 전에 알려 줌 */
 function reachOf(ask: Ask, { plan }: Sheet): string {
   const files = plan.items.filter(({ left }) => !left);
   const say = (found: number) => (found ? `파일 ${count(found)}개` : '맞는 파일이 없습니다');
@@ -29,7 +32,7 @@ function reachOf(ask: Ask, { plan }: Sheet): string {
   }
 }
 
-/** 부탁한 것 하나. 누르면 거둔다. */
+/** 부탁한 것 하나. 누르면 거둠 */
 const Chip = ({ says, onDrop }: { says: string; onDrop: () => void }) => (
   <button type="button" aria-label={`${quoted(says, object)} 거두기`} data-tip={says} onClick={onDrop}><span className="cut">{says}</span><X size={14} strokeWidth={1.5} /></button>
 );

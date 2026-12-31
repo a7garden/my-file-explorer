@@ -10,7 +10,7 @@ interface Props extends Pick<ViewerProps, 'on' | 'onReady'> {
   parts: WordsPart[];
 }
 
-/** 모양을 그릴 수 없는 워드와 PPT 문서. 글만 꺼내 보여 준다. */
+/** 모양을 그릴 수 없는 워드와 PPT 문서. 글만 꺼내 보여 줌 */
 export function Words({ path, parts, on, onReady }: Props) {
   const [place] = useState(() => placeIn<{ at: number }>(path));
   const { box, page, zoom, onScroll } = useReading(on, true, place);

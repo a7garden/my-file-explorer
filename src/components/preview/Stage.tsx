@@ -16,11 +16,11 @@ import { troubleOf, UNSUPPORTED, type Trouble, type ViewerProps } from './viewer
 
 type Shown = Exclude<ViewerKind, 'none'>;
 
-/** 크고 드물게 쓰는 것은 처음 볼 때 읽어 온다. */
+/** 크고 드물게 쓰는 것은 처음 볼 때 읽어 옴 */
 const LATER: Record<Exclude<Shown, 'picture'>, () => Promise<{ default: ComponentType<ViewerProps> }>> = {
   video: () => import('./Media'),
   audio: () => import('./Media'),
-  text: () => import('./TextFile'),
+  text: () => import('./Source').then(({ Source }) => ({ default: Source })),
   markdown: () => import('./Markdown'),
   table: () => import('./Table'),
   pdf: () => import('./Paged'),
@@ -39,7 +39,7 @@ const fetchViewer = async (kind: Shown) => {
 interface Take {
   id: number;
   path: string;
-  /** 어느 쪽에서 들어올지. 같은 파일을 새로 읽은 것이면 제자리에서 바뀐다. */
+  /** 어느 쪽에서 들어올지. 같은 파일을 새로 읽은 것이면 제자리에서 바뀜 */
   motion?: 'forward' | 'back';
   entry: Entry | null;
   trouble: Trouble | null;
@@ -48,14 +48,14 @@ interface Take {
   ready: boolean;
 }
 
-/** 앞의 것이 보이는 채로 다음 것을 기다리는 시간. 이 안에 열리면 빈 화면을 거치지 않는다. */
+/** 앞의 것이 보이는 채로 다음 것을 기다리는 시간. 이 안에 열리면 빈 화면을 거치지 않음 */
 const PATIENCE = 150;
-/** 저장하는 동안에는 파일이 잠깐 없거나 잠겨 있을 수 있다. */
+/** 저장하는 동안에는 파일이 잠깐 없거나 잠겨 있을 수 있음 */
 const SAVING = [100, 200, 300, 500];
 
 /**
- * 파일의 내용이 나오는 자리. 앞의 것은 다음 것이 준비될 때까지 남아 있다가 한 번에 바뀐다.
- * `seen`은 파일이 바뀌면 달라지는 값이다.
+ * 파일의 내용이 나오는 자리. 앞의 것은 다음 것이 준비될 때까지 남아 있다가 한 번에 바뀜
+ * `seen`은 파일이 바뀌면 달라지는 값
  */
 export function Stage({ path, seen }: { path: string; seen: string }) {
   const [takes, setTakes] = useState<Take[]>([]);
@@ -74,7 +74,7 @@ export function Stage({ path, seen }: { path: string; seen: string }) {
   const open = async (id: number, again: boolean) => {
     for (let tries = 0; ; tries++) {
       try {
-        // 서버의 파일은 통째로 받아야 보이므로, 받기 전에 크기부터 본다. 로그인이 필요하면 받으면서 묻는다.
+        // 서버의 파일은 통째로 받아야 보이므로 크기부터 봄. 로그인이 필요하면 받으면서 물음
         const ahead = onServer(path) && wanted.current !== path ? await host.entry(path).catch(() => null) : null;
         if (now.current.id !== id) return;
         if (ahead && viewerOf(ahead.name) === 'none') return change(id, { entry: ahead, trouble: UNSUPPORTED });
@@ -113,7 +113,7 @@ export function Stage({ path, seen }: { path: string; seen: string }) {
     const quick = performance.now() - state.at < 200;
     state.at = performance.now();
     state.path = path;
-    // 넘기기를 누르고 있으면 멈춘 다음에 연다.
+    // 넘기기를 누르고 있으면 멈춘 다음에 열기
     const timer = setTimeout(() => begin(false), quick ? 120 : 0);
     if (!state.hiding) {
       state.hiding = window.setTimeout(() => {
@@ -128,7 +128,7 @@ export function Stage({ path, seen }: { path: string; seen: string }) {
   }, [path]);
   useEffect(() => () => clearTimeout(now.current.hiding), []);
 
-  // 고쳐서 저장했거나 새로 고침을 눌렀으면 보던 것을 둔 채로 새로 읽는다.
+  // 고쳐서 저장했거나 새로 고침을 눌렀으면 보던 것을 둔 채로 새로 읽음
   const before = useRef({ path, seen, reloads });
   useEffect(() => {
     const old = before.current;
@@ -136,7 +136,7 @@ export function Stage({ path, seen }: { path: string; seen: string }) {
     if (old.path !== path) return;
     if (old.reloads !== reloads || (old.seen && old.seen !== now.seen)) return begin(true);
     if (seen || !now.seen || now.seen === 'gone') return;
-    // 목록에서 빠졌다. 저장하느라 잠깐 없는 것일 수도 있어, 조금 기다려 보고 정말 없으면 그렇게 알린다.
+    // 목록에서 빠졌음. 저장하느라 잠깐 없는 것일 수 있어 조금 기다렸다가 알림
     const timer = setTimeout(() => {
       now.seen = 'gone';
       begin(true);
@@ -155,7 +155,7 @@ export function Stage({ path, seen }: { path: string; seen: string }) {
           key={take.id} take={take} on={i === 0}
           onReady={() => change(take.id, { ready: true })}
           onTrouble={(error) => {
-            // 읽는 동안 파일이 바뀌었으면 잠깐 뒤에 처음부터 다시 읽는다.
+            // 읽는 동안 파일이 바뀌었으면 잠깐 뒤에 처음부터 다시 읽음
             if (toAppError(error).code === 'changed') setTimeout(() => now.current.id === take.id && begin(true), 300);
             else change(take.id, { trouble: troubleOf(error) });
           }}
@@ -205,7 +205,7 @@ const TakeView = memo(
   (before, after) => before.take === after.take && before.on === after.on,
 );
 
-/** 금방 열리면 아무것도 보이지 않는다. 0.15초에 회색 줄, 1초에 그만두는 버튼, 10초에 더 기다릴지 묻는 말이 나온다. */
+/** 금방 열리면 보이지 않음. 0.15초에 회색 줄, 1초에 그만두는 버튼, 10초에 더 기다릴지 물음 */
 function Opening() {
   const [rounds, setRounds] = useState(0);
   const [long, setLong] = useState(false);
@@ -254,7 +254,7 @@ function Failed({ path, entry, trouble, onRetry }: { path: string; entry: Entry 
   );
 }
 
-/** 큰 파일은 스스로 읽지 않는다. */
+/** 큰 파일은 스스로 읽지 않음 */
 function Ask({ entry, onLoad }: { entry: Entry; onLoad: () => void }) {
   const connection = connectionOf(core(), entry.path);
   return (

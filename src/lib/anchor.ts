@@ -1,10 +1,10 @@
-/** 목록이 바뀐 다음에도 보던 것이 화면의 그 자리에 오게 하는 스크롤. 화면과 상관없는 계산만 한다. */
+/** 목록이 바뀐 다음에도 보던 것이 그 자리에 오게 하는 스크롤. 화면과 상관없는 계산만 */
 
 import type { Entry } from '../bindings/core';
 import { stripOf, stripSize, type Layout } from './layout';
 import { parentOf } from './paths';
 
-/** 목록의 지금 모습. 자리는 모두 스크롤하는 방향으로 잰다. */
+/** 목록의 지금 모습. 자리는 모두 스크롤하는 방향으로 잼 */
 export interface Sight {
   layout: Layout;
   entries: Entry[];
@@ -21,19 +21,19 @@ export interface Sight {
   end: number;
   /** 스크롤이 갈 수 있는 끝 */
   most: number;
-  /** 이 항목이 가려지지 않는 맨 위. 트리에서는 위에 붙어 있는 줄들의 바로 아래다. */
+  /** 이 항목이 가려지지 않는 맨 위. 트리에서는 위에 붙어 있는 줄들의 바로 아래 */
   roofOf: (index: number) => number;
   /** 제자리는 지나갔지만 위에 붙어 있어서 보이는지 */
   isPinned: (index: number, scrolled: number) => boolean;
 }
 
-/** 붙잡아 둔 것. `at`은 보이는 곳의 처음을 0, 끝을 1로 볼 때 그 줄의 가운데가 있던 자리다. */
+/** 붙잡아 둔 것. `at`은 보이는 곳의 처음을 0, 끝을 1로 볼 때 그 줄의 가운데가 있던 자리 */
 export interface Hold {
   path: string;
   at: number;
 }
 
-/** 반 넘게 보이는 것이면 그 자리를 붙잡는다. */
+/** 반 넘게 보이는 것이면 그 자리를 붙잡음 */
 export function holdOf(sight: Sight, path: string | null | undefined, scrolled: number): Hold | null {
   const index = path == null ? undefined : sight.indexOf.get(path);
   if (index === undefined) return null;
@@ -61,7 +61,7 @@ export function firstSeen({ layout, lead, roofOf }: Sight, scrolled: number): nu
   return null;
 }
 
-/** 붙잡아 둔 것이 그 자리에 오는 스크롤. 다른 보기에서는 나오지 않는 것이면 그것이 든 폴더를 찾는다. */
+/** 붙잡아 둔 것이 그 자리에 오는 스크롤. 다른 보기에서 나오지 않는 것이면 그것이 든 폴더를 찾음 */
 export function scrollFor(sight: Sight, { path, at }: Hold): number | null {
   const { layout, indexOf, lead, end } = sight;
   let shown: string | null = path;
@@ -72,12 +72,12 @@ export function scrollFor(sight: Sight, { path, at }: Hold): number | null {
   const size = stripSize(layout, strip);
   const wanted = lead + at * (end - lead) - size / 2;
   const start = Math.max(Math.min(wanted, end - size), sight.roofOf(index));
-  // 묶음의 첫 줄이 맨 위에 오면 제목까지 보이게 한다.
+  // 묶음의 첫 줄이 맨 위에 오면 제목까지 보이게 함
   const title = start === lead && strip > 0 && !layout.strips[strip - 1]!.count ? stripSize(layout, strip - 1) : 0;
   return Math.min(Math.max(lead + layout.starts[strip]! - title - start, 0), sight.most);
 }
 
-/** 파일이 늘고 줄었을 때, 맨 위에 보이던 것이 밀린 만큼. 그것이 없어졌으면 그 위에 있던 것으로 잰다. */
+/** 파일이 늘고 줄었을 때 맨 위의 것이 밀린 만큼. 그것이 없어졌으면 그 위에 있던 것으로 잼 */
 export function driftOf(before: Sight, now: Sight, scrolled: number): number {
   const first = firstSeen(before, scrolled);
   if (first === null) return 0;

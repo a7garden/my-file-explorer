@@ -1,4 +1,4 @@
-/** 디스크 정리. 비울 수 있는 크기를 맨 위에 크게 보이고, 그 아래에 무엇을 왜 지워도 되는지 갈래마다 한 줄씩 놓는다. */
+/** 디스크 정리. 비울 수 있는 크기를 맨 위에 크게, 그 아래에 갈래마다 한 줄씩 */
 
 import {
   AppWindow, Archive, Bug, ChevronRight, Copy, Download, ExternalLink, FileClock, FolderClock, Globe, Hammer, HardDriveDownload, MessageCircle, Trash2,
@@ -23,7 +23,7 @@ import { core, shortPlace, useCore } from '../state/core';
 import { useSlotWidth } from '../state/panel';
 import { grow, useScale } from '../state/scale';
 import { registerList } from '../state/shown';
-import { focusPane, rememberScroll, scrollOf, setSelection, useTabs, type Pane } from '../state/tabs';
+import { focusPane, rememberScroll, scrollOf, selectRow, setSelection, useTabs, type Pane } from '../state/tabs';
 import { report } from '../state/ui';
 import { useDockRoom } from './Dock';
 import { Button, CheckBox, FileIcon, Name } from './parts';
@@ -61,7 +61,7 @@ export function Clean({ pane, root }: { pane: Pane; root: string }) {
 
 // ── 비울 크기 ─────────────────────────────────────────────────
 
-/** 디스크 하나를 한 줄로. 이미 쓰는 자리 가운데 얼마가 비는지 보인다. */
+/** 디스크 하나를 한 줄로. 이미 쓰는 자리 가운데 얼마가 비는지 보임 */
 function Overview({ cleaning: { root, groups, searching, seen } }: { cleaning: Cleaning }) {
   const disk = useCore((state) => state.disks.find((one) => samePath(one.path, root)));
   const busy = useCore(isCleaning);
@@ -119,10 +119,10 @@ type Line =
 
 const SECTION_KEYS = Object.keys(SECTIONS) as SectionKey[];
 const idOf = ({ id }: CleanItem) => id;
-/** 마우스와 키보드를 이만큼 쓰지 않아야 줄을 치운다. 마우스가 목록 위에 있으면 누르려던 참일 수 있어 더 기다린다. */
+/** 마우스와 키보드를 이만큼 쓰지 않아야 줄을 치움. 목록 위에 있으면 누르려던 참일 수 있어 더 기다림 */
 const [CALM, CALM_ON_ROWS] = [700, 2500];
 
-/** 다 찾은 자리. 그때부터는 없는 갈래를 줄로 두지 않는다. */
+/** 다 찾은 자리. 그때부터는 없는 갈래를 줄로 두지 않음 */
 function useTidied(searching: readonly CleanKind[], isCalm: () => boolean): Record<SectionKey, boolean> {
   const over = (key: SectionKey) => !SECTIONS[key].kinds.some((kind) => searching.includes(kind));
   const [tidied, setTidied] = useState(() => ({ junk: over('junk'), own: over('own') }));
@@ -133,15 +133,15 @@ function useTidied(searching: readonly CleanKind[], isCalm: () => boolean): Reco
     const timer = setInterval(() => isCalm() && setTidied((before) => ({ ...before, ...Object.fromEntries(waiting.split(',').map((key) => [key, true])) })), CALM / 2);
     return () => clearInterval(timer);
   }, [waiting]);
-  // 처음부터 다시 찾기 시작했으면 갈래를 모두 되돌려 놓는다.
+  // 처음부터 다시 찾기 시작했으면 갈래를 모두 되돌려 놓음
   if (tidied.junk !== now.junk || tidied.own !== now.own) setTidied(now);
   return now;
 }
 
 const BOTTOM = 16;
-/** 이보다 좁으면 까닭을 이름의 아랫줄에 적는다. */
+/** 이보다 좁으면 까닭을 이름의 아랫줄에 적음 */
 const NARROW = 680;
-/** 이름 칸의 가장 좁은 너비와 넓은 너비. 갈래의 제목은 가장 좁아도 다 보인다. */
+/** 이름 칸의 가장 좁은 너비와 넓은 너비. 갈래의 제목은 가장 좁아도 다 보임 */
 const NAMES = [240, 400] as const;
 
 function Findings({ pane, cleaning }: { pane: Pane; cleaning: Cleaning }) {
@@ -149,7 +149,7 @@ function Findings({ pane, cleaning }: { pane: Pane; cleaning: Cleaning }) {
   const [scroller, rows] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
   const { width, height } = useRoom(scroller, true);
   const scale = useScale((state) => state.value);
-  // 오른쪽 패널이 나오고 들어갈 때 줄의 높이까지 바뀌지 않게, 패널이 없을 때의 너비로 정한다.
+  // 오른쪽 패널이 나오고 들어갈 때 줄의 높이까지 바뀌지 않게, 패널이 없을 때의 너비로 정함
   const stacked = width + useSlotWidth() < NARROW * scale;
   const onWindows = useCore((state) => state.onWindows);
   const below = Math.max(useDockRoom(), BOTTOM);
@@ -164,14 +164,14 @@ function Findings({ pane, cleaning }: { pane: Pane; cleaning: Cleaning }) {
   );
   const sorted = useMemo(() => sections.flatMap(({ blocks }) => blocks.flatMap(({ group, open: wide }) => (wide ? group.items : []))), [sections]);
   const { entries: items, moved } = useSteady(sorted, true, searching.length > 0, query, idOf);
-  /** 쓰는 동안에는 줄을 옮기지 않는다. 누르자마자 옮기면 두 번 누를 때 다른 것이 열린다. */
+  /** 쓰는 동안에는 줄을 옮기지 않음. 누르자마자 옮기면 두 번 누를 때 다른 것이 열림 */
   const using = () => {
     moved();
     lastUse.current = performance.now();
   };
   const name = useNameWidth(items, titleOf, () => 0, scale, NAMES);
 
-  /** 줄과, 줄마다 시작하는 자리. `heads`는 갈래의 제목이 몇 번째 줄부터 몇 번째 앞까지 위에 붙어 있을지 */
+  /** 줄과 줄마다 시작하는 자리. `heads`는 갈래의 제목이 몇 번째 줄부터 몇 번째 앞까지 위에 붙는지 */
   const { lines, starts, heads, entries, lineOf, rowOf, strips } = useMemo(() => {
     const [title, line] = [grow(24, 20, scale), stacked ? grow(8, 36, scale) : grow(12, 20, scale)];
     const [lines, starts] = [[] as Line[], [0]];
@@ -219,7 +219,7 @@ function Findings({ pane, cleaning }: { pane: Pane; cleaning: Cleaning }) {
 
   const jumped = useRef(0);
   const layout = { mode: 'clean', sideways: false, row: grow(12, 20, scale), strips, starts };
-  // 다 찾은 다음에 줄이 줄면 지웠거나 없어진 것이다. 그때도 접을 때처럼 아래의 것이 올라온다.
+  // 다 찾은 다음에 줄이 줄면 지웠거나 없어진 것. 그때도 접을 때처럼 아래의 것이 올라옴
   const inside = ({ group, open: wide }: Block) => (wide ? `+${searching.length ? '' : group.items.length}` : '');
   const shown = sections.flatMap(({ blocks }) => blocks.map((block) => `${block.group.kind}${inside(block)}`)).join(' ');
   useCurtain(rows, scroller, 0, { layout, entries: findings, open: shown, shape: `${query}|${scale}|${stacked}` }, jumped);
@@ -253,11 +253,11 @@ function Findings({ pane, cleaning }: { pane: Pane; cleaning: Cleaning }) {
         const { lineOf, starts, long, lines, roofOf } = now();
         const [view, at] = [scroller.current!, lineOf[index]];
         if (at === undefined) return;
-        // 묶음의 첫 줄이면 제목까지 함께 보인다.
+        // 묶음의 첫 줄이면 제목까지 함께 보임
         const top = lines[at - 1]?.type === 'title' ? starts[at - 1]! : starts[at]! - roofOf(at);
         view.scrollTop = top < view.scrollTop ? top : scrollToSee({ ...long, room: view.clientHeight }, at, view.scrollTop, BOTTOM);
       },
-      // 위에 붙어 있는 제목을 눌러 접으면, 그 제목이 있던 자리로 먼저 돌아간다.
+      // 위에 붙어 있는 제목을 눌러 접으면, 그 제목이 있던 자리로 먼저 돌아감
       comeBack: ([key]) => {
         const { entries, lineOf, starts, look } = now();
         const home = starts[lineOf[entries.findIndex(({ path }) => path === key)]!];
@@ -291,19 +291,6 @@ function Findings({ pane, cleaning }: { pane: Pane; cleaning: Cleaning }) {
     const index = Number(target.closest('[data-i]')?.getAttribute('data-i') ?? -1);
     return { entry: entries[index], index, onCheck: target.closest('[data-check]') !== null };
   };
-  const choose = (index: number, { ctrlKey, shiftKey }: { ctrlKey: boolean; shiftKey: boolean }) => {
-    const { path } = entries[index]!;
-    const { selected, anchor } = live();
-    if (shiftKey) {
-      const from = Math.max(entries.findIndex((entry) => entry.path === anchor), 0);
-      const range = entries.slice(Math.min(from, index), Math.max(from, index) + 1).map((entry) => entry.path);
-      setSelection(pane.id, ctrlKey ? [...selected, ...range] : range, path, anchor ?? entries[0]!.path);
-    } else if (ctrlKey) {
-      const next = new Set(selected);
-      if (!next.delete(path)) next.add(path);
-      setSelection(pane.id, next, path);
-    } else setSelection(pane.id, [path], path);
-  };
   const down = (event: PointerEvent) => {
     if ((event.target as Element).closest('button')) return;
     focusPane(pane.id);
@@ -312,11 +299,11 @@ function Findings({ pane, cleaning }: { pane: Pane; cleaning: Cleaning }) {
     again.current = false;
     if (!entry) return void (event.ctrlKey || event.shiftKey || setSelection(pane.id, []));
     const isSelected = live().selected.has(entry.path);
-    if (event.button === 2) return void (isSelected || choose(index, { ctrlKey: false, shiftKey: false }));
+    if (event.button === 2) return void (isSelected || setSelection(pane.id, [entry.path], entry.path));
     if (event.button !== 0 || onCheck) return;
-    // 갈래는 누르면 펼쳐진다. 골라 둔 것은 그대로 두고 키보드만 옮긴다.
+    // 갈래는 누르면 펼쳐짐. 골라 둔 것은 그대로 두고 키보드만 옮김
     if (entry.path in KIND_AT && !event.ctrlKey && !event.shiftKey) return setSelection(pane.id, live().selected, entry.path);
-    if (!isSelected || event.shiftKey || event.ctrlKey) choose(index, event);
+    if (!isSelected || event.shiftKey || event.ctrlKey) selectRow(pane.id, entries, index, event);
     else again.current = true;
     if (isMark(entry.path)) return;
     watchDrag(event, () => {
@@ -333,10 +320,10 @@ function Findings({ pane, cleaning }: { pane: Pane; cleaning: Cleaning }) {
     if (!entry || wasDrag()) return;
     const now = live();
     const kind = KIND_AT[entry.path];
-    // 고른 줄 가운데 하나의 확인란을 누르면 고른 줄을 모두 바꾼다.
+    // 고른 줄 가운데 하나의 확인란을 누르면 고른 줄을 모두 바꿈
     if (onCheck) return void (now.selected.size > 1 && now.selected.has(entry.path) ? turnRows(now, now.selected) : kind ? turnKind(now, kind) : turnRows(now, [entry.path]));
     if (kind && !event.ctrlKey && !event.shiftKey) openKind(now, kind);
-    else if (again.current) choose(index, event);
+    else if (again.current) selectRow(pane.id, entries, index, event);
   };
   const nothing = filters && !entries.length;
 
@@ -351,7 +338,11 @@ function Findings({ pane, cleaning }: { pane: Pane; cleaning: Cleaning }) {
     const entry = entries[index]!;
     const common = { id: nameRow(entry.path), index, selected: pane.selected.has(entry.path), cursor: pane.cursor === entry.path };
     return one.type === 'head'
-      ? <div key={entry.path} {...props} role="none" data-pin={one.block.open ? '' : undefined}><Head {...common} group={one.block.group} open={one.block.open} searching={searching.includes(one.block.group.kind)} /></div>
+      ? (
+        <div key={entry.path} {...props} role="none" data-pin={one.block.open ? '' : undefined}>
+          <Head {...common} group={one.block.group} open={one.block.open} searching={searching.includes(one.block.group.kind)} />
+        </div>
+      )
       : <div key={entry.path} {...props} role="none"><Item {...common} item={one.item} picked={one.group.picked.has(one.item.id)} /></div>;
   };
   const drawn: ReactNode[] = [];

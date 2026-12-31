@@ -40,18 +40,18 @@ async function start() {
     return root.render(<Ghost />);
   }
   window.addEventListener('pointerdown', forgetDrag, true);
-  // 글자나 그림을 끄는 웹뷰의 기능이 끼어들면 우리 끌기가 끊긴다.
+  // 글자나 그림을 끄는 웹뷰의 기능이 끼어들면 우리 끌기가 끊김
   window.addEventListener('dragstart', (event) => event.preventDefault(), true);
-  // 골라 둔 글을 누르면 웹뷰는 그 글을 끌어 옮기려고 기다린다. 옮길 곳이 없으니 놓아 주어, 끄는 대로 새로 고르게 한다.
+  // 골라 둔 글을 누르면 웹뷰는 끌어 옮기려고 기다림. 놓아 주어 끄는 대로 새로 고르게 함
   window.addEventListener('pointerdown', ({ button, shiftKey, target }) => {
     const selection = getSelection();
     if (button || shiftKey || selection?.type !== 'Range' || !(target instanceof HTMLElement) || target.isContentEditable) return;
     if (selection.containsNode(target, true)) selection.removeAllRanges();
   }, true);
   window.addEventListener('contextmenu', (event) => {
-    // 웹뷰의 기본 메뉴는 쓰지 않는다. 입력칸에서는 붙여넣기 메뉴가 필요해 남겨 둔다.
+    // 웹뷰의 기본 메뉴는 쓰지 않음. 입력칸에서는 붙여넣기 메뉴가 필요해 남겨 둠
     if (!(event.target instanceof HTMLElement && event.target.closest('input:not(.typed)'))) event.preventDefault();
-    // 오른쪽 버튼으로 끌다가 놓은 것은 메뉴를 연 것이 아니다.
+    // 오른쪽 버튼으로 끌다가 놓은 것은 메뉴를 연 것이 아님
     if (wasDrag()) event.stopPropagation();
   }, true);
   await listenToCore();
@@ -74,7 +74,7 @@ async function start() {
     askAhead();
     checkShelf();
   }, { timeout: 2000 });
-  // 새 버전이라는 것보다 내 파일이 어디 있는지를 먼저 알린다.
+  // 새 버전이라는 것보다 내 파일이 어디 있는지를 먼저 알림
   if (boot.brought.length) notify(broughtText(boot.brought), { label: '폴더에서 보기', run: () => showResults({ results: boot.brought }) });
   else if (boot.updated) notify(`${boot.update.version} 버전으로 업데이트했습니다`);
 }

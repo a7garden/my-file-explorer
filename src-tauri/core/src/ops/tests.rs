@@ -1,7 +1,5 @@
-//! 파일 작업 엔진을 실제 파일로 확인한다.
-//!
-//! 임시 폴더 바로 아래의 폴더 하나를 디스크 하나로 본다(`C`, `D`).
-//! 폴더를 치워 두면 케이블을 뺀 것과 같다.
+//! 파일 작업 엔진을 실제 파일로 확인함
+//! 임시 폴더 바로 아래의 폴더 하나(`C`, `D`)를 디스크로 봄. 치워 두면 케이블을 뺀 것과 같음
 
 use super::*;
 use crate::{
@@ -55,7 +53,7 @@ impl Volumes for FakeDisks {
     }
 }
 
-/// 켜 두면 작업을 하다가 `함정.txt`를 만났을 때 뜻밖의 문제로 멈춘다.
+/// 켜 두면 작업을 하다가 `함정.txt`를 만났을 때 뜻밖의 문제로 멈춤
 struct Trap(FakeDisks, Arc<AtomicBool>);
 
 impl Volumes for Trap {
@@ -118,7 +116,7 @@ impl Lab {
         fs::read_to_string(self.path(path)).ok()
     }
 
-    /// 아래의 모든 파일과 폴더. 폴더는 `/`로 끝난다.
+    /// 아래의 모든 파일과 폴더. 폴더는 `/`로 끝남
     fn tree(&self, dir: &str) -> Vec<String> {
         fn walk(base: &Path, dir: &Path, out: &mut Vec<String>) {
             for item in fs::read_dir(dir).unwrap().flatten() {
@@ -154,13 +152,13 @@ impl Lab {
             if ready(&job) {
                 return job;
             }
-            // 큰 파일을 쓰는 시험이 겹치면 느린 디스크에서는 1분도 모자란다.
+            // 큰 파일을 쓰는 시험이 겹치면 느린 디스크에서는 1분도 모자람
             assert!(started.elapsed() < Duration::from_secs(180), "{what}: {job:?}");
             thread::sleep(Duration::from_millis(5));
         }
     }
 
-    /// `C/정리`를 정리한다. 자리는 그 폴더에서부터 적는다.
+    /// `C/정리`를 정리함. 자리는 그 폴더에서부터 적음
     fn tidy(&self, plan: &TidyPlan) -> u64 {
         self.engine.tidy("main", Steps::check_anywhere(&self.path("C/정리"), plan).unwrap())
     }
@@ -233,7 +231,7 @@ fn the_list_of_clashes_is_sent_once_not_with_every_tick_of_another_job() {
     thread::sleep(Duration::from_millis(120));
     assert!(lab.engine.publish_soon());
     assert_eq!(told(), [0]);
-    // 새로 연 창에는 다 알려 주고, 답도 그대로 듣는다.
+    // 새로 연 창에는 다 알려 주고, 답도 그대로 들음
     assert_eq!(lab.engine.jobs()[0].conflicts.len(), 1);
     lab.answer(id, ConflictChoice::KeepBoth);
     lab.done(id);
@@ -252,10 +250,10 @@ fn never_overwrites_without_asking() {
             let job = lab.until(id, "묻기", |j| j.phase == JobPhase::NeedsDecision);
             assert_eq!(job.conflicts.len(), 1);
             assert!(job.conflicts[0].can_replace);
-            // 답하기 전에는 아무것도 바뀌지 않는다.
+            // 답하기 전에는 아무것도 바뀌지 않음
             thread::sleep(Duration::from_millis(50));
             assert_eq!(lab.read(&format!("{dst}/a.txt")).unwrap(), "예전 것");
-            // 답에 빠진 항목은 건너뛴다.
+            // 답에 빠진 항목은 건너뜀
             lab.engine.decide(id, vec![]);
             lab.done(id);
             assert_eq!(lab.read(&format!("{dst}/a.txt")).unwrap(), "예전 것");
@@ -319,7 +317,7 @@ fn folders_with_the_same_name_are_merged() {
             lab.tree(dst),
             ["앨범/", "앨범/겹침.jpg", "앨범/새 사진.jpg", "앨범/안/", "앨범/안/깊은.jpg", "앨범/안/있던.jpg"]
         );
-        // 건너뛴 파일만 원래 자리에 남는다.
+        // 건너뛴 파일만 원래 자리에 남음
         assert_eq!(lab.tree("C/src"), ["앨범/", "앨범/겹침.jpg"]);
         lab.undo();
         assert_eq!(lab.tree("C/src"), ["앨범/", "앨범/겹침.jpg", "앨범/새 사진.jpg", "앨범/안/", "앨범/안/깊은.jpg"]);
@@ -346,7 +344,7 @@ fn pasting_into_the_same_folder_makes_a_copy() {
     lab.done(lab.copy(&["C/기획안.docx"], "C"));
     lab.done(lab.copy(&["C/기획안.docx"], "C"));
     assert_eq!(lab.tree("C"), ["기획안 - 복사본 (2).docx", "기획안 - 복사본.docx", "기획안.docx"]);
-    // 같은 자리로 옮기면 아무 일도 없다.
+    // 같은 자리로 옮기면 아무 일도 없음
     lab.done(lab.move_(&["C/기획안.docx"], "C"));
     assert_eq!(lab.tree("C").len(), 3);
 }
@@ -398,7 +396,7 @@ fn undo_and_redo_walk_back_and_forth() {
     lab.redo();
     assert_eq!(lab.read("E/b.txt").unwrap(), "a");
     assert_eq!(lab.engine.history().redo, None);
-    // 새 일을 하면 다시 실행할 것은 사라진다.
+    // 새 일을 하면 다시 실행할 것은 사라짐
     lab.undo();
     lab.engine.new_folder(&lab.path("C"), None).unwrap();
     assert_eq!(lab.engine.history().redo, None);
@@ -409,7 +407,7 @@ fn undo_waits_for_what_was_asked_last() {
     let lab = Lab::new();
     lab.write("C/먼저.txt", "");
     lab.engine.rename(&lab.path("C/먼저.txt"), "바꿈.txt", None).unwrap();
-    // 이름을 한 번 더 바꾸라고 했지만 아직 바꾸지 못했다.
+    // 이름을 한 번 더 바꾸라고 했지만 아직 바꾸지 못했음
     let asked = lab.engine.ask();
     let engine = lab.engine.clone();
     let undone = thread::spawn(move || {
@@ -423,7 +421,7 @@ fn undo_waits_for_what_was_asked_last() {
     lab.done(undone.join().unwrap());
     assert_eq!(lab.tree("C"), ["바꿈.txt"]);
 
-    // 연달아 되돌리면 앞의 것이 끝난 다음에 하나씩 한다.
+    // 연달아 되돌리면 앞의 것이 끝난 다음에 하나씩 함
     drop(lab.engine.turn_to_undo(true).unwrap());
     lab.redo();
     let first = lab.engine.undo("main").unwrap();
@@ -433,7 +431,7 @@ fn undo_waits_for_what_was_asked_last() {
     drop(turn);
     assert_eq!(lab.tree("C"), ["먼저.txt"]);
 
-    // 끝나지 않으면 그 앞의 일을 되돌리지 않고 알린다.
+    // 끝나지 않으면 그 앞의 일을 되돌리지 않고 알림
     let _asked = lab.engine.ask();
     assert!(lab.engine.turn_to_undo(false).is_err());
     assert!(lab.engine.turn_to_undo(true).is_ok());
@@ -464,7 +462,7 @@ fn what_could_not_be_undone_can_be_tried_again() {
     assert_eq!((job.failures.len(), job.files_done), (1, 2));
     assert_eq!(lab.tree("D"), ["가.txt"]);
 
-    // 자리를 비우고 다시 시도하면 남은 것만 되돌린다. 되돌린 것이므로 다시 할 수 있다.
+    // 자리를 비우고 다시 시도하면 남은 것만 되돌림. 되돌린 것이므로 다시 할 수 있음
     fs::remove_file(blocking).unwrap();
     let job = lab.done(lab.engine.retry(id).unwrap());
     assert_eq!((job.kind, job.count), (JobKind::Undo, 1));
@@ -493,7 +491,7 @@ fn a_job_that_breaks_down_ends_and_can_go_on() {
     lab.done(lab.engine.retry(id).unwrap());
     assert_eq!(lab.tree("D"), ["가.txt", "하.txt", "함정.txt"]);
 
-    // 하나씩 되돌리다가 멈춰도 거기까지 한 것과 남은 것을 안다.
+    // 하나씩 되돌리다가 멈춰도 거기까지 한 것과 남은 것을 알 수 있음
     trap.store(true, Ordering::Relaxed);
     let id = lab.engine.undo("main").unwrap();
     assert_eq!(lab.engine.wait(id).failures.len(), 1);
@@ -537,7 +535,7 @@ fn trashing_can_be_undone() {
     assert!(lab.tree("C").is_empty());
 }
 
-/// 이 이름으로 바로 꺼내야, 휴지통이 가득해도 되돌리는 데 오래 걸리지 않는다.
+/// 이 이름으로 바로 꺼내야, 휴지통이 가득해도 되돌리는 데 오래 걸리지 않음
 #[test]
 fn the_trash_tells_how_it_calls_what_it_took() {
     if platform::on_wine() {
@@ -567,7 +565,7 @@ fn what_was_trashed_through_a_link_comes_back() {
     assert_eq!(lab.read("D/진짜/a.txt").unwrap(), "a");
 }
 
-/// 파일이 많을 때 얼마나 걸리는지 적어 둔다.
+/// 파일이 많을 때 걸리는 시간
 /// `cargo test -p explorer-core --lib -- --ignored --nocapture many_files`
 #[test]
 #[ignore = "시간을 재는 시험이라 따로 돌린다"]
@@ -648,8 +646,8 @@ struct Removable {
 }
 
 impl Removable {
-    /// Windows는 열린 파일이 든 폴더의 이름을 바꾸지 못하게 한다. 그래서 내용은 처음부터 다른 곳에 두고,
-    /// 디스크의 자리에는 그리로 가는 연결만 둔다. 연결은 파일이 열려 있어도 없앨 수 있다.
+    /// Windows는 열린 파일이 든 폴더의 이름을 바꾸지 못하게 함
+    /// 내용은 다른 곳에 두고 디스크의 자리에는 연결만 둠. 연결은 파일이 열려 있어도 없앨 수 있음
     fn new(lab: &Lab, disk: &str) -> Self {
         let mut it = Self { disk: lab.path(disk), away: lab.path("뺀 디스크"), linked: false };
         it.unplug();
@@ -687,7 +685,7 @@ fn big(lab: &Lab, path: &str) -> PathBuf {
     path
 }
 
-/// 큰 파일을 복사하는 도중에 디스크를 뺀다.
+/// 큰 파일을 복사하는 도중에 디스크를 뺌
 fn pull_while_copying(lab: &Lab, usb: &Removable, id: u64) -> Job {
     lab.until(id, "큰 파일 복사", |j| j.phase == JobPhase::Running && j.progress > 0.01);
     lab.engine.pause(id, true);
@@ -713,7 +711,7 @@ fn unplugging_a_disk_keeps_the_original_and_resumes_when_it_returns() {
     assert!(job.failures.is_empty());
     assert_eq!(lab.tree("C"), ["영상/", "영상/강의.mp4", "영상/자막.srt"]);
     usb.plug();
-    // 다시 읽어 보는 동안 다 끝난 것처럼 100%에 머물지 않는다.
+    // 다시 읽어 보는 동안 다 끝난 것처럼 100%에 머물지 않음
     lab.until(id, "다시 확인", |j| checking_again(j) && j.progress < 0.9);
     lab.done(id);
     assert!(lab.tree("C").is_empty());
@@ -729,7 +727,7 @@ fn copies_made_before_the_disk_was_pulled_are_checked_again() {
     big(&lab, "C/영상/2 강의.mp4");
     let id = lab.move_(&["C/영상"], "D");
     assert_eq!(pull_while_copying(&lab, &usb, id).files_done, 1);
-    // 디스크를 갑자기 빼면 방금 쓴 내용이 사라질 수 있다.
+    // 디스크를 갑자기 빼면 방금 쓴 내용이 사라질 수 있음
     fs::write(usb.away.join("영상/1 자막.srt"), "").unwrap();
     usb.plug();
     let job = lab.engine.wait(id);
@@ -779,14 +777,14 @@ fn a_failed_file_stays_and_can_be_retried() {
     let lab = Lab::new();
     lab.write("C/묶음/1.txt", "1");
     lab.write("C/묶음/2.txt", "2");
-    // 폴더가 있어야 할 자리에 파일이 있으면 그 안으로 옮길 수 없다.
+    // 폴더가 있어야 할 자리에 파일이 있으면 그 안으로 옮길 수 없음
     lab.write("C/묶음/안/3.txt", "3");
     let id = lab.move_(&["C/묶음"], "D");
     lab.done(id);
     lab.undo();
     assert_eq!(lab.tree("C").len(), 5);
 
-    // 읽는 동안 사라진 파일은 실패로 모이고 나머지는 옮겨진다.
+    // 읽는 동안 사라진 파일은 실패로 모이고 나머지는 옮겨짐
     let lab = Lab::new();
     lab.write("C/a.txt", "a");
     let id = lab.move_(&["C/a.txt", "C/b.txt"], "D");
@@ -819,7 +817,7 @@ fn work_on_the_same_disk_waits_but_other_disks_run_together() {
     let third = lab.copy(&["E/3.mp4"], "F");
     lab.until(second, "줄 서기", |j| j.phase == JobPhase::Waiting);
     lab.until(third, "함께 진행", |j| j.phase == JobPhase::Running || j.phase == JobPhase::Done);
-    // 자리만 바꾸는 이동은 기다리지 않는다.
+    // 자리만 바꾸는 이동은 기다리지 않음
     lab.write("C/작은.txt", "작은");
     fs::create_dir(lab.path("C/dst")).unwrap();
     lab.done(lab.move_(&["C/작은.txt"], "C/dst"));
@@ -827,7 +825,7 @@ fn work_on_the_same_disk_waits_but_other_disks_run_together() {
     for id in [first, second, third] {
         lab.done(id);
     }
-    // 겹쳐서 진행한 순간이 없어야 한다.
+    // 겹쳐서 진행한 순간이 없어야 함
     for event in lab.events.lock().iter() {
         if let CoreEvent::Jobs(jobs) = event {
             let running = jobs.iter().filter(|j| [first, second].contains(&j.id) && j.phase == JobPhase::Running);
@@ -913,7 +911,7 @@ fn letters_in_many_names_are_replaced() {
     let write = |names: &[&str]| -> Vec<PathBuf> { names.iter().map(|n| lab.write(&format!("C/{n}"), n)).collect() };
     let swap = |find: &str, to: &str| Renaming::Replace { find: find.into(), to: to.into() };
     let names = |list: Vec<PathBuf>| list.iter().map(|p| paths::file_name(p)).collect::<Vec<_>>();
-    // 고르지 않은 것과 겹치거나 저희끼리 겹치면 번호가 붙고, 확장자와 들어 있지 않은 것은 그대로다.
+    // 고르지 않은 것이나 저희끼리 겹치면 번호가 붙고, 확장자와 들어 있지 않은 것은 그대로
     let list = write(&["img_1.img", "IMG_1 (복사).img", "여행.jpg"]);
     lab.write("C/사진_1.img", "다른 파일");
     let how = swap("img", "사진");
@@ -933,7 +931,7 @@ fn letters_in_many_names_are_replaced() {
     assert_eq!(lab.tree("C").len(), 4);
     assert_eq!(lab.read("C/img_1.img").unwrap(), "img_1.img");
 
-    // 앞의 것이 떠난 자리로 뒤의 것이 들어온다.
+    // 앞의 것이 떠난 자리로 뒤의 것이 들어옴
     let list = write(&["가.txt", "가가.txt"]);
     let how = swap("가", "가가");
     assert_eq!(names(lab.engine.rename_many(&list, &how).unwrap()), ["가가.txt", "가가가가.txt"]);
@@ -952,10 +950,10 @@ fn names_that_cannot_be_used_are_told_before_changing() {
     assert_eq!(why("회의", ""), (ErrorCode::InvalidName, true));
     assert_eq!(why("회의", "a/b"), (ErrorCode::InvalidName, true));
     assert_eq!(lab.tree("C"), ["회의 기록.txt", "회의.txt"]);
-    // 찾을 말이 비어 있으면 바뀌는 것이 없다.
+    // 찾을 말이 비어 있으면 바뀌는 것이 없음
     let none = Renaming::Replace { find: String::new(), to: "가".into() };
     assert_eq!(new_names(&list, &none).unwrap(), list);
-    // 맥에서 자음과 모음이 풀린 이름에서도 찾는다.
+    // 맥에서 자음과 모음이 풀린 이름에서도 찾음
     let apart: String = "분기 보고서.txt".nfd().collect();
     let mac = [lab.write(&format!("C/{apart}"), "")];
     let how = Renaming::Replace { find: "보고서".into(), to: "정리".into() };
@@ -1010,7 +1008,7 @@ fn an_undone_empty_folder_does_not_pile_up_in_the_trash() {
         items.into_iter().filter(|item| paths::same(&item.original_path(), &folder)).count()
     };
     assert_eq!(trashed(), 0);
-    // 그사이에 넣은 것이 있으면 폴더째 휴지통에 남는다.
+    // 그사이에 넣은 것이 있으면 폴더째 휴지통에 남음
     lab.write("C/새 폴더/메모.txt", "메모");
     lab.undo();
     assert_eq!((folder.exists(), trashed()), (false, 1));
@@ -1069,7 +1067,7 @@ fn project_folders_are_made_and_undone_together() {
     lab.redo();
     assert_eq!(lab.tree("C"), after);
 
-    // 이미 있는 폴더에 섞어 넣지 않고, 이름 하나라도 쓸 수 없으면 아무것도 남기지 않는다.
+    // 이미 있는 폴더에 섞어 넣지 않고, 이름 하나라도 쓸 수 없으면 아무것도 남기지 않음
     assert_eq!(make("새 홈페이지").unwrap_err().code, ErrorCode::AlreadyExists);
     assert_eq!(make("").unwrap_err().code, ErrorCode::InvalidName);
     let odd = ["자료".to_string(), "견적?".to_string()];
@@ -1127,7 +1125,7 @@ impl Lab {
         self.engine.shelve(&list.iter().map(|path| self.path(path)).collect::<Vec<_>>()).unwrap()
     }
 
-    /// 담긴 것의 경로. 시험 폴더에서부터 적는다.
+    /// 담긴 것의 경로. 시험 폴더에서부터 적음
     fn shelf(&self) -> Vec<String> {
         let list = self.engine.shelf().into_iter();
         list.map(|e| Path::new(&e.path).strip_prefix(&self.root).unwrap().to_string_lossy().replace('\\', "/"))
@@ -1187,7 +1185,7 @@ fn the_shelf_follows_moved_files_and_forgets_deleted_ones() {
     lab.done(lab.move_(&["C/메모.txt"], "D"));
     assert_eq!(lab.shelf(), ["C/여행/1.jpg", "C/여행/2.jpg", "D/메모.txt"]);
     lab.done(lab.engine.delete("main", vec![lab.path("C/여행/1.jpg")]));
-    // 앱 밖에서 지운 것은 다시 볼 때 알아본다. 들여다보면 안 되는 자리는 그대로 둔다.
+    // 앱 밖에서 지운 것은 다시 볼 때 알아봄. 들여다보면 안 되는 자리는 그대로 둠
     fs::remove_file(lab.path("C/여행/2.jpg")).unwrap();
     lab.engine.check_shelf(&mut |_| false);
     assert_eq!(lab.shelf(), ["C/여행/2.jpg", "D/메모.txt"]);
@@ -1206,13 +1204,13 @@ fn what_could_not_be_sent_stays_on_the_shelf() {
     lab.write("C/a.txt", "a");
     lab.write("C/묶음/안/b.txt", "b");
     lab.shelve(&["C/a.txt", "C/묶음"]);
-    // 폴더는 자기 안으로 들어갈 수 없다.
+    // 폴더는 자기 안으로 들어갈 수 없음
     let id = lab.engine.send_shelf("main", Mode::Move, lab.path("C/묶음/안")).unwrap();
     assert_eq!(lab.engine.wait(id).failures.len(), 1);
     assert_eq!(lab.shelf(), ["C/묶음"]);
     assert_eq!(lab.tree("C"), ["묶음/", "묶음/안/", "묶음/안/a.txt", "묶음/안/b.txt"]);
 
-    // 묻는 동안 그만두면 처음 그대로 담겨 있다.
+    // 묻는 동안 그만두면 처음 그대로 담겨 있음
     lab.write("C/c.txt", "c");
     lab.write("D/c.txt", "먼저 있던 것");
     lab.shelve(&["C/c.txt"]);
@@ -1223,7 +1221,7 @@ fn what_could_not_be_sent_stays_on_the_shelf() {
     assert_eq!(lab.engine.wait(id).phase, JobPhase::Cancelled);
     assert_eq!(lab.shelf(), ["C/묶음", "C/c.txt"]);
 
-    // 건너뛰기로 한 것은 가져오지 않기로 정한 것이라 더 묻지 않는다.
+    // 건너뛰기로 한 것은 가져오지 않기로 정한 것이라 더 묻지 않음
     lab.engine.unshelve(&[lab.path("C/묶음")]);
     let id = lab.engine.send_shelf("main", Mode::Move, lab.path("D")).unwrap();
     lab.done(lab.answer(id, ConflictChoice::Skip).id);
@@ -1236,7 +1234,7 @@ fn files_that_failed_leave_the_shelf_once_a_retry_works() {
     lab.write("C/a.txt", "a");
     lab.write("C/b.txt", "b");
     lab.shelve(&["C/a.txt", "C/b.txt"]);
-    // 폴더가 있어야 할 자리에 파일이 있어 모두 실패한다.
+    // 폴더가 있어야 할 자리에 파일이 있어 모두 실패함
     lab.write("D/자리", "");
     let id = lab.engine.send_shelf("main", Mode::Move, lab.path("D/자리")).unwrap();
     assert_eq!(lab.engine.wait(id).failures.len(), 2);
@@ -1259,7 +1257,7 @@ fn the_shelf_is_still_there_after_a_restart() {
     lab.write("D/a.txt", "먼저 있던 것");
     lab.shelve(&["C/a.txt"]);
     assert_eq!(again(), lab.engine.shelf());
-    // 가져가는 도중에 앱이 갑자기 꺼져도 잃지 않는다.
+    // 가져가는 도중에 앱이 갑자기 꺼져도 잃지 않음
     let id = lab.engine.send_shelf("main", Mode::Move, lab.path("D")).unwrap();
     lab.until(id, "묻기를 기다림", |job| job.phase == JobPhase::NeedsDecision);
     assert_eq!(again().len(), 1);
@@ -1270,7 +1268,7 @@ fn the_shelf_is_still_there_after_a_restart() {
 // ── 용량 살펴보기 ─────────────────────────────────────────────
 
 impl Lab {
-    /// `C`를 세고, 그 안의 폴더가 얼마나 차지하는지 알려 준다.
+    /// `C`를 세고, 그 안의 폴더가 얼마나 차지하는지 알려 줌
     fn count(&self) -> impl Fn(&str) -> u64 + '_ {
         self.engine.surveys.open("main", 1, crate::survey::Survey::start(self.path("C")));
         |dir| {
@@ -1309,7 +1307,7 @@ fn sizes_follow_what_is_copied_moved_and_deleted() {
 
 // ── 프로젝트 ──────────────────────────────────────────────────
 
-/// Gradle 대신 도는 스크립트. 하는 일은 같고 Windows에서만 배치 파일로 적는다.
+/// Gradle 대신 도는 스크립트. 하는 일은 같고 Windows에서만 배치 파일로 적음
 fn script(unix: &str, windows: &str) -> String {
     if cfg!(windows) {
         format!("@echo off\r\n{}\r\n", windows.replace('\n', "\r\n"))
@@ -1342,9 +1340,9 @@ fn a_build_tells_what_it_made_and_leaves_the_history_alone() {
     let java = paths::display(&computer.at("jdk/17"));
     assert_eq!(log.lines, [format!("assembleDebug {java}"), "BUILD SUCCESSFUL".to_string()]);
     assert_eq!(lab.engine.build_log(id, 1).unwrap().lines, ["BUILD SUCCESSFUL"]);
-    // 만든 파일은 되돌리기로 지우지 않는다. 다음 빌드에 다시 쓴다.
+    // 만든 파일은 되돌리기로 지우지 않음. 다음 빌드에 다시 씀
     assert_eq!(lab.engine.history().undo, None);
-    // 다른 일을 해도 결과는 남아 있고, 같은 프로젝트를 다시 만들면 새 결과로 바뀐다.
+    // 다른 일을 해도 결과는 남아 있고, 같은 프로젝트를 다시 만들면 새 결과로 바뀜
     lab.write("C/a.txt", "a");
     lab.done(lab.copy(&["C/a.txt"], "D"));
     assert!(lab.engine.build_log(id, 0).is_some());
@@ -1386,7 +1384,7 @@ fn a_failed_build_says_why() {
     assert_eq!((job.phase, job.failures.len()), (JobPhase::Done, 1));
     assert_eq!(job.failures[0].error.message, format!("{}\n{}", lines[0], lines[2]));
     assert_eq!(job.build.unwrap().trouble, Some(BuildTrouble::Code));
-    // 다시 만들 때도 화면에서 처음부터 시킨다.
+    // 다시 만들 때도 화면에서 처음부터 시킴
     assert!(lab.engine.retry(id).is_none());
 }
 
@@ -1402,7 +1400,7 @@ fn builds_wait_for_each_other_but_not_for_files() {
     assert!(lab.engine.build("main", again.clone()).is_err());
     lab.write("C/a.txt", "a");
     lab.done(lab.copy(&["C/a.txt"], "D"));
-    // 그동안 한 복사는 되돌릴 수 있다.
+    // 그동안 한 복사는 되돌릴 수 있음
     assert!(lab.engine.history().undo.is_some());
     lab.engine.cancel(first);
     assert_eq!(lab.engine.wait(first).phase, JobPhase::Cancelled);
@@ -1449,7 +1447,7 @@ fn a_stopped_zip_leaves_nothing() {
     lab.until(id, "묶기", |j| j.phase == JobPhase::Running && j.progress > 0.01);
     lab.engine.pause(id, true);
     lab.until(id, "멈춤", |j| j.phase == JobPhase::Paused);
-    // 다 적기 전에는 제 이름을 갖지 않는다.
+    // 다 적기 전에는 제 이름을 갖지 않음
     assert!(!lab.path("D/shop.zip").exists());
     lab.engine.cancel(id);
     assert_eq!(lab.engine.wait(id).phase, JobPhase::Cancelled);
@@ -1494,7 +1492,7 @@ fn a_zip_is_unpacked_without_scattering_or_covering() {
     assert_eq!(lab.read("C/하나 (2).txt").unwrap(), "새것");
     assert_eq!(lab.read("C/하나.txt").unwrap(), "그대로");
     assert_eq!(lab.tree("C/자료"), ["전에 있던 것.txt"]);
-    // 압축한 날의 날짜가 그대로 남는다.
+    // 압축한 날의 날짜가 그대로 남음
     let modified = lab.path("C/자료 (2)/표.csv").metadata().unwrap().modified().unwrap();
     assert_eq!(platform::local_time(modified), Some([2024, 5, 3, 14, 13, 20]));
     if platform::on_wine() {
@@ -1521,7 +1519,7 @@ fn what_cannot_be_unpacked_is_told_and_tried_again() {
     assert_eq!(failed, ["아닌 것.zip", "../밖.txt", "둘.txt"]);
     assert_eq!(job.failures[2].path, paths::display(&lab.path("D/일/안/둘.txt")));
     assert_eq!(lab.tree("D"), ["일/", "일/안/", "일/하나.txt"]);
-    // 다시 받은 다음 다시 시도하면 풀던 자리에 마저 푼다.
+    // 다시 받은 다음 다시 시도하면 풀던 자리에 마저 풀림
     fs::write(lab.path("C/일.zip"), &whole).unwrap();
     put_zip(&lab, "C/아닌 것.zip", &[raw("맞는 것.txt", "맞다")]);
     let again = lab.engine.retry(id).unwrap();
@@ -1562,7 +1560,7 @@ fn tars_and_split_ones_go_into_folders_with_plain_names() {
     assert_eq!(lab.read("D/메모.txt").unwrap(), "메모");
     lab.undo();
     assert_eq!(lab.tree("D"), before);
-    // 하나가 없으면 그것만 알린다.
+    // 하나가 없으면 그것만 알림
     fs::remove_file(lab.path("C/나눈 것.zip")).unwrap();
     let job = lab.engine.wait(unpack(&lab, &list, "D"));
     assert_eq!((job.results.len(), job.failures.len()), (3, 1));
@@ -1580,13 +1578,13 @@ fn a_cut_tar_gives_what_it_has_and_says_what_is_lost() {
     let failed: Vec<_> = job.failures.iter().map(|failure| failure.name.as_str()).collect();
     assert_eq!(failed, ["뒷부분", "b.txt"]);
     assert_eq!(lab.tree("D"), ["일/", "일/a.txt"]);
-    // 다시 받은 다음에 다시 하면 나머지가 채워진다.
+    // 다시 받은 다음에 다시 하면 나머지가 채워짐
     fs::write(lab.path("C/일.tar.gz"), samples::gz(&whole)).unwrap();
     lab.done(lab.engine.retry(job.id).unwrap());
     assert_eq!(lab.tree("D"), ["일/", "일/a.txt", "일/b.txt"]);
 }
 
-/// 고른 폴더에 든 것이 읽지 못한 데에도 있었을 수 있다. 고른 파일은 온전하면 그만이다.
+/// 고른 폴더에 든 것이 읽지 못한 데에도 있었을 수 있음. 고른 파일은 온전하면 그만
 #[test]
 fn what_is_lost_from_a_chosen_folder_is_told_too() {
     let lab = Lab::new();
@@ -1602,7 +1600,7 @@ fn what_is_lost_from_a_chosen_folder_is_told_too() {
     assert_eq!(told("일/a.txt"), []);
 }
 
-/// 몇 바이트로 끝없이 풀리는 것도 있다. 무엇이 들었는지 세는 동안에도 그만둘 수 있어야 한다.
+/// 몇 바이트로 끝없이 풀리는 것도 있음. 무엇이 들었는지 세는 동안에도 그만둘 수 있어야 함
 #[test]
 fn counting_what_is_in_a_tar_can_be_given_up() {
     let lab = Lab::new();
@@ -1619,7 +1617,7 @@ fn counting_what_is_in_a_tar_can_be_given_up() {
     assert!(lab.tree("D").is_empty());
 }
 
-/// 이어 붙여 누른 것은 가운데가 망가지면 그 뒤를 풀 수 없다. 앞의 것은 나오고, 하나하나 처음부터 다시 풀어 보지 않는다.
+/// 이어 붙여 누른 것은 가운데가 망가지면 그 뒤를 풀 수 없음. 앞의 것은 나옴
 #[test]
 fn what_comes_before_the_damage_is_kept() {
     let lab = Lab::new();
@@ -1627,12 +1625,12 @@ fn what_comes_before_the_damage_is_kept() {
     let mut noise = || -> Vec<u8> {
         let mut next = || {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            // 조금만 눌리는 것이 푸는 데 가장 오래 걸린다.
+            // 조금만 눌리는 것이 푸는 데 가장 오래 걸림
             (seed >> 27) as u8
         };
         (0..50_000).map(|_| next()).collect()
     };
-    // 모두 같은 데가 있어, 망가진 데가 뒤로 번진다.
+    // 모두 같은 데가 있어, 망가진 데가 뒤로 번짐
     let same = noise();
     let files: Vec<(String, Vec<u8>)> =
         (0..40).map(|at| (format!("일/{at:02}.bin"), [noise(), same.clone()].concat())).collect();
@@ -1675,7 +1673,7 @@ fn names_that_collide_inside_a_zip_are_kept_apart() {
     put_zip(&lab, "C/일.zip", &items);
     lab.done(unpack(&lab, &["C/일.zip"], "D"));
     assert_eq!(lab.tree("D/일"), ["a", "a (2)/", "a (2)/b.txt", "what_ (2).txt", "what_.txt"]);
-    // Windows에서는 대문자와 소문자만 다른 이름이 같은 파일이다.
+    // Windows에서는 대문자와 소문자만 다른 이름이 같은 파일
     if cfg!(windows) {
         put_zip(
             &lab,
@@ -1725,7 +1723,7 @@ fn a_stopped_unpacking_leaves_nothing() {
     lab.engine.cancel(id);
     assert_eq!(lab.engine.wait(id).phase, JobPhase::Cancelled);
     assert_eq!(lab.tree("D"), before);
-    // 이어서 다시 풀면 온전하다.
+    // 이어서 다시 풀면 온전함
     lab.done(unpack(&lab, &["D/일.zip"], "E"));
     assert!(fs::read(lab.path("E/일/강의.mp4")).unwrap() == fs::read(lab.path("C/일/강의.mp4")).unwrap());
 }
@@ -1739,7 +1737,7 @@ fn unpacking_waits_for_a_disk_that_was_pulled_out() {
     lab.until(id, "풀기", |j| j.phase == JobPhase::Running && j.progress > 0.01);
     lab.engine.pause(id, true);
     lab.until(id, "멈춤", |j| j.phase == JobPhase::Paused);
-    // Windows는 열어 둔 파일이 있는 폴더의 이름을 바꾸지 못하게 한다.
+    // Windows는 열어 둔 파일이 있는 폴더의 이름을 바꾸지 못하게 함
     if fs::rename(lab.path("E"), lab.path("치워 둔 것")).is_err() {
         lab.engine.cancel(id);
         return;
@@ -1752,7 +1750,7 @@ fn unpacking_waits_for_a_disk_that_was_pulled_out() {
     assert!(fs::read(lab.path("E/일/강의.mp4")).unwrap() == fs::read(lab.path("C/일/강의.mp4")).unwrap());
 }
 
-/// 압축 파일에서 고른 것만 꺼낸다. 고른 것은 압축 파일 안의 자리로 적는다.
+/// 압축 파일에서 고른 것만 꺼냄. 고른 것은 압축 파일 안의 자리로 적음
 fn take_out(lab: &Lab, zip: &str, only: &[&str], to: &str) -> u64 {
     let only = only.iter().map(|one| one.split('/').map(String::from).collect()).collect();
     lab.engine.unpack("main", vec![Unpack::some(lab.path(zip), only, lab.path(to), &[]).unwrap()])
@@ -1779,7 +1777,7 @@ fn only_what_was_chosen_comes_out() {
         lab.write(&zip, "");
         fs::write(lab.path(&zip), bytes).unwrap();
         let job = lab.done(take_out(&lab, &zip, &["일/사진", "일/메모.txt"], "D"));
-        // 이미 있던 것과 섞거나 덮지 않는다.
+        // 이미 있던 것과 섞거나 덮지 않음
         let made = ["D/메모 (2).txt", "D/사진 (2)"].map(|path| paths::display(&lab.path(path)));
         let mut results = job.results.clone();
         results.sort();
@@ -1802,7 +1800,7 @@ fn a_chosen_thing_that_failed_goes_where_it_belongs_later() {
     lab.write("C/일.zip", "");
     fs::write(lab.path("C/일.zip"), broken).unwrap();
     lab.write("D/안/먼저 있던 것.txt", "그대로");
-    // 이름의 대문자와 소문자는 가리지 않고, 고르지 않은 것이 망가진 것은 알리지 않는다.
+    // 이름의 대문자와 소문자는 가리지 않고, 고르지 않은 것이 망가진 것은 알리지 않음
     lab.done(take_out(&lab, "C/일.zip", &["일/셋.TXT"], "E"));
     assert_eq!(lab.tree("E"), ["셋.txt"]);
     let id = take_out(&lab, "C/일.zip", &["일/안"], "D");
@@ -1819,7 +1817,7 @@ fn a_stopped_7z_leaves_nothing_and_can_be_continued() {
     let lab = Lab::new();
     big(&lab, "C/강의.mp4");
     let film = fs::read(lab.path("C/강의.mp4")).unwrap();
-    // 이어 붙이면 앞의 것부터 풀어야 해서, 멈췄다가 이어 가는 것이 zip과 다르다.
+    // 이어 붙이면 앞의 것부터 풀어야 해서, 멈췄다가 이어 가는 것이 zip과 다름
     lab.write("C/일.egg", "");
     fs::write(lab.path("C/일.egg"), samples::egg(&[("일/a.txt", b"1"), ("일/강의.mp4", &film)], true)).unwrap();
     let id = unpack(&lab, &["C/일.egg"], "D");
@@ -1864,7 +1862,7 @@ fn chosen_things_become_one_zip() {
     assert_eq!((job.kind, job.results), (JobKind::Pack, vec![paths::display(&lab.path("D/일 (2).zip"))]));
     lab.done(unpack(&lab, &["D/일 (2).zip"], "E"));
     assert_eq!(lab.tree("E/일 (2)"), ["메모.txt", "일/", "일/.숨긴 것", "일/글.txt"]);
-    // 읽을 수 없는 것이 있으면 빠진 채로 만들지 않는다.
+    // 읽을 수 없는 것이 있으면 빠진 채로 만들지 않음
     fs::rename(lab.path("C/메모.txt"), lab.path("C/잠깐.txt")).unwrap();
     let id = pack(&lab, &["C/일", "C/메모.txt"], "둘.zip");
     let job = lab.engine.wait(id);
@@ -1881,7 +1879,7 @@ fn chosen_things_become_one_zip() {
     assert_eq!(lab.read("D/일.zip").unwrap(), "먼저 있던 파일");
 }
 
-/// 인터넷에서 받은 zip에서 푼 파일도 받은 파일로 여겨야, Windows와 오피스가 열기 전에 조심한다.
+/// 인터넷에서 받은 zip에서 푼 파일도 받은 파일로 여겨야 Windows와 오피스가 조심함
 #[cfg(windows)]
 #[test]
 fn unpacked_files_keep_the_mark_of_the_internet() {
@@ -1955,17 +1953,17 @@ fn messy(lab: &Lab) -> TidyPlan {
         folders: names(&["영수증", "영수증/2026", "사진"]),
         moves: routes(&[
             ("영수증 5월.pdf", "영수증/2026/2026-05 영수증.pdf"),
-            // 둘이 이름을 바꾼다.
+            // 둘이 이름을 바꿈
             ("하나.txt", "둘.txt"),
             ("둘.txt", "하나.txt"),
             ("다 옮길 폴더/사진.jpg", "사진/사진.jpg"),
             ("새 폴더 (2)/견적서.pdf", "새 폴더 (2)/카페 견적서.pdf"),
         ]),
-        // 빈 폴더가 곁에 있으면, 그것을 없앤 다음에야 폴더 하나만 남는다.
+        // 빈 폴더가 곁에 있으면, 그것을 없앤 다음에야 폴더 하나만 남음
         emptied: names(&["압축 푼 것/압축 푼 것/빈 것", "압축 푼 것/비는 곳", "빈 폴더", "다 옮길 폴더"]),
         lifted: routes(&[("압축 푼 것/압축 푼 것", "압축 푼 것"), ("이름 없음/뜻 있음", "이름 없음")]),
         renames: routes(&[
-            // 하나로 줄인 폴더 안에서는 자리가 달라져 있다.
+            // 하나로 줄인 폴더 안에서는 자리가 달라져 있음
             ("압축 푼 것/압축 푼 것/새 폴더", "압축 푼 것/압축 푼 것/6월"),
             ("새 폴더 (2)", "카페 하루"),
             ("이름 없음", "뜻 있음"),
@@ -2007,7 +2005,7 @@ fn a_tidy_changes_everything_at_once_and_goes_back_at_once() {
     assert_eq!(lab.read("C/정리/둘.txt").as_deref(), Some("하나"));
     assert_eq!(lab.engine.history().undo.as_deref(), Some("폴더 정리"));
 
-    // 한 번에 모두 돌아오고, 다시 하면 다시 정리된다. 돌아온 것을 모두 골라 두면 어지러워서 고를 것은 알리지 않는다.
+    // 한 번에 모두 돌아오고, 다시 하면 다시 정리됨. 고를 것은 알리지 않음
     for _ in 0..2 {
         assert!(lab.done(lab.engine.undo("main").unwrap()).results.is_empty());
         assert_eq!(lab.tree("C/정리"), before);
@@ -2038,17 +2036,17 @@ fn what_is_in_the_way_of_a_tidy_is_never_overwritten() {
     assert_eq!(failed, [("영수증 5월 (1).pdf", VerifyFailed), ("견적서.pdf", AlreadyExists)]);
     assert_eq!(lab.read("C/정리/영수증 5월 (1).pdf").as_deref(), Some("고쳐 쓴 것"));
     assert_eq!(lab.read("C/정리/빈 폴더/막 넣은 것.txt").as_deref(), Some("새것"));
-    // 나머지는 끝까지 했다. 폴더의 이름은 이미 바뀌어 있다.
+    // 나머지는 끝까지 했음. 폴더의 이름은 이미 바뀌어 있음
     assert_eq!(lab.read("C/정리/카페 하루/카페 견적서.pdf").as_deref(), Some("남의 것"));
     assert_eq!(lab.read("C/정리/카페 하루/견적서.pdf").as_deref(), Some("견적"));
     assert!(lab.path("C/정리/사진/사진.jpg").is_file());
 
-    // 길을 비켜 주고 다시 하면 바뀐 자리에서 이어서 한다.
+    // 길을 비켜 주고 다시 하면 바뀐 자리에서 이어서 함
     fs::remove_file(lab.path("C/정리/카페 하루/카페 견적서.pdf")).unwrap();
     lab.write("C/정리/영수증 5월 (1).pdf", "영수증");
     lab.done(lab.engine.retry(id).unwrap());
     assert_eq!(lab.read("C/정리/카페 하루/카페 견적서.pdf").as_deref(), Some("견적"));
-    // 남기기로 한 짝이 새 이름으로 옮겨 갔어도 찾아서 견준다.
+    // 남기기로 한 짝이 새 이름으로 옮겨 갔어도 찾아서 견줌
     assert!(!lab.path("C/정리/영수증 5월 (1).pdf").exists());
     assert_eq!(lab.read("C/정리/영수증/2026/2026-05 영수증.pdf").as_deref(), Some("영수증"));
 }
@@ -2085,7 +2083,7 @@ fn a_file_that_cannot_step_aside_leaves_the_swap_undone() {
 // ── 디스크 정리 ───────────────────────────────────────────────
 
 impl Lab {
-    /// `C`를 다운로드 폴더와 앱의 캐시가 있는 디스크로 보고 끝까지 찾는다.
+    /// `C`를 다운로드 폴더와 앱의 캐시가 있는 디스크로 보고 끝까지 찾음
     fn scan(&self) -> Arc<Scan> {
         let place = |name: &str| self.path(&format!("C/minji/{name}"));
         let folder = |dir: &str, name: &str| KnownFolder { path: paths::display(&place(dir)), name: name.into() };
@@ -2102,7 +2100,7 @@ impl Lab {
         Arc::new(scan)
     }
 
-    /// 화면에 보이는 이름으로 골라 정리한다.
+    /// 화면에 보이는 이름으로 골라 정리함
     fn clean(&self, scan: &Arc<Scan>, names: &[&str]) -> Job {
         let ids: Vec<u32> =
             scan.finished().items.iter().filter(|item| names.contains(&&*item.name)).map(|item| item.id).collect();
@@ -2153,7 +2151,7 @@ fn cleaning_wipes_caches_and_puts_own_files_in_the_trash() {
     ];
     assert_eq!(files(&lab), left);
 
-    // 화면은 새로 찾지 않아도 없어진 것을 안다.
+    // 화면은 새로 찾지 않아도 없어진 것을 알 수 있음
     let names = || {
         let mut names: Vec<_> = scan.finished().items.into_iter().map(|item| item.name).collect();
         names.sort();
@@ -2161,7 +2159,7 @@ fn cleaning_wipes_caches_and_puts_own_files_in_the_trash() {
     };
     assert_eq!(names(), ["a.tmp", "멈춘 프로그램의 기록", "프로그램.msi"]);
 
-    // 되돌리면 내 파일만 돌아온다.
+    // 되돌리면 내 파일만 돌아옴
     assert_eq!(lab.engine.history().undo.as_deref(), Some("디스크 정리"));
     lab.done(lab.engine.undo("main").unwrap());
     assert_eq!(lab.read("C/minji/Downloads/setup.exe").as_deref(), Some("설치"));
@@ -2200,7 +2198,7 @@ fn own_files_that_changed_since_the_look_are_left() {
     let copies: Vec<_> = scan.finished().items.into_iter().filter(|item| item.kind == CleanKind::Copy).collect();
     assert_eq!(copies.len(), 2);
 
-    // 하나는 그사이에 고쳐 썼고, 하나는 남겨 둘 짝이 달라졌다.
+    // 하나는 그사이에 고쳐 썼고, 하나는 남겨 둘 짝이 달라졌음
     lab.write("C/minji/Downloads/setup.exe", "새로 받음");
     lab.write("C/minji/Documents/바다.txt", &big.replace('내', "네"));
     let job = lab.clean(&scan, &["setup.exe", "프로그램.msi", "여행.txt", "바다.txt"]);
@@ -2213,7 +2211,7 @@ fn own_files_that_changed_since_the_look_are_left() {
     assert_eq!(job.cleaned.unwrap().moved, 2);
 }
 
-/// 찾은 뒤에 다시 쓰기 시작한 프로젝트면, 다시 받을 수 있는 것이라도 치우지 않는다.
+/// 찾은 뒤에 다시 쓰기 시작한 프로젝트면, 다시 받을 수 있는 것이라도 치우지 않음
 #[test]
 fn a_project_that_woke_up_keeps_what_it_downloaded() {
     let lab = Lab::new();
@@ -2232,7 +2230,7 @@ fn a_project_that_woke_up_keeps_what_it_downloaded() {
     assert_eq!(["옛 가게", "블로그"].map(is_there), [false, true]);
 }
 
-/// 찾은 뒤에 두 이름이 한 파일을 가리키게 되었으면, 버리지 않는다. 다른 길로 들어가 본 것이면 하나뿐인 파일이다.
+/// 찾은 뒤에 두 이름이 한 파일을 가리키게 되었으면 하나뿐인 파일이라 버리지 않음
 #[test]
 fn a_copy_that_became_the_same_file_is_left() {
     let lab = Lab::new();
@@ -2250,7 +2248,7 @@ fn a_copy_that_became_the_same_file_is_left() {
     assert!(keep.is_file() && copy.is_file());
 }
 
-/// 켜져 있는 프로그램의 것을 반쯤 지우면 그 프로그램이 망가진다. 하나라도 쓰고 있으면 통째로 둔다.
+/// 켜진 프로그램의 것을 반쯤 지우면 그 프로그램이 망가짐. 하나라도 쓰고 있으면 통째로 둠
 #[test]
 fn a_cache_someone_uses_is_left_whole() {
     #[cfg(windows)]
@@ -2261,10 +2259,10 @@ fn a_cache_someone_uses_is_left_whole() {
     cluttered(&lab);
     let scan = lab.scan();
     let cache = "C/minji/Local/Google/Chrome/User Data/Default/Cache";
-    // 앞의 것은 크롬이 늘 열어 두는 파일이라 알고, 뒤의 것은 Windows가 폴더의 이름을 바꿔 주지 않아서 안다.
+    // 앞의 것은 크롬이 늘 열어 두는 파일이고, 뒤의 것은 폴더의 이름이 바뀌지 않아 알 수 있음
     let held = [("data_1", "a.tmp"), ("f_000001", "b")];
     for (name, other) in &held[..if cfg!(windows) { 2 } else { 1 }] {
-        // Windows에서도 다른 프로그램이 지울 수 있게 열린다. 크롬이 그렇게 연다.
+        // Windows에서도 다른 프로그램이 지울 수 있게 열림. 크롬도 그렇게 함
         let open = fs::File::open(lab.path(&format!("{cache}/Cache_Data/{name}"))).unwrap();
         let job = lab.clean(&scan, &["Chrome", other]);
         let size = "임시".len() as u64;
@@ -2277,7 +2275,7 @@ fn a_cache_someone_uses_is_left_whole() {
     assert!(!lab.path(cache).exists());
 }
 
-/// 멈추면 지운 데까지만 지워지고, 남은 것은 남은 만큼으로 다시 재어 보인다.
+/// 멈추면 지운 데까지만 지워지고, 남은 것은 남은 만큼으로 다시 재어 보임
 #[test]
 fn cleaning_can_be_stopped_and_says_what_is_left() {
     let lab = Lab::new();
@@ -2308,7 +2306,7 @@ fn cleaning_can_be_stopped_and_says_what_is_left() {
     assert!(lab.path("C/minji/Documents/보고서.txt").exists());
 }
 
-/// Windows에서는 버린 때를 마음대로 적을 수 없다.
+/// Windows에서는 버린 때를 마음대로 적을 수 없음
 #[cfg(not(windows))]
 #[test]
 fn what_was_thrown_away_long_ago_is_emptied_and_the_rest_stays() {
@@ -2327,7 +2325,7 @@ fn what_was_thrown_away_long_ago_is_emptied_and_the_rest_stays() {
         Arc::new(Scan::start_within(platform::private_trash().to_path_buf(), None, Vec::new(), OffLimits::default()));
     let old = scan.finished().items.into_iter().find(|item| item.name == "버린 지 30일이 지난 것").unwrap();
     assert_eq!((old.kind, old.bytes, old.files, old.suggested), (CleanKind::Trash, 10, 1, true));
-    // 비울지 묻는 동안 새로 들어온 것은 보여 준 적이 없다.
+    // 비울지 묻는 동안 새로 들어온 것은 보여 준 적이 없음
     let picks = Picks { ids: vec![old.id], seen: scan.finished().turn };
     throw("그사이에 들어온 폴더", "2020-01-03");
     scan.recheck();
@@ -2369,7 +2367,7 @@ fn one_picture_lands_beside_and_many_in_a_new_folder() {
     assert_eq!(job.results, [paths::display(&lab.path("C/가 (2).jpg"))]);
     assert_eq!((job.kind, job.files_done, job.files_total), (JobKind::Convert, 1, 1));
     assert_eq!(lab.read("C/가.jpg").unwrap(), "전에 있던 것");
-    // 날짜로 늘어놓아도 찍은 차례가 그대로다.
+    // 날짜로 늘어놓아도 찍은 차례가 그대로
     assert_eq!(fs::metadata(lab.path("C/가 (2).jpg")).unwrap().modified().unwrap(), old);
     lab.undo();
     assert_eq!(lab.tree("C"), before);
@@ -2400,7 +2398,7 @@ fn a_broken_picture_is_named_and_can_be_tried_again() {
     lab.done(lab.engine.retry(id).unwrap());
     assert_eq!(lab.tree("C/변환한 사진"), ["가.jpg", "나.jpg", "다.jpg"]);
 
-    // 하나도 바꾸지 못하면 빈 폴더도 남지 않는다.
+    // 하나도 바꾸지 못하면 빈 폴더도 남지 않음
     lab.write("D/가.png", "깨진 것");
     lab.write("D/나.png", "깨진 것");
     let items = vec![lab.path("D/가.png"), lab.path("D/나.png")];
@@ -2444,14 +2442,14 @@ fn pdfs_become_one_and_undo_takes_only_that_away() {
     lab.undo();
     assert_eq!((lab.tree("C"), lab.tree("D")), (vec!["계약서.pdf".to_string()], vec!["별첨.pdf".to_string()]));
 
-    // 사진도 함께 넣는다.
+    // 사진도 함께 넣음
     put_picture(&lab, "D/도장.png");
     lab.done(merge(&["C/계약서.pdf", "D/도장.png"]));
     assert_eq!(read_book(&lab.path("C/합침.pdf")), ["one", "two", ""]);
     lab.undo();
     fs::remove_file(lab.path("D/도장.png")).unwrap();
 
-    // 하나라도 합칠 수 없으면 만들지 않는다. 빼먹은 채로 합친 것을 다 들어 있다고 믿으면 안 된다.
+    // 하나라도 합칠 수 없으면 만들지 않음. 빼먹은 채로 합치면 다 들어 있다고 믿게 됨
     lab.write("C/가짜.pdf", "깨진 것");
     let id = merge(&["C/계약서.pdf", "C/가짜.pdf", "D/별첨.pdf"]);
     let job = lab.engine.wait(id);
@@ -2480,7 +2478,7 @@ fn some_pages_become_a_new_file() {
     lab.undo();
     assert_eq!(lab.tree("C"), ["계약서.pdf"]);
 
-    // 그사이에 쪽이 줄었으면 엉뚱한 쪽을 빼지 않고 알린다.
+    // 그사이에 쪽이 줄었으면 엉뚱한 쪽을 빼지 않고 알림
     let job = lab.engine.wait(take(&[4], "넷째.pdf"));
     assert_eq!(job.failures.iter().map(|failure| failure.name.as_str()).collect::<Vec<_>>(), ["계약서.pdf"]);
     assert_eq!(lab.tree("C"), ["계약서.pdf"]);

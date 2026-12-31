@@ -9,7 +9,7 @@ import { Pages, type Place } from './Pages';
 import { BROKEN, type ViewerProps } from './viewer';
 import { Words } from './Words';
 
-/** 쪽으로 나뉜 문서. 형식마다 엔진만 다르고 화면은 같다. */
+/** 쪽으로 나뉜 문서. 형식마다 엔진만 다르고 화면은 같음 */
 export default function PagedView({ entry, on, onReady, onTrouble }: ViewerProps) {
   const kind = viewerOf(entry.name) as PaperKind;
   const [doc, setDoc] = useState<Paged | null>(null);
@@ -19,13 +19,13 @@ export default function PagedView({ entry, on, onReady, onTrouble }: ViewerProps
     const fail = (error: unknown) => stop.signal.aborted || onTrouble(error);
     const open = async () => {
       const opened = await openPaper(kind, entry, stop.signal, fail);
-      // 전에 보던 쪽이 아직 놓이지 않았으면, 거기까지 놓은 다음에 보여 준다.
+      // 전에 보던 쪽이 아직 놓이지 않았으면, 거기까지 놓은 다음에 보여 줌
       await reaching(opened, placeIn<Place>(entry.path).last ?? 0);
       if (stop.signal.aborted) return;
       if (opened.progress.count) setDoc(opened);
       else fail(BROKEN);
     };
-    /** 엔진이 열지 못한 워드와 PPT 문서에서는 글만 꺼낸다. */
+    /** 엔진이 열지 못한 워드와 PPT 문서에서는 글만 꺼냄 */
     const readWords = async (error: unknown) => {
       if (stop.signal.aborted || !mayHaveWords(kind, error)) return fail(error);
       const found = await host.readWords(entry.path);

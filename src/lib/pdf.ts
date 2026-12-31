@@ -1,4 +1,4 @@
-/** PDF.js로 PDF를 연다. 파일은 필요한 자리만 골라 읽고, 문서에 든 스크립트와 인터넷 주소는 쓰지 않는다. */
+/** PDF.js로 PDF 열기. 필요한 자리만 골라 읽고, 문서에 든 스크립트와 인터넷 주소는 쓰지 않음 */
 
 import {
   getDocument, GlobalWorkerOptions, PasswordException, PDFDataRangeTransport, PDFWorker, PermissionFlag, TextLayer,
@@ -11,15 +11,15 @@ import { LockedError, type Heading, type Letters, type Paged, type Progress } fr
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
-/** PDF의 길이 단위는 1/72인치이고, 화면의 1픽셀은 1/96인치다. */
+/** PDF의 길이 단위는 1/72인치이고, 화면의 1픽셀은 1/96인치 */
 const PIXELS = 96 / 72;
-/** 이보다 작으면 한 번에 다 읽는다. */
+/** 이보다 작으면 한 번에 다 읽음 */
 const WHOLE = 2 * 1024 * 1024;
 const PIECE = 256 * 1024;
-/** 풀어 둔 그림을 들고 있을 쪽의 수. 스캔한 쪽은 그림이 커서, 지나간 쪽까지 들고 있으면 넘기는 만큼 메모리가 늘어난다. */
+/** 풀어 둔 그림을 들고 있을 쪽의 수. 스캔한 쪽은 그림이 커서 넘기는 만큼 메모리가 늘어남 */
 const WARM = 6;
 
-/** 엔진은 처음 볼 때 띄워 계속 쓴다. */
+/** 엔진은 처음 볼 때 띄워 계속 씀 */
 let engine: PDFWorker | null = null;
 
 class FileRange extends PDFDataRangeTransport {
@@ -32,7 +32,7 @@ class FileRange extends PDFDataRangeTransport {
   }
 }
 
-/** `failed`는 다 연 다음에 파일을 더 읽지 못했을 때 부른다. */
+/** `failed`는 다 연 다음에 파일을 더 읽지 못했을 때 부름 */
 export async function openPdf(path: string, size: number, signal: AbortSignal, failed: (error: unknown) => void): Promise<Paged> {
   if (engine?.destroyed) engine = null;
   engine ??= new PDFWorker();
@@ -60,7 +60,7 @@ class Pdf implements Paged {
   readonly progress: Progress;
   readonly watch = () => () => {};
   private readonly texts = new Map<number, Promise<Letters>>();
-  /** 방금 그려서, 배율을 바꾸면 바로 다시 그릴 수 있는 쪽. 오래된 것이 앞에 온다. */
+  /** 방금 그려서, 배율을 바꾸면 바로 다시 그릴 수 있는 쪽. 오래된 것이 앞에 옴 */
   private readonly warm = new Set<PDFPageProxy>();
 
   constructor(private readonly document: PDFDocumentProxy) {
@@ -74,7 +74,7 @@ class Pdf implements Paged {
     return { width, height };
   }
 
-  /** 핵심이 PDF를 열 때(`convert::pdf::open`)와 같은 기준이다. */
+  /** 핵심이 PDF를 열 때(`convert::pdf::open`)와 같은 기준 */
   async isSealed() {
     const allowed = await this.document.getPermissions();
     return allowed !== null && !allowed.has(PermissionFlag.MODIFY_CONTENTS) && !allowed.has(PermissionFlag.ASSEMBLE);
@@ -97,7 +97,7 @@ class Pdf implements Paged {
     }
   }
 
-  /** 엔진은 쪽을 그리며 푼 그림을 놓으라고 할 때까지 들고 있다. */
+  /** 엔진은 쪽을 그리며 푼 그림을 놓으라고 할 때까지 들고 있음 */
   private cool(page: PDFPageProxy) {
     this.warm.delete(page);
     this.warm.add(page);
@@ -169,7 +169,7 @@ class Pdf implements Paged {
     const page = await this.page(index);
     const missing: string[] = [];
     for (const [, value] of page.commonObjs as Iterable<[string, FontData | null]>) {
-      // 파일이 들어 있지 않은 글꼴은 엔진이 붙인 이름 대신 원래 이름을 갖고 있다.
+      // 파일이 들어 있지 않은 글꼴은 엔진이 붙인 이름 대신 원래 이름을 갖고 있음
       const name = value?.missingFile ? value.loadedName : undefined;
       if (name && !STANDARD.test(name) && !(await isInstalled(name))) missing.push(name);
     }
@@ -182,5 +182,5 @@ interface FontData {
   missingFile?: boolean;
 }
 
-/** PDF를 보는 프로그램이면 늘 갖추고 있는 글꼴. 비슷한 것으로 바꾸어도 모양이 거의 같다. */
+/** PDF를 보는 프로그램이면 늘 갖추고 있는 글꼴. 비슷한 것으로 바꾸어도 모양이 거의 같음 */
 const STANDARD = /^(Helvetica|Arial|Times|TimesNewRoman|Courier|CourierNew|Symbol|ZapfDingbats)/i;

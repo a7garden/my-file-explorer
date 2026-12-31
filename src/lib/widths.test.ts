@@ -6,7 +6,7 @@ const USUAL = { left: SIDES.left.usual, right: SIDES.right.usual };
 test('정해 두지 않으면 처음 너비이고, 글자를 키우면 글자 자리만큼 넓어진다', () => {
   expect(widthsIn(1280, 1, USUAL, false)).toEqual({ left: 240, right: 320 });
   expect(widthsIn(2560, 2, USUAL, false)).toEqual({ left: 400, right: 520 });
-  // 좁은 창에서 글자를 크게 해도 목록이 놓일 자리는 남는다.
+  // 좁은 창에서 글자를 크게 해도 목록이 놓일 자리는 남음
   expect(widthsIn(720, 2, USUAL, true).left).toBe(259);
 });
 

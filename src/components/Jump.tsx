@@ -1,4 +1,4 @@
-/** 이름으로 가기. 이름을 몇 글자 치면 열린 탭, 즐겨찾기, 최근 폴더와 할 수 있는 일을 한 목록에서 찾는다. */
+/** 이름으로 가기. 열린 탭, 즐겨찾기, 최근 폴더와 할 수 있는 일을 한 목록에서 찾음 */
 
 import { Compass } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
@@ -24,7 +24,7 @@ function Box() {
   const [places, setPlaces] = useState(placesToGo);
   const [commands, setCommands] = useState<Goal[]>([]);
   const [paths, setPaths] = useState<{ text: string; goals: Goal[] }>({ text: '', goals: [] });
-  /** 화살표나 마우스로 고른 줄. 없으면 맨 위의 것이다. */
+  /** 화살표나 마우스로 고른 줄. 없으면 맨 위의 것 */
   const [chosen, setChosen] = useState<string | null>(null);
   const typed = text.trim();
   const path = isPath(typed);
@@ -34,7 +34,7 @@ function Box() {
     void askVisited().then(() => setPlaces(placesToGo()));
     void thingsToDo().then(setCommands);
   }, []);
-  // 이 창을 연 줄을 다시 누르면 그 줄이 닫는다.
+  // 이 창을 연 줄을 다시 누르면 그 줄이 닫음
   useOutside(box, () => close(), '[data-jump]');
 
   useEffect(() => {
@@ -73,14 +73,14 @@ function Box() {
   };
 
   const keys = (event: KeyboardEvent) => {
-    // 쓰던 한글이 있으면 그 글자를 끝낸 다음에 같은 키가 한 번 더 온다.
+    // 쓰던 한글이 있으면 그 글자를 끝낸 다음에 같은 키가 한 번 더 옴
     if (event.nativeEvent.isComposing) return;
     const goal = rows[at];
     if (event.code === 'KeyK' && event.ctrlKey) close();
     else {
       switch (event.key) {
         case 'Escape': close(); break;
-        // 적은 경로의 폴더를 아직 읽는 중이면 앞서 적은 것이 골라져 있다. 다 읽기 전에 닫았으면 가지 않는다.
+        // 적은 경로를 아직 읽는 중이면 앞서 적은 것이 골라져 있음. 다 읽기 전에 닫았으면 가지 않음
         case 'Enter': {
           const aside = event.ctrlKey;
           if (path && paths.text !== typed) void typedPaths(typed).then(([first]) => box.current && run(first, aside));
@@ -91,7 +91,7 @@ function Box() {
         case 'ArrowUp': move(at > 0 ? at - 1 : rows.length - 1); break;
         case 'PageDown': move(at + SEEN - 1); break;
         case 'PageUp': move(at - SEEN + 1); break;
-        // 경로를 적는 중이면 고른 폴더까지 적고 그 안을 보여 준다.
+        // 경로를 적는 중이면 고른 폴더까지 적고 그 안을 보여 줌
         case 'Tab': if (path && goal?.path) change(goal.path.replace(/([^\\/])$/, `$1${goal.path.startsWith('/') ? '/' : '\\'}`)); break;
         default: return;
       }
@@ -117,7 +117,7 @@ function Box() {
           {rows.map((goal, i) => (
             <div
               key={goal.key} id={`jump-${i}`} className="jump-row" role="option" aria-selected={i === at}
-              // 목록이 바뀌어 마우스 밑으로 들어온 줄이 골라지지 않게, 실제로 움직였을 때만 고른다.
+              // 목록이 바뀌어 마우스 밑으로 들어온 줄이 골라지지 않게, 실제로 움직였을 때만 고름
               onPointerMove={(event) => (event.movementX || event.movementY) && i !== at && setChosen(goal.key)}
               onClick={(event) => run(goal, event.ctrlKey)}
               onAuxClick={(event) => event.button === 1 && run(goal, true)}

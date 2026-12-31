@@ -1,20 +1,20 @@
-/** 시험에 쓸 파일을 그 자리에서 만든다. */
+/** 시험에 쓸 파일을 그 자리에서 만듦 */
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 
-/** 3초짜리 160 × 90 영상. 소리는 없다. mp4는 특허가 걸린 형식이라 리눅스의 크로미엄에서는 나오지 않는다. */
+/** 소리 없는 3초짜리 160×90 영상. mp4는 특허 때문에 리눅스의 크로미엄에서 나오지 않음 */
 export const video = (ext: 'webm' | 'mp4' = 'webm') => readFileSync(join(import.meta.dirname, `files/walk.${ext}`));
 
 /** 암호 없이 열리지만 인쇄만 허락한 세 쪽짜리 PDF */
 export const sealed = () => readFileSync(join(import.meta.dirname, 'files/sealed.pdf'));
 
 interface PdfOptions {
-  /** 목차의 제목과 쪽. 0부터 센다. */
+  /** 목차의 제목과 쪽. 0부터 셈 */
   outline?: [title: string, page: number][];
   locked?: boolean;
-  /** 스캔한 것처럼 쪽마다 바탕에 그림을 한 장씩 깐다. 쪽마다 회색의 밝기가 `grayOf`만큼이다. */
+  /** 쪽마다 바탕에 회색 그림 한 장. 밝기는 `grayOf` */
   scanned?: boolean;
 }
 
@@ -22,10 +22,10 @@ export const grayOf = (page: number) => 100 + page * 6;
 
 const utf16 = (text: string) => `<${Buffer.from(text, 'utf16le').swap16().toString('hex')}>`;
 
-/** 쪽마다 적을 글. 글꼴은 넣지 않아서, 여는 쪽이 한글 글꼴을 대신 찾아야 한다. */
+/** 쪽마다 적을 글. 글꼴은 넣지 않아서, 여는 쪽이 한글 글꼴을 대신 찾아야 함 */
 export function pdf(pages: string[], { outline = [], locked = false, scanned = false }: PdfOptions = {}): Buffer {
   const last = 3 + pages.length * 2;
-  /** 쪽에 깔 그림의 번호. 나머지를 다 적은 다음에 온다. */
+  /** 쪽에 깔 그림의 번호. 나머지를 다 적은 다음에 옴 */
   const back = (page: number) => last + (outline.length && outline.length + 1) + 1 + page;
   const objects = [
     `<< /Type /Catalog /Pages 2 0 R ${outline.length ? `/Outlines ${last + 1} 0 R` : ''} >>`,
@@ -101,10 +101,10 @@ export function zip(files: Record<string, string | Uint8Array>): Buffer {
   return Buffer.concat([...parts, ...list, end]);
 }
 
-/** 가로와 세로의 자리(0~1)마다 칠할 빨강, 초록, 파랑. 비치는 그림이면 불투명도까지 준다. */
+/** 가로와 세로의 자리(0~1)마다 칠할 빨강, 초록, 파랑. 비치는 그림이면 불투명도까지 줌 */
 type Paint = (x: number, y: number) => number[];
 
-/** `paint`를 주지 않으면 한 가지 색으로 칠한다. */
+/** `paint`를 주지 않으면 한 가지 색으로 칠함 */
 export function png(width: number, height: number, paint: Paint = () => [90, 140, 200]): Buffer {
   const chunk = (type: string, data: Buffer) => {
     const body = Buffer.concat([Buffer.from(type), data]);
@@ -124,7 +124,7 @@ export function png(width: number, height: number, paint: Paint = () => [90, 140
   return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), chunk('IHDR', head), chunk('IDAT', deflateSync(pixels)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-/** 해가 떠 있는 산. `tone`(0~1)마다 색이 다르다. */
+/** 해가 떠 있는 산. `tone`(0~1)마다 색이 다름 */
 export const scenery = (tone: number): Paint => (x, y) => {
   const wave = (n: number) => 0.5 + 0.5 * Math.sin((tone + n) * Math.PI * 2);
   if (Math.hypot(x - 0.72, (y - 0.28) * 0.7) < 0.09) return [255, 244, 214];
@@ -161,7 +161,7 @@ export function wav(seconds: number): Buffer {
   return Buffer.concat([head, Buffer.alloc(seconds * rate, 128)]);
 }
 
-/** `사진/바다.txt`(바다 이야기)와 `글.txt`(안녕)를 담은, zip이 아닌 압축 파일. 핵심의 시험에서 만드는 것(`archive/samples.rs`)과 같다. */
+/** `사진/바다.txt`(바다 이야기)와 `글.txt`(안녕)를 담은 압축 파일들. `archive/samples.rs`와 같음 */
 export const PACKED = Object.entries({
   '7z': 'N3q8ryccAASxAxOGGgAAAAAAAABmAAAAAAAAABrj5HQBABXrsJTri6Qg7J207JW86riw7JWI64WVAAEEBgABCRoKAVEtgUcABwsBAAEhIQEWDBYACA0CCRAKAee0HCtqeGmCAAAFAhEhAKzAxMkvABS85LIuAHQAeAB0AAAAAK4uAHQAeAB0AAAAFBIBAABYBZ0YndoBAFgFnRid2gEAAA==',
   rar: 'UmFyIRoHAQDc3l41AwEABL8B2mwRAwYcBBwAwO08jQAABFJBUlNyYXJzLzAuMTMuNgptYXJrZXItc2NoZW1hPTEKlvpgfiMCAhwGECBwcjRm57QcK4ADABHsgqzsp4Qv67CU64ukLnR4dMaFGfEx+zKKq+9PHaAbhw4SJtf5YRBe2VYp79BIlz8PGQICEAYGIHByNGZqeGmCwAMAB+q4gC50eHTDlA0wI/0Xr7cBkqn8sjuAGbI6NQMFAAA=',

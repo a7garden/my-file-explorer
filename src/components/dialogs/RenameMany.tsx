@@ -16,14 +16,14 @@ const WAYS: { value: Renaming['how']; label: string }[] = [
   { value: 'number', label: '번호 붙이기' },
   { value: 'replace', label: '글자 바꾸기' },
 ];
-/** 미리 보여 주는 수. 이보다 많이 읽어 보는 사람은 없다. */
+/** 미리 보여 주는 수. 이보다 많이 읽어 보는 사람은 없음 */
 const MOST = 300;
-/** 굴리지 않고 보이는 수. 적게 골랐으면 그만큼만 자리를 둔다. */
+/** 굴리지 않고 보이는 수. 적게 골랐으면 그만큼만 자리를 둠 */
 const SHOWN = 5;
-/** 이보다 많이 고르면, 치는 동안에는 묻지 않고 손을 멈춘 다음에 묻는다. */
+/** 이보다 많이 고르면, 치는 동안에는 묻지 않고 손을 멈춘 다음에 물음 */
 const MANY = 500;
 
-/** 여러 개의 이름을 한꺼번에 바꾼다. 누르기 전에 무엇이 어떻게 바뀌는지 모두 보여 준다. */
+/** 여러 개의 이름을 한꺼번에 바꿈. 누르기 전에 무엇이 어떻게 바뀌는지 모두 보여 줌 */
 export function RenameMany({ entries }: { entries: Pick<Entry, 'path' | 'name' | 'isDir'>[] }) {
   const [way, setWay] = useState<Renaming['how']>('number');
   const [base, setBase] = useState(() => splitName(entries[0]!.name.normalize('NFC'), entries[0]!.isDir)[0]);

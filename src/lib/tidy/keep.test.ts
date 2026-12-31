@@ -11,7 +11,7 @@ test('폴더마다 쓴 정리법을 적어 두었다가 그대로 읽는다', ()
     asks: [{ kind: 'collect', what: '영수증', folder: '지출', by: 'month' }, { kind: 'swap', from: '회의', to: '' }, { kind: 'leave', what: '엑셀' }, { kind: 'older', folder: '이전 판' }, { kind: 'folder', from: '사진', to: '여행' }],
   };
   expect(unpacked(packed(mine), FIRST_WISH)).toEqual(mine);
-  // 손으로 고친 것과 고른 것은 그때의 파일에만 맞는다.
+  // 손으로 고친 것과 고른 것은 그때의 파일에만 맞음
   expect(unpacked(packed({ ...mine, only: ['가.txt'], hand: { ...NO_HAND, out: ['나.txt'] } }), FIRST_WISH)).toEqual(mine);
 });
 

@@ -1,12 +1,11 @@
 /**
- * 파일과 폴더의 아이콘. 종류마다 색과 표시가 달라, 이름을 읽지 않아도 한글인지 워드인지 PDF인지 보인다.
- *
- * 16칸짜리 종이 한 장에 흰 표시를 얹는다. 글자도 글이 아니라 모양으로 그려서, 찾기나 읽어 주기에 섞이지 않는다.
+ * 파일과 폴더의 아이콘. 종류마다 색과 표시가 달라 이름을 읽지 않아도 알 수 있음
+ * 16칸짜리 종이에 흰 표시를 얹음. 글자도 모양으로 그려 찾기나 읽어 주기에 섞이지 않음
  */
 
 import type { ComponentType, ReactNode } from 'react';
 
-/** 아이콘을 받는 자리의 모양. 선으로 그린 것도, 색으로 채운 것도 들어간다. */
+/** 아이콘을 받는 자리의 모양. 선으로 그린 것도, 색으로 채운 것도 들어감 */
 export type Icon = ComponentType<{ size?: number; strokeWidth?: number }>;
 
 const draw = (inside: ReactNode): Icon => ({ size = 16 }) => (
@@ -53,7 +52,7 @@ export const CodeIcon = page('code', line('M6.3 7.4 4 9.7 6.3 12M9.7 7.4 12 9.7 
 export const LinkIcon = page('text', line('m5.5 12.2 5-5M6.7 7h4v4', 1.25));
 export const FontIcon = page('code', solid('M6.55 12.6 6.96 11.32H9.05L9.45 12.6H10.97L8.94 6.6H7.07L5.03 12.6ZM7.3 10.24 7.98 8.08H8.03L8.71 10.24Z'));
 
-/** 모르는 종류. 색이 있는 것들 사이에서 빈 종이로 보인다. */
+/** 모르는 종류. 색이 있는 것들 사이에서 빈 종이로 보임 */
 export const FileIcon = draw(
   <g fill="var(--kind-none)" stroke="var(--kind-none-line)" strokeLinejoin="round">
     <path d="M4 1.5h6.2l3.3 3.3V13A1.5 1.5 0 0 1 12 14.5H4A1.5 1.5 0 0 1 2.5 13V3A1.5 1.5 0 0 1 4 1.5Z" />

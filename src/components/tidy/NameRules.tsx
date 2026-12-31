@@ -1,4 +1,4 @@
-/** 이름 규칙. 이름의 모양을 하나만 고른다. 닫히지 않아서, 뒤에서 바뀌는 이름을 보며 고른다. 세세한 것은 말로 부탁한다. */
+/** 이름 규칙. 이름의 모양을 하나만 고름. 닫히지 않아서 뒤에서 바뀌는 이름을 보며 고름 */
 
 import { ChevronDown } from 'lucide-react';
 import { Popover } from 'radix-ui';
@@ -32,7 +32,7 @@ export function NameRules(props: RulesProps) {
 
 function Rules({ tidying: { root, wish }, style, shut }: RulesProps & { shut: () => void }) {
   const look = lookOf(wish, style);
-  // 말로 부탁한 모양이 여기에 없으면 한 줄을 더 둔다. 다른 것을 골라 보고 돌아올 수 있게 닫을 때까지 남긴다.
+  // 말로 부탁한 모양이 여기에 없으면 한 줄을 더 둠. 돌아올 수 있게 닫을 때까지 남김
   const [said] = useState(() => (look ? null : { label: patternOf(style), style: wish.style }));
   const options: { value: Look | 'said'; label: string }[] = LOOK_KEYS.map((value) => ({ value, label: LOOKS[value].label }));
   if (said) options.splice(1, 0, { value: 'said', label: said.label });

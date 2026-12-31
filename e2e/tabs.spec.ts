@@ -32,7 +32,7 @@ test('탭을 열고, 넘기고, 닫고, 다시 연다', async ({ app }) => {
   await expect.poll(() => titles(page)).toEqual(['A', 'B', 'C']);
   await expect(here(page)).toHaveText('B');
 
-  // 폴더를 가운데 버튼으로 누르면 뒤에서 새 탭이 열린다.
+  // 폴더를 가운데 버튼으로 누르면 뒤에서 새 탭이 열림
   await page.keyboard.press('Control+1');
   await app.row('속').click({ button: 'middle' });
   await expect.poll(() => titles(page)).toEqual(['A', '속', 'B', 'C']);
@@ -57,7 +57,7 @@ test('탭을 끌어 순서를 바꾸고, 고정하고, 복제한다', async ({ a
   await app.menu('고정').click();
   await expect.poll(() => titles(page)).toEqual(['B', 'C', 'A']);
   await expect(tabs(page).first()).toHaveAttribute('data-pinned', 'true');
-  // 고정한 탭은 ‘다른 탭 모두 닫기’에도 남는다.
+  // 고정한 탭은 ‘다른 탭 모두 닫기’에도 남음
   await tabs(page).nth(2).click({ button: 'right' });
   await app.menu('다른 탭 모두 닫기').click();
   await expect.poll(() => titles(page)).toEqual(['B', 'A']);
@@ -80,7 +80,7 @@ test('탭마다 위치, 기록, 선택, 스크롤을 따로 기억한다', async
   await expect.poll(() => page.locator('.scroller').evaluate((element) => element.scrollTop)).toBe(2400);
   await expect(page.locator('.status')).toContainText('1개 선택');
 
-  // 안으로 들어갔다 돌아와도 그대로다.
+  // 안으로 들어갔다 돌아와도 그대로
   await app.go(app.path('A/0 폴더'));
   await expect(app.row('안.txt')).toBeVisible();
   await page.keyboard.press('Alt+ArrowLeft');
@@ -96,7 +96,7 @@ test('탭마다 위치, 기록, 선택, 스크롤을 따로 기억한다', async
 test('나란히 보고, 사이에서 끌어 옮긴다', async ({ app }) => {
   await threeTabs(app);
   const { page } = app;
-  // 세 번째 탭을 화면 오른쪽 끝으로 끈다.
+  // 세 번째 탭을 화면 오른쪽 끝으로 끔
   const main = (await page.locator('.main').boundingBox())!;
   await app.drag(tabs(page).nth(2), { x: main.x + main.width - 60, y: main.y + 300 }, {
     before: () => expect(page.locator('.split-zone')).toHaveAttribute('data-over', 'true'),
@@ -111,7 +111,7 @@ test('나란히 보고, 사이에서 끌어 옮긴다', async ({ app }) => {
   await expect(panes.nth(1).locator('.row')).toHaveCount(0);
   const moved = panes.nth(0).locator('.row').filter({ hasText: '다.txt' });
   await expect(moved).toBeVisible();
-  // 방금 옮겼다고 알리는 것이 가리고 있는 자리에도 놓는다.
+  // 방금 옮겼다고 알리는 것이 가리고 있는 자리에도 놓음
   const notice = page.locator('.toast');
   await app.drag(moved, notice, {
     before: async () => {
@@ -123,7 +123,7 @@ test('나란히 보고, 사이에서 끌어 옮긴다', async ({ app }) => {
   await expect.poll(() => app.has('C/다.txt')).toBe(true);
   await expect(moved).toHaveCount(0);
 
-  // 우클릭으로도 연다. 한쪽을 닫으면 다시 하나가 된다.
+  // 우클릭으로도 열림. 한쪽을 닫으면 다시 하나
   await tabs(page).filter({ has: page.locator('svg') }).first().click({ button: 'right' });
   await expect(app.menu('나란히 보기')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -148,8 +148,8 @@ test('파일을 끈 채 다른 탭 위에 머물면 그 탭이 열리고 놓을 
 });
 
 /**
- * 끌어서 탭 줄에 올려 놓은 채로 둔다. `part`는 `index`번째 탭의 왼쪽 끝이 0, 오른쪽 끝이 1이고, `beyond`는 거기서 더 간 거리다.
- * 폴더를 끌면 탭 줄에 새 창 자리가 나타나며 탭이 좁아지므로 자리는 끌기 시작한 다음에 잰다.
+ * 끌어서 탭 줄에 올린 채로 둠. `part`는 탭 안의 위치(0 왼쪽, 1 오른쪽), `beyond`는 더 간 거리
+ * 끌면 탭이 좁아지므로 위치는 끌기 시작한 다음에 잼
  */
 async function hold(app: App, from: Locator, index: number, part: number, beyond = 0) {
   const { page } = app;
@@ -171,7 +171,7 @@ test('폴더를 탭 줄 어디에 놓아도 그 자리에 새 탭으로 열린�
   const { page } = app;
   await page.keyboard.press('Control+1');
 
-  // 빈 곳에 놓으면 맨 끝이다.
+  // 빈 곳에 놓으면 맨 끝
   await hold(app, app.row('속'), 2, 1, 260);
   await expect(label(page)).toHaveText('새 탭으로 열기');
   await expect(page.locator('.tab-zones > span').first()).toHaveAttribute('data-over', '');
@@ -180,7 +180,7 @@ test('폴더를 탭 줄 어디에 놓아도 그 자리에 새 탭으로 열린�
   expect(await titles(page)).toEqual(['A', 'B', 'C', '속']);
   expect(app.has('A/속')).toBe(true);
 
-  // 탭과 탭 사이에 놓으면 그 사이다.
+  // 탭과 탭 사이에 놓으면 그 사이
   await page.keyboard.press('Control+1');
   await hold(app, app.row('속'), 1, 0.95);
   await expect(label(page)).toHaveText('새 탭으로 열기');
@@ -188,7 +188,7 @@ test('폴더를 탭 줄 어디에 놓아도 그 자리에 새 탭으로 열린�
   await page.mouse.up();
   await expect.poll(() => titles(page)).toEqual(['A', 'B', '속', 'C', '속']);
 
-  // 보고 있던 탭 위에 놓아도 옮길 것이 없으니 새 탭이다.
+  // 보고 있던 탭 위에 놓아도 옮길 것이 없으니 새 탭
   await page.keyboard.press('Control+1');
   await hold(app, app.row('속'), 0, 0.55);
   await expect(label(page)).toHaveText('새 탭으로 열기');
@@ -196,7 +196,7 @@ test('폴더를 탭 줄 어디에 놓아도 그 자리에 새 탭으로 열린�
   await expect.poll(() => titles(page)).toEqual(['A', '속', 'B', '속', 'C', '속']);
   expect(app.has('A/속')).toBe(true);
 
-  // 다른 탭의 가운데에 놓으면 그 탭이 보던 폴더로 옮긴다.
+  // 다른 탭의 가운데에 놓으면 그 탭이 보던 폴더로 옮김
   await page.keyboard.press('Control+1');
   await hold(app, app.row('속'), 2, 0.5);
   await expect(label(page)).toHaveText('1개 이동 · B');
@@ -213,7 +213,7 @@ test('사이드바와 경로의 폴더도 탭 줄에 놓아 열고, 파일은 �
   await page.mouse.up();
   await expect.poll(() => titles(page)).toEqual(['문서', 'A', 'B', 'C']);
 
-  // 주소에서 끌면 지금 폴더도 위 폴더도 열린다. 끌던 탭은 그대로다.
+  // 주소에서 끌면 지금 폴더도 위 폴더도 열림. 끌던 탭은 그대로
   await page.keyboard.press('Control+2');
   await expect(here(page)).toHaveText('A');
   await hold(app, here(page), 3, 1, 60);
@@ -236,7 +236,7 @@ test('탭을 Ctrl과 함께 끌면 같은 주소가 하나 더 열리고, Esc를
   const { page } = app;
   await hold(app, tabs(page).first(), 2, 0.9);
   await expect.poll(() => titles(page)).toEqual(['B', 'C', 'A']);
-  // 누르는 동안에는 원래 탭이 제자리로 돌아가고, 새 탭이 들어갈 자리가 보인다.
+  // 누르는 동안에는 원래 탭이 제자리로 돌아가고, 새 탭이 들어갈 자리가 보임
   await page.keyboard.down('Control');
   await expect.poll(() => titles(page)).toEqual(['A', 'B', 'C']);
   await expect(label(page)).toHaveText('복제 · A');
@@ -274,7 +274,7 @@ test('여러 창에서 파일과 즐겨찾기가 함께 바뀐다', async ({ app
   await page.getByRole('button', { name: '즐겨찾기 등록' }).click();
   await expect(app.side('A', second)).toBeVisible();
 
-  // 다른 프로그램이 바꾼 것도 두 창에 나타난다.
+  // 다른 프로그램이 바꾼 것도 두 창에 나타남
   writeFileSync(app.path('A/밖에서.txt'), '');
   await expect(app.row('밖에서.txt')).toBeVisible();
   await expect(app.row('밖에서.txt', second)).toBeVisible();
@@ -306,7 +306,7 @@ test('바깥에서 연 폴더는 쓰던 창의 새 탭으로, Win+E는 새 창�
   await expect(tabs).toHaveCount(2);
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
   await expect(app.row('나.txt')).toBeVisible();
-  // 이미 열어 둔 폴더면 그 탭으로 간다.
+  // 이미 열어 둔 폴더면 그 탭으로 감
   await app.runAgain(app.path('A'));
   await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
   await expect(tabs).toHaveCount(2);
@@ -316,7 +316,7 @@ test('바깥에서 연 폴더는 쓰던 창의 새 탭으로, Win+E는 새 창�
   await expect(second.locator('.tab')).toHaveCount(1);
   await expect(second.locator('.tab')).toContainText('홈');
 
-  // 지난번 창을 되살리며 켤 때도 맨 앞에 오는 창의 새 탭으로 열린다.
+  // 지난번 창을 되살리며 켤 때도 맨 앞에 오는 창의 새 탭으로 열림
   app.files({ 'C/다.txt': '' });
   await app.restart({ EXPLORER_FOLDER: app.path('C') });
   const front = await app.open(2);
@@ -340,6 +340,6 @@ test('앱을 다시 켜면 창과 탭이 그대로 돌아온다', async ({ app }
   await expect.poll(() => titles(app.page)).toEqual(['B', 'A', 'C']);
   await expect(tabs(app.page).first()).toHaveAttribute('data-pinned', 'true');
   await expect(here(app.page)).toHaveText('A');
-  // 마지막에 쓰던 창을 나중에 열어 맨 앞에 둔다.
+  // 마지막에 쓰던 창을 나중에 열어 맨 앞에 둠
   await expect(here(await app.open(2))).toHaveText('속');
 });

@@ -12,7 +12,7 @@ export interface Made {
   detail?: Partial<TidyDetail>;
   hidden?: boolean;
 }
-/** 경로마다 파일 하나. `/`로 끝나면 폴더이고, 값이 글자면 그대로 두는 까닭이다. */
+/** 경로마다 파일 하나. `/`로 끝나면 폴더이고, 값이 글자면 그대로 두는 까닭 */
 export type Tree = Map<string, Made | KeptFolder | null>;
 
 export const tree = (list: (string | [string, Made | KeptFolder])[]): Tree =>
@@ -21,7 +21,7 @@ export const tree = (list: (string | [string, Made | KeptFolder])[]): Tree =>
     return [path, path.endsWith('/') ? value : { size: 1000 + index, modified: START + index * DAY * 0.7, ...(value as Made | null) }];
   }));
 
-/** 바깥 폴더부터 늘어놓는다. */
+/** 바깥 폴더부터 늘어놓음 */
 export function lookOf(all: Tree): { look: TidyLook; details: Map<number, TidyDetail>; paths: string[] } {
   const dirs = new Map<string, KeptFolder | null>([['', null]]);
   const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
@@ -42,7 +42,10 @@ export function lookOf(all: Tree): { look: TidyLook; details: Map<number, TidyDe
   const items = (dir: string) => files.filter(([path]) => parentOf(path) === dir).length + folders.filter(([path]) => path && parentOf(path) === dir).length;
   const index = new Map(folders.map(([path], at) => [path, at]));
   const sorted = files.sort(([a], [b]) => index.get(parentOf(a))! - index.get(parentOf(b))! || (a < b ? -1 : 1));
-  const details = new Map(sorted.flatMap(([, value], at) => ((value as Made).detail ? [[at, { taken: null, filmed: null, title: null, lead: null, ...(value as Made).detail }] as const] : [])));
+  const details = new Map(sorted.flatMap(([, value], at) => {
+    const { detail } = value as Made;
+    return detail ? [[at, { taken: null, filmed: null, title: null, lead: null, ...detail }] as const] : [];
+  }));
   return {
     paths: sorted.map(([path]) => path), details,
     look: {
@@ -56,7 +59,7 @@ export function lookOf(all: Tree): { look: TidyLook; details: Map<number, TidyDe
   };
 }
 
-/** 크기가 같으면 똑같은 파일로 친다. */
+/** 크기가 같으면 똑같은 파일로 침 */
 export function factsOf(all: Tree, name = '정리할 곳'): Facts & { paths: string[] } {
   const { look, details, paths } = lookOf(all);
   const bySize = new Map<number, number[]>();
@@ -66,7 +69,7 @@ export function factsOf(all: Tree, name = '정리할 곳'): Facts & { paths: str
 
 export const wish = (more: Partial<Wish> = {}): Wish => ({ ...FIRST_WISH, ...more });
 
-/** 핵심이 하는 차례대로 해 본다. 덮어쓰거나 없는 것을 옮기면 시험이 실패한다. */
+/** 핵심이 하는 차례대로 해 봄. 덮어쓰거나 없는 것을 옮기면 시험이 실패함 */
 export function apply(before: Tree, steps: TidyPlan): Tree {
   let all: Tree = new Map(before);
   const dirs = new Set<string>();
@@ -117,7 +120,7 @@ export function apply(before: Tree, steps: TidyPlan): Tree {
   for (const { from, to } of steps.lifted) {
     if (inside(to).some((path) => path !== from && !path.startsWith(`${from}/`))) throw new Error(`다른 것이 든 폴더를 줄인다: ${to}`);
     all.delete(`${to}/`);
-    // 안쪽 폴더를 비켜 두고, 바깥 폴더를 없앤 다음, 그 자리로 옮긴다.
+    // 안쪽 폴더를 비켜 두고, 바깥 폴더를 없앤 다음, 그 자리로 옮김
     moveDir(from, '\0');
     dirs.delete(to);
     moveDir('\0', to);
@@ -133,8 +136,8 @@ export function apply(before: Tree, steps: TidyPlan): Tree {
   return all;
 }
 
-/** 폴더의 모양을 알아보기 쉽게 적는다. 실패했을 때 읽는다. */
+/** 폴더의 모양을 알아보기 쉽게 적음. 실패했을 때 읽음 */
 export const drawn = (all: Tree) => [...all.keys()].sort().join('\n');
 
-/** 파일의 수. Windows가 만든 것은 세지 않는다. */
+/** 파일의 수. Windows가 만든 것은 세지 않음 */
 export const filesIn = (all: Tree) => [...all.keys()].filter((path) => !path.endsWith('/') && !path.endsWith('desktop.ini')).length;

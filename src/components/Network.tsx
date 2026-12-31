@@ -17,7 +17,7 @@ import { Button } from './parts';
 
 const NONE: Entry[] = [];
 
-/** 네트워크의 컴퓨터, 컴퓨터가 공유하는 폴더, 설치한 Linux. 몇 개 되지 않아 늘 아이콘과 종류를 함께 보여 준다. */
+/** 네트워크의 컴퓨터, 공유 폴더, 설치한 Linux. 몇 개 되지 않아 늘 아이콘과 종류를 함께 보여 줌 */
 export function Network({ pane, path }: { pane: Pane; path: string }) {
   const dir = useDirs((state) => state[pathKey(path)]);
   const base = useCore((state) => viewOf(state, null));

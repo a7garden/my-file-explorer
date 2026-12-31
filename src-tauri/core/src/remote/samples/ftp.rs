@@ -48,7 +48,7 @@ fn talk(stream: TcpStream, ways: &Ways, tls: Option<&Arc<ServerConfig>>, is_old:
             let _ = raw.shutdown(Shutdown::Both);
             return None;
         }
-        // 비밀번호는 오래된 서버에도 UTF-8로 보낸다.
+        // 비밀번호는 오래된 서버에도 UTF-8로 보냄
         let line = String::from_utf8(line)
             .or_else(|line| if is_old { Ok(EUC_KR.decode(line.as_bytes()).0.into_owned()) } else { Err(line) })
             .ok()?;
@@ -138,7 +138,7 @@ fn talk(stream: TcpStream, ways: &Ways, tls: Option<&Arc<ServerConfig>>, is_old:
                 let mut text = Vec::new();
                 for entry in fs::read_dir(ways.real(&here)).ok()?.flatten() {
                     let (about, name) = (entry.metadata().ok()?, entry.file_name().to_string_lossy().into_owned());
-                    // 점으로 시작하는 것은 `ls`처럼 빼고 적는 서버가 많다.
+                    // 점으로 시작하는 것은 `ls`처럼 빼고 적는 서버가 많음
                     if verb == "LIST" && name.starts_with('.') {
                         continue;
                     }

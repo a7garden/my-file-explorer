@@ -25,12 +25,12 @@ import { PackDialog, Unlock } from './ZipDialogs';
 import { Installing } from '../Update';
 import { Button } from '../parts';
 
-/** 지금 떠 있는 입력 창. 같은 이름을 묻는 창은 작업이 멈춰 있는 동안 늘 나온다. */
+/** 지금 떠 있는 입력 창. 같은 이름을 묻는 창은 작업이 멈춰 있는 동안 늘 나옴 */
 export function Dialogs() {
   const dialog = useUi((state) => state.dialog);
   const question = useUi((state) => state.question);
   const serverAsks = useUi((state) => state.serverAsks);
-  // 다른 것을 묻는 동안에는 기다린다.
+  // 다른 것을 묻는 동안에는 기다림
   const edited = useUi((state) => (state.question || state.serverAsks ? undefined : state.edited[0]));
   const clash = useCore((state) => state.jobs.find((job) => job.phase === 'needsDecision' && job.window === state.window));
   const installing = useCore((state) => state.update.phase === 'installing');
@@ -146,7 +146,7 @@ function AddFavorite({ path }: { path: string | null }) {
   );
 }
 
-/** 즐겨찾기와 연결의 표시 이름을 바꾼다. */
+/** 즐겨찾기와 연결의 표시 이름을 바꿈 */
 function Label({ name, body, hint, done }: Open & { kind: 'label' }) {
   const [label, setLabel] = useState(name);
   const submit = () => {
@@ -188,7 +188,7 @@ function PickFolder({ title, body, action, start, done, back = closeDialog }: Op
   );
 }
 
-/** 사라진 폴더의 즐겨찾기를 새 자리로 바꾼다. */
+/** 사라진 폴더의 즐겨찾기를 새 자리로 바꿈 */
 function Relocate({ path }: { path: string }) {
   return (
     <PickFolder
@@ -207,7 +207,7 @@ function Closing() {
     closeDialog();
     void host.leave(finish).catch(report);
   };
-  // 묻는 동안 모두 끝났으면 처음에 누른 대로 닫는다. 옮기지 못한 파일이 있으면 그것부터 보여 준다.
+  // 묻는 동안 모두 끝났으면 처음에 누른 대로 닫음. 옮기지 못한 파일이 있으면 그것부터 보여 줌
   useEffect(() => {
     if (count > 0) return;
     if (failed) closeDialog();

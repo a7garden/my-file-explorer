@@ -1,4 +1,4 @@
-/** 시안에 나오는 폴더와 파일. 눈으로 비교하고 겹침을 검사할 때 쓴다. */
+/** 시안에 나오는 폴더와 파일. 눈으로 비교하고 겹침을 검사할 때 씀 */
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,7 +15,7 @@ const KB = 1024;
 const MB = 1024 * KB;
 const GB = 1024 * MB;
 
-/** 시안의 시각. 브라우저의 시계도 여기에 맞춘다. */
+/** 시안의 시각. 브라우저의 시계도 여기에 맞춤 */
 export const NOW = new Date(2026, 11, 22, 16, 30).getTime();
 const day = (days: number, hour = 12, minute = 20) => new Date(2026, 11, 22 - days, hour, minute).getTime();
 const ago = (minutes: number) => NOW - minutes * 60_000;
@@ -168,7 +168,7 @@ export function surveyOf(dir: string, more: Partial<SurveyView> = {}): SurveyVie
   };
 }
 
-/** 정리할 폴더를 둘러본 것. 이름이 아주 긴 것과, 한 폴더에 다 그리지 못할 만큼 많은 사진을 섞어 둔다. */
+/** 정리할 폴더를 둘러본 결과. 아주 긴 이름과 수많은 사진을 섞어 둠 */
 export function untidyOf(more: Partial<TidyLook> = {}): TidyLook {
   const photos = Array.from({ length: 260 }, (_, i) => `IMG_202610${String(1 + (i % 28)).padStart(2, '0')}_${String(101500 + i * 7)}.jpg`);
   const inside: [path: string, names: string[]][] = [
@@ -188,7 +188,7 @@ export function untidyOf(more: Partial<TidyLook> = {}): TidyLook {
   };
 }
 
-/** 디스크 정리에서 찾은 것. 갈래마다 하나 넘게, 이름은 아주 길게 둔다. */
+/** 디스크 정리에서 찾은 것. 갈래마다 하나 넘게, 이름은 아주 길게 둠 */
 export function cleanOf(since = 0, more: Partial<CleanView> = {}): CleanView {
   const [temp, down] = [`${HOME}\\AppData\\Local\\Temp`, `${HOME}\\Downloads`];
   const junk = (kind: CleanKind, name: string, bytes: number, files: number, rest: Partial<CleanItem> = {}): Partial<CleanItem> => ({
@@ -306,7 +306,7 @@ const ZIPPED: Archive = {
     inZip(`글꼴/${LONG}/${LONG}.woff2`, 3 * MB, true), inZip('읽어보기.txt', 1 * KB, true),
   ],
 };
-/** 사진과 영상, 워드 문서에는 축소판이 있고 나머지에는 없다. */
+/** 사진과 영상, 워드 문서에는 축소판이 있고 나머지에는 없음 */
 function smallPicture(path: string, side: number): Buffer {
   const seed = [...path].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)!) % 997, 7) / 997;
   if (/\.docx?$/.test(path)) return png(Math.round(side * 0.7), side, paper);
@@ -326,7 +326,7 @@ const SALES: SheetMade = {
   widths: [14, 14, 14], freeze: [3, 1], tone: 'C0504D',
 };
 const SHEETS = ['지점별 매출', LONG.slice(0, 31), ...Array.from({ length: 12 }, (_, i) => `${i + 1}월`)];
-/** 쪽이나 시트로 보여 주는 문서. 글이 길고, 표와 노트가 있다. `doc`은 모양을 그릴 수 없어 글만 보인다. */
+/** 쪽이나 시트로 보여 주는 문서. `doc`은 모양 없이 글만 보임 */
 const PAPERS: Record<string, () => Buffer> = {
   pdf: () => PDF,
   hwp: () => hangul([[LONG, { rows: PLAN }, { text: LONG, note: LONG }], ...Array.from({ length: 8 }, (_, i) => [`${i + 2}번째 쪽`, LONG])], { header: LONG }),
@@ -336,7 +336,7 @@ const PAPERS: Record<string, () => Buffer> = {
   doc: () => readFileSync(join(import.meta.dirname, 'files/plan.doc')),
 };
 const papers: Record<string, Buffer> = {};
-/** 파일에 들었다고 칠 내용. 문서는 처음 볼 때 한 번만 만든다. */
+/** 파일에 들었다고 칠 내용. 문서는 처음 볼 때 한 번만 만듦 */
 function contentOf(path: string): Buffer {
   const ext = path.split('.').at(-1)!;
   return PAPERS[ext] ? (papers[ext] ??= PAPERS[ext]()) : Buffer.from(words(path));

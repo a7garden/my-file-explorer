@@ -1,5 +1,5 @@
-//! 프로젝트를 보내기 좋게 zip 하나로 묶는다. 빌드하거나 내려받으면 다시 생기는 것은 빼고,
-//! 비밀번호나 열쇠가 들어 있어 보이는 파일은 따로 세어 둔다.
+//! 프로젝트를 보내기 좋게 zip 하나로 묶음. 다시 만들 수 있는 것은 뺌
+//! 비밀번호나 열쇠가 들어 있어 보이는 파일은 따로 세어 둠
 
 use super::{recognize, text, Folder, GRADLE_BUILD, GRADLE_SETTINGS};
 use crate::{
@@ -16,7 +16,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// (옆에 있어야 하는 파일, 그러면 빼도 되는 것). 빌드하거나 내려받으면 그대로 다시 생긴다.
+/// (옆에 있어야 하는 파일, 그러면 빼도 되는 것). 빌드하거나 내려받으면 그대로 다시 생김
 const REBUILT: [(&[&str], &[&str]); 7] = [
     (
         &["package.json"],
@@ -35,7 +35,7 @@ const REBUILT: [(&[&str], &[&str]); 7] = [
             ".expo",
         ],
     ),
-    // local.properties에는 이 컴퓨터에서 SDK가 있는 자리가 적혀 있다. 받은 사람에게는 맞지 않는다.
+    // local.properties에는 이 컴퓨터의 SDK 자리가 적혀 있어 받은 사람에게는 맞지 않음
     (&GRADLE_BUILD, &["build", ".gradle", ".kotlin", ".cxx", ".externalnativebuild", "local.properties"]),
     (&GRADLE_SETTINGS, &["build", ".gradle", ".kotlin", "local.properties"]),
     (&["pubspec.yaml"], &["build", ".dart_tool", ".flutter-plugins", ".flutter-plugins-dependencies"]),
@@ -43,7 +43,7 @@ const REBUILT: [(&[&str], &[&str]); 7] = [
     (&["podfile"], &["pods"]),
     (&["composer.json"], &["vendor"]),
 ];
-/// 이름만으로는 빌드로 생긴 것인지 알 수 없다. `.gitignore`에 적혀 있을 때만 뺀다.
+/// 이름만으로는 빌드로 생긴 것인지 알 수 없음. `.gitignore`에 적혀 있을 때만 뺌
 const PERHAPS: [&str; 15] = [
     "dist",
     "build",
@@ -92,11 +92,11 @@ pub struct Contents {
     closed: Vec<(PathBuf, AppError)>,
 }
 
-/// 프로젝트 폴더를 돌아보고 넣을 것과 뺄 것을 나눈다. 빼는 폴더는 들어가 보지 않는다.
+/// 프로젝트 폴더를 돌아보고 넣을 것과 뺄 것을 나눔. 빼는 폴더는 들어가 보지 않음
 pub fn gather(dir: &Path, cancelled: &dyn Fn() -> bool) -> Result<Contents> {
     let project = recognize(dir).ok_or_else(|| AppError::unsupported("프로젝트 폴더가 아닙니다").at(dir))?;
     let root = PathBuf::from(&project.path);
-    // 디스크의 맨 위면 이름이 `D:\`처럼 나온다.
+    // 디스크의 맨 위면 이름이 `D:\`처럼 나옴
     let name: String = project.name.chars().filter(|c| !matches!(c, ':' | '\\' | '/')).collect();
     let name = if name.is_empty() { "프로젝트".to_string() } else { name };
     let mut contents =
@@ -199,12 +199,12 @@ impl Contents {
         self.items.iter().filter(move |(part, _)| is_chosen(*part)).map(|(_, item)| item)
     }
 
-    /// 넣을 항목마다의 크기. 진행률을 셀 때 쓴다.
+    /// 넣을 항목마다의 크기. 진행률을 셀 때 씀
     pub fn sizes(&self, extras: BundleExtras) -> impl Iterator<Item = u64> + '_ {
         self.chosen(extras).map(|item| item.size)
     }
 
-    /// 새 파일 `to`에 묶는다. 읽지 못한 것이 하나라도 있으면 묶기를 그만두고 읽지 못한 것을 모두 돌려준다.
+    /// 새 파일 `to`에 묶음. 읽지 못한 것이 하나라도 있으면 그만두고 모두 돌려줌
     pub fn write(&self, to: &Path, extras: BundleExtras, progress: Progress) -> Result<Vec<(PathBuf, AppError)>> {
         pack::write(to, self.chosen(extras), self.closed.clone(), None, progress)
     }
@@ -212,7 +212,7 @@ impl Contents {
 
 pub(super) fn is_rebuilt(folder: &Folder, name: &str, is_dir: bool, path: &Path) -> bool {
     ANYWHERE.contains(&name)
-        // 문서를 열어 둔 동안 오피스가 붙잡고 있는 파일. 읽을 수도 없다.
+        // 문서를 열어 둔 동안 오피스가 붙잡고 있는 파일. 읽을 수도 없음
         || name.starts_with("~$")
         || REBUILT.iter().any(|(beside, rebuilt)| rebuilt.contains(&name) && folder.has_any(beside))
         || is_dir
@@ -220,12 +220,12 @@ pub(super) fn is_rebuilt(folder: &Folder, name: &str, is_dir: bool, path: &Path)
                 "bin" | "obj" => folder.has_kind(&[".csproj", ".fsproj", ".vbproj"]),
                 ".vs" => folder.has_kind(&[".sln", ".slnx", ".csproj", ".fsproj", ".vbproj"]),
                 "library" | "temp" | "logs" | "usersettings" => folder.has("assets") && folder.has("projectsettings"),
-                // 파이썬의 가상 환경은 이름을 마음대로 짓는다.
+                // 파이썬의 가상 환경은 이름을 마음대로 지음
                 _ => path.join("pyvenv.cfg").is_file(),
             }
 }
 
-/// `.gitignore`에 이 이름의 폴더를 통째로 빼라고 적혀 있는지. `is_top`은 그 파일과 같은 자리에 있는 폴더인지다.
+/// `.gitignore`가 이 이름의 폴더를 통째로 빼는지. `is_top`은 그 파일과 같은 자리의 폴더인지
 fn ignores(gitignore: &str, name: &str, is_top: bool) -> bool {
     gitignore.lines().any(|line| {
         let line = line.trim().trim_end_matches('*').trim_end_matches('/').to_lowercase();
@@ -236,7 +236,7 @@ fn ignores(gitignore: &str, name: &str, is_top: bool) -> bool {
     })
 }
 
-/// 비밀번호나 열쇠가 들어 있어 보이는 파일인지. 이름만으로 알 수 없으면 앞부분을 읽어 본다.
+/// 비밀번호나 열쇠가 들어 있어 보이는 파일인지. 이름만으로 알 수 없으면 앞부분을 읽어 봄
 fn is_secret(name: &str, path: &Path, size: u64) -> bool {
     const NAMES: [&str; 21] = [
         "key.properties",
@@ -270,10 +270,10 @@ fn is_secret(name: &str, path: &Path, size: u64) -> bool {
     let holds = |words: &str| size <= SMALL && text(path).contains(words);
     NAMES.contains(&name)
         || match paths::split_name(name, false).1 {
-            // Android 도구가 만드는 시험용 열쇠는 누구나 가진 것이다.
+            // Android 도구가 만드는 시험용 열쇠는 누구나 가진 것
             ".jks" | ".keystore" => name != "debug.keystore",
             ".p12" | ".pfx" | ".p8" | ".ppk" => true,
-            // 공개해도 되는 인증서나 Keynote 문서일 수도 있다.
+            // 공개해도 되는 인증서나 Keynote 문서일 수도 있음
             ".pem" | ".key" => holds("PRIVATE KEY"),
             // 서버에 접속하는 계정의 열쇠
             ".json" => name.starts_with("client_secret") || holds("\"private_key\""),
@@ -435,7 +435,7 @@ mod tests {
         assert!(read == long);
         assert_eq!(zip.by_name("내 앱/gradlew").unwrap().unix_mode(), Some(0o100755));
         assert!(file.metadata().unwrap().len() < long.len() as u64 / 10);
-        // 앱의 미리보기로도 같은 것이 보인다.
+        // 앱의 미리보기로도 같은 것이 보임
         let listed = preview::archive::list(&file, &[], &|| false).unwrap();
         let mut paths: Vec<&str> = listed.entries.iter().map(|entry| entry.path.as_str()).collect();
         paths.sort();

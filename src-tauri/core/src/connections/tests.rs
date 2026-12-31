@@ -1,5 +1,5 @@
-//! 연결의 규칙을 가짜 공유 폴더로 확인한다. 가짜가 하는 일은 `platform/other.rs`에 적혀 있다.
-//! Windows의 진짜 함수는 `platform/windows/tests.rs`에서 본다.
+//! 연결의 규칙을 가짜 공유 폴더(`platform/other.rs`)로 확인함
+//! Windows의 진짜 함수는 `platform/windows/tests.rs`에서 봄
 
 use super::*;
 
@@ -20,7 +20,7 @@ fn the_kind_is_read_from_the_address() {
     for other in ["", "   ", r"C:\Users", "ftp://", "mailto://a", r"\\"] {
         assert_eq!(read(other), None, "{other}");
     }
-    // 주소에 비밀번호를 적었어도 돌려주지 않는다.
+    // 주소에 비밀번호를 적었어도 돌려주지 않음
     let address = read_address("smb://minji:secret@nas/a", true).or(read_address("sftp://minji:secret@nas/a", true));
     assert_eq!(address.unwrap().user.as_deref(), Some("minji"));
     assert_eq!(percent_decode("C%3A%5C%ED%95%9C%EA%B8%80%20100%25.lnk"), "C:\\한글 100%.lnk");
@@ -41,7 +41,7 @@ fn shared_folder_addresses_are_understood_in_every_spelling() {
     assert_eq!(read("nas/자료", true), nas);
     assert_eq!(read(r"nas\자료", false), None);
     assert_eq!(read(r"\\192.168.0.10", false).unwrap().0, r"\\192.168.0.10");
-    // 이 컴퓨터의 Linux는 연결하지 않아도 열린다.
+    // 이 컴퓨터의 Linux는 연결하지 않아도 열림
     assert_eq!(read(r"\\wsl.localhost\Ubuntu", false), None);
 }
 
@@ -57,7 +57,7 @@ mod with_pretend_shares {
         connections: Connections,
     }
 
-    /// 시험마다 다른 컴퓨터를 하나씩 쓴다.
+    /// 시험마다 다른 컴퓨터를 하나씩 씀
     impl Lab {
         fn new(computer: &str) -> Self {
             Self::idle_after(computer, IDLE)
@@ -77,7 +77,7 @@ mod with_pretend_shares {
             Self { dir, store, lists, connections }
         }
 
-        /// 앱을 껐다 켠 것과 같다.
+        /// 앱을 껐다 켠 것과 같음
         fn restart(&mut self) {
             self.connections.close();
             self.connections = start(&self.store, &self.lists, IDLE);
@@ -162,7 +162,7 @@ mod with_pretend_shares {
         );
         assert_eq!(added.space.unwrap().free, 1_200_000_000_000);
         assert_eq!(code(lab.add(draft(&share, login("minji", "secret-1", true)))), ErrorCode::AlreadyExists);
-        // 비밀번호는 알림에도 오류에도 접속 기록에도 없다.
+        // 비밀번호는 알림에도 오류에도 접속 기록에도 없음
         let told = format!("{:?} {wrong:?} {:?}", lab.lists.lock(), lab.log());
         assert!(!told.contains("secret-1") && !told.contains("oops-2"), "{told}");
     }
@@ -194,7 +194,7 @@ mod with_pretend_shares {
         let share = lab.share("saved-자료", "minji pw");
         lab.add(draft(&share, login("minji", "pw", true))).unwrap();
         lab.restart();
-        // 켜기만 해서는 접속하지 않는다.
+        // 켜기만 해서는 접속하지 않음
         assert_eq!(lab.log().last().unwrap(), "disconnect saved-자료");
         assert!(!lab.only().live);
         assert_eq!(lab.connections.peek(Path::new(&share)), Peek::Asleep);
@@ -219,7 +219,7 @@ mod with_pretend_shares {
         let before = lab.log().len();
         let asked = lab.reach(&share).unwrap_err();
         assert_eq!((asked.code, asked.path), (ErrorCode::LoginNeeded, Some(share.clone())));
-        // 비밀번호 없이 서버를 두드리지 않는다.
+        // 비밀번호 없이 서버를 두드리지 않음
         assert_eq!(lab.log().len(), before);
         assert!(!lab.only().broken);
         let log_in = |user: &str, password: &str, save| lab.log_in(Path::new(&share), login(user, password, save));
@@ -227,7 +227,7 @@ mod with_pretend_shares {
         log_in("minji", "pw", true).unwrap();
         lab.reach(&share).unwrap();
         assert!(lab.only().live && lab.only().saved);
-        // 손님으로 바꾸면 저장해 둔 비밀번호도 지운다.
+        // 손님으로 바꾸면 저장해 둔 비밀번호도 지움
         lab.log_in(Path::new(&share), LoginDraft { guest: true, ..login("", "", false) }).unwrap();
         let now = lab.only();
         assert_eq!((now.guest, now.user, now.saved), (true, None, false));
@@ -247,7 +247,7 @@ mod with_pretend_shares {
             assert_eq!(code(lab.reach(&share)), ErrorCode::LoginNeeded);
         }
         assert_eq!(lab.log().len(), tried);
-        // 사용자가 ‘다시 연결’을 누르면 한 번 더 해 본다.
+        // 사용자가 ‘다시 연결’을 누르면 한 번 더 해 봄
         assert_eq!(code(lab.connections.reconnect(lab.only().id)), ErrorCode::WrongPassword);
         assert_eq!(lab.log().len(), tried + 1);
         lab.log_in(Path::new(&share), login("minji", "new", true)).unwrap();
@@ -274,7 +274,7 @@ mod with_pretend_shares {
         assert!(lab.only().live);
     }
 
-    /// 대답하지 않는 서버는 끊는 데에도 한참 걸린다. 그동안 연결을 고치면 서로 기다리느라 앱이 멈춘 적이 있다.
+    /// 대답하지 않는 서버를 끊는 동안 연결을 고치면 서로 기다려 앱이 멈춘 적이 있음
     #[test]
     fn connections_can_be_changed_while_an_idle_one_is_dropped() {
         let lab = Lab::idle_after("held", Duration::ZERO);
@@ -308,7 +308,7 @@ mod with_pretend_shares {
         fs::rename(&away, &lab.dir).unwrap();
         lab.reach(&share).unwrap();
         assert!(!lab.only().broken);
-        // 사용자가 끊은 것도 끊김이다. 쓰는 중이면 끊지 않는다.
+        // 사용자가 끊은 것도 끊김. 쓰는 중이면 끊지 않음
         assert_eq!(code(lab.connections.disconnect(now.id, &|_| true)), ErrorCode::InUse);
         assert!(lab.only().live);
         lab.connections.disconnect(now.id, &|_| false).unwrap();
@@ -370,21 +370,21 @@ mod with_pretend_shares {
         let lab = Lab::new("edit");
         let (one, two) = (lab.share("edit-하나", "minji pw\nyuna pw2"), lab.share("edit-둘", "minji pw"));
         let id = lab.add(draft(&one, login("minji", "pw", true))).unwrap().id;
-        // 이름과 보기 전용만 바꾸면 다시 접속하지 않는다.
+        // 이름과 보기 전용만 바꾸면 다시 접속하지 않음
         let tried = lab.log().len();
         let renamed = ConnectionDraft { name: "집".into(), read_only: false, ..draft(&one, login("minji", "", true)) };
         let now = lab.edit(id, renamed).unwrap();
         assert_eq!((now.name.as_str(), now.read_only, now.saved, now.live), ("집", false, true, true));
         assert_eq!(lab.log().len(), tried);
-        // 주소만 바꾸면 저장해 둔 비밀번호를 그대로 쓴다.
+        // 주소만 바꾸면 저장해 둔 비밀번호를 그대로 씀
         let moved = lab.edit(id, draft(&two, login("minji", "", true))).unwrap();
         assert_eq!((moved.path.as_str(), moved.saved), (two.as_str(), true));
         assert!(platform::saved_password(&paths::key(Path::new(&one))).is_none());
-        // 열리지 않으면 예전 것을 그대로 둔다.
+        // 열리지 않으면 예전 것을 그대로 둠
         let other = format!("{one}-없음");
         assert_eq!(code(lab.edit(id, draft(&other, login("minji", "", true)))), ErrorCode::NotFound);
         assert_eq!(lab.only().path, two);
-        // 아이디를 바꿨으면 비밀번호도 새로 적어야 한다.
+        // 아이디를 바꿨으면 비밀번호도 새로 적어야 함
         assert_eq!(code(lab.edit(id, draft(&one, login("yuna", "", true)))), ErrorCode::LoginNeeded);
         let now = lab.edit(id, draft(&one, login("yuna", "pw2", false))).unwrap();
         assert_eq!((now.user.as_deref(), now.saved), (Some("yuna"), false));
@@ -439,7 +439,7 @@ mod with_pretend_shares {
     }
 }
 
-/// 시험 서버에 정말로 접속해 본다.
+/// 시험 서버에 정말로 접속해 봄
 pub mod with_servers {
     use super::*;
     use crate::remote::samples::{Host, Kind, Yes, PASSWORD, USER};
@@ -479,7 +479,7 @@ pub mod with_servers {
         result.map(drop).unwrap_err().code
     }
 
-    /// 암호화한 주소로 보내는 서버는 번호도 다르다. 처음 적은 번호를 그대로 두면 다음에는 열리지 않는다.
+    /// 암호화한 주소로 보내는 서버는 번호도 다름. 처음 번호를 그대로 두면 다음에 열리지 않음
     #[test]
     fn a_server_that_sends_us_elsewhere_is_registered_where_it_really_is() {
         let (old, new) = (Host::new(Kind::Dav), Host::new(Kind::Davs));
@@ -524,7 +524,7 @@ pub mod with_servers {
         let (_, connections) = lab(IDLE);
         let added = connections.add(draft(&host.address), &Yes::default()).unwrap();
         let root = Path::new(&added.path);
-        // 쉬는 동안 서버가 연결을 닫았다.
+        // 쉬는 동안 서버가 연결을 닫았음
         connections.server(root).unwrap().0.close();
         assert_eq!(names(&connections, root), ["a.txt"]);
 
@@ -539,7 +539,7 @@ pub mod with_servers {
         assert!(connections.alive(&volume));
         assert_eq!(names(&connections, root), ["a.txt"]);
 
-        // 끊어 달라고 했으면 로그인도 잊는다.
+        // 끊어 달라고 했으면 로그인도 잊음
         connections.disconnect(added.id, &|_| false).unwrap();
         assert_eq!(code(connections.server(root)), ErrorCode::LoginNeeded);
         connections.log_in(root, login(PASSWORD), &Silent).unwrap();
@@ -549,7 +549,7 @@ pub mod with_servers {
         assert_eq!(code(connections.server(root)), ErrorCode::LoginNeeded);
     }
 
-    /// 한 서버의 폴더를 둘 등록했으면, 옮기고 있는 폴더의 접속이 이어졌는지를 봐야 한다.
+    /// 한 서버의 폴더를 둘 등록했으면, 옮기고 있는 폴더의 접속이 이어졌는지를 봐야 함
     #[test]
     fn a_job_looks_at_the_connection_that_it_uses() {
         let host = Host::new(Kind::Sftp);
@@ -558,7 +558,7 @@ pub mod with_servers {
         let (_, connections) = lab(IDLE);
         let [photos, papers] = ["사진", "문서"]
             .map(|dir| connections.add(draft(&format!("{}/{dir}", host.address)), &Yes::default()).unwrap());
-        // 사진 쪽은 다시 로그인해야 열린다.
+        // 사진 쪽은 다시 로그인해야 열림
         connections.disconnect(photos.id, &|_| false).unwrap();
         let dir = Path::new(&papers.path);
         let volume = connections.of(&dir.join("a.txt"));
@@ -595,7 +595,7 @@ pub mod with_servers {
         let added = connections.add(draft(&format!("{plain}/문서")), &talk).unwrap();
         assert!(added.path.starts_with("ftps://"), "{}", added.path);
         assert_eq!(names(&connections, Path::new(&added.path)), ["a.txt"]);
-        // 등록한 폴더의 위로도 올라갈 수 있다.
+        // 등록한 폴더의 위로도 올라갈 수 있음
         assert_eq!(names(&connections, Path::new(&added.path).parent().unwrap()), ["문서"]);
     }
 }

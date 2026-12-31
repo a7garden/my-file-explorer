@@ -10,7 +10,7 @@ const box = (x: number, y: number, width: number, height = 20) => ({ x, y, width
 describe('글 조각', () => {
   it('나란하면 같은 줄이고, 옆 칸은 탭으로, 아래 칸은 줄바꿈으로 나눈다', () => {
     expect([isBeside(box(0, 0, 50), box(60, 4, 50)), isBeside(box(0, 0, 50), box(0, 22, 50))]).toEqual([true, false]);
-    // 크기가 다른 글자는 위쪽이 어긋나도 같은 줄이다.
+    // 크기가 다른 글자는 위쪽이 어긋나도 같은 줄
     expect(isBeside(box(0, 0, 50, 40), box(60, 14, 50, 16))).toBe(true);
     expect([between(box(0, 0, 50), box(60, 0, 50)), between(box(60, 0, 50), box(0, 0, 50)), between(box(0, 0, 50), box(0, 30, 50))]).toEqual(['\t', '\n', '\n']);
   });
@@ -32,7 +32,7 @@ describe('워드의 글', () => {
 
   it('자리가 모자라 바뀐 줄은 잇고, 일부러 바꾼 줄과 문단은 나눈다', () => {
     expect(text([word('제주의 ', 0, 0), word('바람', 40, 0), word('은 분다.', 0, 24), word('끝', 0, 48, other(1))])).toBe('제주의 바람은 분다.\n끝\n');
-    // 일부러 줄을 바꾼 것도 한 조각이라 번호가 하나 건너뛴다.
+    // 일부러 줄을 바꾼 것도 한 조각이라 번호가 하나 건너뜀
     expect(text([word('제주시', 0, 0), word('첫째 길', 0, 24, { sourceRunIndex: 2 })])).toBe('제주시\n첫째 길\n');
   });
 
@@ -52,7 +52,7 @@ describe('슬라이드의 글', () => {
   it('다음 낱말이 들어갈 자리가 없던 줄은 한 문단으로 잇는다', () => {
     expect(text([piece('차가운 음료를, 겨울에', 10, 10, 372), piece('는 따뜻한 음료를', 10, 40, 200)])).toBe('차가운 음료를, 겨울에는 따뜻한 음료를\n');
     expect(text([piece('cold in summer ', 10, 10, 340), piece('comfortable', 10, 40, 110)])).toBe('cold in summer comfortable\n');
-    // 자리가 남았는데 줄이 바뀌었으면 다른 문단이다.
+    // 자리가 남았는데 줄이 바뀌었으면 다른 문단
     expect(text([piece('재료는 세 가지', 10, 10, 120), piece('값은 그대로', 10, 40, 100)])).toBe('재료는 세 가지\n값은 그대로\n');
   });
 

@@ -70,7 +70,7 @@ fn quote(text: &str) -> String {
 }
 
 impl Digest {
-    /// 서버가 받는다고 한 방법 가운데 아는 것이 있으면 읽는다.
+    /// 서버가 받는다고 한 방법 가운데 아는 것이 있으면 읽음
     pub fn read(offers: &[&str], user: &str, password: &str) -> Option<Self> {
         let known = offers.iter().filter_map(|offer| {
             let at = offer.to_ascii_lowercase().find("digest ")?;
@@ -98,10 +98,10 @@ impl Digest {
         known.max_by_key(|digest| digest.is_sha)
     }
 
-    /// 번호표만 새로 받는다. 비밀번호가 틀렸다는 말이면 `false`
+    /// 번호표만 새로 받음. 비밀번호가 틀렸다는 말이면 `false`
     pub fn renew(&mut self, offers: &[&str]) -> bool {
         let Some(fresh) = Self::read(offers, &self.user, &self.password) else { return false };
-        // 방금 받은 번호표로도 안 되면 비밀번호가 틀린 것이다.
+        // 방금 받은 번호표로도 안 되면 비밀번호가 틀린 것
         let is_stale = fresh.nonce != self.nonce && self.count > 1
             || offers.iter().any(|offer| offer.to_ascii_lowercase().replace(['"', ' '], "").contains("stale=true"));
         if is_stale {

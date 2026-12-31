@@ -1,4 +1,4 @@
-/** PDF에서 빼낼 쪽을 고르는 창. 그림을 누르거나 쪽 번호를 적는다. 적은 글이 곧 고른 쪽이라 둘은 늘 같다. */
+/** PDF에서 빼낼 쪽을 고르는 창. 그림을 누르거나 쪽 번호를 적음. 적은 글이 곧 고른 쪽 */
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
 import { flushSync } from 'react-dom';
@@ -21,7 +21,7 @@ import { askPlace, MakePlace, toFix } from './MakeFile';
 
 type Opened = { doc: Paged; size: PageSize } | { problem: string } | null;
 
-/** 쪽을 보여 줄 문서. 여는 동안에는 null이다. */
+/** 쪽을 보여 줄 문서. 여는 동안에는 null */
 function usePaper(entry: Entry): Opened {
   const [opened, setOpened] = useState<Opened>(null);
   useEffect(() => {
@@ -46,9 +46,9 @@ export function PagesDialog(dialog: Open & { kind: 'extract' }) {
   const [typed, setTyped] = useState(dialog.name);
   const [problem, setProblem] = useState<{ at: 'pages' | 'name' | 'dest'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  /** 문서를 읽는 동안 빼내기를 눌렀다. 다 읽으면 이어서 한다. */
+  /** 문서를 읽는 동안 빼내기를 눌렀음. 다 읽으면 이어서 함 */
   const [asked, setAsked] = useState(false);
-  /** 방금 적은 쪽. 그 쪽이 보이게 그림을 굴린다. */
+  /** 방금 적은 쪽. 그 쪽이 보이게 그림을 굴림 */
   const [see, setSee] = useState(() => lastOf(dialog.pages));
   const first = useRef<HTMLInputElement>(null);
   const second = useRef<HTMLInputElement>(null);
@@ -125,21 +125,21 @@ export function PagesDialog(dialog: Open & { kind: 'extract' }) {
 
 /** 그림 사이와 가장자리의 빈자리 */
 const GAP = 12;
-/** 아주 긴 쪽은 이보다 길게 그리지 않는다. 너비에 견준 것이다. */
+/** 아주 긴 쪽은 이보다 길게 그리지 않음. 너비에 견준 것 */
 const TALLEST = 1.5;
 
 interface LeavesProps {
   doc: Paged;
-  /** 첫 쪽의 크기. 보통 모두 같다. */
+  /** 첫 쪽의 크기. 보통 모두 같음 */
   size: PageSize;
-  /** 고른 쪽. 1부터 센다. */
+  /** 고른 쪽. 1부터 셈 */
   picked: ReadonlySet<number>;
-  /** 이 쪽이 보이게 굴린다. */
+  /** 이 쪽이 보이게 굴림 */
   see: number | null;
   onPick: (pages: number[], on: boolean) => void;
 }
 
-/** 쪽마다 그림 하나. 누르면 고르고, 다시 누르면 뺀다. */
+/** 쪽마다 그림 하나. 누르면 고르고, 다시 누르면 뺌 */
 function Leaves({ doc, size, picked, see, onPick }: LeavesProps) {
   const box = useRef<HTMLDivElement>(null);
   const { count, edition } = doc.progress;
@@ -154,9 +154,9 @@ function Leaves({ doc, size, picked, see, onPick }: LeavesProps) {
   const total = GAP + starts.at(-1)!;
   const long = { starts, lead: GAP, room, most: Math.max(total - room, 0) };
   const [[from, to], look] = useInView(long);
-  /** Tab을 눌렀을 때 들어가는 쪽. 여기서부터는 0부터 센다. */
+  /** Tab을 눌렀을 때 들어가는 쪽. 여기서부터는 0부터 셈 */
   const [at, setAt] = useState(0);
-  /** 마지막으로 누른 쪽. Shift와 함께 누르면 거기부터 고른다. */
+  /** 마지막으로 누른 쪽. Shift와 함께 누르면 거기부터 고름 */
   const anchor = useRef(0);
   const last = count - 1;
   const lineOf = (page: number) => Math.floor(page / columns);

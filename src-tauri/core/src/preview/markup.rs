@@ -1,11 +1,10 @@
-//! HTML과 XML에서 글과 표만 꺼낸다. 확장자만 xls나 doc로 바꾼 파일을 볼 때 쓴다.
-//!
-//! 태그를 만나는 차례대로 훑기만 한다. 스크립트를 실행하거나 주소를 불러오지 않는다.
+//! HTML과 XML에서 글과 표만 꺼냄. 확장자만 xls나 doc로 바꾼 파일을 볼 때 씀
+//! 태그를 차례대로 훑기만 하고, 스크립트를 실행하거나 주소를 불러오지 않음
 
 use super::sheets::{MOST_COLUMNS, MOST_ROWS};
 use std::{borrow::Cow, ops::Range};
 
-/// 표로 읽은 시트 하나. 줄마다 (열, 글)이 왼쪽부터 있다.
+/// 표로 읽은 시트 하나. 줄마다 (열, 글)이 왼쪽부터 있음
 #[derive(Debug, Default, PartialEq)]
 pub struct Sheet {
     pub name: String,
@@ -14,13 +13,13 @@ pub struct Sheet {
 
 /// 글 사이의 태그 하나와, 그 뒤에 이어지는 글
 pub struct Piece<'a> {
-    /// 소문자로 바꾼 이름. 닫는 태그이면 `/`로 시작하고, 접두어(`ss:`)는 뺀다
+    /// 소문자로 바꾼 이름. 닫는 태그이면 `/`로 시작하고, 접두어(`ss:`)는 뺌
     pub tag: String,
     pub attributes: &'a str,
     pub text: &'a str,
 }
 
-/// 소문자로 바꾸어도 자리가 달라지지 않게 영어만 바꾼다.
+/// 소문자로 바꾸어도 자리가 달라지지 않게 영어만 바꿈
 fn find(text: &str, wanted: &str, from: usize) -> Option<usize> {
     let (text, wanted) = (text.as_bytes(), wanted.as_bytes());
     (from..text.len().checked_sub(wanted.len())? + 1)
@@ -45,7 +44,7 @@ pub fn pieces(text: &str) -> impl Iterator<Item = Piece<'_>> {
             let name = name.trim_start_matches('/');
             let tag = format!("{slash}{}", name.rsplit(':').next().unwrap_or(name).to_ascii_lowercase());
             let from = (at + 1 + end + 1).min(text.len());
-            // 이 안에는 `<`가 글로 들어 있을 수 있고, 화면에 보이는 글도 아니다.
+            // 이 안에는 `<`가 글로 들어 있을 수 있고, 화면에 보이는 글도 아님
             let hidden = matches!(tag.as_str(), "script" | "style") && !rest[..end].ends_with('/');
             at = if hidden {
                 find(text, &format!("</{tag}"), from)
@@ -58,7 +57,7 @@ pub fn pieces(text: &str) -> impl Iterator<Item = Piece<'_>> {
     })
 }
 
-/// 따옴표 안의 `>`는 태그의 끝이 아니다. 따옴표가 한참 동안 닫히지 않으면 잘못 적은 것으로 보고 무시한다.
+/// 따옴표 안의 `>`는 태그의 끝이 아님. 따옴표가 한참 닫히지 않으면 잘못 적은 것으로 봄
 fn end_of_tag(rest: &str) -> usize {
     let mut quote = None;
     let mut before = b' ';
@@ -104,7 +103,7 @@ fn letter(name: &str) -> Option<char> {
         "gt" => '>',
         "quot" => '"',
         "apos" => '\'',
-        // 줄이면 안 되는 빈칸이지만, 칸을 비워 두려고 적은 것이 대부분이라 보통 빈칸으로 본다.
+        // 줄이면 안 되는 빈칸이지만, 칸을 비워 두려고 적은 것이 대부분이라 보통 빈칸으로 봄
         "nbsp" => ' ',
         "middot" => '·',
         "hellip" => '…',
@@ -132,7 +131,7 @@ fn letter(name: &str) -> Option<char> {
     })
 }
 
-/// `&amp;`처럼 적은 글자를 되돌린다.
+/// `&amp;`처럼 적은 글자를 되돌림
 pub fn unescape(text: &str) -> Cow<'_, str> {
     if !text.contains('&') {
         return text.into();
@@ -155,7 +154,7 @@ pub fn unescape(text: &str) -> Cow<'_, str> {
     out.into()
 }
 
-/// 이어지는 빈칸을 한 칸으로 줄여 붙인다. HTML에서는 줄을 바꾸어 적어도 줄이 바뀌지 않는다.
+/// 이어지는 빈칸을 한 칸으로 줄여 붙임. HTML에서는 줄을 바꾸어 적어도 줄이 바뀌지 않음
 fn add_words(out: &mut String, text: &str) {
     for (i, part) in unescape(text).split([' ', '\t', '\r', '\n']).enumerate() {
         if i > 0 && !out.is_empty() && !out.ends_with([' ', '\n', '\t']) {
@@ -165,7 +164,7 @@ fn add_words(out: &mut String, text: &str) {
     }
 }
 
-/// 표가 들어 있는 HTML이나, 엑셀 2003이 적은 XML이면 시트로 읽는다. 둘 다 아니면 `None`
+/// 표가 든 HTML이나 엑셀 2003이 적은 XML이면 시트로 읽음. 둘 다 아니면 `None`
 pub fn sheets(text: &str) -> Option<Vec<Sheet>> {
     let start = &text[..floor(text, 4096)];
     if find(start, "urn:schemas-microsoft-com:office:spreadsheet", 0).is_some() && find(start, "<html", 0).is_none() {
@@ -178,7 +177,7 @@ fn floor(text: &str, at: usize) -> usize {
     (0..=at.min(text.len())).rev().find(|at| text.is_char_boundary(*at)).unwrap_or(0)
 }
 
-/// 표가 여럿이면 엑셀처럼 한 시트에 위에서부터 이어 놓는다.
+/// 표가 여럿이면 엑셀처럼 한 시트에 위에서부터 이어 놓음
 fn from_html(text: &str) -> Sheet {
     let mut sheet = Sheet::default();
     // 위 칸이 아래로 이어져 이 줄에서 비켜야 하는 열과, 앞으로 남은 줄 수
@@ -186,7 +185,7 @@ fn from_html(text: &str) -> Sheet {
     let mut column = 0;
     let mut cell: Option<(u32, String)> = None;
     let mut named = false;
-    // 닫지 않고 끝난 칸도 담는다.
+    // 닫지 않고 끝난 칸도 담음
     let end = Piece { tag: "/table".into(), attributes: "", text: "" };
     for Piece { tag, attributes, text } in pieces(text).chain([end]) {
         let ends = matches!(tag.as_str(), "td" | "th" | "/td" | "/th" | "tr" | "/tr" | "table" | "/table");
@@ -223,7 +222,7 @@ fn from_html(text: &str) -> Sheet {
                 let wide = number(attributes, "colspan").unwrap_or(1).clamp(1, MOST_COLUMNS);
                 let high = number(attributes, "rowspan").unwrap_or(1).clamp(1, MOST_ROWS);
                 if high > 1 {
-                    // 지금 줄을 지나면서 하나 줄어든다.
+                    // 지금 줄을 지나면서 하나 줄어듦
                     taken.push((column..column + wide, high));
                 }
                 cell = Some((column, String::new()));
@@ -262,7 +261,7 @@ fn from_xml(text: &str) -> Vec<Sheet> {
             }
             "row" => {
                 let Some(Sheet { rows, .. }) = sheets.last_mut() else { continue };
-                // 비어 있는 줄은 적지 않고 다음 줄에 번호를 적는다.
+                // 비어 있는 줄은 적지 않고 다음 줄에 번호를 적음
                 let at = number(attributes, "index").map_or(rows.len(), |index| (index.max(1) - 1) as usize);
                 if at >= MOST_ROWS as usize {
                     break;
@@ -306,7 +305,7 @@ pub fn is_page(text: &str) -> bool {
     ["<html", "<body", "<!doctype html", "<table", "<p>"].iter().any(|tag| find(start, tag, 0).is_some())
 }
 
-/// 화면에 보이는 글을 줄마다. 스크립트와 주석은 빠진다.
+/// 화면에 보이는 글을 줄마다.. 스크립트와 주석은 빠짐
 pub fn lines(text: &str) -> Vec<String> {
     let mut out = vec![String::new()];
     let mut shown = true;

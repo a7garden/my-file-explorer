@@ -1,4 +1,4 @@
-//! 다른 프로그램을 창 없이 실행하고, 그것이 띄운 것까지 한꺼번에 끝낸다.
+//! 다른 프로그램을 창 없이 실행하고, 그것이 띄운 것까지 한꺼번에 끝냄
 
 use super::{known_folder, registry};
 use crate::{
@@ -43,7 +43,7 @@ use windows::{
     },
 };
 
-/// 실행한 프로그램과 그것이 띄운 것 모두. 버리거나 앱이 꺼지면 함께 끝난다.
+/// 실행한 프로그램과 그것이 띄운 것 모두. 버리거나 앱이 꺼지면 함께 끝남
 pub struct Group {
     child: Child,
     _job: Owned<HANDLE>,
@@ -56,7 +56,7 @@ impl Group {
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         let size = size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
         unsafe { SetInformationJobObject(*job, JobObjectExtendedLimitInformation, (&raw const limits).cast(), size) }?;
-        // 묶기 전에 다른 프로그램을 띄우면 그것은 놓친다. 멈춘 채로 만들어 묶은 다음에 움직이게 한다.
+        // 묶기 전에 다른 프로그램을 띄우면 그것은 놓침. 멈춘 채로 만들어 묶은 다음에 움직이게 함
         let mut child = command.creation_flags((CREATE_NO_WINDOW | CREATE_SUSPENDED).0).spawn()?;
         let tied = unsafe { AssignProcessToJobObject(*job, HANDLE(child.as_raw_handle())) };
         if let Err(error) = tied.map_err(AppError::from).and_then(|()| wake(child.id())) {
@@ -71,7 +71,7 @@ impl Group {
     }
 }
 
-/// 멈춘 채로 만든 프로그램을 움직이게 한다. 아직 스레드가 하나뿐이다.
+/// 멈춘 채로 만든 프로그램을 움직이게 함. 아직 스레드가 하나뿐
 fn wake(process: u32) -> Result<()> {
     unsafe {
         let list = Owned::new(CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0)?);
@@ -102,7 +102,7 @@ pub fn usual_places() -> UsualPlaces {
         local.join(r"Programs\Android Studio"),
         folder(&FOLDERID_ProgramFilesX86).join(r"Android\Android Studio"),
     ]);
-    // 자바를 나눠 주는 곳마다 저마다의 폴더에 깐다.
+    // 자바를 나눠 주는 곳마다 까는 폴더
     const MAKERS: [&str; 9] = [
         "Java",
         "Eclipse Adoptium",
@@ -118,14 +118,14 @@ pub fn usual_places() -> UsualPlaces {
     jdk_folders.extend(MAKERS.iter().map(|maker| local.join("Programs").join(maker)));
     jdk_folders.extend([home.join(".jdks"), home.join(r".gradle\jdks")]);
     UsualPlaces {
-        // 예전 Android 스튜디오는 자바를 jre 폴더에 넣어 두었다.
+        // 예전 Android 스튜디오는 자바를 jre 폴더에 넣어 두었음
         jdks: studios.flat_map(|dir| [dir.join("jbr"), dir.join("jre")]).collect(),
         jdk_folders,
         android_sdks: written("SdkPath").into_iter().chain([local.join(r"Android\Sdk")]).collect(),
     }
 }
 
-/// 지금 새로 켜는 프로그램이 받을 환경 변수. 앱을 켠 다음에 바꾼 것도 들어 있다. 이름은 대문자로 적는다.
+/// 지금 새로 켜는 프로그램이 받을 환경 변수. 앱을 켠 다음에 바꾼 것도 들어 있음. 이름은 대문자
 pub fn vars_now() -> HashMap<String, String> {
     let mut vars = HashMap::new();
     unsafe {
@@ -138,11 +138,11 @@ pub fn vars_now() -> HashMap<String, String> {
         if CreateEnvironmentBlock(&mut block, Some(*token), false).is_err() {
             return vars;
         }
-        // ‘이름=값’이 이어지고, 빈 것이 나오면 끝이다.
+        // ‘이름=값’이 이어지고, 빈 것이 나오면 끝
         let mut next = PCWSTR(block.cast());
         while !next.is_null() && !next.as_wide().is_empty() {
             let line = String::from_utf16_lossy(next.as_wide());
-            // `=C:=C:\`처럼 `=`로 시작하는 것은 Windows가 혼자 쓴다.
+            // `=C:=C:\`처럼 `=`로 시작하는 것은 Windows가 혼자 씀
             if let Some((name, value)) = line.split_once('=').filter(|(name, _)| !name.is_empty()) {
                 vars.insert(name.to_uppercase(), value.to_string());
             }
@@ -153,7 +153,7 @@ pub fn vars_now() -> HashMap<String, String> {
     vars
 }
 
-/// 인터넷에서 받은 파일에는 Windows가 어디에서 왔는지 적어 둔다.
+/// 인터넷에서 받은 파일에는 Windows가 어디에서 왔는지 적어 둠
 fn mark_of(file: &Path) -> OsString {
     let mut mark = file.as_os_str().to_owned();
     mark.push(":Zone.Identifier");
@@ -164,14 +164,14 @@ pub fn is_downloaded(file: &Path) -> bool {
     origin(file).is_some()
 }
 
-/// 인터넷에서 받은 파일이라는 표시. 3과 4가 인터넷이다.
+/// 인터넷에서 받은 파일이라는 표시. 3과 4가 인터넷
 pub fn origin(file: &Path) -> Option<u8> {
     let mark = fs::read_to_string(mark_of(file)).ok()?;
     let zone = mark.lines().find_map(|line| line.trim().strip_prefix("ZoneId="))?;
     zone.parse().ok().filter(|zone| matches!(zone, 3 | 4))
 }
 
-/// 받은 압축 파일에서 푼 것에 같은 표시를 남긴다. 받은 주소는 적지 않는다.
+/// 받은 압축 파일에서 푼 것에 같은 표시를 남김. 받은 주소는 적지 않음
 pub fn set_origin(file: &Path, origin: u8) -> io::Result<()> {
     fs::write(mark_of(file), format!("[ZoneTransfer]\r\nZoneId={origin}\r\n"))
 }

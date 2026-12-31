@@ -1,4 +1,4 @@
-/** 용량 살펴보기의 줄. 위쪽 막대 바로 아래에서, 보고 있는 폴더의 전체 크기와 얼마나 셌는지 알려 준다. */
+/** 용량 살펴보기의 줄. 보고 있는 폴더의 전체 크기와 얼마나 셌는지 알려 줌 */
 
 import { Pause, Play, RotateCw, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
@@ -16,7 +16,7 @@ export function SurveyBar({ pane, survey }: { pane: Pane; survey: Survey }) {
   const bar = useLeave<HTMLDivElement>('fade');
   const dir = folderOf(pane)!;
   const largest = survey.largest === true;
-  // 다른 폴더로 막 들어왔으면 그 폴더의 것이 올 때까지 앞의 것을 둔다.
+  // 다른 폴더로 막 들어왔으면 그 폴더의 것이 올 때까지 앞의 것을 둠
   const last = useRef<SurveyView>(undefined);
   const view = useSurvey((state) => seenBy(state, pane)) ?? last.current;
   last.current = view;
@@ -24,12 +24,12 @@ export function SurveyBar({ pane, survey }: { pane: Pane; survey: Survey }) {
     const disk = state.disks.find((item) => samePath(item.path, survey.root));
     return disk ? disk.total - disk.free : 0;
   });
-  // 폴더를 연 다음에 센다. 로그인이나 접속은 폴더를 열 때 끝난다.
+  // 폴더를 연 다음에 셈. 로그인이나 접속은 폴더를 열 때 끝남
   const listed = useDirs((state) => state[pathKey(dir)]?.listed === true);
   useEffect(() => (listed ? followSurvey(pane.id, survey.root, dir, largest) : undefined), [pane.id, survey.root, dir, largest, listed]);
 
   const counting = view !== undefined && !view.done;
-  // 디스크를 세는 중이면 쓰고 있는 자리에서 얼마나 셌는지 안다. 다 세기 전에는 100%라고 하지 않는다.
+  // 디스크를 세는 중이면 쓰고 있는 크기로 얼마나 셌는지 알 수 있음. 다 세기 전에는 100%라고 하지 않음
   const part = view && used ? Math.min(view.counted / used, 0.99) : null;
   return (
     <div ref={bar} className="survey" role="group" aria-label="용량 살펴보기">

@@ -11,10 +11,10 @@ const CHOICES: { value: ConflictChoice; label: string }[] = [
   { value: 'keepBoth', label: '둘 다 보관' }, { value: 'replace', label: '바꾸기' }, { value: 'skip', label: '건너뛰기' },
 ];
 
-/** 한 번에 그리는 수. 나머지는 위에서 고른 대로 한다. */
+/** 한 번에 그리는 수. 나머지는 위에서 고른 대로 함 */
 const MOST = 100;
 
-/** 같은 이름이 있을 때. 조용히 덮어쓰지 않고 크기와 날짜를 견주어 보고 고르게 한다. */
+/** 같은 이름이 있을 때. 조용히 덮어쓰지 않고 크기와 날짜를 견주어 보고 고르게 함 */
 export function Conflicts({ job }: { job: Job }) {
   const { conflicts } = job;
   const [all, setAll] = useState<ConflictChoice>('keepBoth');

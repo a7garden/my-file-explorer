@@ -1,4 +1,4 @@
-//! 미리보기가 쓰는 명령. 읽기만 한다.
+//! 미리보기가 쓰는 명령. 읽기만 함
 
 use crate::{
     app::Task,
@@ -32,8 +32,8 @@ pub struct OpenTable {
     table: Table,
 }
 
-/// 이미 보고 있는 파일을 이어서 읽는다. 저절로 이어지는 일이라 이것 때문에 접속하지는 않는다.
-/// `work`는 읽을 수 있는 자리를 받는다. 압축 파일 안의 것이면 꺼내 둔 파일이고, 서버의 것이면 받아 둔 파일이다.
+/// 이미 보고 있는 파일을 이어서 읽음. 저절로 이어지는 일이라 접속하지는 않음
+/// `work`는 읽을 수 있는 자리(꺼내 두었거나 받아 둔 파일)를 받음
 fn seen<T>(app: &App, path: &Path, mut work: impl FnMut(&Path) -> Result<T>) -> Result<T> {
     if paths::is_remote(path) {
         return app.holds.known(path).ok_or_else(|| asleep(path)).and_then(|file| work(&file));
@@ -44,10 +44,11 @@ fn seen<T>(app: &App, path: &Path, mut work: impl FnMut(&Path) -> Result<T>) -> 
     app.connections.with_login(path, || work(&app.archives.real(path, Care::Glance, &|| false)?))
 }
 
-/// 사용자가 미리 보려는 파일의 지금 모습. 연결한 곳이면 먼저 접속하고, 압축 파일 안의 것이면 꺼내고, 서버의 것이면 받는다.
+/// 사용자가 미리 보려는 파일의 지금 모습
+/// 연결한 곳이면 접속하고, 압축 파일 안의 것이면 꺼내고, 서버의 것이면 받음
 #[tauri::command]
 pub fn preview_file<R: Runtime>(window: WebviewWindow<R>, app: Shared, path: String) -> Result<Entry> {
-    // 다른 파일로 넘어가면 앞의 것은 그만 받는다.
+    // 다른 파일로 넘어가면 앞의 것은 그만 받음
     let passed = app.glance(window.label());
     let path = reach_anywhere(&app, &path)?;
     if paths::is_remote(&path) {
@@ -60,7 +61,7 @@ pub fn preview_file<R: Runtime>(window: WebviewWindow<R>, app: Shared, path: Str
     })
 }
 
-/// 글자 파일의 한 부분. 처음에는 글자를 적은 방식도 알아낸다.
+/// 글자 파일의 한 부분. 처음에는 글자를 적은 방식도 알아냄
 #[tauri::command]
 pub fn preview_text<R: Runtime>(
     window: WebviewWindow<R>,
@@ -74,7 +75,7 @@ pub fn preview_text<R: Runtime>(
     seen(&app, &path, |real| text::read(real, encoding, from, &|| task.cancelled()))
 }
 
-/// 파일의 한 부분을 그대로 준다. 문서를 푸는 엔진이 필요한 자리만 골라 읽는다.
+/// 파일의 한 부분을 그대로 줌. 문서를 푸는 엔진이 필요한 자리만 골라 읽음
 #[tauri::command]
 pub fn preview_bytes(app: Shared, path: String, from: u64, to: u64) -> Result<ipc::Response> {
     /// 한 번에 주는 양
@@ -92,7 +93,7 @@ pub fn picture_info(app: Shared, path: String) -> Result<PictureInfo> {
     seen(&app, &path, |real| Ok(picture::read(real)))
 }
 
-/// 목록에 놓을 축소판(PNG). 만들 수 없는 파일이면 비어 있다.
+/// 목록에 놓을 축소판(PNG). 만들 수 없는 파일이면 비어 있음
 #[tauri::command]
 pub fn thumbnail(app: Shared, path: String, side: u32) -> Result<ipc::Response> {
     let path = to_path(&path)?;
@@ -100,7 +101,7 @@ pub fn thumbnail(app: Shared, path: String, side: u32) -> Result<ipc::Response> 
     Ok(ipc::Response::new(made.unwrap_or_default()))
 }
 
-/// 압축 파일에 든 것. 눌러 둔 tar는 끝까지 풀어 보아야 해서 `id`로 그만둘 수 있다.
+/// 압축 파일에 든 것. 눌러 둔 tar는 끝까지 풀어 보아야 해서 `id`로 그만둘 수 있음
 #[tauri::command]
 pub fn list_archive<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64, path: String) -> Result<Archive> {
     let (path, task) = (to_path(&path)?, app.task(window.label(), id));
@@ -117,14 +118,14 @@ pub fn read_words(app: Shared, path: String) -> Result<Vec<WordsPart>> {
     seen(&app, &path, |real| words::read(real))
 }
 
-/// 엑셀 파일에 든 시트. 서식까지 그리기에는 너무 큰 시트가 있는지도 알려 준다.
+/// 엑셀 파일에 든 시트. 서식까지 그리기에는 너무 큰 시트가 있는지도 알려 줌
 #[tauri::command]
 pub fn list_sheets<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64, path: String) -> Result<Vec<SheetInfo>> {
     let (path, task) = (to_path(&path)?, app.task(window.label(), id));
     seen(&app, &path, |real| sheets::list(real, &|| task.cancelled()))
 }
 
-/// 표를 펼친다. `id`는 화면이 정한 번호이고, 다 보면 `close_table`로 덮는다.
+/// 표를 펼침. `id`는 화면이 정한 번호이고, 다 보면 `close_table`로 덮음
 #[tauri::command]
 pub fn open_table<R: Runtime>(
     window: WebviewWindow<R>,
@@ -135,7 +136,7 @@ pub fn open_table<R: Runtime>(
 ) -> Result<TableInfo> {
     let (path, task) = (to_path(&path)?, app.task(window.label(), id));
     let table = seen(&app, &path, |real| Table::open(real, &options, &|| task.cancelled()))?;
-    // 읽는 동안 화면이 다른 파일로 넘어갔으면 들고 있지 않는다.
+    // 읽는 동안 화면이 다른 파일로 넘어갔으면 들고 있지 않음
     if task.cancelled() {
         return Err(AppError::cancelled());
     }
@@ -144,7 +145,7 @@ pub fn open_table<R: Runtime>(
     Ok(info)
 }
 
-/// 펼쳐 둔 표에서 하는 일. `task`가 있으면 화면이 그 번호로 그만두게 할 수 있다.
+/// 펼쳐 둔 표에서 하는 일. `task`가 있으면 화면이 그 번호로 그만두게 할 수 있음
 fn with_table<R: Runtime, T>(
     window: &WebviewWindow<R>,
     app: &Arc<App>,
@@ -229,7 +230,7 @@ pub fn close_table<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64) {
 
 // ── 그림과 영상 ───────────────────────────────────────────────
 
-/// 그림과 영상을 화면에 바로 내보내는 길. `path`는 화면이 주소에 적은 경로다.
+/// 그림과 영상을 화면에 바로 내보내는 길. `path`는 화면이 주소에 적은 경로
 pub fn reply(app: &App, path: &str, range: Option<&str>) -> Response<Vec<u8>> {
     let path = paths::expand(&percent_decode(path.trim_start_matches('/')));
     let reply = seen(app, &path, |real| serve::serve(real, range));

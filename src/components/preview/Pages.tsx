@@ -24,7 +24,7 @@ const EDGE = 24;
 const GAP = 16;
 /** 아래에 뜬 도구막대에 마지막 쪽이 가리지 않게 두는 자리 */
 const UNDER = 72;
-/** 넓은 창에서도 글이 지나치게 커지지 않게, 너비에 맞출 때는 종이의 실제 크기까지만 키운다. */
+/** 넓은 창에서도 글이 지나치게 커지지 않게, 너비에 맞출 때는 종이의 실제 크기까지만 키움 */
 const WIDEST = 1;
 const [LEAST, MOST] = [0.25, 5];
 
@@ -34,7 +34,7 @@ export interface Place {
   page: number;
   /** 그 쪽에서 얼마나 내려왔는지. 0부터 1까지 */
   down: number;
-  /** 없으면 너비에 맞춘다. */
+  /** 없으면 너비에 맞춤 */
   zoom: number | null;
   /** 화면에 걸쳐 있거나 바로 아래에 있던 쪽 가운데 마지막 */
   last: number;
@@ -55,7 +55,7 @@ interface Hit {
   to: number;
 }
 
-/** 축소판과 노트를 펴 둔 것은 다음에 볼 때도 그대로다. 슬라이드는 축소판을 펴 둔 채로 시작한다. */
+/** 축소판과 노트를 펴 둔 것은 다음에도 그대로. 슬라이드는 축소판을 펴 둔 채로 시작함 */
 const unfolded = { thumbs: { pages: false, slides: true }, notes: false };
 
 interface Props {
@@ -67,7 +67,10 @@ interface Props {
   onReady: () => void;
 }
 
-/** 쪽으로 나뉜 문서. 보이는 쪽만 그리고, 확대하는 동안에는 그려 둔 것을 늘려 보이다가 멈추면 다시 그린다. */
+/**
+ * 쪽으로 나뉜 문서. 보이는 쪽만 그림
+ * 확대하는 동안에는 그려 둔 것을 늘려 보이다가 멈추면 다시 그림
+ */
 export function Pages({ doc, path, on, slides, onReady }: Props) {
   const { count, done, edition, cut } = useSyncExternalStore(doc.watch, () => doc.progress);
   const shape = slides ? 'slides' : 'pages';
@@ -83,7 +86,7 @@ export function Pages({ doc, path, on, slides, onReady }: Props) {
   const [outline, setOutline] = useState<Heading[]>([]);
 
   // ── 크기와 자리
-  /** 아직 재지 않은 쪽은 처음 잰 쪽과 같다고 보고, 가까이 오면 재서 고친다. */
+  /** 아직 재지 않은 쪽은 처음 잰 쪽과 같다고 보고, 가까이 오면 재서 고침 */
   const [sizes, setSizes] = useState<ReadonlyMap<number, PageSize>>(new Map());
   const usual = sizes.values().next().value ?? { width: 794, height: 1123 };
   const sizeOf = (page: number) => sizes.get(page) ?? usual;
@@ -98,12 +101,12 @@ export function Pages({ doc, path, on, slides, onReady }: Props) {
   const across = (room.width - EDGE * 2) / widest;
   const fit = slides ? inside(Math.min(across, (room.height - EDGE - UNDER) / tallest), 0.05, MOST) : inside(across, 0.1, WIDEST);
   const scale = passing ?? zoom ?? fit;
-  /** 슬라이드 한 장이 화면에 꽉 차 있는지. 그때는 스크롤하지 않고 한 장씩 넘긴다. */
+  /** 슬라이드 한 장이 화면에 꽉 차 있는지. 그때는 스크롤하지 않고 한 장씩 넘김 */
   const whole = slides && zoom === null && passing === null;
   place.zoom = zoom;
 
   const layout = useMemo(() => {
-    /** 쪽마다 차지하는 자리가 시작하는 곳. 마지막은 전체 높이다. */
+    /** 쪽마다 차지하는 자리가 시작하는 곳. 마지막은 전체 높이 */
     const starts = new Float64Array(count + 1);
     /** 그 안에서 종이가 놓이는 곳 */
     const tops = slides ? new Float64Array(count) : starts;
@@ -111,7 +114,7 @@ export function Pages({ doc, path, on, slides, onReady }: Props) {
     for (let page = 0; page < count; page++) {
       const tall = Math.round((sizes.get(page) ?? usual).height * scale);
       starts[page] = y;
-      // 슬라이드는 한 장이 화면 하나를 차지하고, 도구막대 위의 빈 곳 가운데에 놓인다.
+      // 슬라이드는 한 장이 화면 하나를 차지하고, 도구막대 위의 빈 곳 가운데에 놓임
       const slot = slides ? Math.max(room.height, EDGE + tall + UNDER) : tall + GAP;
       if (slides) tops[page] = y + Math.round((slot + EDGE - UNDER - tall) / 2);
       y += slot;
@@ -131,9 +134,9 @@ export function Pages({ doc, path, on, slides, onReady }: Props) {
   };
 
   const [seen, setSeen] = useState({ from: 0, to: -1, now: place.page ?? 0 });
-  // 처음 보는 문서는 종이 위의 여백부터 보인다.
+  // 처음 보는 문서는 종이 위의 여백부터 보임
   const anchor = useRef<Anchor>({ page: inside(place.page ?? 0, 0, count - 1), across: 0.5, down: place.down ?? 0, x: 0, y: place.page === undefined ? EDGE : 0 });
-  /** 배율을 바꾸는 동안 붙잡고 있는 곳. 그동안은 스크롤이 바뀌어도 새로 잡지 않는다. */
+  /** 배율을 바꾸는 동안 붙잡고 있는 곳. 그동안은 스크롤이 바뀌어도 새로 잡지 않음 */
   const held = useRef(false);
   /** 보고 있거나, 미끄러져 가고 있는 쪽 */
   const aim = useRef(anchor.current.page);
@@ -161,18 +164,18 @@ export function Pages({ doc, path, on, slides, onReady }: Props) {
     if (goal === scrollTop) aim.current = next.now;
     if (held.current) return;
     anchor.current = anchorAt(room.width / 2, 0);
-    // 미끄러져 가는 중에 덮어도, 다음에는 가려던 곳에서 시작한다.
+    // 미끄러져 가는 중에 덮어도, 다음에는 가려던 곳에서 시작함
     const { page, down } = anchorAt(0, 0, goal);
     Object.assign(place, { page: whole ? aim.current : page, down, last: lastBelow(goal) } satisfies Partial<Place>);
   };
 
-  // 창이나 배율, 쪽의 크기가 바뀌어도 보던 곳이 제자리에 있다.
+  // 창이나 배율, 쪽의 크기가 바뀌어도 보던 곳이 제자리에 있음
   useLayoutEffect(() => {
     if (!sizes.size || !room.width) return;
     const element = box.current!;
     if (whole) {
       const top = layout.starts[Math.min(aim.current, count - 1)]!;
-      // 이미 그리로 가고 있으면 마저 가게 둔다.
+      // 이미 그리로 가고 있으면 마저 가게 둠
       if (Math.abs(heading(element) - top) >= 1) {
         stopGlide(element);
         element.scrollTo({ top, left: 0, behavior: 'instant' });
@@ -205,7 +208,7 @@ export function Pages({ doc, path, on, slides, onReady }: Props) {
   }, [seen.from, seen.to, sizes, edition, count]);
 
   // ── 확대와 축소
-  /** 다시 그릴 배율. 움직이는 동안에는 바꾸지 않는다. */
+  /** 다시 그릴 배율. 움직이는 동안에는 바꾸지 않음 */
   const [sharp, setSharp] = useState(0);
   useEffect(() => {
     if (!sizes.size || !room.width) return;
@@ -253,10 +256,10 @@ export function Pages({ doc, path, on, slides, onReady }: Props) {
     aim.current = page;
     glide(box.current!, slides ? layout.starts[page]! : page === 0 ? 0 : layout.tops[page]! - GAP / 2);
   };
-  /** 앞이나 뒤 쪽으로. 미끄러져 가는 중에 또 누르면 가려던 쪽에서부터 센다. */
+  /** 앞이나 뒤 쪽으로. 미끄러져 가는 중에 또 누르면 가려던 쪽에서부터 셈 */
   const turn = (by: 1 | -1) => go(inside((slides ? aim.current : pageOver(heading(box.current!))) + by, 0, count - 1));
 
-  /** 슬라이드가 꽉 차 있을 때의 휠. 한 칸에 한 장씩 넘기고, 잘게 끊겨 오는 터치패드는 모아서 센다. */
+  /** 슬라이드가 꽉 차 있을 때의 휠. 한 칸에 한 장씩, 잘게 끊겨 오는 터치패드는 모아서 셈 */
   const roll = (event: WheelEvent) => {
     if (!whole || event.ctrlKey) return;
     event.preventDefault();
@@ -271,7 +274,7 @@ export function Pages({ doc, path, on, slides, onReady }: Props) {
     Object.assign(now, { sum: 0, turned: event.timeStamp });
   };
   const rolled = useRef({ sum: 0, at: 0, turned: 0 });
-  /** 스크롤 막대를 끌다 놓은 자리가 두 장 사이이면 가까운 장으로 맞춘다. */
+  /** 스크롤 막대를 끌다 놓은 자리가 두 장 사이이면 가까운 장으로 맞춤 */
   const settle = () => {
     if (whole && Math.abs(box.current!.scrollTop - layout.starts[aim.current]!) >= 1) requestAnimationFrame(() => latest.current.go(aim.current));
   };
@@ -294,7 +297,7 @@ export function Pages({ doc, path, on, slides, onReady }: Props) {
   const texts = useRef(new Map<number, Letters>());
   const hits = useRef<{ pages: Map<number, Hit[]>; now: Hit | null }>({ pages: new Map(), now: null });
   const painted = useRef(false);
-  /** 화면에 있는 쪽에서 찾은 곳만 칠한다. */
+  /** 화면에 있는 쪽에서 찾은 곳만 칠함 */
   const repaint = useCallback(() => {
     const { pages, now } = hits.current;
     if (!pages.size) {
@@ -320,7 +323,7 @@ export function Pages({ doc, path, on, slides, onReady }: Props) {
     if (spans) layers.current.set(page, spans);
     else layers.current.delete(page);
     if (hits.current.pages.size) repaint();
-    // 처음 보이는 쪽을 다 갖추기 전에 나머지를 놓기 시작하면, 그동안 글자를 고를 수 없다.
+    // 처음 보이는 쪽을 다 갖추기 전에 나머지를 놓기 시작하면, 그동안 글자를 고를 수 없음
     if (spans) doc.rest?.();
   }, []);
   useEffect(() => () => {
@@ -339,7 +342,7 @@ export function Pages({ doc, path, on, slides, onReady }: Props) {
   };
   const inOrder = () => [...hits.current.pages].sort(([a], [b]) => a - b).flatMap(([, list]) => list);
   const scan = useRef({ stopped: false });
-  /** 지금 찾고 있는 것. 문서를 마저 놓으면 그 글을 다시 찾는다. */
+  /** 지금 찾고 있는 것. 문서를 마저 놓으면 그 글을 다시 찾음 */
   const asked = useRef<{ text: string; tell: (hits: Hits) => void } | null>(null);
   const find = async (text: string, tell: (hits: Hits) => void) => {
     scan.current.stopped = true;
@@ -349,7 +352,7 @@ export function Pages({ doc, path, on, slides, onReady }: Props) {
     const start = Math.min(old?.page ?? hits.current.now?.page ?? seen.now, count - 1);
     asked.current = { text, tell };
     hits.current = { pages: new Map(), now: null };
-    // 보던 쪽부터 찾기 시작해, 앞쪽을 다 읽기 전에도 가까운 것이 먼저 나온다.
+    // 보던 쪽부터 찾기 시작해, 앞쪽을 다 읽기 전에도 가까운 것이 먼저 나옴
     for (let i = 0; i < count; i++) {
       const page = (start + i) % count;
       const letters = texts.current.get(page) ?? await doc.letters(page).catch((): Letters => ({ text: '', starts: [], tops: [] }));
@@ -358,7 +361,7 @@ export function Pages({ doc, path, on, slides, onReady }: Props) {
       const got = searchPage(letters, pattern).map(([from, to]) => ({ page, from, to }));
       if (got.length) hits.current.pages.set(page, got);
       if (got.length && !hits.current.now) {
-        // 다시 찾는 것이면 보던 데서 움직이지 않는다.
+        // 다시 찾는 것이면 보던 데서 움직이지 않음
         if (old) hits.current.now = (page === old.page && got.find((hit) => hit.from >= old.from)) || got[0]!;
         else latest.current.show(got[0]!);
       }
@@ -372,7 +375,7 @@ export function Pages({ doc, path, on, slides, onReady }: Props) {
   const latest = useRef({ show, go, roll, settle });
   latest.current = { show, go, roll, settle };
 
-  // 나머지를 다 놓았으면 달라졌을 수 있는 것을 새로 읽는다.
+  // 나머지를 다 놓았으면 달라졌을 수 있는 것을 새로 읽음
   const settled = useRef(done);
   useEffect(() => {
     if (done) void doc.outline().then((found) => live.current && setOutline(found), () => {});
@@ -384,7 +387,7 @@ export function Pages({ doc, path, on, slides, onReady }: Props) {
   }, [done, edition]);
 
   // ── 고르고 복사하기
-  /** 모두 골랐는지. 화면에 없는 쪽의 글까지 복사해야 한다. */
+  /** 모두 골랐는지. 화면에 없는 쪽의 글까지 복사해야 함 */
   const everything = useRef(false);
   useSelecting(box, () => (everything.current = false));
   const copyAll = async () => {
@@ -441,7 +444,7 @@ export function Pages({ doc, path, on, slides, onReady }: Props) {
       told.current = tellMissing(names);
     }, () => {});
   }, []);
-  /** 글꼴이 없다고 알린 말을 거두는 것. 다른 파일을 보는데 그 말이 남아 있으면 헷갈린다. */
+  /** 글꼴이 없다고 알린 말을 거두는 것. 다른 파일을 보는데 그 말이 남아 있으면 헷갈림 */
   const told = useRef<() => void>(undefined);
   const live = useRef(true);
   useEffect(() => () => {
@@ -517,7 +520,7 @@ function rangeOf({ from, to }: Hit, { starts }: Letters, spans: HTMLElement[]): 
   return range;
 }
 
-/** 지금 쪽. 번호를 치고 Enter를 누르면 그 쪽으로 간다. */
+/** 지금 쪽. 번호를 치고 Enter를 누르면 그 쪽으로 감 */
 function PageField({ page, count, done, unit, onGo }: { page: number; count: number; done: boolean; unit: string; onGo: (page: number) => void }) {
   const [text, setText] = useState<string | null>(null);
   return (

@@ -1,4 +1,4 @@
-//! 둘러보기와 계획 확인을 실제 파일로 확인한다.
+//! 둘러보기와 계획 확인을 실제 파일로 확인함
 
 use super::*;
 use crate::{
@@ -7,7 +7,7 @@ use crate::{
 };
 use std::io::Write;
 
-/// 이름과 내용으로 폴더를 꾸민다. 이름이 `/`로 끝나면 빈 폴더다.
+/// 이름과 내용으로 폴더를 꾸밈. 이름이 `/`로 끝나면 빈 폴더
 fn planted(files: &[(&str, &[u8])]) -> (tempfile::TempDir, PathBuf) {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().join("정리할 곳");
@@ -78,13 +78,13 @@ fn folders_whose_files_need_each_other_are_kept_whole() {
         ("영상/바다.mp4", b""),
         ("컴퓨터/win.vmx", b""),
         ("My Games/세이브/1.sav", b""),
-        // 문서가 여럿이면 프로그램이 하나 섞여 있어도 사람이 쓰는 폴더다.
+        // 문서가 여럿이면 프로그램이 하나 섞여 있어도 사람이 쓰는 폴더
         ("받은 것/tool.exe", b""),
         ("받은 것/tool.dll", b""),
         ("받은 것/1.pdf", b""),
         ("받은 것/2.hwp", b""),
         ("받은 것/3.docx", b""),
-        // 짝이 되는 페이지가 없으면 이름만 그런 폴더다.
+        // 짝이 되는 페이지가 없으면 이름만 그런 폴더
         ("my_files/a.txt", b""),
         ("index만/index.html", b""),
     ]);
@@ -110,7 +110,7 @@ fn folders_whose_files_need_each_other_are_kept_whole() {
         list
     };
     assert_eq!(sorted(&kept), sorted(&wanted));
-    // 그대로 두는 폴더의 안은 보지 않는다.
+    // 그대로 두는 폴더의 안은 보지 않음
     assert!(!files(&look).iter().any(|path| path.contains("a.ts") || path.contains("바다.mp4")));
 }
 
@@ -137,10 +137,10 @@ fn places_programs_depend_on_are_refused() {
     assert_eq!(refused("앱"), Some(Untidy::Project));
     assert_eq!(refused("앱/그림"), Some(Untidy::Project));
     assert_eq!(refused("자료"), None);
-    // 다운로드에 남의 설정 파일이 섞여 있어도 다운로드는 정리할 수 있다.
+    // 다운로드에 남의 설정 파일이 섞여 있어도 다운로드는 정리할 수 있음
     assert_eq!(refused("Users/minji/Downloads"), None);
     assert_eq!(refused("Users/minji/Downloads/받은 것"), None);
-    // 안에서 만난 바탕화면이나 문서는 자리째 그대로 둔다.
+    // 안에서 만난 바탕화면이나 문서는 자리째 그대로 둠
     let open = Borders { off: OffLimits::default(), ..borders };
     let look = look_within(&open, &at("Users"), &|| false).unwrap();
     assert_eq!(folders(&look)[2], ("minji/Downloads", Some(KeptFolder::Place), 0));
@@ -208,7 +208,7 @@ fn facts_for_names_are_read_from_inside_the_files() {
     assert_eq!(title("새 문서.hwpx").as_deref(), Some("제주 여행 계획"));
     assert_eq!(title("새 문서.hwp").as_deref(), Some("회의록"));
     assert_eq!(title("새 텍스트 문서.txt").as_deref(), Some("장보기 목록"));
-    // PDF는 첫 쪽만 본다.
+    // PDF는 첫 쪽만 봄
     crate::convert::pdf::tests::write_book(&root.join("scan_0001.pdf"), &["INVOICE", "CONTRACT"]);
     let bill = read("scan_0001.pdf");
     assert_eq!((bill.title.as_deref(), bill.lead.as_deref()), (Some("INVOICE"), Some("INVOICE")));

@@ -9,14 +9,14 @@ import { isClosed } from '../../zip';
 import { Fold } from '../Fold';
 import { Button, PathName } from '../parts';
 
-/** 창에서 고쳐 적으면 되는 문제. 그 밖의 것은 창을 닫고 알린다. */
+/** 창에서 고쳐 적으면 되는 문제. 그 밖의 것은 창을 닫고 알림 */
 export function toFix(error: unknown): { at: 'name' | 'dest'; text: string } | null {
   const { code, message } = toAppError(error);
   if (code === 'invalidName' || code === 'alreadyExists') return { at: 'name', text: message };
   return isClosed(code) ? { at: 'dest', text: '이 폴더에는 쓸 수 없습니다' } : null;
 }
 
-/** 만들 곳을 고르게 하고, 적던 창으로 돌아온다. 고치지 않은 이름은 그 폴더에서 쓸 수 있는 것으로 바꾼다. */
+/** 만들 곳을 고르게 하고 적던 창으로 돌아옴. 고치지 않은 이름은 그 폴더에서 쓸 수 있는 것으로 바꿈 */
 export function askPlace(dialog: Open & { kind: 'pack' | 'merge' | 'extract' }, plan: (paths: string[], dest: string) => Promise<PackPlan>) {
   const back = (dest: string) => openDialog({ ...dialog, plan: { ...dialog.plan, dest } });
   openDialog({
@@ -34,7 +34,7 @@ export function askPlace(dialog: Open & { kind: 'pack' | 'merge' | 'extract' }, 
 interface PlaceProps {
   label?: string;
   dest: string;
-  /** 이름을 따로 묻지 않는 창에서는 만들 파일까지 적는다. */
+  /** 이름을 따로 묻지 않는 창에서는 만들 파일까지 적음 */
   file?: string;
   problem?: string | null;
   onMove: () => void;

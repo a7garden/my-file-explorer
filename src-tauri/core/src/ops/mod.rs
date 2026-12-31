@@ -1,4 +1,4 @@
-//! 파일을 바꾸는 모든 일. 화면은 여기를 거치지 않고 파일을 바꾸지 못한다.
+//! 파일을 바꾸는 모든 일. 화면은 여기를 거치지 않고 파일을 바꾸지 못함
 
 mod archive;
 mod aside;
@@ -46,8 +46,8 @@ use std::{
     },
 };
 
-/// 복사 중인 파일은 다 될 때까지 이 이름으로 둔다. 그래서 제 이름으로 보이는 파일은 늘 온전하다.
-/// 앱을 켤 때마다 이름이 달라서, 예전에 중단되어 남은 파일은 숨기지 않고 보여 준다.
+/// 복사 중인 파일의 이름. 다 된 다음에만 제 이름을 가짐
+/// 앱을 켤 때마다 달라서, 예전에 중단되어 남은 파일은 숨기지 않고 보여 줌
 static PARTIAL: LazyLock<String> =
     LazyLock::new(|| format!("~moving-{:x}-", crate::store::now_ms() as u64 ^ u64::from(std::process::id())));
 
@@ -60,8 +60,7 @@ fn partial_path(dir: &Path) -> PathBuf {
     dir.join(format!("{}{}.part", *PARTIAL, NEXT.fetch_add(1, Ordering::Relaxed)))
 }
 
-/// 다른 프로그램이 쓰고 있어서 안 된 것이면 그 프로그램 이름을 붙인다.
-/// Windows는 안의 파일이 열려 있는 폴더를 옮기려 하면 ‘권한 없음’이라고만 알린다.
+/// 다른 프로그램이 쓰고 있어서 안 된 것이면 그 이름을 붙임. Windows는 ‘권한 없음’이라고만 알림
 fn who_uses(path: &Path, mut error: AppError) -> AppError {
     const MAX_FILES: usize = 500;
     if !matches!(error.code, ErrorCode::InUse | ErrorCode::AccessDenied) || paths::is_remote(path) {

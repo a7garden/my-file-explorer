@@ -22,7 +22,7 @@ import { useCore } from '../state/core';
 import { grow, useScale } from '../state/scale';
 import { registerList, type ShownList } from '../state/shown';
 import {
-  focusPane, folder, folderOf, go, isShown, listKind, openTab, rememberScroll, scrollOf, setSelection, setShut, shutIn, unfolded, unselect, useTabs,
+  focusPane, folder, folderOf, go, isShown, listKind, openTab, rememberScroll, scrollOf, selectRow, setSelection, setShut, shutIn, unfolded, unselect, useTabs,
   type Pane,
 } from '../state/tabs';
 import { openMenu, useUi, type At } from '../state/ui';
@@ -36,16 +36,16 @@ import { scrollToSee, useInView, type Long, type Look } from './useInView';
 import { useRoom } from './useSize';
 import { useTyped } from './useTyped';
 
-export interface FileListProps {
+interface FileListProps {
   pane: Pane;
   groups: Group[];
   view: FolderView;
   /** 트리로 볼 때, 줄마다 어디에 있는지 */
   tree?: Unfolded;
-  /** 무엇을 펼쳐 두었는지. 달라지면 아래에 있던 것이 밀려 내려가거나 올라온다. */
+  /** 무엇을 펼쳐 두었는지. 달라지면 아래에 있던 것이 밀려 내려가거나 올라옴 */
   open?: string;
   columns: ListColumn[];
-  /** 단으로 볼 때, 이 목록이 맡은 단. `current`는 보고 있는 폴더, `through`는 오른쪽 단으로 이어진 폴더다. */
+  /** 이 목록이 맡은 단. `current`는 보고 있는 폴더, `through`는 오른쪽 단으로 이어진 폴더 */
   step?: { current: boolean; through: string | null; name: string };
   /** 파일을 빈 곳에 놓으면 들어갈 폴더 */
   dir: string | null;
@@ -53,10 +53,10 @@ export interface FileListProps {
   ready: boolean;
   /** 위쪽 막대 아래에 한 줄이 더 있는지 */
   banner?: boolean;
-  /** 열 제목. 나란히 본 좁은 칸에서는 없다. */
+  /** 열 제목. 나란히 본 좁은 칸에서는 없음 */
   onSort?: (key: SortKey) => void;
   onResize?: (widths: Widths) => void;
-  /** 손수 정해 둔 이름 칸의 너비. 없으면 가장 긴 이름에 맞춘다. */
+  /** 손수 정해 둔 이름 칸의 너비. 없으면 가장 긴 이름에 맞춤 */
   ownName?: number;
   onOpen: (entries: Entry[]) => void;
   onMenu: (at: At) => void;
@@ -64,8 +64,8 @@ export interface FileListProps {
 }
 
 /**
- * 아이콘 아래에 이름을 적을 자리. 칸마다 재지 않고 목록의 너비로 안다.
- * 패널이 나오는 동안처럼 너비가 이어서 바뀔 때는, 멈춘 다음에 한 번만 이름을 다시 맞춘다.
+ * 아이콘 아래에 이름을 적을 자리. 칸마다 재지 않고 목록의 너비로 계산함
+ * 패널이 나올 때처럼 너비가 이어서 바뀌면 멈춘 다음에 한 번만 맞춤
  */
 function useLabelFit(cell: number, shape: string, scale: number): LabelFit {
   const [settled, setSettled] = useState({ cell, shape });
@@ -80,8 +80,8 @@ function useLabelFit(cell: number, shape: string, scale: number): LabelFit {
 }
 
 /**
- * 파일이 옮겨져 빠진 자리를 아래 줄이 메우는 동안만 참이다. 폴더를 옮기거나 정렬을 바꿀 때는 움직이지 않는다.
- * `covered`는 펼치고 접는 움직임이 그 위를 덮고 있는지다.
+ * 빠진 자리를 아래 줄이 메우는 동안만 참. 폴더를 옮기거나 정렬을 바꿀 때는 움직이지 않음
+ * `covered`는 펼치고 접는 움직임이 그 위를 덮고 있는지
  */
 function useSettling(entries: Entry[], shape: string, ready: boolean, covered: boolean): boolean {
   const last = useRef({ entries, shape, ready, until: 0 });
@@ -103,7 +103,7 @@ function useSettling(entries: Entry[], shape: string, ready: boolean, covered: b
   return on;
 }
 
-/** 지웠거나 옮겨 간 것을 고른 것에서 빼고, 가리키던 것이 없어졌으면 그 자리에 와 있는 것의 차례를 알아 둔다. */
+/** 없어진 것을 고른 것에서 빼고, 가리키던 것이 없어졌으면 그 자리에 온 것의 차례를 알아 둠 */
 function useGap(paneId: string | null, entries: Entry[], indexOf: ReadonlyMap<string, number>): RefObject<number> {
   const gap = useRef(-1);
   const last = useRef({ entries, indexOf });
@@ -122,7 +122,7 @@ function useGap(paneId: string | null, entries: Entry[], indexOf: ReadonlyMap<st
 
 export function FileList(props: FileListProps) {
   const { pane, view, tree, columns, dir, ready, step, onOpen, onMenu } = props;
-  // 고른 것, 키보드, 기억하는 스크롤은 보고 있는 폴더의 것이다. 옆 단은 누르면 그 단으로 옮겨 온 다음에 고른다.
+  // 고른 것, 키보드, 기억하는 스크롤은 보고 있는 폴더의 것. 옆 단은 옮겨 온 다음에 고름
   const current = step?.current ?? true;
   const cursorHere = current ? pane.cursor : step!.through;
   const scroller = useRef<HTMLDivElement>(null);
@@ -136,7 +136,7 @@ export function FileList(props: FileListProps) {
   const below = Math.max(useDockRoom(), 8);
   const [marquee, setMarquee] = useState<Box | null>(null);
 
-  // 이름을 쳐서 거르는 동안에는 접어 둔 묶음에 있는 것도 보여 준다.
+  // 이름을 쳐서 거르는 동안에는 접어 둔 묶음에 있는 것도 보여 줌
   const filtering = current && !pane.found?.text && pane.query.trim() !== '';
   const shut = useMemo(() => shutIn(pane, dir), [pane.shut, dir]);
   const groups = useMemo(() => (filtering ? props.groups : shutGroups(props.groups, shut)), [props.groups, shut, filtering]);
@@ -154,7 +154,7 @@ export function FileList(props: FileListProps) {
   const roof = header ? top : bar;
   const frame = frameOf(view.mode, groups, { width, height: height - bar - 20, scale, compact });
   const layout = useMemo(() => layOut(frame, groups), [groups, ...Object.values(frame)]);
-  // 트리에서는 몇 단계 밀려도 이름이 들어갈 자리를 남긴다. 펼칠 때마다 열이 나왔다 들어갔다 하지 않게 늘 같은 만큼 뺀다.
+  // 트리에서는 몇 단계 밀려도 이름이 들어갈 자리를 남김. 열이 들락거리지 않게 늘 같은 만큼 뺌
   const { columns: shownColumns, ...nameRoom } = useColumns({
     mode: view.mode, columns, groups: props.groups, nodes: tree?.nodes, own: props.ownName, room: width - (tree ? 84 * scale : 0), scale, checkbox: checkboxes,
   });
@@ -162,7 +162,7 @@ export function FileList(props: FileListProps) {
   const labelFit = useLabelFit(cell, `${view.mode} ${layout.cols} ${scale}`, scale);
   const rows = useRef<HTMLDivElement>(null);
   usePassing(scroller, rows, () => isShown(pane.id));
-  // 나란히 보면 열이 줄어들므로 그때도 부드럽게 바꾼다.
+  // 나란히 보면 열이 줄어들므로 그때도 부드럽게 바꿈
   useSoftChange(rows, `${view.mode}|${view.sort}|${view.descending}|${view.group}|${header}`);
   const shape = `${view.mode}|${view.sort}|${view.descending}|${view.group}|${pane.query}|${width}`;
   const jumped = useRef(0);
@@ -174,7 +174,7 @@ export function FileList(props: FileListProps) {
     if (!strip.count) return `= ${strip.label}`;
     return layout.cols === 1 && !layout.sideways ? entries[strip.from]!.path : strip.from;
   };
-  // 트리에서 펼친 폴더의 안을 보는 동안, 그 폴더의 줄은 위에 붙어 있다. 목록을 다 가리지 않게 바깥의 몇 단계만 붙인다.
+  // 트리에서 펼친 폴더의 안을 보는 동안 그 폴더의 줄을 위에 붙임. 바깥의 몇 단계만
   const most = tree ? Math.max(Math.min(4, Math.floor((height - top) / layout.row / 4)), 0) : 0;
   const depthOf = (index: number) => tree?.nodes.get(entries[index]?.path ?? '')?.depth ?? 0;
   /** 펼친 폴더면, 위에 붙어 있는 동안 지나갈 줄의 수 */
@@ -183,7 +183,7 @@ export function FileList(props: FileListProps) {
   /** 그 줄이 위에 붙어 있는 줄들의 바로 아래에 오는 스크롤 */
   const roofOf = (index: number) => (layout.sideways ? EDGE : top) + Math.min(depthOf(index), most) * layout.row;
   const homeOf = (index: number) => startOf(stripOf(layout, index)) - roofOf(index);
-  /** 제자리는 위로 지나갔고 줄만 위에 붙어 있는지. 안에 든 것까지 다 지나갔으면 줄도 함께 나갔다. */
+  /** 제자리는 위로 지나갔고 줄만 위에 붙어 있는지. 안에 든 것까지 지나갔으면 줄도 나갔음 */
   const isPinned = (index: number, scrolled = scroller.current!.scrollTop) => {
     const under = underOf(layout.strips[stripOf(layout, index)]!);
     const past = scrolled - homeOf(index);
@@ -218,7 +218,7 @@ export function FileList(props: FileListProps) {
     if (placed.current || !width || !entries.length) return;
     const element = scroller.current!;
     const cursor = cursorHere === null ? undefined : indexOf.get(cursorHere);
-    // 다른 모양으로 보다가 왔으면 스크롤이 아니라 보던 것을 찾아간다.
+    // 다른 모양으로 보다가 왔으면 스크롤이 아니라 보던 것을 찾아감
     const seen = current ? takeLeft(pane.id, dir, sight) : null;
     if (seen !== null) element[side] = seen;
     else if (start) element[side] = start;
@@ -226,7 +226,7 @@ export function FileList(props: FileListProps) {
       const strip = stripOf(layout, cursor);
       element[side] = startOf(strip) - (long.room - stripSize(layout, strip)) / 2;
     }
-    // 다 읽기 전이면 돌아갈 자리가 아직 없을 수 있다.
+    // 다 읽기 전이면 돌아갈 자리가 아직 없을 수 있음
     placed.current = ready || element[side] >= start;
   }, [width, entries.length, ready]);
 
@@ -234,22 +234,7 @@ export function FileList(props: FileListProps) {
 
   const now = () => useTabs.getState().panes[pane.id]!;
 
-  const pick = (index: number, event: { ctrlKey: boolean; shiftKey: boolean }) => {
-    const entry = entries[index];
-    if (!entry) return;
-    const { selected, anchor } = now();
-    if (event.shiftKey) {
-      const from = (anchor !== null && indexOf.get(anchor)) || 0;
-      const range = entries.slice(Math.min(from, index), Math.max(from, index) + 1).map((item) => item.path);
-      setSelection(pane.id, event.ctrlKey ? [...selected, ...range] : range, entry.path, anchor ?? entries[0]!.path);
-    } else if (event.ctrlKey) {
-      const next = new Set(selected);
-      if (!next.delete(entry.path)) next.add(entry.path);
-      setSelection(pane.id, next, entry.path);
-    } else {
-      setSelection(pane.id, [entry.path], entry.path);
-    }
-  };
+  const pick = (index: number, keys: { ctrlKey: boolean; shiftKey: boolean }) => selectRow(pane.id, entries, index, keys);
 
   const typed = useTyped(entries, pane.cursor, (index) => {
     pick(index, { ctrlKey: false, shiftKey: false });
@@ -270,9 +255,9 @@ export function FileList(props: FileListProps) {
     },
     reveal: (index) => {
       const strip = stripOf(layout, index);
-      // 묶음의 첫 줄이면 제목까지 보이게 한다.
+      // 묶음의 첫 줄이면 제목까지 보이게 함
       const first = strip === 1 && !layout.strips[0]!.count;
-      // 위에 붙어 있는 폴더의 줄은 이미 보이므로 서두르지 않는다.
+      // 위에 붙어 있는 폴더의 줄은 이미 보이므로 서두르지 않음
       if (isPinned(index)) glide(scroller.current!, homeOf(index));
       else if (depthOf(index) && scroller.current!.scrollTop > homeOf(index)) scroller.current!.scrollTop = homeOf(index);
       else {
@@ -284,11 +269,11 @@ export function FileList(props: FileListProps) {
     comeBack: (paths) => {
       const pinned = paths.map((path) => indexOf.get(path)).filter((index) => index !== undefined && isPinned(index)) as number[];
       if (!pinned.length) return;
-      // 안쪽 폴더와 함께 접으면 가장 바깥 폴더의 자리로 간다.
+      // 안쪽 폴더와 함께 접으면 가장 바깥 폴더의 자리로 감
       const home = homeOf(Math.min(...pinned));
       jumped.current = home - scroller.current!.scrollTop;
       scroller.current!.scrollTop = home;
-      // 스크롤했다는 알림은 접은 다음에 온다. 기다리면 접히는 동안 아래에서 올라올 줄이 그려지지 않는다.
+      // 스크롤 알림은 접은 다음에 옴. 기다리면 아래에서 올라올 줄이 그려지지 않음
       look.current(home, true);
     },
     focus: () => typed.input.current?.focus({ preventScroll: true }),
@@ -307,7 +292,7 @@ export function FileList(props: FileListProps) {
   latest.current = list;
   useEffect(() => {
     if (!current) return;
-    // 옆 단이었을 때 스크롤해 둔 자리에서 이어 간다.
+    // 옆 단이었을 때 스크롤해 둔 자리에서 이어 감
     const { scrollLeft, scrollTop } = scroller.current!;
     if (step) rememberScroll(pane.id, layout.sideways ? scrollLeft : scrollTop);
     return registerList(pane.id, {
@@ -333,7 +318,7 @@ export function FileList(props: FileListProps) {
 
   const active = useTabs((state) => state.tabs.find((tab) => tab.id === state.active)?.focus === pane.id) && current;
   useEffect(() => {
-    // 폴더를 옮기거나 탭을 바꾸면 바로 키보드를 쓸 수 있다. 글자를 치던 중이면 그대로 둔다.
+    // 폴더를 옮기거나 탭을 바꾸면 바로 키보드를 쓸 수 있음. 글자를 치던 중이면 그대로 둠
     if (active && !document.activeElement?.matches('input:not(.typed), [role="menu"], [role="dialog"] *')) latest.current.focus();
   }, [active]);
 
@@ -374,7 +359,7 @@ export function FileList(props: FileListProps) {
 
   const down = (event: PointerEvent) => {
     if (event.target !== event.currentTarget && (event.target as Element).closest('.columns')) return;
-    // 스크롤 막대를 누른 것은 목록을 누른 것이 아니다. 막대가 없으면 그 자리는 목록의 빈 곳이다.
+    // 스크롤 막대를 누른 것은 목록을 누른 것이 아님. 막대가 없으면 그 자리는 목록의 빈 곳
     const element = scroller.current!;
     const box = element.getBoundingClientRect();
     const barred = element.scrollHeight > element.clientHeight;
@@ -393,7 +378,7 @@ export function FileList(props: FileListProps) {
       if (event.button === 0) turnGroups(event.altKey ? labels() : [title], !shut.has(title));
       return;
     }
-    // 오른쪽 단으로 이어진 폴더가 고른 것이 되어, Ctrl이나 Shift와 함께 누르면 거기서부터 고른다.
+    // 오른쪽 단으로 이어진 폴더가 고른 것이 되어, Ctrl이나 Shift와 함께 누르면 거기서부터 고름
     if (!current && event.button !== 1) go(pane.id, folder(dir!), step!.through === null ? [] : [step!.through], true);
     const { selected } = now();
     const held = event.ctrlKey || event.shiftKey;
@@ -401,7 +386,7 @@ export function FileList(props: FileListProps) {
     const isSelected = entry !== undefined && selected.has(entry.path);
     again.current = false;
     if (entry && event.button === 0 && (event.target as Element).closest('[data-twist]')) {
-      // 화살표는 펼치고 접기만 한다. 골라 둔 것은 그대로다.
+      // 화살표는 펼치고 접기만 함. 골라 둔 것은 그대로
       pressed.current = null;
       return act.toggleFold(pane.id, entry.path, event.altKey || event.ctrlKey);
     }
@@ -428,7 +413,7 @@ export function FileList(props: FileListProps) {
     const grip = isSelected || (event.target as Element).closest('[data-grip]') !== null || event.button === 2;
     if (!grip) return drawMarquee(event);
     const place = listKind(pane);
-    // 휴지통에 있는 것은 복원해야 꺼낼 수 있다.
+    // 휴지통에 있는 것은 복원해야 꺼낼 수 있음
     if (place === 'trash' || (place === 'network' && event.button === 2)) return;
     watchDrag(event, () => {
       const chosen = entries.filter((item) => now().selected.has(item.path));
@@ -443,22 +428,22 @@ export function FileList(props: FileListProps) {
     });
   };
 
-  /** 이미 고른 항목을 누른 것이면 손을 뗄 때 정한다. 그 사이에 끌 수도 있기 때문이다. */
+  /** 이미 고른 항목을 누른 것이면 손을 뗄 때 정함. 그 사이에 끌 수도 있기 때문 */
   const click = (event: MouseEvent) => {
     const index = rowAt(event);
     const entry = entries[index];
-    // 열 제목을 두 번 누른 것은 앞서 누른 파일을 두 번 누른 것이 아니다.
+    // 열 제목을 두 번 누른 것은 앞서 누른 파일을 두 번 누른 것이 아님
     if (event.detail === 1) firstPressed.current = (event.target as Element).closest('.columns') ? null : pressed.current;
     if (wasDrag() || (event.target as Element).closest('[data-check], [data-twist], input')) return;
     const held = event.ctrlKey || event.shiftKey;
-    // 위에 붙어 있는 줄을 누르면 그 폴더가 시작하는 곳으로 돌아간다. 누른 줄은 움직이지 않는다.
+    // 위에 붙어 있는 줄을 누르면 그 폴더가 시작하는 곳으로 돌아감. 누른 줄은 움직이지 않음
     const on = pressed.current === null ? undefined : indexOf.get(pressed.current);
     if (on !== undefined && !held && isPinned(on)) glide(scroller.current!, homeOf(on));
     if (!entry) return;
     if (again.current) {
       const alone = now().selected.size === 1;
       pick(index, event);
-      // 고른 항목의 이름을 다시 천천히 누르면 이름을 바꾼다.
+      // 고른 항목의 이름을 다시 천천히 누르면 이름을 바꿈
       if (alone && !held && !singleClick && event.detail === 1 && dir && (event.target as Element).closest('.name, .cut, .label')) {
         slowClick.current = window.setTimeout(() => void act.startRename(pane.id, entry.path), 500);
       }
@@ -466,7 +451,7 @@ export function FileList(props: FileListProps) {
     if (singleClick && !held && (event.target as Element).closest('[data-grip]')) onOpen([entry]);
   };
 
-  /** 두 번 누르는 사이에 목록이 바뀌어 다른 것이 그 자리에 왔어도 처음 누른 것을 연다. */
+  /** 두 번 누르는 사이에 목록이 바뀌어도 처음 누른 것을 열기 */
   const openPressed = () => {
     clearTimeout(slowClick.current);
     const entry = entries.find((item) => item.path === firstPressed.current);
@@ -475,7 +460,7 @@ export function FileList(props: FileListProps) {
   const doubleClick = (event: MouseEvent) => {
     if (event.button === 0 && !(event.target as Element).closest('[data-check], input')) openPressed();
   };
-  // 그 사이에 오른쪽 패널이 나오면 두 번째는 패널 위에 떨어진다. 그래도 목록을 두 번 누른 것이다.
+  // 그 사이에 오른쪽 패널이 나와 두 번째가 그 위에 떨어져도 목록을 두 번 누른 것
   const openLate = useRef(openPressed);
   openLate.current = openPressed;
   useEffect(() => {
@@ -522,7 +507,7 @@ export function FileList(props: FileListProps) {
       const { x, y } = pointer;
       const to = inside(x, y);
       if (!started && Math.hypot(to.x - from.x, to.y - from.y) < 4) return;
-      // 누른 채 가만히 있는 동안에는 다시 고를 것이 없다.
+      // 누른 채 가만히 있는 동안에는 다시 고를 것이 없음
       const { entries } = latest.current;
       if (drawn && drawn.x === to.x && drawn.y === to.y && drawn.entries === entries) return;
       drawn = { ...to, entries };
@@ -614,7 +599,12 @@ export function FileList(props: FileListProps) {
             folds={tree && { any: unfolded(pane).length > 0, toggle: () => act.toggleAll(pane.id) }}
           />
         )}
-        <div ref={rows} className="rows" style={layout.sideways ? { width: total + EDGE * 2, height: height - bar - 20, marginTop: 8 } : { height: total, marginTop: header ? 0 : 8, marginBottom: below }}>
+        <div
+          ref={rows} className="rows"
+          style={layout.sideways
+            ? { width: total + EDGE * 2, height: height - bar - 20, marginTop: 8 }
+            : { height: total, marginTop: header ? 0 : 8, marginBottom: below }}
+        >
           <Rows
             long={long} from={start} to={target} look={look} over={pinnedOver}
             draw={(index) => (
@@ -642,7 +632,7 @@ interface RowsProps {
   draw: (strip: number) => ReactNode;
 }
 
-/** 보이는 줄만 그린다. 스크롤하는 동안에는 목록 전체가 아니라 이것만 다시 그린다. */
+/** 보이는 줄만 그림. 스크롤하는 동안에는 목록 전체가 아니라 이것만 다시 그림 */
 function Rows({ long, from, to, look, over, draw }: RowsProps) {
   const [[first, last], moved] = useInView(long, { from, to });
   look.current = moved;
@@ -650,7 +640,7 @@ function Rows({ long, from, to, look, over, draw }: RowsProps) {
   return [...over(first), ...Array.from({ length: last - first }, (_, i) => first + i)].map(draw);
 }
 
-/** 묶음의 제목. 누르면 접히고 펼쳐진다. ‘목록’ 보기에서 옆으로 이어진 칸에는 자리만 비워 둔다. */
+/** 묶음의 제목. 누르면 접히고 펼쳐짐. ‘목록’ 보기에서 옆으로 이어진 칸에는 자리만 비워 둠 */
 function GroupTitle({ label, size, shut }: Strip) {
   if (!label) return <div className="group" />;
   return (
@@ -674,7 +664,7 @@ interface StripProps {
   across: number;
   /** 위에 붙어 있을 폴더의 줄이면, 붙어 있는 동안 지나갈 줄의 수 */
   under: number;
-  /** 열 제목의 높이. 스크롤하는 곳의 안쪽 여백에 위쪽 막대가 들어 있어 그 아래부터 잰다. */
+  /** 열 제목의 높이. 스크롤하는 곳의 안쪽 여백에 위쪽 막대가 들어 있어 그 아래부터 잼 */
   roof: number;
   entries: Entry[];
   nodes: Unfolded['nodes'] | undefined;
@@ -721,7 +711,7 @@ const StripView = memo(function StripView(props: StripProps) {
     return (
       <div className="hold" style={{ top: start, height: size + under * layout.row }} data-strip={index}>
         {under
-          // 안쪽 폴더의 줄은 제 차례가 끝나면 바깥 폴더의 줄 밑으로 들어간다.
+          // 안쪽 폴더의 줄은 제 차례가 끝나면 바깥 폴더의 줄 밑으로 들어감
           ? <div className="strip" style={{ top: roof + depth * layout.row, zIndex: 4 - depth }} data-pin="">{inside}</div>
           : <div className="strip">{inside}</div>}
       </div>
@@ -729,7 +719,7 @@ const StripView = memo(function StripView(props: StripProps) {
   }
   const style: CSSProperties = layout.sideways
     ? { left: start, width: layout.width }
-    // 한 줄에 여럿을 놓는 보기는 너비를 정해 둔다. 패널이 나오는 동안 칸이 줄었다 늘었다 하지 않는다.
+    // 한 줄에 여럿을 놓는 보기는 너비를 정해 둠. 패널이 나오는 동안 칸이 들쭉날쭉하지 않음
     : { top: start, ...(ACROSS.has(layout.mode) && { right: 'auto', width: across }), gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))` };
   return <div className="strip" style={style} data-strip={index}>{inside}</div>;
 });

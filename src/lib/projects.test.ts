@@ -51,7 +51,7 @@ describe('만든 앱', () => {
     const at = (name: string) => `C:\\dev\\app\\build\\${name}`;
     expect(madeName({ results: [at('app-debug.apk')] })).toEqual(['app-debug.apk', '']);
     expect(madeName({ results: [at('app-arm64-v8a-release.apk'), at('둘.apk'), at('셋.apk')] })).toEqual(['app-arm64-v8a-release.apk', ' 외 2개']);
-    // 맥에서 만든 이름도 모인 글자로 보여 준다.
+    // 맥에서 만든 이름도 모인 글자로 보여 줌
     expect(madeName({ results: [at('가계부.apk'.normalize('NFD'))] })[0]).toBe('가계부.apk');
   });
 

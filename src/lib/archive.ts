@@ -1,4 +1,4 @@
-/** 압축 파일에 적힌 경로들을 폴더 모양의 목록으로 바꾼다. */
+/** 압축 파일에 적힌 경로들을 폴더 모양의 목록으로 바꿈 */
 
 import type { ArchiveEntry } from '../bindings/core';
 
@@ -18,7 +18,7 @@ interface Node extends Leaf {
 
 const ORDER = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' });
 
-/** 폴더가 먼저 오고, 그 안의 것이 바로 아래에 한 칸 들여서 이어진다. 폴더가 따로 적혀 있지 않은 파일도 많다. */
+/** 폴더가 먼저 오고, 그 안의 것이 바로 아래에 한 칸 들어감. 폴더가 따로 적혀 있지 않은 파일도 많음 */
 export function flatten(entries: ArchiveEntry[]): Leaf[] {
   const root = new Map<string, Node>();
   for (const { path, isDir, size, modified, locked } of entries) {
@@ -27,7 +27,7 @@ export function flatten(entries: ArchiveEntry[]): Leaf[] {
     names.forEach((name, depth) => {
       const last = depth === names.length - 1;
       const folder = !last || isDir;
-      // 이름이 같은 파일과 폴더가 함께 들어 있을 수도 있다.
+      // 이름이 같은 파일과 폴더가 함께 들어 있을 수도 있음
       const key = `${folder ? '/' : ''}${name}`;
       let node = inside.get(key);
       if (!node) inside.set(key, (node = { name, isDir: folder, size: 0, modified: null, locked: false, depth, inside: new Map() }));

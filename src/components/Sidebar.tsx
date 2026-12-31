@@ -20,12 +20,12 @@ import { Button, IconButton, levelOf, LEVELS, useLate } from './parts';
 import { UpdateCard } from './Update';
 
 /**
- * 지금 폴더를 나타내는 항목은 하나만 짙게 한다. 즐겨찾기가 먼저고, 펼친 폴더 안의 것이 마지막이다.
- * 연결한 곳의 안쪽을 보고 있는데 펼친 폴더 가운데 없으면, 어디에 있는지 알 수 있게 그 연결을 짙게 한다.
+ * 지금 폴더를 나타내는 항목 하나만 짙게 함. 즐겨찾기가 먼저고 펼친 폴더 안의 것이 마지막
+ * 연결한 곳의 안쪽인데 펼친 폴더 가운데 없으면 그 연결을 짙게 함
  */
 function useCurrent() {
   const here = useTabs((state) => (state.tabs.length ? placeOf(activePane(state)) : HOME));
-  // 저장한 검색을 보고 있으면 그 검색이 지금 있는 곳이다.
+  // 저장한 검색을 보고 있으면 그 검색이 지금 있는 곳
   const saved = useSearching();
   const place = saved === null ? here : null;
   const path = place && 'path' in place ? place.path : null;
@@ -61,11 +61,11 @@ interface ItemProps {
   connection?: Connection;
   onMenu: (at: At) => void;
   drop?: Record<string, string | undefined>;
-  /** 그 자리로 가는 것 말고 할 일이 있을 때. 이런 줄은 끌 수 없다. */
+  /** 그 자리로 가는 것 말고 할 일이 있을 때. 이런 줄은 끌 수 없음 */
   open?: () => void;
 }
 
-/** 사이드바의 줄을 `by`만큼 오간다. 끝을 넘으면 끝에 선다. */
+/** 사이드바의 줄을 `by`만큼 오감. 끝을 넘으면 끝에 섬 */
 function walk(from: HTMLElement, by: number) {
   const items = [...document.querySelectorAll<HTMLElement>('.sidebar .side-item')];
   items[Math.min(Math.max(items.indexOf(from) + by, 0), items.length - 1)]?.focus();
@@ -159,7 +159,7 @@ function Branch({ parent, path, depth }: { parent: string; path: string; depth: 
     : dir.error && !dir.listed ? (dir.error.code === 'notConnected' ? '연결되지 않음' : '열 수 없습니다')
     : folders.length ? null
     : dir.ready ? (all ? '찾은 컴퓨터가 없습니다' : '폴더가 없습니다')
-    // 네트워크와 Linux는 여는 데 몇 초가 걸리기도 한다.
+    // 네트워크와 Linux는 여는 데 몇 초가 걸리기도 함
     : late ? (all ? '찾는 중' : '여는 중') : null;
   return (
     <Fold open={open && (note !== null || folders.length > 0)}>
@@ -249,7 +249,7 @@ function Favorites() {
       ))}
       {at !== null && at >= favorites.length && <div className="side-line" />}
       <SavedSearches />
-      {/* 홈에는 같은 버튼이 가운데에 있다. */}
+      {/* 홈에는 같은 버튼이 가운데에 있음 */}
       {favorites.length === 0 && place?.kind !== 'home' && (
         <div className="side-hint" data-drop-favorites=""><Button onClick={add}>폴더 등록</Button></div>
       )}
@@ -257,7 +257,7 @@ function Favorites() {
   );
 }
 
-/** 등록한 주소. 이어져 있을 때는 아무 표시도 하지 않는다. */
+/** 등록한 주소. 이어져 있을 때는 아무 표시도 하지 않음 */
 function Connections() {
   const connections = useCore((state) => state.connections);
   const { inConnection } = useCurrent();
@@ -282,7 +282,7 @@ function Connections() {
   );
 }
 
-/** 남은 용량. 모자라면 색이 바뀌고, 가리키면 얼마나 썼는지 나온다. */
+/** 남은 용량. 모자라면 색이 바뀌고, 가리키면 얼마나 썼는지 나옴 */
 function Free({ disk }: { disk: Disk }) {
   const level = levelOf(disk);
   const used = `사용 ${diskSize(disk.total - disk.free)} · 전체 ${diskSize(disk.total)}`;
@@ -348,7 +348,7 @@ export function Sidebar() {
   const order = useCore((state) => state.settings.sidebar);
   const { place } = useCurrent();
   const list = useRef<HTMLDivElement>(null);
-  // 차례를 바꾸거나, 등록하거나, 빼면 나머지가 그 자리로 미끄러져 간다.
+  // 차례를 바꾸거나, 등록하거나, 빼면 나머지가 그 자리로 미끄러져 감
   useSlide(list, '.side-item, .side-section', 'y', useCore((state) => [
     ...state.settings.sidebar.map((section) => section.id), ...state.favorites.map((item) => `favorite ${item.id}`),
     ...state.searches.saved.map((item) => `search ${item.id}`),

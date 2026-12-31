@@ -1,4 +1,4 @@
-/** 보기 설정. 메뉴와 달리 하나 고를 때마다 닫히지 않아, 뒤에서 바뀌는 목록을 보며 고른다. */
+/** 보기 설정. 메뉴와 달리 하나 고를 때마다 닫히지 않아, 뒤에서 바뀌는 목록을 보며 고름 */
 
 import { ArrowDown, ChevronDown, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { Popover } from 'radix-ui';
@@ -15,17 +15,20 @@ import { report, useUi } from '../state/ui';
 import { Button, CheckRow, Segmented } from './parts';
 import { Sheet } from './Sheet';
 
-/** 찾은 것은 여러 폴더에 흩어져 있어 트리나 단으로 볼 수 없다. 한꺼번에 보던 중이면 그것을 풀고 바꾼다. */
+/** 찾은 것은 여러 폴더에 흩어져 있어 트리나 단으로 볼 수 없음 */
 const familiesFor = (pane: Pane) =>
   FAMILIES.map((family) => ({ ...family, disabled: Boolean(pane.found?.text) && (family.value === 'tree' || family.value === 'columns') }));
 
-/** 지금 어떻게 보고 있는지 보여 주고, 누르면 모두 바꿀 수 있는 판이 나온다. 정리하는 화면에서는 끄기만(`off`) 한다. 없애면 찾기 칸이 옆으로 밀린다. */
+/**
+ * 지금의 보기를 보여 주고, 누르면 바꾸는 판이 나옴
+ * 정리하는 화면에서는 끄기만(`off`) 함. 없애면 찾기 칸이 옆으로 밀림
+ */
 export function ViewButton({ pane, off }: { pane: Pane; off: boolean }) {
   const open = useUi((state) => state.viewing === pane.id) && !off;
   const family = useCore((state) => familyOf(viewShown(state, pane).mode));
   const Icon = FAMILIES.find((item) => item.value === family)!.icon;
   const show = (on: boolean) => useUi.setState((state) => (on ? { viewing: pane.id } : state.viewing === pane.id ? { viewing: null } : state));
-  // 홈이나 정리하는 화면으로 갔다가 돌아왔을 때 저절로 열리지 않게 한다.
+  // 홈이나 정리하는 화면으로 갔다가 돌아왔을 때 저절로 열리지 않게 함
   useEffect(() => () => show(false), [pane.id, off]);
   return (
     <Popover.Root open={open} onOpenChange={show}>
@@ -77,7 +80,7 @@ function ViewSheet({ pane, shut }: { pane: Pane; shut: () => void }) {
   );
 }
 
-/** 고른 갈래에서만 쓰는 것. 갈래를 바꿔도 판의 높이는 그대로다. */
+/** 고른 갈래에서만 쓰는 것. 갈래를 바꿔도 판의 높이는 그대로 */
 function Shape({ pane, view }: { pane: Pane; view: FolderView }) {
   const family = familyOf(view.mode);
   const row = useRef<HTMLDivElement>(null);
@@ -114,7 +117,7 @@ function Choices<T extends string>({ label, value, options, onChange, side }: Ch
   );
 }
 
-/** 이 보기가 어디서 왔는지. 위 폴더에서 바꾼 것이 여기까지 이어진다는 것을 알려 준다. */
+/** 이 보기가 어디서 왔는지. 위 폴더에서 바꾼 것이 여기까지 이어진다는 것을 알려 줌 */
 function Source({ pane }: { pane: Pane }) {
   const path = folderOf(pane)!;
   const view = useCore((state) => paneView(state, pane));

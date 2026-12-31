@@ -1,10 +1,10 @@
-/** 열어 둔 메뉴와 팝업은 다른 곳을 누르면 그 자리에서 닫힌다. */
+/** 열어 둔 메뉴와 팝업은 다른 곳을 누르면 그 자리에서 닫힘 */
 
 import { rmSync } from 'node:fs';
 import { expect, test, type App } from './app';
 import { pdf, png } from './made';
 
-/** 누르는 자리와, 그 안에서 어디쯤인지. 누름을 제 일에만 쓰는 손잡이와 눌러도 아무 일이 없는 막힌 버튼까지 든다. */
+/** 누르는 곳과 그 안의 위치. 누름을 따로 쓰는 손잡이와 막힌 버튼도 포함 */
 const SPOTS: Record<string, [selector: string, x?: number, y?: number]> = {
   '목록의 빈 곳': ['.scroller', 0.5, 0.75],
   '다른 파일': ['.row:last-of-type', 0.4],
@@ -20,7 +20,7 @@ const SPOTS: Record<string, [selector: string, x?: number, y?: number]> = {
 };
 const FLOATING = '.menu, .jump, .suggest';
 
-/** 그 자리를 누른다. 떠 있는 것에 가려졌으면 누르지 않고 `false`를 돌려준다. */
+/** 그 자리를 누름. 떠 있는 것에 가려졌으면 누르지 않고 `false`를 돌려줌 */
 async function press({ page }: App, [selector, x = 0.5, y = 0.5]: [string, number?, number?]): Promise<boolean> {
   const box = (await page.locator(selector).first().boundingBox())!;
   const at = [box.x + box.width * x, box.y + box.height * y] as const;
@@ -66,7 +66,7 @@ for (const [name, open] of Object.entries(OPENERS)) {
       await app.settled();
       await open(app);
       await expect(floating.first()).toBeVisible();
-      // 내려오는 중에 재면, 누를 때는 가려진 자리일 수 있다.
+      // 내려오는 중에 재면, 누를 때는 가려진 자리일 수 있음
       await app.settled();
       if (await press(app, spot)) {
         pressed += 1;
@@ -93,7 +93,7 @@ test('다른 곳을 눌러 닫으면 누른 것도 그대로 되고, 연 버튼�
     await expect(page.locator(popup)).toHaveCount(0);
     await page.waitForTimeout(300);
     await expect(page.locator(popup)).toHaveCount(0);
-    // 다시 누르면 또 열린다.
+    // 다시 누르면 또 열림
     await button.click();
     await expect(page.locator(popup)).toBeVisible();
     await app.row('나.txt').click({ position: { x: 60, y: 12 } });
@@ -101,7 +101,7 @@ test('다른 곳을 눌러 닫으면 누른 것도 그대로 되고, 연 버튼�
     expect(await app.selected()).toEqual(['나.txt']);
     await app.row('가.txt').click();
   }
-  // 하나를 열어 둔 채 다른 것을 열면 앞의 것이 닫히고 바로 열린다.
+  // 하나를 열어 둔 채 다른 것을 열면 앞의 것이 닫히고 바로 열림
   await page.getByRole('button', { name: '더보기' }).click();
   await page.getByRole('button', { name: '보기 설정' }).click();
   await expect(page.locator('.view-sheet')).toBeVisible();
@@ -126,7 +126,7 @@ test('패널이 나오는 동안 연 메뉴는 옮겨 가는 버튼을 따라가
   const right = (selector: string) => page.locator(selector).evaluate((one) => Math.round(one.getBoundingClientRect().right));
   expect(await right('.menu')).toBe(await right('.pane .toolbar [aria-label="더보기"]'));
   await more.click();
-  // 닫았다가 버튼이 다시 열지는 않는지, 잠깐 두고 본다.
+  // 닫았다가 버튼이 다시 열지는 않는지, 잠깐 두고 봄
   await page.waitForTimeout(300);
   await expect(menu).toHaveCount(0);
 });
@@ -159,10 +159,10 @@ test('좁은 창에서 목록 위에 뜬 패널은 고른 파일을 따라가고
   await button.click();
   await expect(panel).toBeInViewport();
   await expect(panel).toContainText('가.txt');
-  // 여러 파일을 차례로 눌러 보는 동안에는 나와 있다.
+  // 여러 파일을 차례로 눌러 보는 동안에는 나와 있음
   await page.locator('.row').filter({ hasText: '나' }).click({ position: { x: 60, y: 12 } });
   await expect(panel).toContainText('나.pdf');
-  // 패널의 메뉴를 열고 닫아도 그대로다.
+  // 패널의 메뉴를 열고 닫아도 그대로
   await panel.locator('.info-kind').click({ button: 'right' });
   await expect(page.getByRole('menu')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -190,7 +190,7 @@ test('펼쳐 둔 작업 목록은 다른 곳을 누르면 접힌다', async ({ a
     await app.row(name).click();
     await page.keyboard.press('Control+c');
     await app.go(app.path('옮길 곳'));
-    // 그사이에 없어진 파일은 붙여넣지 못해, 확인할 때까지 작업이 남는다.
+    // 그사이에 없어진 파일은 붙여넣지 못해, 확인할 때까지 작업이 남음
     rmSync(app.path('자료', name));
     await page.keyboard.press('Control+v');
     await expect(page.getByRole('dialog')).toBeVisible();
@@ -201,7 +201,7 @@ test('펼쳐 둔 작업 목록은 다른 곳을 누르면 접힌다', async ({ a
   for (const spot of ['목록의 빈 곳', '탭 줄의 빈 곳', '왼쪽 경계선'] as const) {
     await spread.click();
     await expect(jobs).toHaveCount(2);
-    // 펼친 것 안을 누르면 그대로다.
+    // 펼친 것 안을 누르면 그대로
     await jobs.nth(1).locator('.job-text').click();
     await expect(page.getByRole('button', { name: '접기' })).toBeVisible();
     await press(app, SPOTS[spot]!);
@@ -216,7 +216,7 @@ test('적은 것이 없는 창은 바깥을 누르면 닫히고, 적던 것이 �
   const connect = page.getByRole('dialog', { name: '주소 연결' });
   await page.getByRole('button', { name: '주소 연결' }).click();
   await expect(connect).toBeVisible();
-  // 창은 나온 다음부터 바깥을 누르는지 듣는다. 빠른 컴퓨터에서는 시험이 그보다 먼저 누른다.
+  // 창은 나온 다음부터 바깥을 누르는지 들음. 빠른 컴퓨터에서는 시험이 그보다 먼저 누름
   await app.settled();
   await page.mouse.click(40, 700);
   await expect(connect).toHaveCount(0);
@@ -234,7 +234,7 @@ test('메뉴에 넣을 것을 묻는 사이에 다른 것을 누르면, 앞의 �
   await app.start();
   const { page } = app;
   await app.go(app.path('자료'));
-  // 이 파일을 여는 프로그램이 무엇인지 묻는 답이 오지 않는다. 메뉴는 조금 기다렸다가 이름 없이 열린다.
+  // 여는 프로그램을 묻는 답이 오지 않아도, 메뉴는 조금 기다렸다가 이름 없이 열림
   await page.evaluate(() => {
     const shim = window as unknown as { __core: (cmd: string, args: unknown) => Promise<unknown> };
     const ask = shim.__core;

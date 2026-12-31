@@ -1,4 +1,4 @@
-/** 마크다운을 보여 줄 HTML로 바꾼다. 문서에 든 HTML은 안전한 것만 남긴다. */
+/** 마크다운을 보여 줄 HTML로 바꿈. 문서에 든 HTML은 안전한 것만 남김 */
 
 import DOMPurify, { type Config } from 'dompurify';
 import MarkdownIt from 'markdown-it';
@@ -7,7 +7,7 @@ import { resolveRelative } from './paths';
 import { viewerOf } from './preview';
 
 const parser = new MarkdownIt({ html: true, linkify: true });
-// 표의 칸은 왼쪽과 오른쪽 가운데 어디에 맞출지를 `style`로 적는데, `style`은 남기지 않는다.
+// 표의 칸을 왼쪽과 오른쪽 가운데 어디에 맞출지는 `style`로 적는데, `style`은 남기지 않음
 parser.core.ruler.push('align', ({ tokens }) => {
   for (const token of tokens) {
     const [, align] = /^text-align:(\w+)$/.exec(String(token.attrGet('style'))) ?? [];
@@ -28,7 +28,7 @@ const CLEAN: Config = {
 
 const slugOf = (title: string) => title.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
 
-/** 문서가 있는 `folder`에서 찾은 그림의 주소. 다른 곳에 있는 것은 불러오지 않는다. */
+/** 문서가 있는 `folder`에서 찾은 그림의 주소. 다른 곳에 있는 것은 불러오지 않음 */
 export const picturesBeside = (folder: string) => (src: string) => {
   if (/^data:image\/(png|jpe?g|gif|webp|svg\+xml|bmp|avif)[;,]/i.test(src)) return src;
   const path = resolveRelative(folder, src);
@@ -36,15 +36,15 @@ export const picturesBeside = (folder: string) => (src: string) => {
 };
 
 /**
- * 문서에 적힌 그림은 `pictureOf`가 돌려준 주소로 바꾸고, null이면 설명 글로 대신한다.
- * 링크는 누르면 바로 가지 않도록 주소만 적어 둔다.
+ * 문서에 적힌 그림은 `pictureOf`가 돌려준 주소로 바꾸고, null이면 설명 글로 대신함
+ * 링크는 누르면 바로 가지 않도록 주소만 적어 둠
  */
 export function render(source: string, pictureOf: (src: string) => string | null): DocumentFragment {
-  // 맨 위의 `---` 사이에는 제목이나 날짜 같은 정보가 적혀 있다.
+  // 맨 위의 `---` 사이에는 제목이나 날짜 같은 정보가 적혀 있음
   const [front, info] = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(source) ?? ['', ''];
   const html = parser.render(source.slice(front.length));
 
-  // 이 문서는 화면에 붙어 있지 않아서, 고치는 동안에는 아무것도 불러오지 않는다.
+  // 이 문서는 화면에 붙어 있지 않아서, 고치는 동안에는 아무것도 불러오지 않음
   const { body } = new DOMParser().parseFromString(DOMPurify.sanitize(html, CLEAN), 'text/html');
   for (const image of body.querySelectorAll('img')) {
     const src = pictureOf(image.getAttribute('src') ?? '');
@@ -92,7 +92,7 @@ export function render(source: string, pictureOf: (src: string) => string | null
     holder.prepend(check);
     item.classList.add('doc-task');
   }
-  // 넓은 표는 문서가 아니라 표만 옆으로 움직인다.
+  // 넓은 표는 문서가 아니라 표만 옆으로 움직임
   for (const table of body.querySelectorAll('table')) {
     const around = body.ownerDocument.createElement('div');
     around.className = 'doc-table';

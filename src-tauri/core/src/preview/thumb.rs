@@ -1,4 +1,4 @@
-//! 목록에 놓는 작은 그림(축소판). 앱은 만든 것을 파일로 남기지 않는다.
+//! 목록에 놓는 작은 그림(축소판). 앱은 만든 것을 파일로 남기지 않음
 
 use crate::{
     error::{AppError, At, ErrorCode, Result},
@@ -6,11 +6,11 @@ use crate::{
 };
 use std::path::Path;
 
-/// 다른 컴퓨터에 있는 사진은 통째로 내려받아야 줄일 수 있어, 이보다 크면 만들지 않는다.
+/// 다른 컴퓨터에 있는 사진은 통째로 내려받아야 줄일 수 있어, 이보다 크면 만들지 않음
 const FAR: u64 = 20 << 20;
 
-/// 가장 긴 변이 `side`를 넘지 않는 그림(PNG). 축소판이 없는 파일이면 `None`이다.
-/// 다른 프로그램이 쓰고 있거나 연결이 끊긴 것처럼 나중에는 될 수 있는 일만 오류로 알린다.
+/// 가장 긴 변이 `side`를 넘지 않는 그림(PNG). 축소판이 없는 파일이면 `None`
+/// 누가 쓰고 있거나 연결이 끊긴 것처럼 나중에는 될 수 있는 일만 오류로 알림
 pub fn make(path: &Path, side: u32) -> Result<Option<Vec<u8>>> {
     match draw(path, side) {
         Err(e) if matches!(e.code, ErrorCode::Unsupported | ErrorCode::Other) => Ok(None),
@@ -22,7 +22,7 @@ fn draw(path: &Path, side: u32) -> Result<Vec<u8>> {
     if !platform::is_far(path) {
         return platform::thumbnail(path, side);
     }
-    // Windows에 맡기면 그 폴더에 Thumbs.db를 남길 수 있다. 보기 전용으로 연결한 곳도 있으니 사진만 직접 읽어서 푼다.
+    // Windows에 맡기면 그 폴더에 Thumbs.db가 남기도 함. 보기 전용인 곳도 있어 사진만 직접 풀기
     let ext = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
     let is_picture = matches!(
         ext.as_str(),
@@ -48,7 +48,7 @@ mod tests {
 
     #[test]
     fn a_thumbnail_fits_in_the_asked_size() {
-        // Wine에는 축소판이 없다.
+        // Wine에는 축소판이 없음
         if platform::on_wine() {
             return;
         }
@@ -62,7 +62,7 @@ mod tests {
         let (wide, tall) = (picture("가로 사진.png", 400, 300), picture("세로 사진.png", 100, 400));
         assert_eq!(size(&make(&wide, 128).unwrap().unwrap()), (128, 96));
         assert_eq!(size(&make(&tall, 128).unwrap().unwrap()), (32, 128));
-        // 작은 그림을 늘리지는 않는다.
+        // 작은 그림을 늘리지는 않음
         assert_eq!(size(&make(&picture("작은 그림.png", 24, 16), 128).unwrap().unwrap()), (24, 16));
     }
 

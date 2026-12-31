@@ -6,7 +6,7 @@ import { grabWidth, keepWidth, resetWidth, stretch, useWidths } from '../state/w
 /** 화살표를 한 번 누를 때마다 바뀌는 너비 */
 const STEP = 16;
 
-/** 목록과 양옆 패널 사이의 선. 끌어서 너비를 바꾼다. */
+/** 목록과 양옆 패널 사이의 선. 끌어서 너비를 바꿈 */
 export function Edge({ side }: { side: Side }) {
   const width = useWidths((state) => state[side]);
   const scale = useScale((state) => state.value);
@@ -30,7 +30,7 @@ export function Edge({ side }: { side: Side }) {
   const press = (event: KeyboardEvent) => {
     const turn = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
     if (event.ctrlKey || event.altKey || (!turn && event.key !== 'Enter')) return;
-    // 같은 키를 목록도 쓴다.
+    // 같은 키를 목록도 씀
     event.stopPropagation();
     event.preventDefault();
     if (turn) stretch(side, grabWidth(side) + turn * way * STEP);
@@ -44,7 +44,7 @@ export function Edge({ side }: { side: Side }) {
       aria-valuenow={wantedFrom(side, width, scale)} aria-valuemin={SIDES[side].min} aria-valuemax={SIDES[side].max}
       data-tip="끌어서 너비 바꾸기, 두 번 눌러 처음 너비로"
       onPointerDown={drag} onDoubleClick={() => resetWidth(side)} onKeyDown={press} onKeyUp={() => keepWidth(side)}
-      // 목록을 보다가 끌어도 키보드는 계속 목록에 있다.
+      // 목록을 보다가 끌어도 키보드는 계속 목록에 있음
       onMouseDown={(event) => event.preventDefault()}
     />
   );

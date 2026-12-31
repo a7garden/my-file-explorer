@@ -1,4 +1,4 @@
-//! 창을 열고 닫고, 지난번 모습으로 되살리고, 탭을 창 사이로 옮긴다.
+//! 창을 열고 닫고, 지난번 모습으로 되살리고, 탭을 창 사이로 옮김
 
 use crate::{
     app::{emit_to, no_window},
@@ -31,34 +31,32 @@ use tauri::{
 pub const TITLE: &str = "나만의 파일 탐색기";
 const SIZE: (f64, f64) = (1280.0, 800.0);
 const MIN_SIZE: (f64, f64) = (720.0, 520.0);
-/// 화면을 그리기 전에 보이는 색. `tokens.css`의 `--bg-app`과 같다. 밝은 화면과 어두운 화면의 것이다
+/// 화면을 그리기 전에 보이는 색. `tokens.css`의 `--bg-app`과 같음. 밝은 화면, 어두운 화면
 const BACKGROUND: Color = Color(0xF7, 0xF7, 0xF8, 0xFF);
 const DARK_BACKGROUND: Color = Color(0x17, 0x17, 0x1A, 0xFF);
 /// 창 왼쪽 위에서 첫 탭을 잡았을 때의 자리
 const GRIP: LogicalPosition<f64> = LogicalPosition { x: 300.0, y: 20.0 };
 
-/// 화면을 그리는 WebView2에 넘기는 인자. 앞의 둘은 wry가 원래 넣는 것이라, 직접 정할 때는 함께 적어야 한다.
-///
-/// 마지막 것은 휠과 키로 넘길 때 목록이 이어서 움직이게 한다. 적지 않으면 Windows의 애니메이션 설정이 꺼져 있을 때
-/// 목록이 뚝뚝 끊겨 넘어간다.
+/// WebView2에 넘기는 인자. 앞의 둘은 wry가 원래 넣는 것이라 함께 적어야 함
+/// 마지막 것은 휠과 키로 넘길 때 이어서 움직이게 함. 없으면 Windows의 애니메이션을 껐을 때 끊겨 보임
 #[cfg(windows)]
 const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
     --autoplay-policy=no-user-gesture-required --enable-smooth-scrolling";
-/// WebView2가 쓰는 폴더. 인자가 다른 WebView2 둘은 한 폴더를 함께 쓰지 못한다. 업데이트한 직후에는 앞 버전의 것이 아직
-/// 끝나는 중일 수 있으므로, `BROWSER_ARGS`를 고치면 이 이름도 바꾼다. 그러지 않으면 창이 뜨지 않을 수 있다.
+/// WebView2가 쓰는 폴더. `BROWSER_ARGS`를 고치면 이 이름도 바꿈
+/// 인자가 다른 WebView2 둘은 폴더를 함께 쓰지 못해, 업데이트한 직후에 창이 뜨지 않을 수 있음
 #[cfg(windows)]
 const BROWSER_DATA: &str = "web";
 /// 앞 버전에서 쓰던 폴더
 #[cfg(windows)]
 const OLD_BROWSER_DATA: &str = "EBWebView";
-/// WebView2가 문서 엔진을 컴파일해 두는 곳. `BROWSER_DATA` 안에 있다
+/// WebView2가 문서 엔진을 컴파일해 두는 곳. `BROWSER_DATA` 안에 있음
 #[cfg(windows)]
 const COMPILED: &str = "EBWebView/Default/Code Cache/wasm";
-/// 컴파일해 둔 것이 이보다 쌓이면 비운다. 엔진마다 한 벌씩이면 40MB쯤이라, 그보다 넉넉해야 켤 때마다 비우고 다시 만들지 않는다
+/// 컴파일해 둔 것이 이보다 쌓이면 비움. 한 벌이 40MB쯤이라 넉넉해야 켤 때마다 다시 만들지 않음
 #[cfg(windows)]
 const COMPILED_MOST: u64 = 80 * 1024 * 1024;
 
-/// 창을 내려 둔 지 이만큼 지나면 쉬게 한다. 잠깐 내렸다 올릴 때는 그대로 둔다.
+/// 창을 내려 둔 지 이만큼 지나면 쉬게 함. 잠깐 내렸다 올릴 때는 그대로 둠
 const REST_AFTER: Duration = Duration::from_secs(60);
 
 /// 끌고 있는 것을 따라다니는 작은 창
@@ -70,24 +68,24 @@ pub struct Windows {
     open: Mutex<HashMap<String, Saved>>,
     /// 최근에 쓴 창부터
     order: Mutex<Vec<String>>,
-    /// 마지막으로 연 창. 여러 창을 함께 되살릴 때 준비되는 순서와 상관없이 맨 앞에 온다.
+    /// 마지막으로 연 창. 여러 창을 함께 되살릴 때 준비되는 순서와 상관없이 맨 앞에 옴
     newest: Mutex<String>,
     changed: Mutex<HashSet<String>>,
     /// 지금 탭을 끌어 올려 둔 창
     under: Mutex<Option<String>>,
     ghost_title: Mutex<String>,
-    /// 창마다 새 탭으로 열어 달라고 한 폴더. 화면이 아직 준비되지 않았을 수 있어 가져갈 때까지 둔다
+    /// 창마다 새 탭으로 열어 달라고 한 폴더. 화면이 준비되어 가져갈 때까지 둠
     asked: Mutex<HashMap<String, Vec<String>>>,
-    /// 작은 창을 키우는 중에 다른 일이 생기면 바뀐다
+    /// 작은 창을 키우는 중에 다른 일이 생기면 바뀜
     ghost_turn: AtomicU32,
     /// 옮기기가 끝나면 앱을 끝내기로 했는지
     leaving: AtomicBool,
     next: AtomicU32,
-    /// 내려 둔 창과 내린 때. 쉬게 한 다음에는 때가 비어 있다
+    /// 내려 둔 창과 내린 때. 쉬게 한 다음에는 때가 비어 있음
     down: Mutex<HashMap<String, Option<Instant>>>,
 }
 
-/// 다음에 켤 때 되살릴 창의 모습. 자리와 크기는 모니터의 실제 픽셀이다.
+/// 다음에 켤 때 되살릴 창의 모습. 자리와 크기는 모니터의 실제 픽셀
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Saved {
@@ -104,13 +102,13 @@ struct Frame {
     height: u32,
 }
 
-/// 끌던 탭을 놓은 결과. 원래 창은 이것을 보고 탭을 빼거나 그대로 둔다.
+/// 끌던 탭을 놓은 결과. 원래 창은 이것을 보고 탭을 빼거나 그대로 둠
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Dropped {
-    /// 다른 창이나 새 창으로 갔다
+    /// 다른 창이나 새 창으로 갔음
     Left,
-    /// 하나뿐인 탭이라 창을 통째로 옮겼다
+    /// 하나뿐인 탭이라 창을 통째로 옮겼음
     WindowMoved,
 }
 
@@ -130,7 +128,7 @@ fn error(err: tauri::Error) -> AppError {
     AppError::other(err.to_string())
 }
 
-/// 이 앱의 창을 만들 준비. WebView2에 넘기는 인자는 모든 창이 같아야 한다.
+/// 이 앱의 창을 만들 준비. WebView2에 넘기는 인자는 모든 창이 같아야 함
 fn builder<'a, R: Runtime>(handle: &'a AppHandle<R>, label: &str) -> Result<WebviewWindowBuilder<'a, R, AppHandle<R>>> {
     let theme = app(handle).store.settings()?.theme;
     let builder = WebviewWindowBuilder::new(handle, label, WebviewUrl::default()).title(TITLE).theme(chosen(theme));
@@ -141,8 +139,8 @@ fn builder<'a, R: Runtime>(handle: &'a AppHandle<R>, label: &str) -> Result<Webv
     Ok(builder)
 }
 
-/// WebView2가 컴파일해 둔 것이 너무 쌓였으면 비운다. 문서 엔진을 쓰는 동안 더 빠르게 다시 컴파일한 것을 새로 적으면서 앞의 것을 지우지
-/// 않아서, 며칠이면 100MB를 넘는다. 창을 만들기 전에 불러야 하고, 앞의 WebView2가 아직 쓰는 중이면 다음에 켤 때 비운다.
+/// WebView2가 컴파일해 둔 것이 너무 쌓였으면 비움. 앞의 것을 지우지 않아 며칠이면 100MB를 넘음
+/// 창을 만들기 전에 불러야 하고, 아직 쓰는 중이면 다음에 켤 때 비움
 #[cfg(windows)]
 pub fn trim_browser<R: Runtime>(handle: &AppHandle<R>) {
     let Ok(dir) = handle.path().app_local_data_dir() else { return };
@@ -150,12 +148,12 @@ pub fn trim_browser<R: Runtime>(handle: &AppHandle<R>) {
     let files = std::fs::read_dir(&compiled).into_iter().flatten().flatten();
     let size: u64 = files.filter_map(|file| file.metadata().ok()).map(|about| about.len()).sum();
     if size > COMPILED_MOST {
-        // 켜는 동안에는 자리만 옮긴다. 지우는 것은 `clear_old_browser`가 뒤에서 한다.
+        // 켜는 동안에는 자리만 옮김. 지우는 것은 `clear_old_browser`가 뒤에서 함
         let _ = std::fs::rename(compiled, dir.join(OLD_BROWSER_DATA));
     }
 }
 
-/// 앞 버전의 WebView2가 쓰던 폴더를 치운다. 임시로 받아 둔 화면뿐이라 잃는 것이 없다. 아직 쓰는 중이면 다음에 켤 때 치운다.
+/// 앞 버전의 WebView2가 쓰던 폴더 치우기. 임시로 받아 둔 화면뿐. 아직 쓰는 중이면 다음에 치움
 #[cfg(windows)]
 pub fn clear_old_browser<R: Runtime>(handle: &AppHandle<R>) {
     if let Ok(dir) = handle.path().app_local_data_dir() {
@@ -165,7 +163,7 @@ pub fn clear_old_browser<R: Runtime>(handle: &AppHandle<R>) {
 
 // ── 열기 ──────────────────────────────────────────────────────
 
-/// 지난번에 열려 있던 창을 모두 연다. 폴더를 넘겨받았으면 맨 앞에 오는 창의 새 탭에 연다. 아무것도 없으면 홈을 연다.
+/// 지난번에 열려 있던 창을 모두 열기. 넘겨받은 폴더는 맨 앞 창의 새 탭에, 아무것도 없으면 홈
 pub fn restore<R: Runtime>(handle: &AppHandle<R>, folder: Option<&Path>) -> Result<()> {
     let app = app(handle);
     let mut windows = app.store.windows()?;
@@ -186,7 +184,7 @@ pub fn restore<R: Runtime>(handle: &AppHandle<R>, folder: Option<&Path>) -> Resu
     Ok(())
 }
 
-/// 앱을 다시 실행하면 새 창을 연다. 폴더를 넘겨받았으면 쓰던 창의 새 탭에 연다.
+/// 앱을 다시 실행하면 새 창을 열기. 폴더를 넘겨받았으면 쓰던 창의 새 탭에 열기
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn reopen<R: Runtime>(handle: &AppHandle<R>, args: impl Iterator<Item = String>) {
     let was_leaving = app(handle).windows.leaving.swap(false, Ordering::Relaxed);
@@ -206,7 +204,7 @@ pub fn reopen<R: Runtime>(handle: &AppHandle<R>, args: impl Iterator<Item = Stri
     }
     let tabs = folder.as_deref().map_or(Value::Null, one_tab);
     let handle = handle.clone();
-    // Windows에서는 메인 스레드가 기다리는 동안 창을 만들 수 없다.
+    // Windows에서는 메인 스레드가 기다리는 동안 창을 만들 수 없음
     thread::spawn(move || open_beside(&handle, last.as_ref().map(|window| window.label()), tabs));
 }
 
@@ -216,7 +214,7 @@ fn ask<R: Runtime>(handle: &AppHandle<R>, label: &str, folder: &Path) {
     emit_to(handle, label, CoreEvent::Asked);
 }
 
-/// 새 탭으로 열어 달라고 한 폴더. 한 번 가져가면 비운다.
+/// 새 탭으로 열어 달라고 한 폴더. 한 번 가져가면 비움
 pub fn take_asked<R: Runtime>(handle: &AppHandle<R>, label: &str) -> Vec<String> {
     app(handle).windows.asked.lock().remove(label).unwrap_or_default()
 }
@@ -230,7 +228,7 @@ fn one_tab(folder: &Path) -> Value {
     json!({ "folder": explorer_core::paths::display(folder) })
 }
 
-/// 원래 창 옆에 같은 크기로 연다. 원래 창을 최대로 키워 두었으면 새 창도 그렇게 연다.
+/// 원래 창 옆에 같은 크기로 열기. 원래 창을 최대로 키워 두었으면 새 창도 최대로
 pub fn open_beside<R: Runtime>(handle: &AppHandle<R>, beside: Option<&str>, tabs: Value) -> Result<()> {
     let window = beside.and_then(|label| handle.get_webview_window(label));
     let frame = window.as_ref().and_then(|window| {
@@ -241,7 +239,7 @@ pub fn open_beside<R: Runtime>(handle: &AppHandle<R>, beside: Option<&str>, tabs
     open(handle, Saved { frame, maximized, tabs })
 }
 
-/// 조금 비켜난 자리. `room` 밖으로 넘치면 `room`의 왼쪽 위에 놓는다.
+/// 조금 비켜난 자리. `room` 밖으로 넘치면 `room`의 왼쪽 위에 놓음
 fn step_aside(frame: Frame, room: Option<&PhysicalRect<i32, u32>>) -> Frame {
     const STEP: i32 = 32;
     let aside = Frame { x: frame.x + STEP, y: frame.y + STEP, ..frame };
@@ -269,12 +267,12 @@ fn open<R: Runtime>(handle: &AppHandle<R>, saved: Saved) -> Result<()> {
         .decorations(false)
         .shadow(true)
         .background_color(BACKGROUND)
-        // 화면이 다 그려지면 `ready`에서 보여 준다.
+        // 화면이 다 그려지면 `ready`에서 보여 줌
         .visible(false)
-        // F5, Ctrl+F 같은 키를 브라우저가 가로채지 않게 한다.
+        // F5, Ctrl+F 같은 키를 브라우저가 가로채지 않게 함
         .browser_accelerator_keys(false)
         .general_autofill_enabled(false)
-        // 작업 표시줄에서 어느 폴더의 창인지 알 수 있게 한다.
+        // 작업 표시줄에서 어느 폴더의 창인지 알 수 있게 함
         .on_document_title_changed(|window, title| {
             let _ = window.set_title(&title);
         })
@@ -292,7 +290,7 @@ fn open<R: Runtime>(handle: &AppHandle<R>, saved: Saved) -> Result<()> {
         }
         None => settle(&window),
     }
-    // 화면을 만들다 멈춰도 창은 나와야 무엇이 잘못됐는지 보이고 닫을 수 있다.
+    // 화면을 만들다 멈춰도 창은 나와야 무엇이 잘못됐는지 보이고 닫을 수 있음
     thread::spawn(move || {
         thread::sleep(Duration::from_secs(5));
         if !window.is_visible().unwrap_or(true) {
@@ -302,14 +300,14 @@ fn open<R: Runtime>(handle: &AppHandle<R>, saved: Saved) -> Result<()> {
     Ok(())
 }
 
-/// 창의 테두리와, 웹뷰가 스스로 그리는 것까지 고른 밝기에 맞춘다. 화면은 `state/theme.ts`가 맞춘다.
+/// 창의 테두리와 웹뷰가 그리는 것까지 고른 밝기에 맞춤. 화면은 `state/theme.ts`가 맞춤
 pub fn set_theme<R: Runtime>(handle: &AppHandle<R>, theme: Theme) {
     for window in handle.webview_windows().values() {
         let _ = window.set_theme(chosen(theme));
     }
 }
 
-/// 따로 고르지 않았으면 Windows를 따른다.
+/// 따로 고르지 않았으면 Windows를 따름
 fn chosen(theme: Theme) -> Option<tauri::Theme> {
     match theme {
         Theme::System => None,
@@ -318,13 +316,13 @@ fn chosen(theme: Theme) -> Option<tauri::Theme> {
     }
 }
 
-/// 밝기가 바뀔 때마다 부른다. 맞추지 않으면 창을 넓힐 때 다른 색이 먼저 보인다.
+/// 밝기가 바뀔 때마다 부름. 맞추지 않으면 창을 넓힐 때 다른 색이 먼저 보임
 pub fn set_background<R: Runtime>(window: &WebviewWindow<R>) {
     let is_dark = window.theme().is_ok_and(|theme| theme == tauri::Theme::Dark);
     let _ = window.set_background_color(Some(if is_dark { DARK_BACKGROUND } else { BACKGROUND }));
 }
 
-/// 모니터의 배율에 맞는 아이콘을 넣는다. 배율이 다른 모니터로 옮기면 다시 부른다.
+/// 모니터의 배율에 맞는 아이콘을 넣음. 배율이 다른 모니터로 옮기면 다시 부름
 pub fn set_icon<R: Runtime>(window: &WebviewWindow<R>) {
     #[cfg(windows)]
     platform::set_app_icon(owner(window));
@@ -332,7 +330,7 @@ pub fn set_icon<R: Runtime>(window: &WebviewWindow<R>) {
     let _ = window;
 }
 
-/// Alt나 F10만 눌렀을 때, 보여 줄 것이 없는 창의 메뉴를 기다리느라 화면이 멈추지 않게 한다.
+/// Alt나 F10만 눌렀을 때, 보여 줄 것이 없는 메뉴를 기다리느라 화면이 멈추지 않게 함
 fn skip_menu_keys<R: Runtime>(window: &WebviewWindow<R>) {
     #[cfg(windows)]
     {
@@ -343,7 +341,7 @@ fn skip_menu_keys<R: Runtime>(window: &WebviewWindow<R>) {
     let _ = window;
 }
 
-/// 화면에 그린 최대화 버튼의 자리를 Windows에 알린다. Windows 11은 그 버튼에 마우스를 올리면 창을 나누어 놓을 자리를 보여 준다.
+/// 화면에 그린 최대화 버튼의 자리를 Windows에 알림. Windows 11이 그 자리에서 화면 나누기를 보여 줌
 pub fn cover_maximize<R: Runtime>(window: &WebviewWindow<R>, area: ButtonArea) -> Result<()> {
     #[cfg(windows)]
     {
@@ -359,7 +357,7 @@ pub fn cover_maximize<R: Runtime>(window: &WebviewWindow<R>, area: ButtonArea) -
     Ok(())
 }
 
-/// 창의 크기가 바뀌면, 최대화 버튼을 덮은 것도 버튼을 따라간다.
+/// 창의 크기가 바뀌면, 최대화 버튼을 덮은 것도 버튼을 따라감
 pub fn follow_maximize<R: Runtime>(window: &WebviewWindow<R>) {
     #[cfg(windows)]
     platform::follow_maximize(owner(window));
@@ -367,9 +365,8 @@ pub fn follow_maximize<R: Runtime>(window: &WebviewWindow<R>) {
     let _ = window;
 }
 
-/// 창을 내렸는지 다시 올렸는지 적는다. 쉬던 창은 올리자마자 깨운다.
-///
-/// 창의 크기로는 알 수 없다. 제목 줄을 직접 그린 창은 내려도 크기가 0이 되지 않는다.
+/// 창을 내렸는지 올렸는지 적음. 쉬던 창은 올리자마자 깨움
+/// 제목 줄을 직접 그린 창은 내려도 크기가 0이 되지 않아 창의 크기로는 알 수 없음
 pub fn lowered<R: Runtime>(window: &WebviewWindow<R>) {
     let app = app(window.app_handle());
     let down = window.is_minimized().unwrap_or(false);
@@ -382,12 +379,12 @@ pub fn lowered<R: Runtime>(window: &WebviewWindow<R>) {
     }
 }
 
-/// 한동안 내려 둔 창이 쓰던 메모리를 돌려준다. 풀어 둔 그림처럼, 다시 볼 때 만들면 되는 것을 비운다.
+/// 한동안 내려 둔 창의 메모리를 돌려줌. 풀어 둔 그림처럼 다시 만들면 되는 것을 비움
 pub fn rest<R: Runtime>(handle: &AppHandle<R>) {
     let app = app(handle);
     let down: Vec<String> = app.windows.down.lock().keys().cloned().collect();
     for window in down.iter().filter_map(|label| handle.get_webview_window(label)) {
-        // 다시 올렸다는 소식을 놓쳤으면 여기서라도 깨운다.
+        // 다시 올렸다는 소식을 놓쳤으면 여기서라도 깨움
         lowered(&window);
         let mut all = app.windows.down.lock();
         let tired = all.get_mut(window.label()).and_then(|since| since.take_if(|at| at.elapsed() > REST_AFTER));
@@ -398,7 +395,7 @@ pub fn rest<R: Runtime>(handle: &AppHandle<R>) {
     }
 }
 
-/// 화면을 그리는 WebView2가 메모리를 아끼게 한다. 화면이 하던 일은 그대로 이어진다. 오래된 WebView2에는 이 기능이 없다.
+/// WebView2가 메모리를 아끼게 함. 하던 일은 그대로 이어짐. 오래된 WebView2에는 없음
 fn spare<R: Runtime>(window: &WebviewWindow<R>, on: bool) {
     #[cfg(windows)]
     {
@@ -410,7 +407,7 @@ fn spare<R: Runtime>(window: &WebviewWindow<R>, on: bool) {
             if on { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
         let there = window.clone();
         let _ = window.with_webview(move |webview| {
-            // 이 차례가 오기 전에 다시 올렸을 수 있다. 보고 있는 창은 쉬게 하지 않는다.
+            // 이 차례가 오기 전에 다시 올렸을 수 있음. 보고 있는 창은 쉬게 하지 않음
             if on && !there.is_minimized().unwrap_or(false) {
                 return;
             }
@@ -423,7 +420,7 @@ fn spare<R: Runtime>(window: &WebviewWindow<R>, on: bool) {
     let _ = (window, on);
 }
 
-/// 자리를 기억해 둔 적이 없는 창을 가운데에 놓는다. 화면이 작으면 맨 위의 탭 줄이 화면 밖으로 나가지 않게 줄인다.
+/// 자리를 기억해 둔 적이 없는 창을 가운데에 놓음. 화면이 작으면 탭 줄이 나가지 않게 줄임
 fn settle<R: Runtime>(window: &WebviewWindow<R>) {
     const MARGIN: u32 = 32;
     if let (Ok(Some(monitor)), Ok(size)) = (window.current_monitor(), window.inner_size()) {
@@ -439,7 +436,7 @@ fn settle<R: Runtime>(window: &WebviewWindow<R>) {
     let _ = window.center();
 }
 
-/// 모니터를 뺀 뒤에도 창을 잡을 수 있게, 탭 줄이 화면 안에 있는지 본다.
+/// 모니터를 뺀 뒤에도 창을 잡을 수 있게, 탭 줄이 화면 안에 있는지 봄
 fn is_visible<R: Runtime>(window: &WebviewWindow<R>, frame: Frame) -> bool {
     const GRIP_WIDTH: i32 = 120;
     window.available_monitors().unwrap_or_default().iter().any(|monitor| {
@@ -461,7 +458,7 @@ pub fn first_tabs<R: Runtime>(handle: &AppHandle<R>, label: &str) -> Value {
     app(handle).windows.open.lock().get(label).map(|saved| saved.tabs.clone()).unwrap_or_default()
 }
 
-/// 첫 화면이 그려졌다.
+/// 첫 화면이 그려졌음
 pub fn ready<R: Runtime>(window: &WebviewWindow<R>) {
     let maximized = app(window.app_handle()).windows.open.lock().get(window.label()).is_some_and(|s| s.maximized);
     if maximized {
@@ -492,7 +489,7 @@ pub fn focused<R: Runtime>(handle: &AppHandle<R>, label: &str) {
     app.system.refresh();
 }
 
-/// 자리나 크기, 앞뒤 순서가 바뀌었다. 저장은 잠시 뒤에 모아서 한다.
+/// 자리나 크기, 앞뒤 순서가 바뀌었음. 저장은 잠시 뒤에 모아서 함
 pub fn moved<R: Runtime>(handle: &AppHandle<R>, label: &str) {
     app(handle).windows.changed.lock().insert(label.to_string());
 }
@@ -519,11 +516,11 @@ fn usual_frame<R: Runtime>(window: &WebviewWindow<R>) -> Option<Frame> {
     frame_of(window)
 }
 
-/// 바뀐 창의 모습을 저장한다.
+/// 바뀐 창의 모습을 저장함
 pub fn save<R: Runtime>(handle: &AppHandle<R>) {
     let app = app(handle);
     let mut changed: Vec<String> = app.windows.changed.lock().drain().collect();
-    // 최근에 쓴 창일수록 나중에 적어, 다음에 켤 때 맨 앞에 오게 한다.
+    // 최근에 쓴 창일수록 나중에 적어, 다음에 켤 때 맨 앞에 오게 함
     let order = labels(handle);
     changed.sort_by_key(|label| Reverse(order.iter().position(|other| other == label)));
     for label in changed {
@@ -537,7 +534,7 @@ pub fn save<R: Runtime>(handle: &AppHandle<R>) {
             if !minimized {
                 saved.maximized = maximized;
             }
-            // 최대로 키운 창은 원래 크기를 그대로 기억해 둔다.
+            // 최대로 키운 창은 원래 크기를 그대로 기억해 둠
             saved.frame = frame.or(saved.frame);
             serde_json::to_value(&*saved)
         };
@@ -560,8 +557,7 @@ pub fn close<R: Runtime>(handle: &AppHandle<R>, label: &str) {
             if let Some(window) = handle.get_webview_window(label) {
                 let _ = window.destroy();
             }
-            // 작업 표시줄에서 모든 창을 한꺼번에 닫으면 창마다 차례로 닫힌다.
-            // 곧바로 앱이 끝나면 다음에 이 창도 되살리도록 잠깐 뒤에 잊는다.
+            // 작업 표시줄에서 모든 창을 닫으면 차례로 닫힘. 곧 앱이 끝나면 이 창도 되살리도록 잠깐 뒤에 잊음
             let (store, label) = (app.store.clone(), label.to_string());
             thread::spawn(move || {
                 thread::sleep(Duration::from_millis(1500));
@@ -573,7 +569,7 @@ pub fn close<R: Runtime>(handle: &AppHandle<R>, label: &str) {
     }
 }
 
-/// 모든 창을 닫는다. 다음에 켤 때 모두 되살린다.
+/// 모든 창을 닫음. 다음에 켤 때 모두 되살림
 pub fn close_all<R: Runtime>(handle: &AppHandle<R>, asked_in: &str) {
     save(handle);
     if app(handle).engine.busy() {
@@ -599,7 +595,7 @@ pub fn show_all<R: Runtime>(handle: &AppHandle<R>) {
     }
 }
 
-/// 하던 일을 마치고 끝내거나(`finish`), 그만두고 끝낸다.
+/// 하던 일을 마치고 끝내거나(`finish`), 그만두고 끝냄
 pub fn leave<R: Runtime>(handle: &AppHandle<R>, finish: bool) {
     let app = app(handle);
     app.windows.leaving.store(true, Ordering::Relaxed);
@@ -617,7 +613,7 @@ pub fn leave<R: Runtime>(handle: &AppHandle<R>, finish: bool) {
                 return handle.exit(0);
             }
             if needs_answer(&app) {
-                // 물어볼 것이 생기면 창을 다시 보여 준다.
+                // 물어볼 것이 생기면 창을 다시 보여 줌
                 app.windows.leaving.store(false, Ordering::Relaxed);
                 show_all(&handle);
             }
@@ -635,8 +631,7 @@ fn needs_answer(app: &App) -> bool {
 
 // ── 탭을 끌어 창 사이로 옮기기 ────────────────────────────────
 
-/// 창의 자리를 여러 번 물어야 하는 일은 메인 스레드에서 한 번에 한다.
-/// 물을 때마다 스레드를 오가면 작은 창이 포인터를 따라가지 못한다.
+/// 창의 자리를 여러 번 묻는 일은 메인 스레드에서 한 번에 함. 오가면 작은 창이 포인터를 따라가지 못함
 fn on_main<R: Runtime, T: Send + 'static>(
     handle: &AppHandle<R>,
     work: impl FnOnce(&AppHandle<R>) -> T + Send + 'static,
@@ -668,13 +663,13 @@ fn under_pointer<R: Runtime>(handle: &AppHandle<R>, source: &str) -> Option<(Str
         .map(|(label, x, _)| (label, x))
 }
 
-/// 탭 줄의 높이. Windows의 글자 크기를 키우면 함께 높아진다. 조금 아래에 놓아도 받아 준다.
+/// 탭 줄의 높이. Windows의 글자 크기를 키우면 함께 높아짐. 조금 아래에 놓아도 받아 줌
 fn strip<R: Runtime>(handle: &AppHandle<R>) -> f64 {
     40.0 * app(handle).system.text_scale()
 }
 
-/// 끄는 동안 되풀이해서 부른다. 다른 창의 탭 줄 위라면 그 창에 끼워 넣을 자리를 보여 준다.
-/// 아직 창 안에 있을 때는(`outside`가 거짓) 곧바로 보일 수 있게 작은 창을 만들어 두기만 한다.
+/// 끄는 동안 되풀이해서 부름. 다른 창의 탭 줄 위라면 끼워 넣을 자리를 보여 줌
+/// `outside`가 거짓이면 아직 창 안. 곧바로 보일 수 있게 작은 창을 만들어 두기만 함
 pub fn drag<R: Runtime>(handle: &AppHandle<R>, source: &str, title: &str, outside: bool) -> Result<()> {
     let ghost = match handle.get_webview_window(GHOST) {
         Some(ghost) => ghost,
@@ -703,7 +698,7 @@ pub fn drag<R: Runtime>(handle: &AppHandle<R>, source: &str, title: &str, outsid
 
 fn ghost<R: Runtime>(handle: &AppHandle<R>, title: &str) -> Result<WebviewWindow<R>> {
     let builder = builder(handle, GHOST)?
-        // 화면이 준비되기 전에 보낸 이름은 놓치므로, 처음 이름은 화면에 넣어 둔다.
+        // 화면이 준비되기 전에 보낸 이름은 놓치므로, 처음 이름은 화면에 넣어 둠
         .initialization_script(format!("window.dragged = {}", json!(title)))
         .inner_size(GHOST_SIZE.0, GHOST_SIZE.1)
         .resizable(false)
@@ -717,7 +712,7 @@ fn ghost<R: Runtime>(handle: &AppHandle<R>, title: &str) -> Result<WebviewWindow
     #[cfg(not(target_os = "macos"))]
     let builder = builder.transparent(true);
     let ghost = builder.build().map_err(error)?;
-    // 리눅스에서는 아직 보인 적 없는 창에 이 설정을 하면 앱이 멈춘다. 거기서는 시험만 하므로 건너뛴다.
+    // 리눅스에서는 아직 보인 적 없는 창에 이 설정을 하면 앱이 멈춰 건너뜀
     #[cfg(windows)]
     let _ = ghost.set_ignore_cursor_events(true);
     Ok(ghost)
@@ -736,7 +731,7 @@ fn set_under<R: Runtime>(handle: &AppHandle<R>, found: Option<&(String, f64)>) {
     }
 }
 
-/// 창 안으로 돌아오거나 그만두면 부른다.
+/// 창 안으로 돌아오거나 그만두면 부름
 pub fn drag_end<R: Runtime>(handle: &AppHandle<R>) {
     set_under(handle, None);
     hide_ghost(handle);
@@ -750,7 +745,7 @@ fn hide_ghost<R: Runtime>(handle: &AppHandle<R>) {
     }
 }
 
-/// `show()`는 창을 앞으로 가져오며 포커스도 옮긴다. 그러면 끄는 동안 Esc가 원래 창에 닿지 않는다.
+/// `show()`는 포커스도 옮겨서, 끄는 동안 Esc가 원래 창에 닿지 않음
 fn show_ghost<R: Runtime>(ghost: &WebviewWindow<R>, visible: bool) {
     #[cfg(windows)]
     platform::show_window(owner(ghost), visible);
@@ -758,7 +753,7 @@ fn show_ghost<R: Runtime>(ghost: &WebviewWindow<R>, visible: bool) {
     let _ = if visible { ghost.show() } else { ghost.hide() };
 }
 
-/// 창 밖에 놓았다. `only`는 그 창의 하나뿐인 탭이라는 뜻이고, `still`은 움직임을 꺼 두었다는 뜻이다.
+/// 창 밖에 놓았음. `only`는 그 창의 하나뿐인 탭, `still`은 움직임을 꺼 두었다는 뜻
 pub fn drop_tab<R: Runtime>(
     handle: &AppHandle<R>,
     source: &str,
@@ -779,7 +774,7 @@ pub fn drop_tab<R: Runtime>(
     let window = handle.get_webview_window(source).ok_or_else(no_window)?;
     let monitor = handle.monitor_from_point(pointer.x, pointer.y).ok().flatten();
     let scale = monitor.as_ref().map_or(1.0, |monitor| monitor.scale_factor());
-    // 화면의 위쪽 끝에 놓아도 제목 표시줄이 화면 밖으로 나가지 않게 한다.
+    // 화면의 위쪽 끝에 놓아도 제목 표시줄이 화면 밖으로 나가지 않게 함
     let top = monitor.map_or(i32::MIN, |monitor| monitor.position().y);
     let at = PhysicalPosition::new((pointer.x - GRIP.x * scale) as i32, ((pointer.y - GRIP.y * scale) as i32).max(top));
     if only {
@@ -789,7 +784,7 @@ pub fn drop_tab<R: Runtime>(
         return Ok(Dropped::WindowMoved);
     }
     let frame = usual_frame(&window);
-    // 배율이 다른 모니터에 놓아도 눈에 보이는 크기는 같게 한다.
+    // 배율이 다른 모니터에 놓아도 눈에 보이는 크기는 같게 함
     let ratio = scale / window.scale_factor().unwrap_or(scale);
     let size = frame.map_or_else(
         || LogicalSize::new(SIZE.0, SIZE.1).to_physical(scale),
@@ -799,7 +794,7 @@ pub fn drop_tab<R: Runtime>(
     if still {
         drag_end(handle);
     } else {
-        // Windows의 창 둘레에는 보이지 않는 틀이 있다. 작은 창은 눈에 보이는 자리까지만 키운다.
+        // Windows의 창 둘레에는 보이지 않는 틀이 있음. 작은 창은 눈에 보이는 데까지만 키움
         let (inner, outer) = (window.inner_position().map_err(error)?, window.outer_position().map_err(error)?);
         let left = f64::from(inner.x - outer.x) * ratio;
         let top = (f64::from(inner.y - outer.y) * ratio).min(scale);
@@ -812,7 +807,7 @@ pub fn drop_tab<R: Runtime>(
     opened.map(|()| Dropped::Left)
 }
 
-/// 놓은 작은 창을 새 창의 크기로 키운다. 새 창이 화면을 다 그릴 때까지 그 자리를 채운다.
+/// 놓은 작은 창을 새 창의 크기로 키움. 새 창이 화면을 다 그릴 때까지 그 자리를 채움
 fn grow<R: Runtime>(handle: &AppHandle<R>, to: Frame) {
     const TIME: f64 = 0.28;
     let turns = app(handle);
@@ -843,7 +838,7 @@ fn grow<R: Runtime>(handle: &AppHandle<R>, to: Frame) {
 }
 
 fn place<R: Runtime>(window: &WebviewWindow<R>, frame: Frame) {
-    // 새 창을 만드느라 메인 스레드가 바쁜 동안에도 움직이게 Windows에 바로 시킨다.
+    // 새 창을 만드느라 메인 스레드가 바쁜 동안에도 움직이게 Windows에 바로 시킴
     #[cfg(windows)]
     platform::place_window(owner(window), frame.x, frame.y, frame.width as i32, frame.height as i32);
     #[cfg(not(windows))]
@@ -870,7 +865,7 @@ mod tests {
 
     #[test]
     fn a_new_window_steps_aside_but_stays_on_the_screen() {
-        // 왼쪽에 모니터가 하나 더 있고, 작업 표시줄이 아래에 있다.
+        // 왼쪽에 모니터가 하나 더 있고, 작업 표시줄이 아래에 있음
         let room = PhysicalRect { position: PhysicalPosition::new(-1920, 0), size: PhysicalSize::new(1920, 1032) };
         let place = |x, y, width, height| {
             let frame = step_aside(Frame { x, y, width, height }, Some(&room));

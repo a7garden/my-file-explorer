@@ -8,11 +8,11 @@ import { notify } from '../../state/ui';
 
 export interface ViewerProps {
   entry: Entry;
-  /** 지금 보이는지. 앞의 것이 아직 보이는 동안 숨어서 준비할 때는 거짓이다. */
+  /** 지금 보이는지. 앞의 것이 아직 보이는 동안 숨어서 준비할 때는 거짓 */
   on: boolean;
-  /** 처음 보여 줄 것이 다 그려졌다. */
+  /** 처음 보여 줄 것이 다 그려졌음 */
   onReady: () => void;
-  /** 보여 주지 못한다. 핵심이 준 오류나 `Trouble`을 넘긴다. */
+  /** 보여 주지 못함. 핵심이 준 오류나 `Trouble`을 넘김 */
   onTrouble: (error: unknown) => void;
 }
 
@@ -34,6 +34,6 @@ export function troubleOf(error: unknown): Trouble {
   return { text: explainPreview(problem), next };
 }
 
-/** 이 컴퓨터에 없는 글꼴이 쓰였다고 한 번 알린다. 돌려준 함수를 부르면 거둔다. */
+/** 이 컴퓨터에 없는 글꼴이 쓰였다고 한 번 알림. 돌려준 함수를 부르면 거둠 */
 export const tellMissing = (names: string[]) =>
   notify(`‘${names[0]}’${names.length > 1 ? ` 외 ${names.length - 1}개` : ''} 글꼴이 없어 모양이 다를 수 있습니다`);

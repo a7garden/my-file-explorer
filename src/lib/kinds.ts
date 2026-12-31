@@ -1,4 +1,4 @@
-/** 확장자로 파일 종류를 정한다. */
+/** 확장자로 파일 종류를 정함 */
 
 import {
   Cloud, Disc, Download, FileText, Folder, FolderNetwork, FolderSymlink, HardDrive, Image, Monitor, Music, Network, PcCase, Smartphone,
@@ -10,15 +10,15 @@ import { extOf, isBin, isLinux } from './paths';
 
 export type KindGroup = 'document' | 'image' | 'media' | 'other';
 
-export interface Kind {
+interface Kind {
   label: string;
   /** 목록에서 종류를 알아보게 하는 색 아이콘 */
   icon: icons.Icon;
   group: KindGroup;
 }
 
-/** 폴더는 사이드바와 탭처럼 다니는 자리에서는 선으로만 그린다. 거기서는 색이 고른 것보다 먼저 보이면 안 된다. */
-export interface PlaceKind extends Kind {
+/** 사이드바와 탭처럼 다니는 자리에서는 폴더를 선으로만 그림. 색이 고른 것보다 먼저 보이면 안 됨 */
+interface PlaceKind extends Kind {
   line: LucideIcon;
 }
 
@@ -55,7 +55,7 @@ const BY_EXT = new Map(TABLE.flatMap(([exts, value]) => exts.split(' ').map((ext
 
 const extsOf = (...labels: string[]) => TABLE.filter(([, { label, group }]) => labels.includes(label) || labels.includes(group)).flatMap(([exts]) => exts.split(' '));
 
-/** 찾을 때 종류를 부르는 말. 원래 탐색기가 쓰는 영어도 함께 둔다. */
+/** 찾을 때 종류를 부르는 말. 원래 탐색기가 쓰는 영어도 함께 둠 */
 const CALLED: [string[], string[]][] = [
   [['문서', 'document', 'documents', 'doc', 'docs'], extsOf('document')],
   [['사진', '이미지', '그림', 'picture', 'pictures', 'pic', 'pics', 'photo', 'photos', 'image', 'images'], extsOf('이미지')],
@@ -94,7 +94,7 @@ const SHARED_FOLDER = place('공유 폴더', FolderNetwork, icons.SharedFolderIc
 const LINUX = place('Linux', SquareTerminal);
 const BIN = place('휴지통', Trash2);
 
-/** 네트워크의 컴퓨터와 거기서 공유한 폴더, 설치한 Linux. 그 안의 폴더는 여느 폴더와 같다. */
+/** 네트워크의 컴퓨터, 공유한 폴더, 설치한 Linux. 그 안의 폴더는 여느 폴더와 같음 */
 function remoteKind(path: string): PlaceKind | null {
   const [, computer, share] = /^\\\\([^\\]*)(\\[^\\]+)?\\*$/.exec(path) ?? [];
   if (computer === undefined) return null;
@@ -106,7 +106,7 @@ export const folderKind = (path: string, isLink = false): PlaceKind =>
 
 export function kindOf(entry: Pick<Entry, 'name' | 'isDir'> & { path?: string; isLink?: boolean }): Kind {
   if (entry.isDir) return folderKind(entry.path ?? '', entry.isLink);
-  // 나눈 압축 파일은 `자료.zip.001`처럼 확장자만으로는 알 수 없다.
+  // 나눈 압축 파일은 `자료.zip.001`처럼 확장자만으로는 알 수 없음
   const ext = isArchive(entry.name) ? 'zip' : extOf(entry.name);
   return BY_EXT.get(ext) ?? kind(ext ? `${ext.toUpperCase()} 파일` : '파일', icons.FileIcon);
 }
@@ -118,7 +118,7 @@ export const isShortcut = (name: string) => extOf(name) === 'lnk';
 export const isProgram = (name: string) => ['exe', 'msi', 'bat', 'cmd'].includes(extOf(name));
 /** 끝까지 풀어 보아야 무엇이 들었는지 아는 것의 확장자 */
 const PRESSED = 'tgz|tbz2?|txz|gz|bz2|xz';
-/** 이 앱이 풀 수 있는 압축 파일의 확장자. 핵심의 `archive/names.rs`와 같아야 한다. 끝의 둘은 여러 개로 나눈 것이다. */
+/** 이 앱이 풀 수 있는 압축 파일의 확장자(핵심의 `archive/names.rs`). 끝의 둘은 여러 개로 나눈 것 */
 export const ARCHIVES = `\\.(?:zip|7z|rar|alz|egg|tar|${PRESSED}|z\\d{2,}|(?:zip|7z|tar|${PRESSED})\\.\\d{3,6})`;
 const ARCHIVE = new RegExp(`[^\\\\/]${ARCHIVES}$`, 'i');
 const PRESSED_ONE = new RegExp(`\\.(?:${PRESSED})(?:\\.\\d{3,6})?$`, 'i');
@@ -126,10 +126,10 @@ const PRESSED_ONE = new RegExp(`\\.(?:${PRESSED})(?:\\.\\d{3,6})?$`, 'i');
 export const isArchive = (name: string) => ARCHIVE.test(name);
 export const isPressed = (name: string) => PRESSED_ONE.test(name);
 
-/** 다른 형식으로 바꿀 수 있는 사진. 움직이는 그림과 선으로 그린 그림은 바꾸면 잃는 것이 있다. */
+/** 다른 형식으로 바꿀 수 있는 사진. 움직이는 그림과 선으로 그린 그림은 바꾸면 잃는 것이 있음 */
 export const isPhoto = (name: string) => ['jpg', 'jpeg', 'jfif', 'png', 'webp', 'avif', 'bmp', 'heic', 'heif', 'tif', 'tiff'].includes(extOf(name));
 
-/** 누구나 쓰는 폴더. 사이드바에 나란히 있어도 이름을 읽기 전에 알아보게 저마다 다르게 그린다. */
+/** 누구나 쓰는 폴더. 사이드바에 나란히 있어도 이름을 읽기 전에 알아보게 저마다 다르게 그림 */
 const KNOWN = new Map<string, LucideIcon>([['바탕화면', Monitor], ['다운로드', Download], ['문서', FileText], ['사진', Image], ['음악', Music], ['동영상', SquarePlay]]);
 export const knownIcon = (name: string): LucideIcon => KNOWN.get(name) ?? Folder;
 

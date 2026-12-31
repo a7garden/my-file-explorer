@@ -1,8 +1,7 @@
 /**
- * 오른쪽 패널이 목록 옆에 나와 있을지. 고른 것을 보여 줄 때만 나오고, 고른 것을 풀면 접혀 목록이 그 자리까지 넓어진다.
- *
- * 나오고 들어갈 때마다 목록의 너비가 바뀐다. 그래서 두 번 눌러 열거나, 끌어 옮기거나, 여러 개를 고르는 동안에는
- * 누르려던 것이 다른 자리로 가지 않게 그대로 둔다. 고른 것을 지우거나 옮겨 없어졌을 때도, 이어서 다른 것을 고르려는 참일 수 있다.
+ * 오른쪽 패널이 목록 옆에 나와 있을지. 고른 것을 보여 줄 때만 나오고, 풀면 접혀 목록이 넓어짐
+ * 두 번 누르거나 끌거나 여러 개를 고르는 동안에는, 누르려던 것이 달아나지 않게 그대로 둠
+ * 고른 것이 없어졌을 때도 이어서 다른 것을 고르려는 참일 수 있어 그대로 둠
  */
 
 import { create } from 'zustand';
@@ -15,7 +14,7 @@ import { isNarrow, useWidths } from './widths';
 interface Panel {
   /** 고른 것을 보여 주러 나와 있는지 */
   out: boolean;
-  /** 고른 것이 없을 때 버튼을 눌러 열었는지. 저장 공간을 보여 주다가, 무엇을 고르면 그것을 보여 주고 함께 접힌다. */
+  /** 고른 것이 없을 때 버튼을 눌러 열었는지. 무엇을 고르면 그것을 보여 주고 함께 접힘 */
   held: boolean;
 }
 
@@ -32,10 +31,10 @@ const STILL = 1500;
 export function chosenOne(tabs = useTabs.getState()): string | null {
   if (!tabs.tabs.length) return null;
   const pane = activePane(tabs);
-  // 폴더를 정리하는 동안에는 그림과 이름을 나란히 놓을 자리가 있어야 한다.
+  // 폴더를 정리하는 동안에는 그림과 이름을 나란히 놓을 자리가 있어야 함
   if (!pane.selected.size || ['trash', 'network'].includes(listKind(pane)) || tidyOf(pane) !== undefined) return null;
   const path = pane.cursor !== null && pane.selected.has(pane.cursor) ? pane.cursor : [...pane.selected].at(-1)!;
-  // 디스크 정리에서 고른 것 가운데 미리 볼 만한 것은 내 파일뿐이다.
+  // 디스크 정리에서 고른 것 가운데 미리 볼 만한 것은 내 파일뿐
   return isMark(path) ? null : path;
 }
 
@@ -47,8 +46,8 @@ export const useBeside = () => {
 export const isBeside = () => usePanel.getState().held || (core().settings.rightPanel && usePanel.getState().out);
 
 /**
- * 목록 옆에 비워 둔 너비. 다 움직인 다음의 것이다. 나란히 보는 동안에는 접는다. styles/shell.css와 같다.
- * 크게 미리 보는 동안에는 패널이 접혀도 덮인 목록은 그 자리에 있으므로, 비워 둔 그대로다. styles/preview.css
+ * 다 움직인 다음 목록 옆에 비워 둔 너비(styles/shell.css). 나란히 보는 동안에는 접음
+ * 크게 미리 보는 동안에는 덮인 목록이 그 자리에 있어 비워 둔 그대로(styles/preview.css)
  */
 const slotOf = (beside: boolean, panes: number, width: number) => (beside && panes < 2 && !isNarrow() ? width : 8);
 const panesIn = (tabs: ReturnType<typeof useTabs.getState>) => (tabs.tabs.length ? activeTab(tabs).panes.length : 1);
@@ -61,7 +60,7 @@ export function watchPanel() {
   let pressed = false;
   /** 마지막으로 마우스나 키보드를 쓴 때 */
   let used = 0;
-  /** 하나를 고르면 나오고, 다 풀면 접힌다. 여러 개를 고르는 중이면 있던 대로 둔다. */
+  /** 하나를 고르면 나오고, 다 풀면 접힘. 여러 개를 고르는 중이면 있던 대로 둠 */
   const wanted = () => (chosenOne() === null ? false : activePane().selected.size === 1 || usePanel.getState().out);
 
   const move = (out: boolean) => usePanel.setState((now) => ({ out, held: now.held && (out || !now.out) }));
@@ -75,9 +74,9 @@ export function watchPanel() {
   const settle = () => {
     clearTimeout(timer);
     const out = wanted();
-    // 메뉴를 고르는 동안 그 뒤에서 목록이 움직이면 어수선하고, 메뉴까지 끊긴다.
+    // 메뉴를 고르는 동안 그 뒤에서 목록이 움직이면 어수선하고, 메뉴까지 끊김
     if (out === usePanel.getState().out || pressed || useUi.getState().renaming || useUi.getState().menu) return;
-    // 이미 열려 있으면 목록이 움직이지 않으므로 기다릴 것이 없다.
+    // 이미 열려 있으면 목록이 움직이지 않으므로 기다릴 것이 없음
     if (out && usePanel.getState().held) move(true);
     else if (!out && activePane().selected === LEFT) {
       used = performance.now();
@@ -87,10 +86,10 @@ export function watchPanel() {
   const look = () => {
     if (!useTabs.getState().tabs.length) return;
     const pane = activePane();
-    // 단 사이를 옮겨 다니는 것은 같은 목록에서 다른 것을 고르는 것과 같다.
+    // 단 사이를 옮겨 다니는 것은 같은 목록에서 다른 것을 고르는 것과 같음
     const now = `${pane.id} ${lineOf(pane).length ? '단' : pane.turn}`;
     if (now === place) return settle();
-    // 다른 곳으로 갔으면 목록도 새로 나오므로 기다리지 않고 함께 움직인다.
+    // 다른 곳으로 갔으면 목록도 새로 나오므로 기다리지 않고 함께 움직임
     place = now;
     clearTimeout(timer);
     move(wanted());

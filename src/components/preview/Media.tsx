@@ -12,12 +12,12 @@ import { Facts } from './Facts';
 import { Pill } from './Pill';
 import type { ViewerProps } from './viewer';
 
-/** 소리를 끈 것은 다음에 볼 때도 그대로다. */
+/** 소리를 끈 것은 다음에 볼 때도 그대로 */
 let silent = false;
 
 const CANNOT = { text: '이 컴퓨터에서 재생할 수 없는 형식입니다', next: 'open' } as const;
 
-/** 영상과 음악. 스스로 재생하지 않는다. */
+/** 영상과 음악. 스스로 재생하지 않음 */
 export default function Media({ entry, on, onReady, onTrouble }: ViewerProps) {
   const moves = viewerOf(entry.name) === 'video';
   const [place] = useState(() => placeIn<{ time: number }>(entry.path));
@@ -27,7 +27,7 @@ export default function Media({ entry, on, onReady, onTrouble }: ViewerProps) {
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(silent);
 
-  // 다음 파일로 넘어가거나 닫으면 사라지는 모습이 끝나기 전에 소리부터 멈춘다.
+  // 다음 파일로 넘어가거나 닫으면 사라지는 모습이 끝나기 전에 소리부터 멈춤
   const watched = useTabs((state) => previewed(state) === entry.path);
   useEffect(() => {
     if (!on || !watched) media.current?.pause();
@@ -40,19 +40,19 @@ export default function Media({ entry, on, onReady, onTrouble }: ViewerProps) {
   };
   useAsViewer(on, {});
 
-  // 다음 파일로 넘어간 뒤에 늦게 오는 신호도 있어서, 신호를 보낸 것에서 바로 읽는다.
+  // 다음 파일로 넘어간 뒤에 늦게 오는 신호도 있어서, 신호를 보낸 것에서 바로 읽음
   type Signal = React.SyntheticEvent<HTMLVideoElement>;
   const common = {
     ref: media, src: previewUrl(entry.path, entry.modified), preload: 'metadata', muted,
     onLoadedMetadata: ({ currentTarget: element }: Signal) => {
-      // 소리만 풀 수 있는 영상은 까만 화면이 된다.
+      // 소리만 풀 수 있는 영상은 까만 화면이 됨
       if (moves && !element.videoWidth) return onTrouble(CANNOT);
       if (moves) setSize(`${element.videoWidth} × ${element.videoHeight}`);
       if (Number.isFinite(element.duration)) setLength(element.duration);
       if (place.time) element.currentTime = place.time;
       if (!moves) onReady();
     },
-    // 첫 장면이 나온 다음에 보여 준다.
+    // 첫 장면이 나온 다음에 보여 줌
     onLoadedData: onReady,
     onDurationChange: ({ currentTarget }: Signal) => Number.isFinite(currentTarget.duration) && setLength(currentTarget.duration),
     onTimeUpdate: ({ currentTarget }: Signal) => (place.time = currentTarget.ended ? 0 : currentTarget.currentTime),
@@ -89,10 +89,10 @@ export default function Media({ entry, on, onReady, onTrouble }: ViewerProps) {
   );
 }
 
-/** 지금 어디를 보고 있는지. 끌면 그 장면으로 간다. */
+/** 지금 어디를 보고 있는지. 끌면 그 장면으로 감 */
 function Seek({ media, length, playing }: { media: React.RefObject<HTMLMediaElement | null>; length: number; playing: boolean }) {
   const [time, setTime] = useState(0);
-  /** 찾아가는 중에 또 끌면 마지막 것만 찾아간다. */
+  /** 찾아가는 중에 또 끌면 마지막 것만 찾아감 */
   const wanted = useRef<number | null>(null);
 
   useEffect(() => {
@@ -113,10 +113,10 @@ function Seek({ media, length, playing }: { media: React.RefObject<HTMLMediaElem
     };
   }, []);
 
-  // 재생하는 동안에는 막대가 끊기지 않고 흐른다.
+  // 재생하는 동안에는 막대가 끊기지 않고 흐름
   useEffect(() => {
     if (!playing) return;
-    // 화면을 치운 다음에도 한 번 더 불릴 수 있어, 보던 것을 붙잡아 둔다.
+    // 화면을 치운 다음에도 한 번 더 불릴 수 있어, 보던 것을 붙잡아 둠
     const element = media.current!;
     let frame = requestAnimationFrame(function flow() {
       if (wanted.current === null) setTime(element.currentTime);
@@ -138,7 +138,7 @@ function Seek({ media, length, playing }: { media: React.RefObject<HTMLMediaElem
             wanted.current = to;
             if (!element.seeking) element.currentTime = to;
           }}
-          // 끌고 난 다음의 화살표는 다시 앞뒤 파일로 넘긴다.
+          // 끌고 난 다음의 화살표는 다시 앞뒤 파일로 넘김
           onPointerUp={focusList}
         />
       )}

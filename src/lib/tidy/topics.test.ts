@@ -34,9 +34,9 @@ test('폴더의 이름이 말하는 문서의 종류를 모두 알아본다', ()
   const kinds = (name: string) => usesOfFolder(words(name)).map(({ kind }) => kind);
   expect(['영수증', '영수증 모음', '2026 영수증', '계약서', '계약과 견적', '영수증과 청구서', 'Receipts', '회의자료', '정의서'].map(kinds))
     .toEqual([['영수증'], ['영수증'], ['영수증'], ['계약서'], ['계약서', '견적서'], ['영수증', '청구서'], ['영수증'], ['회의록'], ['정의서와 명세서']]);
-  // 다른 말이 있으면 문서의 종류로 나눈 폴더가 아니다.
+  // 다른 말이 있으면 문서의 종류로 나눈 폴더가 아님
   expect(['카페 하루 계약서', '여름', '양식장 도면'].map(kinds)).toEqual([[], [], []]);
-  // 새로 지은 폴더의 이름은 다음에 정리할 때도 알아보아야 한다.
+  // 새로 지은 폴더의 이름은 다음에 정리할 때도 알아보아야 함
   for (const [word, { name, kind }] of USE_BY_WORD) {
     expect(kinds(kind).length, kind).toBeGreaterThan(0);
     expect(usesOfFolder(words(name)).every((one) => one.name === name), name).toBe(true);
@@ -49,7 +49,7 @@ test('종류마다 나누되, 조금씩이면 함께 모은다', () => {
   expect(split(['가 견적서.pdf', '나 계약서.pdf'])).toEqual({ '계약과 견적': 2 });
   expect(split(['가 견적서.pdf', '나 견적.pdf', '다 견적서.pdf', '라 계약서.pdf'])).toEqual({ 견적서: 3, 계약서: 1 });
   expect(split(['가 견적서.pdf', '나 계약서.pdf'], true)).toEqual({ 견적서: 1, 계약서: 1 });
-  // 모두 같은 낱말로 적었으면 그대로 부른다.
+  // 모두 같은 낱말로 적었으면 그대로 부름
   expect(split(['검수확인서_가.hwp', '검수확인서_나.hwp'])).toEqual({ 검수확인서: 2 });
   expect(split(['검수확인서_가.hwp', '납품확인서_나.hwp'])).toEqual({ 확인서: 2 });
 });
@@ -71,10 +71,10 @@ test('되풀이되는 말로 모은다', () => {
     '봄 이벤트': ['봄 이벤트 포스터.psd', '봄 이벤트 일정.xlsx', '봄 이벤트 정산.xlsx'],
     영수증: ['쿠팡 영수증.pdf', '스타벅스 영수증.pdf', '영수증 이마트.jpg'],
   });
-  // 붙여 쓴 이름에서도 찾는다. 우연히 두 글자가 같은 것은 모으지 않는다.
+  // 붙여 쓴 이름에서도 찾음. 우연히 두 글자가 같은 것은 모으지 않음
   expect(topics(['하루카페메뉴판.pdf', '하루카페로고.png', '하루카페견적.xlsx', '대한민국지도.pdf', '대한항공.pdf', '대한통운.pdf', '고양이.jpg', '여름.jpg']))
     .toEqual({ 하루카페: ['하루카페메뉴판.pdf', '하루카페로고.png', '하루카페견적.xlsx'] });
-  // 여행은 문서의 쓰임이기도 하지만, 어디인지와 함께여야 또렷하다.
+  // 여행은 문서의 쓰임이기도 하지만, 어디인지와 함께여야 또렷함
   expect(Object.keys(topics(['제주 여행 일정.hwp', '제주 여행 숙소.pdf', '제주 여행 준비물.txt', '강아지.jpg', '고양이.jpg']))).toEqual(['제주 여행']);
 });
 

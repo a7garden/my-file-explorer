@@ -1,9 +1,12 @@
-/** 쪽을 ‘1-3, 5’처럼 적은 글. 쪽은 1부터 센다. */
+/** 쪽을 ‘1-3, 5’처럼 적은 글. 쪽은 1부터 셈 */
 
-/** 사이를 잇는 여러 가지 줄. 물결표도 많이 쓴다. */
+/** 사이를 잇는 여러 가지 줄. 물결표도 많이 씀 */
 const DASH = /\s*[-‐-―~∼〜−]\s*/g;
 
-/** 적은 쪽을 앞에서부터 한 번씩만 센다. `problem`은 고쳐 적어야 하는 까닭이다. ‘5-’처럼 아직 덜 적은 것은 적은 데까지만 본다. */
+/**
+ * 적은 쪽을 앞에서부터 한 번씩만 셈. `problem`은 고쳐 적어야 하는 까닭
+ * ‘5-’처럼 아직 덜 적은 것은 적은 데까지만 봄
+ */
 export function readPages(text: string, count: number): { pages: number[]; problem: string | null } {
   const pages = new Set<number>();
   let problem: string | null = null;
@@ -21,7 +24,7 @@ export function readPages(text: string, count: number): { pages: number[]; probl
   return { pages: [...pages].sort((a, b) => a - b), problem };
 }
 
-/** 이어지는 쪽은 묶어 적는다. `[1, 2, 3, 5]`는 ‘1-3, 5’ */
+/** 이어지는 쪽은 묶어 적음. `[1, 2, 3, 5]`는 ‘1-3, 5’ */
 export function writePages(pages: Iterable<number>): string {
   const runs: [number, number][] = [];
   for (const page of [...pages].sort((a, b) => a - b)) {
@@ -32,7 +35,7 @@ export function writePages(pages: Iterable<number>): string {
   return runs.map(([from, to]) => (from === to ? `${from}` : `${from}-${to}`)).join(', ');
 }
 
-/** 이보다 길게 고르면 이름에 다 적지 않는다. */
+/** 이보다 길게 고르면 이름에 다 적지 않음 */
 const ROOM = 20;
 
 /** 빼낸 쪽을 담을 파일의 이름. ‘계약서 1-3, 5쪽.pdf’ */

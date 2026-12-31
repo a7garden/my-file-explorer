@@ -53,13 +53,13 @@ const TEXT: Record<Exclude<SortKey, 'name'>, Pick<ListColumn, 'text' | 'tip' | '
 
 const label = (key: SortKey) => SORT_KEYS.find(([sort]) => sort === key)![1];
 
-/** `covered`는 큰 미리보기에 덮여 있는지. 그동안은 누르거나 키보드로 갈 수 없다. */
+/** `covered`는 큰 미리보기에 덮여 있는지. 그동안은 누르거나 키보드로 갈 수 없음 */
 export function PaneView({ id, split, covered }: { id: string; split: boolean; covered: boolean }) {
   const pane = useTabs((state) => state.panes[id]);
   const inSteps = useCore((state) => pane !== undefined && placeOf(pane).kind === 'folder' && !isWorking(pane) && viewShown(state, pane).mode === 'columns');
   if (!pane) return null;
   const place = placeOf(pane);
-  // 옮길 때마다 새로 그려서 스크롤이 섞이지 않게 하고, 들어오는 움직임을 보여 준다.
+  // 옮길 때마다 새로 그려서 스크롤이 섞이지 않게 하고, 들어오는 움직임을 보여 줌
   const [survey, tidy, clean] = [surveyOf(pane), tidyOf(pane), cleanOf(pane)];
   const key = `${pane.turn}${isFlat(pane) ? 'flat' : pane.found ? 'found' : survey ? `sizes ${survey.largest}` : ''}`;
   return (
@@ -80,7 +80,10 @@ export function PaneView({ id, split, covered }: { id: string; split: boolean; c
   );
 }
 
-/** 보일 것만 남겨 이 보기의 차례대로 놓는 일. `whole`이면 숨긴 것도 빼지 않고, 크기 순일 때 폴더와 파일을 섞는다. */
+/**
+ * 보일 것만 남겨 이 보기의 차례대로 놓음
+ * `whole`이면 숨긴 것도 빼지 않고, 크기 순일 때 폴더와 파일을 섞음
+ */
 export function useArrange({ sort, descending }: FolderView, whole = false): (entries: Entry[]) => Entry[] {
   const showHidden = useCore((state) => whole || state.settings.showHidden);
   const showProtected = useCore((state) => whole || state.settings.showProtected);
@@ -113,7 +116,7 @@ function Folder({ pane, split }: { pane: Pane; split: boolean }) {
   const ready = survey ? seen !== undefined && dir?.ready === true
     : scattered ? found !== null && (found.done || found.before !== undefined) : (dir?.ready ?? false);
 
-  // 한꺼번에 볼 파일은 화면에 나온 다음에 모은다. 안 보는 동안 바뀌었으면 그때 다시 모은다.
+  // 한꺼번에 볼 파일은 화면에 나온 다음에 모음. 안 보는 동안 바뀌었으면 그때 다시 모음
   const wanting = flat && (found === null || (found.done && found.stale === true)) && dir?.listed === true;
   useEffect(() => {
     if (wanting) gatherAgain(pane.id);
@@ -143,11 +146,11 @@ function Folder({ pane, split }: { pane: Pane; split: boolean }) {
 
   const whole = seen?.bytes ?? 0;
   const columns = useMemo<ListColumn[]>(() => {
-    // 나란히 본 칸에는 너비를 바꿀 열 제목이 없으므로 날짜를 좁혀 이름에 자리를 준다.
+    // 나란히 본 칸에는 너비를 바꿀 열 제목이 없으므로 날짜를 좁혀 이름에 자리를 줌
     const list = view.columns.flatMap(({ key, width, visible: on }): ListColumn[] =>
       on && key !== 'name' ? [{ key, width: split ? Math.min(width, 118) : width, label: label(key), ...TEXT[key] }] : []);
     if (!scattered && !survey) return list;
-    // 찾은 것은 몇 폴더에 몰려 있기 마련이라, 폴더마다 한 번만 줄여 적는다.
+    // 찾은 것은 몇 폴더에 몰려 있기 마련이라, 폴더마다 한 번만 줄여 적음
     const places = new Map<string, string>();
     const placed = (parent: string) => {
       const inside = isInside(parent, base) ? parent.slice(base.length).replace(/^[\\/]/, '') : parent;
@@ -184,7 +187,7 @@ function Folder({ pane, split }: { pane: Pane; split: boolean }) {
   const showEmpty = shown.length === 0 && ready;
 
   const lost = useLost(path, dir);
-  // 저장해 둔 검색의 폴더가 없어졌으면, 찾은 것이 없다고 하지 않고 폴더를 열 수 없는 까닭을 말한다.
+  // 저장해 둔 검색의 폴더가 없어졌으면, 찾은 것이 없다고 하지 않고 열 수 없는 까닭을 말함
   const problem = (flat || !found || (!found.everywhere && found.done && !found.entries.length)) && !lost ? dir?.error : null;
 
   return (
@@ -222,10 +225,10 @@ function Folder({ pane, split }: { pane: Pane; split: boolean }) {
   );
 }
 
-/** 여는 것을 그만두고 오기 전의 자리로 돌아간다. */
+/** 여는 것을 그만두고 오기 전의 자리로 돌아감 */
 export const turnBack = (pane: Pane) => (pane.at > 0 ? step(pane.id, -1) : go(pane.id, HOME));
 
-/** 0.15초가 지나면 회색 줄을, 1초가 지나면 그만둘 수 있는 버튼을 보여 준다. */
+/** 0.15초가 지나면 회색 줄을, 1초가 지나면 그만둘 수 있는 버튼을 보여 줌 */
 export function Waiting({ text, onCancel }: { text: string; onCancel: () => void }) {
   return (
     <>
@@ -263,7 +266,7 @@ function Lost({ connection, error }: { connection: Connection; error: AppError |
   );
 }
 
-/** 등록한 주소를 열지 못했을 때. 로그인하거나 다시 이어지면 보려던 폴더가 바로 열린다. */
+/** 등록한 주소를 열지 못했을 때. 로그인하거나 다시 이어지면 보려던 폴더가 바로 열림 */
 function Unreachable({ pane, connection, path, error }: { pane: Pane; connection: Connection; path: string; error: AppError }) {
   const { code } = error;
   const isRoot = samePath(path, connection.path);
@@ -298,7 +301,7 @@ export function Problem({ pane, path, error }: { pane: Pane; path: string; error
   return <Closed pane={pane} path={path} error={error} />;
 }
 
-/** 압축 파일을 열지 못했을 때. 잠긴 것이면 비밀번호를 다시 묻는다. */
+/** 압축 파일을 열지 못했을 때. 잠긴 것이면 비밀번호를 다시 물음 */
 function Shut({ pane, path, archive, error }: { pane: Pane; path: string; archive: string; error: AppError }) {
   const locked = error.code === 'locked';
   return (
@@ -317,11 +320,11 @@ function Closed({ pane, path, error }: { pane: Pane; path: string; error: AppErr
   const favorite = useCore((state) => state.favorites.find((item) => samePath(item.path, path)));
   const onWindows = useCore((state) => state.onWindows);
   const phone = useCore((state) => state.locations.some((item) => item.kind === 'phone' && isInside(path, item.path)));
-  // 다른 기기에 있는 것은 켜지거나 이어지면 다시 열 수 있다.
+  // 다른 기기에 있는 것은 켜지거나 이어지면 다시 열 수 있음
   const remote = computerOf(path) !== null || (phone && error.code === 'disconnected');
   const login = computerOf(path) !== null && (needsLogin(error) || error.code === 'accessDenied');
   const inExplorer = () => {
-    // 거기서 로그인하고 돌아오면 바로 다시 연다.
+    // 거기서 로그인하고 돌아오면 바로 다시 열기
     window.addEventListener('focus', () => {
       const now = useTabs.getState().panes[pane.id];
       if (login && now && pathOf(now) === path) retryDir(path);
@@ -352,7 +355,7 @@ function Closed({ pane, path, error }: { pane: Pane; path: string; error: AppErr
   );
 }
 
-/** `counted`는 용량을 살펴볼 때 다 세었는지. 그전에는 큰 파일이 더 나올 수 있다. */
+/** `counted`는 용량을 살펴볼 때 다 세었는지. 그전에는 큰 파일이 더 나올 수 있음 */
 export function Nothing({ pane, path, counted = false }: { pane: Pane; path: string | null; counted?: boolean }) {
   const { found } = pane;
   const searching = Boolean(found?.text) || pane.query.trim() !== '';
@@ -392,13 +395,13 @@ interface StatusProps {
   locked?: number;
 }
 
-/** 큰 파일은 이만큼까지만 온다. */
+/** 큰 파일은 이만큼까지만 옴 */
 const MOST = 500;
 
 /** 항목 수, 고른 개수와 크기 */
 export function Status({ pane, shown, total, searching, unknown, locked = 0 }: StatusProps) {
   const chosen = useMemo(() => (pane.selected.size ? shown.filter((entry) => pane.selected.has(entry.path)) : []), [shown, pane.selected]);
-  // 폴더의 크기는 용량을 살펴볼 때만 안다. 그 밖에는 0이다.
+  // 폴더의 크기는 용량을 살펴볼 때만 알 수 있음. 그 밖에는 0
   const bytes = chosen.reduce((sum, entry) => sum + entry.size, 0);
   const { found } = pane;
   const flat = isFlat(pane);

@@ -26,7 +26,7 @@ const KINDS: { value: KindGroup | 'all'; label: string }[] = [
   { value: 'all', label: '전체' }, { value: 'document', label: '문서' }, { value: 'image', label: '이미지' }, { value: 'media', label: '미디어' },
 ];
 
-/** 처음에 보이는 수. 창이 높으면 아래가 비지 않게 더 보인다. */
+/** 처음에 보이는 수. 창이 높으면 아래가 비지 않게 더 보임 */
 const FIRST = 12;
 const MOST = 200;
 const nameIn = ({ name }: Entry) => name;
@@ -73,7 +73,7 @@ export function Home({ pane }: { pane: Pane }) {
   useLayoutEffect(() => {
     if (!home.current || !height || !more) return;
     const row = grow(12, 20, scale);
-    // 줄을 더하면 날짜의 제목도 하나 늘 수 있어서, 그만큼은 남겨 둔다.
+    // 줄을 더하면 날짜의 제목도 하나 늘 수 있어서, 그만큼은 남겨 둠
     const left = height - home.current.offsetTop - home.current.offsetHeight - row;
     if (left >= row) setFirst(shown.length + Math.floor(left / row));
   }, [height, more, shown.length, scale]);

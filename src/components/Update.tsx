@@ -1,4 +1,4 @@
-/** 새 버전 알림. 한 번 누르면 받아서 설치하고 앱이 다시 켜지는 것까지 이어진다. */
+/** 새 버전 알림. 한 번 누르면 받아서 설치하고 앱이 다시 켜지는 것까지 이어짐 */
 
 import { X } from 'lucide-react';
 import { useState } from 'react';
@@ -26,7 +26,7 @@ function doing({ phase, progress }: UpdateState): string {
   }
 }
 
-/** 사이드바 맨 아래. 새 버전이 나왔을 때만 보인다. */
+/** 사이드바 맨 아래. 새 버전이 나왔을 때만 보임 */
 export function UpdateCard() {
   const update = useCore((state) => state.update);
   const working = isWorking(update);
@@ -44,7 +44,7 @@ export function UpdateCard() {
   );
 }
 
-/** 설치 프로그램이 앱을 끄기 직전에 모든 창에 나온다. 새 일을 시작하지 못하게 막기도 한다. */
+/** 설치 프로그램이 앱을 끄기 직전에 모든 창에 나옴. 새 일을 시작하지 못하게 막기도 함 */
 export function Installing() {
   return <Dialog title="새 버전을 설치합니다" body="잠깐 꺼졌다가 창과 탭 그대로 다시 켜집니다" top onClose={() => {}} />;
 }

@@ -6,14 +6,14 @@ import { pick } from './menus';
 import { cleanOf } from './sample';
 import { at, calls, open } from './windows';
 
-// 갈래가 스크롤하지 않고도 다 보이게 한다.
+// 갈래가 스크롤하지 않고도 다 보이게 함
 test.use({ viewport: { width: 1280, height: 1100 } });
 
 const MB = 1024 * 1024;
 const CHROME = 'Local/Google/Chrome/User Data/Default';
 const HELD = `${CHROME}/Cache/Cache_Data/data_1`;
 
-/** 모두 `days`일 전에 만든 것으로 한다. 앱이 쓰는 폴더는 두고 */
+/** 모두 `days`일 전에 만든 것으로 함. 앱이 쓰는 폴더는 두고 */
 function age(app: App, days: number) {
   const at = Date.now() / 1000 - days * 86400;
   const turn = (dir: string) => {
@@ -26,7 +26,7 @@ function age(app: App, days: number) {
   turn(app.home);
 }
 
-/** 디스크 하나. 이름은 모두 지어낸 것이다. */
+/** 디스크 하나. 이름은 모두 지어낸 것 */
 async function fill(app: App) {
   app.files({
     [HELD]: 5 * MB, [`${CHROME}/Login Data`]: '로그인 정보', [`${CHROME}/History`]: '방문 기록',
@@ -44,11 +44,11 @@ const number = (page: Page) => page.locator('.clean-over strong');
 const kind = (page: Page, title: string) => page.locator('.list[data-mode="clean"]').getByRole('treeitem', { name: title, exact: true });
 const box = (page: Page, title: string) => kind(page, title).locator('[data-check]');
 const main = (page: Page, label = '비우기') => page.locator('.clean-over').getByRole('button', { name: label, exact: true });
-/** 갈래마다 고른 모양과 개수, 크기. 없는 갈래는 나오지 않는다. */
+/** 갈래마다 고른 모양과 개수, 크기. 없는 갈래는 나오지 않음 */
 const kinds = (page: Page) => page.locator('.clean-line[aria-level="1"]').evaluateAll((rows) => rows.map((row) =>
   [row.getAttribute('aria-label'), row.getAttribute('aria-checked'), ...['.clean-many', '.clean-size'].map((one) => row.querySelector(one)?.textContent)].join(' ')));
 
-/** 디스크를 열고 메뉴에서 정리를 고른다. */
+/** 디스크를 열고 메뉴에서 정리를 고름 */
 async function choose(app: App) {
   await app.go(app.home);
   await app.page.getByRole('button', { name: '더보기' }).click();
@@ -56,7 +56,7 @@ async function choose(app: App) {
   await expect(app.page.locator('.clean-over')).toBeVisible();
 }
 
-/** 다 찾을 때까지 기다린다. 없는 갈래는 한 줄로 모인다. */
+/** 다 찾을 때까지 기다림. 없는 갈래는 한 줄로 모임 */
 async function clean(app: App) {
   await choose(app);
   await expect(app.page.locator('.clean-over [role="status"]')).toHaveCount(0);
@@ -75,7 +75,7 @@ test('지울 수 있는 것을 갈래마다 찾아 크기와 까닭을 보이고
   await expect(page.locator('.clean-none')).toHaveText(['지금은 없는 것: 휴지통, 앱 캐시, 오류 보고', '지금은 없는 것: 풀어 둔 압축 파일, 메신저로 받은 오래된 파일']);
   await expect(kind(page, '브라우저 캐시').locator('small').first()).toHaveText(/로그인과 방문 기록은 그대로/);
   await expect(page.locator('.clean-legend')).toContainText('바로 비울 자리 8MB');
-  // 펼치면 무엇인지 나온다. 저장한 것은 어디에도 없다.
+  // 펼치면 무엇인지 나옴. 저장한 것은 어디에도 없음
   for (const title of ['임시 파일', '브라우저 캐시', '똑같은 파일']) await kind(page, title).click();
   await expect(page.locator('.clean-line[aria-level="2"]')).toHaveCount(4);
   await expect(page.getByRole('treeitem', { name: '바다.jpg' })).toContainText('다운로드 · 남길 것은 사진 › 여행');
@@ -93,7 +93,7 @@ test('비우기 전에 한 번 묻고, 고른 것만 지우고 나머지는 그�
   await expect(asks).toHaveCount(0);
   expect(app.has(HELD)).toBe(true);
 
-  // 하나를 빼면 그만큼 줄고, 뺀 것은 남는다.
+  // 하나를 빼면 그만큼 줄고, 뺀 것은 남음
   await kind(page, '임시 파일').click();
   await page.getByRole('treeitem', { name: '받다 만 것' }).locator('[data-check]').click();
   await expect(number(page)).toHaveText('7MB');
@@ -121,7 +121,7 @@ test('내 파일은 휴지통으로 옮기고, 되돌리면 목록에도 다시 
   await expect(app.toast()).toContainText('내 파일 1개를 휴지통으로 옮겼습니다');
   await expect(kind(page, '다 쓴 설치 파일')).toHaveCount(0);
   expect(app.has('Downloads/프로그램 설치.exe')).toBe(false);
-  // 옮긴 것은 휴지통에 있다가, 비우면 자리가 난다. 버린 지 얼마 안 된 것은 골라 두지 않는다.
+  // 옮긴 것은 휴지통에 있다가, 비우면 자리가 남. 버린 지 얼마 안 된 것은 골라 두지 않음
   await expect(kind(page, '휴지통')).toHaveAttribute('aria-checked', 'false');
   await app.toast().getByRole('button', { name: '실행 취소' }).click();
   await expect(kind(page, '다 쓴 설치 파일')).toBeVisible();
@@ -187,7 +187,7 @@ test('키보드로 펼치고 고르고 연다', async ({ app }) => {
     await expect.poll(at, key).toBe(where);
   }
   await expect(kind(page, '임시 파일')).toHaveAttribute('aria-expanded', 'true');
-  // Delete는 지우지 않고, 지울 것에 넣거나 뺀다.
+  // Delete는 지우지 않고, 지울 것에 넣거나 뺌
   for (const key of ['ArrowRight', 'Delete']) await page.keyboard.press(key);
   await expect(number(page)).toHaveText('6MB');
   await page.keyboard.press('Delete');
@@ -196,7 +196,7 @@ test('키보드로 펼치고 고르고 연다', async ({ app }) => {
   await expect(page.locator('.clean-line[aria-selected="true"]')).toHaveCount(2);
   await page.keyboard.press('Delete');
   await expect(number(page)).toHaveText('5MB');
-  // 왼쪽 화살표는 제목으로 올라가고, 한 번 더 누르면 접는다.
+  // 왼쪽 화살표는 제목으로 올라가고, 한 번 더 누르면 접음
   for (const key of ['ArrowLeft', 'ArrowLeft']) await page.keyboard.press(key);
   await expect(kind(page, '임시 파일')).toHaveAttribute('aria-expanded', 'false');
   await page.keyboard.press('Enter');
@@ -226,7 +226,7 @@ test('내 파일은 미리 보고, 들어 있는 폴더로 갔다가 돌아와�
   await page.locator('.tab').first().click();
   await expect(copy).toHaveAttribute('aria-checked', 'true');
   await expect(number(page)).toHaveText('9MB');
-  // 같은 탭에서 다른 폴더로 갔다가 뒤로 와도 마찬가지다.
+  // 같은 탭에서 다른 폴더로 갔다가 뒤로 와도 마찬가지
   await app.side('Documents').or(app.side('문서')).first().click();
   await expect(app.row('보고서.txt')).toBeVisible();
   await page.keyboard.press('Alt+ArrowLeft');
@@ -274,7 +274,7 @@ test('찾는 말로 거르고, 거른 것만 고른다', async ({ app }) => {
   expect(await kinds(page)).toEqual(['임시 파일 true 1개 2MB', '다 쓴 설치 파일 false 1개 4MB']);
   await box(page, '임시 파일').click();
   await expect(number(page)).toHaveText('6MB');
-  // 폴더 이름으로도 찾는다.
+  // 폴더 이름으로도 찾음
   await search(page, '여행');
   await expect(page.locator('.empty')).toContainText('‘여행’에 맞는 것이 없습니다');
   await search(page, '동영상');
@@ -299,7 +299,7 @@ test('디스크에서만 권하고, 이름으로 가기에서는 어디서나 �
   await page.keyboard.press('Enter');
   await expect(page.locator('.clean-over')).toBeVisible();
 
-  // 왼쪽 목록의 디스크와 ‘저장 공간’에서도 부른다.
+  // 왼쪽 목록의 디스크와 ‘저장 공간’에서도 부름
   await app.go(app.path('Documents'));
   await app.side('로컬 디스크 (C:)').click({ button: 'right' });
   await app.menu('디스크 정리').click();

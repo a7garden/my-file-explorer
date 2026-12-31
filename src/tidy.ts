@@ -1,4 +1,4 @@
-/** 폴더 정리 화면에서 할 수 있는 일. 단축키, 메뉴, 끌어 놓기, 화면이 같은 것을 부른다. */
+/** 폴더 정리 화면에서 할 수 있는 일. 단축키, 메뉴, 끌어 놓기, 화면이 같은 것을 부름 */
 
 import {
   CircleMinus, CirclePlus, Eye, FolderInput, FolderOpen, FolderPlus, FolderX, ListChecks, Pencil, RotateCcw, Undo2,
@@ -24,7 +24,7 @@ const wholePath = (root: string, path: string) => (path ? path.split('/').reduce
 
 const made = new WeakMap<TidyLook, { root: string; files: Entry[]; folders: Map<string, Entry> }>();
 
-/** 줄마다의 파일. 미리보기와 단축키가 쓰는 모양이다. */
+/** 줄마다의 파일. 미리보기와 단축키가 쓰는 모양 */
 function entriesIn(root: string, look: TidyLook) {
   let all = made.get(look);
   if (all?.root === root) return all;
@@ -42,7 +42,7 @@ function entriesIn(root: string, look: TidyLook) {
   return all;
 }
 
-/** 지금 보이는 줄. `rows`와 `entries`는 차례가 같다. */
+/** 지금 보이는 줄. `rows`와 `entries`는 차례가 같음 */
 export interface Sheet {
   facts: Facts;
   plan: Plan;
@@ -53,7 +53,7 @@ export interface Sheet {
 
 const sheets = new WeakMap<Plan, Sheet & { query: string; turned: readonly string[] }>();
 
-/** 접혀 있어서 줄이 없는지. ‘그대로 두는 것’은 처음부터 접혀 있고, 찾는 동안에는 모두 펼친다. */
+/** 접혀 있어서 줄이 없는지. ‘그대로 두는 것’은 처음부터 접혀 있고, 찾는 동안에는 모두 펼침 */
 export const isShut = ({ key }: Section, turned: readonly string[], query: string) => !query.trim() && (key === '#left') !== turned.includes(key);
 
 /** 아직 둘러보지 못했거나, 정리할 방법을 찾지 못했으면 null */
@@ -76,11 +76,11 @@ const deskOf = (pane: tabs.Pane): { tidying: Tidying; sheet: Sheet } | null => {
   return sheet ? { tidying, sheet } : null;
 };
 
-/** 묶음을 접거나 편다. */
+/** 묶음을 접거나 폄 */
 export const turnSection = (root: string, turned: readonly string[], key: string) =>
   lookTidy(root, { turned: turned.includes(key) ? turned.filter((one) => one !== key) : [...turned, key] });
 
-/** 모두 접어 폴더만 보거나, 다시 펼친다. ‘그대로 두는 것’은 바꾸지 않는다. */
+/** 모두 접어 폴더만 보거나, 다시 펼침. ‘그대로 두는 것’은 바꾸지 않음 */
 export const turnAll = (root: string, { sections }: Sheet, turned: readonly string[], shut: boolean) =>
   lookTidy(root, { turned: [...(shut ? sections.map(({ key }) => key).filter((key) => key !== '#left') : []), ...turned.filter((key) => key === '#left')] });
 
@@ -89,10 +89,10 @@ const chosenRows = (pane: tabs.Pane, { rows, entries }: Sheet): Row[] => rows.fi
 
 // ── 손으로 고치기 ─────────────────────────────────────────────
 
-/** 손댈 수 없는 것. 바로 가기와 코드도 직접 옮기거나 이름을 정할 수는 있다. */
+/** 손댈 수 없는 것. 바로 가기와 코드도 직접 옮기거나 이름을 정할 수는 있음 */
 const isFixed = ({ facts }: Sheet, { at, path }: Row) => at === null && facts.look.folders.find((folder) => folder.path === path)!.kept !== null;
 
-/** 다른 폴더에 합쳐서 없어지는 폴더인지. 빼 둘 수는 있어도 이름을 정할 수는 없다. */
+/** 다른 폴더에 합쳐서 없어지는 폴더인지. 빼 둘 수는 있어도 이름을 정할 수는 없음 */
 const isMerged = (sheet: Sheet, { at, path }: Row) => at === null && placeAt(sheet, mergedKey(path)) !== undefined;
 
 const keyAt = ({ facts, plan }: Sheet, path: string) => plan.homes[facts.look.folders.findIndex((folder) => folder.path === path)]!;
@@ -106,7 +106,7 @@ function pairsIn(look: TidyLook): Map<number, Item[]> {
   return all;
 }
 
-/** 짝까지 모두 넣는다. 자막만 빼거나 옮기면 영상과 떨어지고, 나눈 압축 파일은 조각 하나만 옮겨도 풀 수 없다. */
+/** 짝까지 모두 넣음. 자막은 영상과, 나눈 압축 파일은 조각끼리 떨어지면 쓸 수 없음 */
 function withMates(look: TidyLook, paths: readonly string[]): string[] {
   const [mates, all] = [pairsIn(look), pathsOf(look)];
   if (!mates.size) return [...paths];
@@ -114,7 +114,7 @@ function withMates(look: TidyLook, paths: readonly string[]): string[] {
   return [...new Set(paths.flatMap((path) => mates.get(at.get(path) ?? -1)?.map((item) => all[item.at]!) ?? path))];
 }
 
-/** 줄의 이름을 정한다. 짝이 있으면 함께 바꾼다. 빈 글자면 처음 제안으로 돌아간다. */
+/** 줄의 이름을 정함. 짝이 있으면 함께 바꿈. 빈 글자면 처음 제안으로 돌아감 */
 export function nameRow(root: string, sheet: Sheet, row: Row, name: string) {
   const { look } = sheet.facts;
   if (row.at === null) return namePlace(root, keyAt(sheet, row.path), name);
@@ -124,12 +124,12 @@ export function nameRow(root: string, sheet: Sheet, row: Row, name: string) {
   wishFor(root, (wish) => names.reduce((next, [path, one]) => nameFile(next, path, one), wish));
 }
 
-/** 줄에 그 이름을 쓸 수 없으면 그 까닭. 파일은 이름이 겹치면 번호가 붙는다. */
+/** 줄에 그 이름을 쓸 수 없으면 그 까닭. 파일은 이름이 겹치면 번호가 붙음 */
 export const clashAt = (sheet: Sheet, row: Row, name: string) => (row.at === null ? clashIn(sheet.plan.places, keyAt(sheet, row.path), name) : null);
 
 export const namePlace = (root: string, key: string, name: string) => wishFor(root, (wish) => (name ? nameFolder(wish, key, name) : suggestAgain(wish, [key])));
 
-/** 고른 것 가운데 키보드가 있는 줄의 이름을 고치기 시작한다. */
+/** 고른 것 가운데 키보드가 있는 줄의 이름을 고치기 시작함 */
 export function editRow(pane: tabs.Pane, path = pane.cursor) {
   const desk = deskOf(pane);
   const at = desk?.sheet.entries.findIndex((entry) => entry.path === path) ?? -1;
@@ -139,7 +139,7 @@ export function editRow(pane: tabs.Pane, path = pane.cursor) {
   shownList(pane.id)?.reveal(at);
 }
 
-/** 고른 것을 정리에서 뺀다. 모두 빼 둔 것이면 다시 넣는다. */
+/** 고른 것을 정리에서 뺌. 모두 빼 둔 것이면 다시 넣음 */
 export function leaveRows(pane: tabs.Pane) {
   const desk = deskOf(pane);
   if (!desk) return;
@@ -151,14 +151,14 @@ export function leaveRows(pane: tabs.Pane) {
 
 const targetOf = ({ key, name, parent }: Place): Target => ({ key, name, parent: parent ?? '' });
 
-/** 파일을 정리한 뒤의 그 폴더로 보낸다. */
+/** 파일을 정리한 뒤의 그 폴더로 보냄 */
 export function sendRows(root: string, paths: string[], key: string) {
   const tidying = tidyingAt(useTidy.getState(), root);
   const place = tidying?.facts && planOf(tidying.facts, tidying.wish)?.places.find((one) => one.key === key);
   if (place) wishFor(root, (wish) => sendTo(wish, withMates(tidying.facts!.look, paths), targetOf(place)));
 }
 
-/** 새 폴더를 만들어 보내고, 바로 이름을 적게 한다. */
+/** 새 폴더를 만들어 보내고, 바로 이름을 적게 함 */
 function sendToNew(root: string, { plan }: Sheet, paths: string[]) {
   const names = new Set(plan.places.map(({ name }) => name));
   const key = `+hand:${Date.now().toString(36)}`;
@@ -212,7 +212,7 @@ export function openRowMenu(pane: tabs.Pane, at: At) {
   ));
 }
 
-/** 정리한 뒤의 폴더에 든 줄을 모두 고른다. */
+/** 정리한 뒤의 폴더에 든 줄을 모두 고름 */
 function pickPlace(pane: tabs.Pane, sheet: Sheet, key: string) {
   const { sections, rows, entries } = sheet;
   const wanted = new Set(sections.find((section) => section.key === key)?.rows.map(({ path }) => path));

@@ -41,7 +41,7 @@ test('폴더에 든 것을 모두 세어 큰 것부터 보여 주고, 안으로 
   await app.row('영상').dblclick();
   await expect.poll(() => sizes(app)).toEqual([['여행.mp4', '3MB'], ['안', '2MB']]);
   await expect(total(app)).toHaveText('5MB');
-  // 이름을 눌러 정렬해도 이 폴더에 정해 둔 것은 바뀌지 않는다.
+  // 이름을 눌러 정렬해도 이 폴더에 정해 둔 것은 바뀌지 않음
   await page.locator('.columns').getByRole('button', { name: '이름' }).click();
   await expect.poll(() => app.names()).toEqual(['안', '여행.mp4']);
   await page.keyboard.press('Alt+ArrowLeft');
@@ -73,7 +73,7 @@ test('지우거나 옮기거나 새로 만들면 크기와 차례가 바로 맞�
   await expect.poll(() => app.names()).toEqual(['영상', '사진', '설명.txt', '.숨김', '빈 폴더']);
   await expect(total(app)).toHaveText('7.2MB');
 
-  // 다른 프로그램이 안쪽에서 바꾼 것도 따라간다.
+  // 다른 프로그램이 안쪽에서 바꾼 것도 따라감
   await app.row('빈 폴더').dblclick();
   app.files({ '자료/빈 폴더/새것.bin': 6 * MB });
   await expect.poll(() => sizes(app)).toEqual([['새것.bin', '6MB']]);
@@ -107,7 +107,7 @@ test('안쪽까지 뒤져 찾은 큰 파일을 보고, 든 폴더를 열거나 �
   await page.keyboard.press('Alt+ArrowLeft');
   await expect.poll(() => app.names()).toEqual(['인터뷰.mp4', '하늘.raw']);
 
-  // 새 폴더는 큰 파일에 나오지 않으므로 폴더별로 돌아가서 보여 준다.
+  // 새 폴더는 큰 파일에 나오지 않으므로 폴더별로 돌아가서 보여 줌
   await page.keyboard.press('Control+Shift+n');
   await page.locator('.rename').press('Enter');
   await expect.poll(() => app.selected()).toEqual(['새 폴더']);
@@ -133,7 +133,7 @@ test('세지 않는 곳으로 가면 보통 보기가 되고, 한 창에서 같�
   await page.keyboard.press('Alt+ArrowLeft');
   await expect(total(app)).toHaveText('7.2MB');
 
-  // 안에 든 것을 이름으로 찾는 동안에는 줄이 없고, 지우면 다시 나온다.
+  // 안에 든 것을 이름으로 찾는 동안에는 줄이 없고, 지우면 다시 나옴
   await page.keyboard.press('Control+f');
   await page.keyboard.type('여행');
   await page.keyboard.press('Enter');
@@ -147,7 +147,7 @@ test('세지 않는 곳으로 가면 보통 보기가 되고, 한 창에서 같�
 // ── 본보기 자료로 보는 것 ─────────────────────────────────────
 
 const C = 'C:\\';
-/** 크기를 정해 준 대로 센 척하는 핵심. `state`를 바꾸면 다음에 가져갈 때 그렇게 나온다. */
+/** 정해 준 크기대로 센 척하는 핵심. `state`를 바꾸면 다음부터 그렇게 답함 */
 function pretend(state: Partial<SurveyView> & { sizes: Record<string, number> }) {
   return {
     survey_look: async ({ dir, patience }: { dir: string; patience: number }) => {
@@ -168,7 +168,7 @@ test('세는 동안 크기는 바로 바뀌지만, 줄은 마우스가 멈춰 �
   const { errors } = await open(page, at(C), pretend(state));
   await side(page, '로컬 디스크').click({ button: 'right' });
   await page.locator('.menu-item', { hasText: '용량 살펴보기' }).click();
-  // 숨긴 시스템 파일도 나온다. 크기를 아직 모르는 폴더는 맨 뒤에 있다.
+  // 숨긴 시스템 파일도 나옴. 크기를 아직 모르는 폴더는 맨 뒤에 있음
   await expect.poll(() => top(page)).toEqual(['pagefile.sys 12.8GB', 'hiberfil.sys 6.4GB', 'Users 30MB…']);
   await expect(row(page, 'ProgramData').locator('.cell:last-child')).toHaveText('…');
 
@@ -204,7 +204,7 @@ test('세기를 멈추고, 이어서 세고, 처음부터 다시 셀 수 있다'
   await expect.poll(async () => (await calls(page, 'survey')).length).toBe(2);
   expect(await calls(page, 'survey_forget')).toEqual([{ id }]);
 
-  // 다 세기 전에 그만두면 핵심도 더 세지 않는다.
+  // 다 세기 전에 그만두면 핵심도 더 세지 않음
   state.done = false;
   await strip.getByRole('button', { name: '처음부터 다시 세기' }).click();
   await expect(strip).toContainText('세는 중');
@@ -224,7 +224,7 @@ test('디스크의 휴지통 폴더는 앱의 휴지통으로 이어지고, 지�
   await expect(page.getByRole('dialog')).toContainText('휴지통에 있는 3개를 모두 삭제합니다');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  // 다른 것과 함께 골랐으면 그것만 뺀다.
+  // 다른 것과 함께 골랐으면 그것만 뺌
   await row(page, 'ProgramData').click({ modifiers: ['Control'] });
   await page.keyboard.press('Delete');
   await expect.poll(() => calls(page, 'trash')).toEqual([{ paths: ['C:\\ProgramData'] }]);

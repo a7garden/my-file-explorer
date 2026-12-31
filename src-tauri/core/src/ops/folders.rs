@@ -1,4 +1,4 @@
-//! 새 프로젝트를 시작할 때 늘 만드는 폴더들을 한 번에 만든다.
+//! 새 프로젝트를 시작할 때 늘 만드는 폴더들을 한 번에 만듦
 
 use super::{engine::Engine, history::Action};
 use crate::{
@@ -13,14 +13,14 @@ use std::{
 };
 use unicode_normalization::UnicodeNormalization;
 
-/// 구성을 가져올 때 이보다 많은 폴더는 보지 않는다. 사람이 나눈 것이면 이만큼 되지 않는다
+/// 구성을 가져올 때 이보다 많은 폴더는 보지 않음. 사람이 나눈 것이면 이만큼 되지 않음
 const MOST: usize = 200;
-/// 프로그램이 스스로 받아 두는 것. 사람이 나눈 폴더가 아니다
+/// 프로그램이 스스로 받아 두는 것. 사람이 나눈 폴더가 아님
 const NOT_MINE: [&str; 2] = ["node_modules", "__pycache__"];
 
 impl Engine {
-    /// `dir`에 `name` 폴더를 만들고 그 안에 `inside`의 폴더들을 만든다. 안쪽 폴더는 `계약/견적서`처럼 적는다.
-    /// 하나라도 만들 수 없으면 아무것도 남기지 않는다.
+    /// `dir`에 `name` 폴더와 그 안의 `inside` 폴더들을 만듦. 안쪽 폴더는 `계약/견적서`처럼 적음
+    /// 하나라도 만들 수 없으면 아무것도 남기지 않음
     pub fn new_folders(&self, dir: &Path, name: &str, inside: &[String]) -> Result<PathBuf> {
         let name = name.trim();
         paths::validate_name(name)?;
@@ -52,7 +52,7 @@ impl Engine {
     }
 }
 
-/// 적은 것을 만들 차례대로 늘어놓는다. 윗폴더를 따로 적지 않았으면 채워 넣고, 두 번 적은 것은 하나로 친다.
+/// 적은 것을 만들 차례대로 늘어놓음. 빠진 윗폴더는 채우고 두 번 적은 것은 하나로 침
 fn branches(inside: &[String]) -> Result<Vec<Vec<String>>> {
     let mut seen = HashSet::new();
     let mut branches = Vec::new();
@@ -69,7 +69,7 @@ fn branches(inside: &[String]) -> Result<Vec<Vec<String>>> {
     Ok(branches)
 }
 
-/// `dir` 안에 든 폴더의 이름들. 윗단계부터 적고, 안쪽 폴더는 `계약/견적서`처럼 적는다. 파일은 가져오지 않는다.
+/// `dir` 안에 든 폴더의 이름들. 윗단계부터, 안쪽 폴더는 `계약/견적서`처럼 적음
 pub fn folder_tree(dir: &Path) -> Result<FolderTree> {
     fs::read_dir(dir).at(dir)?;
     let mut folders: Vec<String> = Vec::new();
@@ -83,7 +83,7 @@ pub fn folder_tree(dir: &Path) -> Result<FolderTree> {
                     next.push((item.path(), format!("{above}{name}/")));
                 }
             }
-            // 한 단계를 다 가져오지 못하면 어떤 폴더의 안은 있고 어떤 폴더의 안은 없게 된다.
+            // 한 단계를 다 가져오지 못하면 어떤 폴더의 안은 있고 어떤 폴더의 안은 없게 됨
             if folders.len() + next.len() > MOST {
                 if folders.is_empty() {
                     next.truncate(MOST);
@@ -102,9 +102,9 @@ fn trimmed(folders: Vec<String>) -> Vec<String> {
     folders.into_iter().map(|name| name.trim_end_matches('/').to_string()).collect()
 }
 
-/// 사람이 만든 폴더인지. 다른 곳으로 이어지는 링크와 숨긴 폴더, 프로그램이 만든 폴더는 뺀다.
+/// 사람이 만든 폴더인지. 다른 곳으로 이어지는 링크와 숨긴 폴더, 프로그램이 만든 폴더는 뺌
 fn is_mine(name: &str, item: &fs::DirEntry) -> bool {
-    // 링크를 따라가지 않고 그 자리의 것을 본다.
+    // 링크를 따라가지 않고 그 자리의 것을 봄
     let Ok(meta) = item.metadata() else { return false };
     meta.is_dir()
         && !meta.is_symlink()

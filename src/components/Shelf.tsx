@@ -1,4 +1,4 @@
-/** 모아 둔 것. 여러 폴더를 다니며 담아 두었다가 한 번에 복사하거나 옮긴다. */
+/** 모아 둔 것. 여러 폴더를 다니며 담아 두었다가 한 번에 복사하거나 옮김 */
 
 import { ArrowDownToLine, ChevronUp, Copy, Inbox, X } from 'lucide-react';
 import { Popover } from 'radix-ui';
@@ -16,12 +16,12 @@ import { Sheet } from './Sheet';
 /** 펼쳤을 때 보여 주는 수 */
 const MOST = 200;
 
-/** 옆으로 접히는 자리. 접는 동안 안의 글자는 줄지 않고 잘려 나간다. */
+/** 옆으로 접히는 자리. 접는 동안 안의 글자는 줄지 않고 잘려 나감 */
 const Slip = ({ open, children }: { open: boolean; children: ReactNode }) => (
   <span className="slip" data-shut={open ? undefined : ''} inert={!open}><span><span>{children}</span></span></span>
 );
 
-/** 화면 아래의 막대. 넣을 수 있는 폴더를 보고 있지 않거나 `small`이면 수만 보인다. */
+/** 화면 아래의 막대. 넣을 수 있는 폴더를 보고 있지 않거나 `small`이면 수만 보임 */
 export function Shelf({ small }: { small: boolean }) {
   const shelf = useCore((state) => state.shelf);
   const dir = useTabs((state) => act.insideOf(activePane(state)));
@@ -54,7 +54,7 @@ export function Shelf({ small }: { small: boolean }) {
             onPointerDown={(event) => event.button === 0 && watchDrag(event, () => (
               { kind: 'files', paths, allFolders: false, name: `모아 둔 것 ${paths.length}개`, icon: Inbox, byRight: false, shelf: true }
             ))}
-            // 끌고 난 뒤에 따라오는 클릭으로는 펼치지 않는다.
+            // 끌고 난 뒤에 따라오는 클릭으로는 펼치지 않음
             onClick={(event) => wasDrag() && event.preventDefault()}
           >
             <Inbox size={16} strokeWidth={1.5} />
@@ -75,7 +75,7 @@ export function Shelf({ small }: { small: boolean }) {
 }
 
 function Held({ shelf, shut }: { shelf: Entry[]; shut: () => void }) {
-  // 앱 밖에서 지운 것이 남아 있지 않게 한다.
+  // 앱 밖에서 지운 것이 남아 있지 않게 함
   useEffect(() => act.checkShelf(), []);
   return (
     <Sheet className="shelf-sheet" aria-label="모아 둔 것" side="top" sideOffset={8} shut={shut}>

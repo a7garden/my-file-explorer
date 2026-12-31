@@ -27,12 +27,12 @@ export function RightPanel() {
   const asked = usePanel((state) => state.held);
   const over = useUi((state) => state.panelOver);
   const here = useCurrentFolder();
-  // 고른 것을 풀어 접히는 동안에는 보던 것을 그대로 보여 준다. 어느 폴더에서 보던 것인지도 함께 둔다.
+  // 접히는 동안에는 보던 것을 그대로 보여 줌. 어느 폴더에서 보던 것인지도 함께 둠
   const last = useRef<{ entry: Entry; here: string | null } | null>(null);
   if (found) last.current = { entry: found, here };
   const shown = found || !(asked || over) ? last.current : null;
   const entry = shown?.entry ?? null;
-  // 지웠거나 옮겨 간 것은 흐리게 두고 누르지 못하게 한다. 손을 멈추면 접힌다.
+  // 지웠거나 옮겨 간 것은 흐리게 두고 누르지 못하게 함. 손을 멈추면 접힘
   const gone = useTabs((state) => state.tabs.length > 0 && activePane(state).selected === LEFT) && !found && entry !== null;
   const panel = useRef<HTMLElement>(null);
   useSoftChange(panel, entry ? 'info' : 'disks');
@@ -46,7 +46,7 @@ export function RightPanel() {
   );
 }
 
-/** 패널이 나와 있거나 곧 나올지. 접어 두었거나 크게 미리 보는 동안에는 작은 미리보기를 읽지 않는다. */
+/** 패널이 나와 있거나 곧 나올지. 접어 두었거나 크게 미리 보는 동안에는 작은 미리보기를 읽지 않음 */
 function usePanelShown(): boolean {
   const [narrow, setNarrow] = useState(isNarrow);
   useEffect(() => {
@@ -97,7 +97,7 @@ function DiskCard({ disk, icon: Icon, first, onMenu }: DiskCardProps) {
     <div
       className="card disk-card" data-first={first || undefined} data-drop-dir={disk.path}
       onContextMenu={(event) => {
-        // 패널의 메뉴가 뒤이어 열리지 않게 한다.
+        // 패널의 메뉴가 뒤이어 열리지 않게 함
         event.stopPropagation();
         onMenu({ x: event.clientX, y: event.clientY });
       }}
@@ -123,7 +123,7 @@ function Info({ entry, here }: { entry: Entry; here: string | null }) {
   const shown = usePanelShown();
   const state = useCore();
   const parent = parentOf(entry.path);
-  // 단으로 볼 때는 고른 폴더의 안이 옆 단에 나와 있다.
+  // 단으로 볼 때는 고른 폴더의 안이 옆 단에 나와 있음
   const beside = useTabs((tabs) => entry.isDir && isBesides(activePane(tabs), entry.path));
   const program = useProgramNames((names) => names[extOf(entry.name)]?.default);
   useEffect(() => {
@@ -171,10 +171,10 @@ function Info({ entry, here }: { entry: Entry; here: string | null }) {
   );
 }
 
-/** 누를 때만 센다. 큰 폴더는 오래 걸려서 중간에 멈출 수 있다. */
+/** 누를 때만 셈. 큰 폴더는 오래 걸려서 중간에 멈출 수 있음 */
 function FolderSize({ path }: { path: string }) {
   const { path: measured, size } = useMeasured();
-  // 용량을 살펴보는 중이면 이미 센 것을 보여 준다.
+  // 용량을 살펴보는 중이면 이미 센 것을 보여 줌
   const pane = useTabs(activePane);
   const counted = useSurvey((state) => seenBy(state, pane)?.items.find((item) => item.name === nameOf(path)));
   if (counted && measured !== path) return <>{fileSize(counted.bytes)}{counted.done ? '' : '…'}</>;

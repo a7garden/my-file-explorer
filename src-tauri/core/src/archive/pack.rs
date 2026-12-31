@@ -1,6 +1,6 @@
-//! zip 만들기.
+//! zip 만들기
 
-use super::damaged;
+use super::{damaged, tar::fill};
 use crate::{
     error::{AppError, At, ErrorCode, Result},
     model::PackPlan,
@@ -11,14 +11,14 @@ use crate::{
 use std::{
     collections::HashSet,
     fs::{self, File, Metadata},
-    io::{self, BufWriter, Read, Write},
+    io::{BufWriter, Write},
     path::{Path, PathBuf},
     time::SystemTime,
 };
 use unicode_normalization::UnicodeNormalization;
 use zip::{result::ZipError, write::SimpleFileOptions, AesMode, CompressionMethod, DateTime, System, ZipWriter};
 
-/// 더 줄지 않는 파일. 누르느라 시간을 쓰지 않고 그대로 넣는다.
+/// 더 줄지 않는 파일. 누르느라 시간을 쓰지 않고 그대로 넣음
 const SQUEEZED: [&str; 41] = [
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".heic", ".mp4", ".mov", ".mkv", ".webm", ".avi", ".wmv",
     ".mp3", ".m4a", ".aac", ".ogg", ".flac", ".zip", ".7z", ".rar", ".alz", ".egg", ".gz", ".tgz", ".bz2", ".xz",
@@ -30,7 +30,7 @@ const SQUEEZED: [&str; 41] = [
 #[derive(Debug)]
 pub struct Item {
     pub path: PathBuf,
-    /// zip 안에서의 경로. `/`로 나눠 적는다
+    /// zip 안에서의 경로. `/`로 나눠 적음
     pub name: String,
     pub is_dir: bool,
     pub size: u64,
@@ -44,7 +44,7 @@ impl Item {
     }
 }
 
-/// 압축하거나 합치는 창에 미리 적어 둘 이름과 자리. 자리를 아직 고르지 않았으면 고른 것의 옆이다.
+/// 압축하거나 합치는 창에 미리 적을 이름과 위치. 고르지 않았으면 고른 것의 옆
 pub fn plan(items: &[PathBuf], ext: &str, dest: Option<PathBuf>, is_writable: &dyn Fn(&Path) -> bool) -> PackPlan {
     let Some(first) = items.first() else { return PackPlan::default() };
     let dest = dest.unwrap_or_else(|| usual_dest(first, is_writable));
@@ -53,8 +53,7 @@ pub fn plan(items: &[PathBuf], ext: &str, dest: Option<PathBuf>, is_writable: &d
     PackPlan { name: paths::file_name(&free), dest: paths::display(&dest) }
 }
 
-/// 따로 고르지 않으면 zip을 둘 폴더. 묶은 것의 옆이 찾기 쉽다.
-/// 디스크의 맨 위처럼 파일을 만들 수 없는 데면 다운로드 폴더에 둔다.
+/// zip을 둘 기본 폴더. 고른 것의 옆이고, 거기에 쓸 수 없으면 다운로드
 pub fn usual_dest(item: &Path, is_writable: &dyn Fn(&Path) -> bool) -> PathBuf {
     let beside = item.parent().unwrap_or(item);
     let downloads = || platform::known_folders().into_iter().find(|folder| folder.name == "다운로드");
@@ -64,14 +63,14 @@ pub fn usual_dest(item: &Path, is_writable: &dyn Fn(&Path) -> bool) -> PathBuf {
     }
 }
 
-/// zip에 붙일 이름. 하나면 그 이름, 여럿이면 함께 들어 있던 폴더의 이름을 쓴다.
+/// zip에 붙일 이름. 하나면 그 이름, 여럿이면 함께 들어 있던 폴더의 이름을 씀
 fn title(first: &Path, items: &[PathBuf]) -> String {
     let own = own_name(first);
     let own = paths::split_name(&own, first.is_dir()).0;
     if items.len() == 1 {
         return own.to_string();
     }
-    // 바탕화면이나 다운로드처럼 아무거나 모이는 폴더의 이름으로는 무엇을 묶었는지 알 수 없다.
+    // 바탕화면이나 다운로드처럼 아무거나 모이는 폴더의 이름으로는 무엇을 묶었는지 알 수 없음
     let loose = |dir: &Path| {
         let known = platform::known_folders().into_iter().map(|folder| PathBuf::from(folder.path));
         paths::is_root(dir) || known.chain(platform::off_limits().bare).any(|other| paths::same(&other, dir))
@@ -80,12 +79,12 @@ fn title(first: &Path, items: &[PathBuf]) -> String {
     shared.map_or_else(|| format!("{own} 외 {}개", items.len() - 1), own_name)
 }
 
-/// 디스크의 맨 위면 이름이 `D:\`처럼 나온다.
+/// 디스크의 맨 위면 이름이 `D:\`처럼 나옴
 fn own_name(path: &Path) -> String {
     paths::usable_name(paths::file_name(path).trim_end_matches(['\\', '/']))
 }
 
-/// 창에 적은 이름. `ext`를 지웠으면 다시 붙인다.
+/// 창에 적은 이름. `ext`를 지웠으면 다시 붙임
 pub fn file_name(typed: &str, ext: &str) -> Result<String> {
     let typed = typed.trim();
     let stem = match typed.rsplit_once('.') {
@@ -108,7 +107,7 @@ pub struct Parcel {
 }
 
 impl Parcel {
-    /// 고른 것의 안까지 돌아본다. 여러 폴더에서 고른 것도 zip의 맨 위에 나란히 놓고, 이름이 같으면 번호를 붙인다.
+    /// 고른 것의 안까지 모음. 모두 zip의 맨 위에 놓고, 이름이 같으면 번호를 붙임
     pub fn gather(paths: &[PathBuf], cancelled: &dyn Fn() -> bool) -> Result<Self> {
         let mut parcel = Self::default();
         let mut taken = HashSet::new();
@@ -134,7 +133,7 @@ impl Parcel {
             return Err(AppError::cancelled());
         }
         if meta.is_symlink() {
-            // Windows가 옛 프로그램을 위해 ‘문서’ 폴더에 숨겨 둔 것은 사용자가 만든 링크가 아니다.
+            // Windows가 ‘문서’에 숨겨 둔 옛 링크는 사용자가 만든 것이 아님
             let flags = platform::flags(&name, meta);
             self.links += u32::from(!(flags.hidden && flags.system));
             return Ok(());
@@ -163,16 +162,16 @@ impl Parcel {
         Ok(())
     }
 
-    /// 새 파일 `to`에 압축한다. `password`가 있으면 AES-256으로 잠근다.
+    /// 새 파일 `to`에 압축함. `password`가 있으면 AES-256으로 잠금
     pub fn write(&self, to: &Path, password: Option<&Secret>, progress: Progress) -> Result<Vec<(PathBuf, AppError)>> {
         write(to, self.items.iter(), self.closed.clone(), password, progress)
     }
 }
 
-/// 다 넣은 항목 수와 지금 넣는 파일에서 읽은 크기를 알린다. `false`를 받으면 멈춘다.
+/// 다 넣은 항목 수와 지금 넣는 파일에서 읽은 크기를 알림. `false`를 받으면 멈춤
 pub type Progress<'a> = &'a mut dyn FnMut(usize, u64) -> bool;
 
-/// 새 파일 `to`에 넣는다. 읽지 못한 것이 하나라도 있으면 그만두고 읽지 못한 것을 모두 돌려준다.
+/// 새 파일 `to`에 압축. 읽지 못한 것이 있으면 그만두고 모두 돌려줌
 pub fn write<'a>(
     to: &Path,
     items: impl Iterator<Item = &'a Item>,
@@ -188,7 +187,7 @@ pub fn write<'a>(
             return Err(AppError::cancelled());
         }
         if !failed.is_empty() {
-            // 어차피 버릴 zip이다. 무엇을 더 읽지 못하는지만 마저 본다.
+            // 어차피 버릴 zip. 무엇을 더 읽지 못하는지만 마저 봄
             if !item.is_dir {
                 let opened = File::open(&item.path).err();
                 failed.extend(opened.map(|e| (item.path.clone(), AppError::from(e).at(&item.path))));
@@ -197,7 +196,7 @@ pub fn write<'a>(
         }
         match add(&mut zip, item, password, &mut buffer, &mut |read| progress(index, read)) {
             Ok(()) => {}
-            // 디스크가 빠졌으면 돌아온 다음에 처음부터 다시 한다.
+            // 디스크가 빠졌으면 돌아온 다음에 처음부터 다시 함
             Err(Trouble::Source(error)) if error.code != ErrorCode::Disconnected => {
                 failed.push((item.path.clone(), error.at(&item.path)));
             }
@@ -239,7 +238,7 @@ fn add(
     buffer: &mut [u8],
     progress: &mut dyn FnMut(u64) -> bool,
 ) -> Result<(), Trouble> {
-    // zip에는 만든 곳의 시각을 그대로 적는다.
+    // zip에는 만든 곳의 시각을 그대로 적음
     let time = item.modified.and_then(platform::local_time);
     let time = time.and_then(|t| {
         let [month, day, hour, minute, second] = [t[1], t[2], t[3], t[4], t[5]].map(|n| n as u8);
@@ -256,7 +255,7 @@ fn add(
     let mut length = read(buffer)?;
     let name = item.name.to_lowercase();
     let is_squeezed = SQUEEZED.contains(&paths::split_name(&name, false).1);
-    // Windows에서 묶어도 맥과 Linux에서 바로 실행할 수 있게 스크립트에 실행 표시를 한다.
+    // Windows에서 묶어도 맥과 Linux에서 실행되도록 스크립트에 실행 표시
     let is_script = buffer[..length].starts_with(b"#!");
     let options = options
         .compression_method(if is_squeezed { CompressionMethod::Stored } else { CompressionMethod::Deflated })
@@ -279,18 +278,4 @@ fn add(
         length = read(buffer)?;
     }
     Ok(())
-}
-
-/// 버퍼를 채울 때까지 읽는다. 덜 찼으면 끝까지 읽은 것이다.
-fn fill(file: &mut File, buffer: &mut [u8]) -> io::Result<usize> {
-    let mut length = 0;
-    while length < buffer.len() {
-        match file.read(&mut buffer[length..]) {
-            Ok(0) => break,
-            Ok(read) => length += read,
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-            Err(error) => return Err(error),
-        }
-    }
-    Ok(length)
 }

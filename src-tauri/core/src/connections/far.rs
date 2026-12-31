@@ -1,4 +1,4 @@
-//! 서버에 있는 것을 보는 일. 디스크를 볼 때 `listing`과 `search`가 하는 일을 서버에 물어서 한다.
+//! 서버에 있는 것을 보는 일. `listing`과 `search`가 하는 일을 서버에 물어서 함
 
 use super::Connections;
 use crate::{
@@ -15,12 +15,12 @@ use std::{
 };
 
 fn entries(dir: &Path, items: Vec<Item>) -> impl Iterator<Item = Entry> + '_ {
-    // 올리는 중인 것은 다 될 때까지 보이지 않게 한다.
+    // 올리는 중인 것은 다 될 때까지 보이지 않게 함
     let done = items.into_iter().filter(|item| !is_partial_name(&item.name));
     done.map(|item| item.entry(&paths::child(dir, &item.name)))
 }
 
-/// 서버 안의 자리 `inner`를 화면에서 쓰는 경로로 바꾼다. `path`는 `place`에 있다.
+/// 서버 안의 자리 `inner`를 화면의 경로로 바꿈. `path`는 `place`에 있음
 fn shown(path: &Path, place: &str, inner: &str) -> PathBuf {
     let parts = inner[place.len()..].split('/').filter(|part| !part.is_empty());
     parts.fold(path.to_path_buf(), |dir, part| paths::child(&dir, part))
@@ -36,7 +36,7 @@ impl Connections {
         self.on_server(path, |server, place| server.stat(place).map(|item| item.entry(path)))
     }
 
-    /// 주소가 폴더인지 파일인지 알아본다.
+    /// 주소가 폴더인지 파일인지 알아봄
     pub fn far_resolve(&self, path: &Path) -> Result<Resolved> {
         let shown = paths::display(path);
         match self.far_entry(path) {
@@ -47,7 +47,7 @@ impl Connections {
         }
     }
 
-    /// 폴더 안의 모든 파일 크기를 더한다. 링크로 이어진 폴더에는 들어가지 않는다.
+    /// 폴더 안의 모든 파일 크기를 더함. 링크로 이어진 폴더에는 들어가지 않음
     pub fn far_size(
         &self,
         id: u64,
@@ -59,7 +59,7 @@ impl Connections {
         let mut sum = empty.clone();
         let mut sent = Instant::now();
         self.on_server(dir, |server, place| {
-            // 끊겼다가 다시 하면 처음부터 센다.
+            // 끊겼다가 다시 하면 처음부터 셈
             sum = empty.clone();
             walk(server, place, quit, &mut |_, items| {
                 for item in items {
@@ -82,7 +82,7 @@ impl Connections {
         Ok(())
     }
 
-    /// 이름과 조건으로 찾아 `finds`에 담는다. 안의 글은 모두 받아 보아야 해서 찾지 않는다.
+    /// 이름과 조건으로 찾아 `finds`에 담음. 안의 글은 모두 받아 보아야 해서 찾지 않음
     pub fn far_search(
         &self,
         root: &Path,
@@ -95,7 +95,7 @@ impl Connections {
         search::fed(asked, quit, finds, &mut |take| {
             let mut seen = 0;
             let _ = self.on_server(root, |server, place| {
-                // 끊겼다가 다시 하면 이미 본 폴더는 건너뛴다.
+                // 끊겼다가 다시 하면 이미 본 폴더는 건너뜀
                 let mut nth = 0;
                 walk(server, place, quit, &mut |dir, items| {
                     nth += 1;
@@ -113,7 +113,7 @@ impl Connections {
         });
     }
 
-    /// 찾기를 시작하기 전에, 할 수 있는 것인지 본다.
+    /// 찾기를 시작하기 전에, 할 수 있는 것인지 봄
     pub fn check_far_search(&self, root: &Path, asked: Option<&Asked>) -> Result<()> {
         if asked.is_some_and(|asked| !asked.inside.trim().is_empty()) {
             return Err(AppError::unsupported("서버에서는 문서 안의 글을 찾을 수 없습니다").at(root));
@@ -166,7 +166,7 @@ mod tests {
         }
     }
 
-    /// 서버가 적어 보낸 이름을 그대로 이어 붙이면 이 컴퓨터의 파일을 가리키게 되기도 한다. 그것을 열거나 지우면 안 된다.
+    /// 서버가 보낸 이름을 그대로 이으면 이 컴퓨터의 파일을 가리키기도 함. 열거나 지우면 안 됨
     #[test]
     fn no_name_from_a_server_leads_out_of_its_folder() {
         for kind in KINDS {

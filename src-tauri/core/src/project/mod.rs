@@ -1,4 +1,4 @@
-//! 프로젝트 폴더. 무엇으로 만들었는지 알아보고, 앱으로 만들고, 보내기 좋게 묶는다.
+//! 프로젝트 폴더. 무엇으로 만들었는지 알아보고, 앱으로 만들고, 보내기 좋게 묶음
 
 mod build;
 mod bundle;
@@ -27,7 +27,7 @@ const GRADLE_BUILD: [&str; 2] = ["build.gradle", "build.gradle.kts"];
 /// Gradle 프로젝트가 들고 다니는, 빌드를 시작하는 파일
 const GRADLEW: &str = if cfg!(windows) { "gradlew.bat" } else { "gradlew" };
 
-/// 폴더 바로 아래에 있는 것들. 이름은 소문자로 적어 두어 대소문자를 가리지 않는다.
+/// 폴더 바로 아래에 있는 것들. 이름은 소문자로 적어 두어 대소문자를 가리지 않음
 struct Folder {
     dir: PathBuf,
     names: BTreeSet<String>,
@@ -52,7 +52,7 @@ impl Folder {
         self.names.iter().any(|name| endings.iter().any(|ending| name.ends_with(ending)))
     }
 
-    /// 안에 든 설정 파일의 내용. 없으면 빈 글자다.
+    /// 안에 든 설정 파일의 내용. 없으면 빈 글자
     fn text(&self, name: &str) -> String {
         if self.has(name) {
             text(&self.dir.join(name))
@@ -62,7 +62,7 @@ impl Folder {
     }
 }
 
-/// 설정 파일을 읽는다. 없거나 읽지 못하면 빈 글자다. 설정 파일치고 너무 크면 앞부분만 본다.
+/// 설정 파일을 읽음. 없거나 읽지 못하면 빈 글자. 설정 파일치고 너무 크면 앞부분만 봄
 fn text(path: &Path) -> String {
     const MOST: u64 = 1 << 20;
     let mut bytes = Vec::new();
@@ -70,7 +70,7 @@ fn text(path: &Path) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// 자바의 설정 파일(.properties). 경로의 `\`와 `:` 앞에는 `\`가 하나씩 붙고, 한글은 `\uD55C`처럼 적힌다.
+/// 자바의 설정 파일(.properties). 경로의 `\`와 `:` 앞에는 `\`가 붙고, 한글은 `\uD55C`처럼 적힘
 fn properties(text: &str) -> HashMap<String, String> {
     let entry = |line: &str| {
         let line = line.trim_start().trim_start_matches('\u{FEFF}');
@@ -99,11 +99,11 @@ fn properties(text: &str) -> HashMap<String, String> {
     text.lines().filter_map(entry).collect()
 }
 
-/// 이 폴더가 프로젝트의 맨 위면 무엇으로 만든 것인지 알려 준다.
+/// 이 폴더가 프로젝트의 맨 위면 무엇으로 만든 것인지 알려 줌
 pub fn recognize(dir: &Path) -> Option<Project> {
     use ProjectKind::{Flutter, ReactNative};
     if paths::file_name(dir).eq_ignore_ascii_case("android") {
-        // 앱 프로젝트에 딸린 폴더다. 빌드도 묶기도 바깥에서 해야 맞다.
+        // 앱 프로젝트에 딸린 폴더. 빌드도 묶기도 바깥에서 해야 맞음
         let outside = dir.parent().and_then(Folder::read).and_then(|folder| {
             let kind = kind_of(&folder).filter(|kind| matches!(kind, Flutter | ReactNative))?;
             Some(describe(&folder, kind))
@@ -116,12 +116,12 @@ pub fn recognize(dir: &Path) -> Option<Project> {
     Some(describe(&folder, kind_of(&folder)?))
 }
 
-/// `dir`가 프로젝트의 맨 위인지. `names`는 바로 안에 든 것의 이름을 소문자로 적은 것이다.
+/// `dir`가 프로젝트의 맨 위인지. `names`는 바로 안에 든 것의 이름(소문자)
 pub fn is_project(dir: &Path, names: BTreeSet<String>) -> bool {
     kind_of(&Folder { dir: dir.to_path_buf(), names }).is_some()
 }
 
-/// `dir` 바로 안의 폴더 `inside` 가운데, 지워도 빌드하거나 내려받으면 다시 생기는 것. `names`는 [`is_project`]와 같다.
+/// `dir` 바로 안의 폴더 `inside` 가운데 지워도 다시 생기는 것. `names`는 [`is_project`]와 같음
 pub fn rebuilt(dir: &Path, names: BTreeSet<String>, inside: Vec<PathBuf>) -> Vec<PathBuf> {
     let folder = Folder { dir: dir.to_path_buf(), names };
     let comes_back = |path: &PathBuf| bundle::is_rebuilt(&folder, &paths::file_name(path).to_lowercase(), true, path);
@@ -167,15 +167,15 @@ fn uses_flutter(pubspec: &str) -> bool {
     pubspec.lines().any(|line| line.split('#').next().unwrap_or(line).split_whitespace().eq(["sdk:", "flutter"]))
 }
 
-/// 라이브러리를 만드는 프로젝트는 `react-native`를 `devDependencies`에 적으므로 앱과 구분된다.
+/// 라이브러리를 만드는 프로젝트는 `react-native`를 `devDependencies`에 적음
 fn uses_react_native(package: &str) -> bool {
     let package: serde_json::Value = serde_json::from_str(package).unwrap_or_default();
     package["dependencies"]["react-native"].is_string()
 }
 
-/// Android 앱을 만드는 Gradle 프로젝트인지. 앱을 만드는 모듈은 맨 위나 한두 단계 아래에 있다.
+/// Android 앱을 만드는 Gradle 프로젝트인지. 앱을 만드는 모듈은 맨 위나 한두 단계 아래에 있음
 fn makes_android_app(folder: &Folder, depth: u32) -> bool {
-    // com.android.application, libs.plugins.android.application, androidApplication을 모두 같은 것으로 본다.
+    // com.android.application, libs.plugins.android.application, androidApplication은 같은 것
     let applies =
         |name: &&str| folder.text(name).to_lowercase().replace(['.', '-', '_'], "").contains("androidapplication");
     if GRADLE_BUILD.iter().any(applies) {
@@ -192,16 +192,16 @@ fn describe(folder: &Folder, kind: ProjectKind) -> Project {
     use BuildGoal::*;
     let android = folder.dir.join("android");
     let goals = match kind {
-        // 시험용으로 만든 Flutter 앱은 느리고, React Native 앱은 컴퓨터의 개발 서버가 꺼지면 열리지 않는다.
+        // 시험용 Flutter 앱은 느리고, React Native 앱은 컴퓨터의 개발 서버가 꺼지면 열리지 않음
         ProjectKind::Flutter | ProjectKind::ReactNative => vec![ReleaseApk, TestApk, StoreBundle],
-        // 배포용은 서명할 열쇠를 정해 두어야 설치된다.
+        // 배포용은 서명할 열쇠를 정해 두어야 설치됨
         ProjectKind::Android => vec![TestApk, ReleaseApk, StoreBundle],
         _ => Vec::new(),
     };
     let unbuildable = if goals.is_empty() {
         None
     } else if platform::is_far(&folder.dir) || paths::display(&folder.dir).starts_with(r"\\") {
-        // 명령줄은 네트워크 주소를 지금 폴더로 삼지 못한다. 이 컴퓨터의 Linux도 마찬가지다.
+        // 명령줄은 네트워크 주소를 지금 폴더로 삼지 못함. 이 컴퓨터의 Linux도 마찬가지
         Some(Unbuildable::Far)
     } else {
         match kind {
@@ -225,7 +225,7 @@ fn describe(folder: &Folder, kind: ProjectKind) -> Project {
 mod tests {
     use super::*;
 
-    /// 이름과 내용으로 폴더를 꾸민다. 이름이 `/`로 끝나면 빈 폴더다.
+    /// 이름과 내용으로 폴더를 꾸밈. 이름이 `/`로 끝나면 빈 폴더
     pub fn plant(root: &Path, files: &[(&str, &str)]) {
         for (name, text) in files {
             let path = root.join(name);
@@ -269,7 +269,7 @@ mod tests {
                 Some(Android),
             ),
             (&[("settings.gradle", ""), ("server/build.gradle", "apply plugin: 'java'")], Some(Java)),
-            // 모듈 하나는 프로젝트가 아니다. 그 위에서 빌드한다.
+            // 모듈 하나는 프로젝트가 아님. 그 위에서 빌드함
             (&[("build.gradle", GROOVY_APP), ("src/", "")], None),
             (&[("Assets/", ""), ("ProjectSettings/", "")], Some(Unity)),
             (&[("Cargo.toml", ""), ("package.json", "{}")], Some(Rust)),
@@ -294,7 +294,7 @@ mod tests {
         );
         let project = recognize(&dir.path().join("android")).unwrap();
         assert_eq!((project.kind, project.path), (ProjectKind::ReactNative, paths::display(dir.path())));
-        // 혼자 있는 android 폴더는 그 자체가 프로젝트다.
+        // 혼자 있는 android 폴더는 그 자체가 프로젝트
         let alone = dir.path().join("다른 곳/android");
         plant(&alone, &[("settings.gradle", ""), ("app/build.gradle", GROOVY_APP)]);
         assert_eq!(recognize(&alone).unwrap().path, paths::display(&alone));
@@ -310,7 +310,7 @@ mod tests {
         plant(dir.path(), &[("android/", "")]);
         assert_eq!(project().unbuildable, Some(Unbuildable::NoWrapper));
         plant(dir.path(), &[(&format!("android/{GRADLEW}"), "")]);
-        // 권하는 것이 맨 앞이다. 시험용 앱은 개발 서버가 없으면 열리지 않는다.
+        // 권하는 것이 맨 앞. 시험용 앱은 개발 서버가 없으면 열리지 않음
         assert_eq!(project().goals, [BuildGoal::ReleaseApk, BuildGoal::TestApk, BuildGoal::StoreBundle]);
         assert_eq!(project().unbuildable, None);
     }

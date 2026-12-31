@@ -1,4 +1,4 @@
-//! 디스크 정리에 쓰는 명령. 화면은 핵심이 찾아 준 것의 번호만 되돌려 보낸다.
+//! 디스크 정리에 쓰는 명령. 화면은 핵심이 찾아 준 것의 번호만 되돌려 보냄
 
 use crate::commands::{reach, Shared};
 use explorer_core::{
@@ -11,7 +11,7 @@ use explorer_core::{
 use std::time::Duration;
 use tauri::{Runtime, WebviewWindow};
 
-/// 이 컴퓨터에 달린 디스크 하나를 살펴보기 시작한다. 찾은 것은 `clean_look`으로 가져간다.
+/// 이 컴퓨터에 달린 디스크 하나를 살펴보기 시작함. 찾은 것은 `clean_look`으로 가져감
 #[tauri::command]
 pub fn clean_start<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64, disk: String) -> Result<()> {
     let root = reach(&app, &disk)?;
@@ -25,13 +25,13 @@ pub fn clean_start<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64, d
     Ok(())
 }
 
-/// `since` 뒤로 달라진 것. 이미 닫은 화면이면 `None`이다. 찾는 중이면 0.5초까지 기다렸다가 준다.
+/// `since` 뒤로 달라진 것. 이미 닫은 화면이면 `None`. 찾는 중이면 0.5초까지 기다림
 #[tauri::command]
 pub fn clean_look<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64, since: u32) -> Option<CleanView> {
     app.engine.scans.get(window.label(), id).map(|scan| scan.look(since, Duration::from_millis(500)))
 }
 
-/// 찾은 것이 아직 그대로인지, 켜져 있던 앱을 껐는지 다시 본다.
+/// 찾은 것이 아직 그대로인지, 켜져 있던 앱을 껐는지 다시 봄
 #[tauri::command]
 pub fn clean_recheck<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64) {
     if let Some(scan) = app.engine.scans.get(window.label(), id) {
@@ -44,8 +44,8 @@ pub fn clean_forget<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64) 
     app.engine.scans.forget(window.label(), id);
 }
 
-/// 보여 준 것 가운데 고른 것을 지운다. 다시 생기는 것은 바로, 내 파일은 휴지통으로 보낸다.
-/// `seen`은 고를 때 화면이 어디까지 가져갔는지다.
+/// 보여 준 것 가운데 고른 것을 지움. 다시 생기는 것은 바로, 내 파일은 휴지통으로
+/// `seen`은 고를 때 화면이 어디까지 가져갔는지
 #[tauri::command]
 pub fn clean<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64, picks: Vec<u32>, seen: u32) -> Result<()> {
     let scan = app.engine.scans.get(window.label(), id);

@@ -1,4 +1,4 @@
-//! 화면에 그대로 전하는 오류. 문구는 화면에서 `code`를 보고 고른다.
+//! 화면에 그대로 전하는 오류. 문구는 화면에서 `code`를 보고 고름
 
 use serde::Serialize;
 use std::{
@@ -51,7 +51,7 @@ pub enum ErrorCode {
 #[error("{message}")]
 pub struct AppError {
     pub code: ErrorCode,
-    /// 운영체제가 알려 준 내용. 화면은 `code`에 맞는 문구가 없을 때만 보여 준다.
+    /// 운영체제가 알려 준 내용. 화면은 `code`에 맞는 문구가 없을 때만 보여 줌
     pub message: String,
     pub path: Option<String>,
     /// 파일을 쓰고 있는 프로그램 이름
@@ -60,7 +60,7 @@ pub struct AppError {
 
 pub type Result<T, E = AppError> = std::result::Result<T, E>;
 
-/// 뜻밖의 문제(패닉)로 멈추면 그 일만 실패로 친다. 앱과 함께 돌던 다른 일은 그대로 간다.
+/// 뜻밖의 문제(패닉)로 멈추면 그 일만 실패로 침. 앱과 함께 돌던 다른 일은 그대로 감
 pub fn guarded<T>(work: impl FnOnce() -> T) -> Result<T> {
     catch_unwind(AssertUnwindSafe(work)).map_err(|_| AppError::other("뜻밖의 문제로 하지 못했습니다"))
 }
@@ -88,7 +88,7 @@ impl AppError {
     }
 }
 
-/// `result.at(path)` 로 어느 파일에서 난 오류인지 붙인다.
+/// `result.at(path)` 로 어느 파일에서 난 오류인지 붙임
 pub trait At<T> {
     fn at(self, path: impl AsRef<Path>) -> Result<T>;
 }
@@ -102,7 +102,7 @@ impl<T, E: Into<AppError>> At<T> for std::result::Result<T, E> {
 impl From<io::Error> for AppError {
     fn from(err: io::Error) -> Self {
         let text = err.to_string();
-        // 화면에 나올 수도 있는 말이라 뒤에 붙는 번호는 뺀다.
+        // 화면에 나올 수도 있는 말이라 뒤에 붙는 번호는 뺌
         let message = text.split(" (os error").next().unwrap_or_default().trim_end();
         Self::new(classify(&err), message)
     }
@@ -120,7 +120,7 @@ impl From<serde_json::Error> for AppError {
     }
 }
 
-/// Windows 오류 번호. 표준 라이브러리의 `ErrorKind`로는 구분되지 않는 것까지 나눈다.
+/// Windows 오류 번호. 표준 `ErrorKind`로 구분되지 않는 것까지 나눔
 #[cfg(windows)]
 pub fn classify_code(code: i32) -> Option<ErrorCode> {
     Some(match code {

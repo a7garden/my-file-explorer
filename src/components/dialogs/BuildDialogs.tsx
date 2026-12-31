@@ -1,4 +1,4 @@
-/** 빌드하기 전에 띄우는 창. 갖춰야 하는 것을 알리고, 처음 실행하는 명령을 보여 주며 묻는다. */
+/** 빌드하기 전에 띄우는 창. 갖춰야 하는 것을 알리고, 처음 실행하는 명령을 보여 주며 물음 */
 
 import { ExternalLink, FolderOpen, SquareTerminal, TriangleAlert } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -18,7 +18,7 @@ const Command = ({ text, copies }: { text: string; copies?: boolean }) => (
   <div className="command"><code>{text}</code>{copies && <CopyButton text={() => text} />}</div>
 );
 
-/** 이 프로젝트에서 처음 실행하는 명령이다. 무엇을 어디서 실행하는지 보여 주고 묻는다. */
+/** 이 프로젝트에서 처음 실행하는 명령. 무엇을 어디서 실행하는지 보여 주고 물음 */
 export function AskBuild({ plan }: Open & { kind: 'askBuild' }) {
   const { project, goal, folder, command, downloaded } = plan;
   const safe = useRef<HTMLButtonElement>(null);
@@ -26,7 +26,7 @@ export function AskBuild({ plan }: Open & { kind: 'askBuild' }) {
   return (
     <Dialog
       title={`‘${brief(project.name)}’에서 빌드를 실행할까요?`} body="믿을 수 있는 프로젝트일 때만 실행해 주세요"
-      // 받은 프로젝트는 Enter를 잘못 눌러 실행하지 않게 한다.
+      // 받은 프로젝트는 Enter를 잘못 눌러 실행하지 않게 함
       start={downloaded ? safe : run} onSubmit={() => agree(plan)}
       footer={<><Cancel ref={safe} /><Button ref={run} type="submit" kind="primary">빌드 실행</Button></>}
     >

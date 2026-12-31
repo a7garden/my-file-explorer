@@ -17,18 +17,18 @@ export interface Place {
   /** 보던 시트 */
   sheet: number;
   scale: number;
-  /** 시트마다 스크롤한 자리. 100%일 때의 값이다. */
+  /** 시트마다 스크롤한 자리. 100%일 때의 값 */
   offsets: Record<number, { x: number; y: number }>;
 }
 
-/** 보이는 시트. `index`는 숨긴 시트까지 센 차례다. */
+/** 보이는 시트. `index`는 숨긴 시트까지 센 차례 */
 export interface Tab {
   index: number;
   name: string;
   tone: string | null;
 }
 
-/** 이보다 작은 파일에는 칸이 너무 많은 시트가 들어갈 수 없다. */
+/** 이보다 작은 파일에는 칸이 너무 많은 시트가 들어갈 수 없음 */
 const SMALL = 400 * 1024;
 
 const MANY = '칸이 많은 시트라 서식 없이 값만 보입니다';
@@ -43,7 +43,7 @@ interface Opened {
 }
 
 async function open(entry: Entry, id: number, signal: AbortSignal): Promise<Opened> {
-  // 칸이 너무 많은 시트는 엔진이 한참 읽다가 그만둔다. 여는 동안 함께 알아 둔다.
+  // 칸이 너무 많은 시트는 엔진이 한참 읽다가 그만둠. 여는 동안 함께 알아 둠
   const listed = entry.size > SMALL ? host.listSheets(id, entry.path) : null;
   listed?.catch(() => {});
   const book = await openBook(entry, signal).catch((error: unknown) => {
@@ -59,18 +59,18 @@ async function open(entry: Entry, id: number, signal: AbortSignal): Promise<Open
   for (const { index, name } of all) {
     const sheet = sheets?.[index];
     if (!book) plain.set(index, PLAIN);
-    // 따로 읽은 두 목록의 차례가 같은지 이름으로 확인한다.
+    // 따로 읽은 두 목록의 차례가 같은지 이름으로 확인함
     else if (sheet?.large && sheet.name === name) plain.set(index, MANY);
   }
   return { book, tabs: tabs.length ? tabs : all, plain };
 }
 
-/** 엑셀 파일. 시트마다 엔진이 그린 모습이나, 그릴 수 없으면 값만 담은 표를 보여 준다. */
+/** 엑셀 파일. 시트마다 엔진이 그린 모습이나, 그릴 수 없으면 값만 담은 표를 보여 줌 */
 export default function Book({ entry, on, onReady, onTrouble }: ViewerProps) {
   const [place] = useState(() => placeIn<Place>(entry.path));
   const [opened, setOpened] = useState<Opened | null>(null);
   const [wanted, setWanted] = useState(0);
-  /** 지금 보이는 시트. 새로 고른 시트가 준비되면 바뀐다. */
+  /** 지금 보이는 시트. 새로 고른 시트가 준비되면 바뀜 */
   const [shown, setShown] = useState<number | null>(null);
 
   useEffect(() => {
@@ -138,7 +138,7 @@ interface ValuesProps extends ViewerProps {
   turn: (key: string) => boolean;
 }
 
-/** 값만 담은 시트. 시트 하나를 읽지 못해도 다른 시트는 볼 수 있어야 한다. */
+/** 값만 담은 시트. 시트 하나를 읽지 못해도 다른 시트는 볼 수 있어야 함 */
 function Values({ sheet, note, alone, turn, onTrouble, onReady, ...rest }: ValuesProps) {
   const [broken, setBroken] = useState(false);
   if (broken) return <div className="empty"><p>이 시트는 보여 줄 수 없습니다</p></div>;
@@ -162,7 +162,7 @@ function Tabs({ tabs, wanted, onGo }: { tabs: Tab[]; wanted: number; onGo: (shee
     strip.current!.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [wanted]);
   useEffect(() => {
-    // 휠을 위아래로 굴려도 옆으로 움직인다.
+    // 휠을 위아래로 굴려도 옆으로 움직임
     const element = strip.current!;
     const wheel = (event: WheelEvent) => {
       if (event.ctrlKey || event.deltaX || element.scrollWidth <= element.clientWidth) return;

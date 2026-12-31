@@ -1,4 +1,4 @@
-/** 보고 있는 폴더가 프로젝트인지 기억해 둔다. */
+/** 보고 있는 폴더가 프로젝트인지 기억해 둠 */
 
 import { useEffect } from 'react';
 import { create } from 'zustand';
@@ -8,7 +8,7 @@ import { onServer, pathKey, samePath } from '../lib/paths';
 import { core } from './core';
 import { useDirs } from './dirs';
 
-/** 이 가운데 하나는 있어야 프로젝트다. 맞는지는 핵심이 안을 읽어 보고 안다. */
+/** 이 가운데 하나는 있어야 프로젝트. 맞는지는 핵심이 안을 읽어 보고 정함 */
 const MARK = new RegExp(`^(${[
   'package\\.json', 'pubspec\\.yaml', 'settings\\.gradle(\\.kts)?', 'cargo\\.toml', 'pom\\.xml', 'pyproject\\.toml', 'setup\\.py',
   'requirements\\.txt', 'go\\.mod', 'composer\\.json', 'gemfile', 'cmakelists\\.txt', '\\.git', 'projectsettings',
@@ -19,14 +19,14 @@ const PART = /^(android|gradlew(\.bat)?)$/i;
 
 const signs = new WeakMap<Entry[], string>();
 
-/** 이 목록에서 프로젝트와 상관있는 것들. 달라지면 다시 물어야 한다. 프로젝트일 리가 없으면 빈 글자다. */
+/** 이 목록에서 프로젝트와 상관있는 것들. 달라지면 다시 물어야 함. 프로젝트일 리가 없으면 빈 글자 */
 function signOf(entries: Entry[] | undefined): string {
   if (!entries) return '';
   let sign = signs.get(entries);
   if (sign === undefined) {
     const marks = entries.filter((entry) => MARK.test(entry.name));
     const parts = marks.length ? entries.filter((entry) => PART.test(entry.name)) : [];
-    // `.git`은 커밋할 때마다 바뀌지만 프로젝트의 종류와는 상관없다.
+    // `.git`은 커밋할 때마다 바뀌지만 프로젝트의 종류와는 상관없음
     sign = [...marks, ...parts].map(({ name, modified }) => (name === '.git' ? name : `${name}:${modified}`)).join('|');
     signs.set(entries, sign);
   }
@@ -60,6 +60,6 @@ export const knownProject = (path: string): Project | null => {
 export const buildingIn = (path: string) =>
   core().jobs.find((job) => job.build && job.phase !== 'done' && job.phase !== 'cancelled' && samePath(job.build.project, path));
 
-/** 목록에서 가리킨 폴더가 프로젝트인지. 메뉴가 늦게 뜨지 않도록 답이 늦으면 아닌 것으로 친다. */
+/** 목록에서 가리킨 폴더가 프로젝트인지. 메뉴가 늦게 뜨지 않도록 답이 늦으면 아닌 것으로 침 */
 export const findProject = async (path: string): Promise<Project | null> =>
   onServer(path) ? null : Promise.race([host.projectAt(path).catch(() => null), new Promise<null>((resolve) => setTimeout(resolve, 150, null))]);

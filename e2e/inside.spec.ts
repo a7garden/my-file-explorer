@@ -1,4 +1,4 @@
-/** 압축 파일을 폴더처럼 열어 보고 꺼내기. 파일은 모두 진짜로 만들고 꺼낸다. */
+/** 압축 파일을 폴더처럼 열어 보고 꺼내기. 파일은 모두 진짜로 만들고 꺼냄 */
 
 import { readFileSync } from 'node:fs';
 import { copied, expect, look, search, shown, showAs, test, type App } from './app';
@@ -12,20 +12,20 @@ const spot = { position: { x: 60, y: 12 } };
 const here = (app: App) => app.page.locator('.crumbs [aria-current="page"]');
 const NO_CHANGE = '압축 파일 안은 바꿀 수 없습니다';
 
-/** 목록에서 이름들을 고른다. */
+/** 목록에서 이름들을 고름 */
 async function pickRows(app: App, ...names: string[]) {
   await app.row(names[0]!).click(spot);
   for (const name of names.slice(1)) await app.row(name).click({ ...spot, modifiers: ['ControlOrMeta'] });
 }
 
-/** 골라서 우클릭하고, 메뉴에서 고른다. */
+/** 골라서 우클릭하고, 메뉴에서 고름 */
 async function choose(app: App, names: string[], ...labels: string[]) {
   await pickRows(app, ...names);
   await app.row(names.at(-1)!).click({ ...spot, button: 'right' });
   await app.pick(...labels);
 }
 
-/** 압축 파일을 두 번 눌러 들어간다. */
+/** 압축 파일을 두 번 눌러 들어감 */
 async function enter(app: App, ...names: string[]) {
   for (const name of names) {
     await app.row(name).dblclick(spot);
@@ -50,18 +50,18 @@ test('두 번 누르면 폴더처럼 열리고, 고른 것만 꺼낸다', async 
   await app.pick('꺼내기', 'A');
   await expect(app.toast()).toContainText('2개 항목을 꺼냈습니다');
   expect([app.read('A/안/산.txt'), app.read('A/글.txt'), app.has('A/바다.png')]).toEqual(['산', '사진 이야기', false]);
-  // 압축 파일 안에 있는 것은 그대로다.
+  // 압축 파일 안에 있는 것은 그대로
   expect(await app.names()).toEqual(['안', '글.txt', '바다.png']);
   await app.toast().getByRole('button', { name: '폴더에서 보기' }).click();
   await expect.poll(() => app.selected()).toEqual(['안', '글.txt']);
 
-  // 이미 있는 이름이면 번호를 붙인다.
+  // 이미 있는 이름이면 번호를 붙임
   await page.keyboard.press('Alt+ArrowLeft');
   await expect(here(app)).toHaveText('사진');
   await choose(app, ['글.txt'], '꺼내기', 'A');
   await expect(app.toast()).toContainText('‘글.txt’ 항목을 꺼냈습니다');
   expect(app.read('A/글 (2).txt')).toBe('사진 이야기');
-  // 상위 폴더로 나오면 방금 나온 압축 파일이 골라져 있다.
+  // 상위 폴더로 나오면 방금 나온 압축 파일이 골라져 있음
   await page.keyboard.press('Alt+ArrowUp');
   await expect(here(app)).toHaveText('자료.zip');
   await page.keyboard.press('Alt+ArrowUp');
@@ -105,7 +105,7 @@ test('메뉴와 아래의 버튼에는 압축 파일 안에서 할 수 있는 �
   await menuOf('글.txt', ['열기', '미리보기', '복사', '꺼내기', '경로 복사']);
   await menuOf('속.zip', ['열기', '압축 풀기', '미리보기', '복사', '꺼내기', '경로 복사']);
   await menuOf('사진', ['열기', '새 탭에서 열기', ['다른 방법으로 열기', ['새 창에서 열기', '나란히 열기']], '복사', '꺼내기', '크기 계산', '경로 복사']);
-  // 빈 곳의 메뉴에는 새로 만들거나 붙여넣는 일이 없다.
+  // 빈 곳의 메뉴에는 새로 만들거나 붙여넣는 일이 없음
   await page.keyboard.press('Escape');
   await page.locator('.list').click({ button: 'right', position: { x: 300, y: 400 } });
   await expectMenu(page, ['압축 풀기', '실행 취소', '새로 고침', '보기', '정렬', '묶어 보기']);
@@ -134,7 +134,7 @@ test('바꾸려고 하면 바꾸지 않고 까닭을 알린다', async ({ app })
     ['F2', NO_CHANGE], ['Delete', NO_CHANGE], ['Shift+Delete', NO_CHANGE], ['Control+v', NO_CHANGE], ['Control+Shift+n', NO_CHANGE], ['Control+g', NO_CHANGE],
     ['Control+x', NO_CHANGE], ['Control+b', '압축을 푼 다음에 할 수 있습니다'],
   ] as const) {
-    // 앞의 알림이 남아 있으면 이번 것인지 알 수 없어, 그 사이에 다른 말이 나오게 한다.
+    // 앞의 알림이 남아 있으면 이번 것인지 알 수 없어, 그 사이에 다른 말이 나오게 함
     await page.keyboard.press('Control+Shift+c');
     await expect(app.toast(), key).toHaveText('경로를 복사했습니다');
     await page.keyboard.press(key);
@@ -161,7 +161,7 @@ test('끌어서 꺼내고, 압축 파일 안에는 놓지 못한다', async ({ a
   await expect.poll(() => app.read('Documents/글.txt')).toBe('안녕');
   expect(app.read('Documents/사진/글.txt')).toBe('사진 이야기');
 
-  // 안의 폴더로도, 휴지통으로도 옮기지 못한다.
+  // 안의 폴더로도, 휴지통으로도 옮기지 못함
   await page.keyboard.press('Escape');
   for (const to of [app.row('사진'), app.side('휴지통')]) {
     await app.drag(app.row('글.txt'), to, { before: () => expect(page.locator('.drag-label')).toHaveText('글.txt') });
@@ -182,7 +182,7 @@ test('복사해서 다른 폴더에 붙여넣는다', async ({ app }) => {
   await page.keyboard.press('Control+v');
   await expect.poll(() => app.names()).toEqual(['사진', '글.txt']);
   expect([app.read('B/글.txt'), app.read('B/사진/안/산.txt')]).toEqual(['안녕', '산']);
-  // 붙여넣은 것은 여느 파일처럼 고칠 수 있다.
+  // 붙여넣은 것은 여느 파일처럼 고칠 수 있음
   await pickRows(app, '글.txt');
   await page.keyboard.press('Delete');
   await expect.poll(() => app.names()).toEqual(['사진']);
@@ -247,7 +247,7 @@ test('이름만 압축 파일인 폴더는 여느 폴더와 같다', async ({ ap
   app.files({ 'A/자료.zip/글.txt': '글', 'A/자료.zip/속.zip': zip({ '글.txt': '속' }) });
   await app.start();
   const { page } = app;
-  // 목록에서 보지 않고 바로 열어도 안다.
+  // 목록에서 보지 않고 바로 열어도 알아봄
   await app.go(app.path('A/자료.zip'));
   await expect(app.row('글.txt')).toBeVisible();
   await page.keyboard.press('Control+Shift+n');
@@ -271,12 +271,12 @@ test('압축 파일 안의 압축 파일도 연다', async ({ app }) => {
   await choose(app, ['글.txt'], '꺼내기', 'A');
   await expect.poll(() => app.read('A/글.txt')).toBe('깊은 글');
   await page.keyboard.press('Alt+ArrowUp');
-  // 옆에 풀 자리가 없어 어디에 풀지 묻는다.
+  // 옆에 풀 자리가 없어 어디에 풀지 물음
   await choose(app, ['속.zip'], '압축 풀기');
   await expect(dialog(app)).toContainText('어디에 풀까요?');
   await dialog(app).getByRole('button', { name: '압축 풀기' }).click();
   await expect.poll(() => app.read('A/속/글.txt')).toBe('깊은 글');
-  // 경로를 적어 바로 갈 수도 있다. 여느 압축 파일처럼, 들어 있는 폴더에서 골라 준다.
+  // 경로를 적어 바로 갈 수도 있음. 여느 압축 파일처럼, 들어 있는 폴더에서 골라 줌
   await app.go(app.path('A/겉.zip/안/속.zip'));
   await expect.poll(() => app.selected()).toEqual(['속.zip']);
   await expect(here(app)).toHaveText('안');
@@ -293,7 +293,7 @@ test('잠긴 것은 처음 필요할 때 한 번만 묻고, 그만두면 다시 
   await page.keyboard.press('Enter');
   await expect(app.toast()).toContainText('‘비밀.zip’으로 압축했습니다');
 
-  // zip은 이름까지 잠그지 않으므로 묻지 않고 열린다.
+  // zip은 이름까지 잠그지 않으므로 묻지 않고 열림
   await enter(app, '비밀.zip', '비밀');
   await expect(app.row('글.txt')).toBeVisible();
   await expect(dialog(app)).toHaveCount(0);

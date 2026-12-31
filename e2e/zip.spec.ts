@@ -1,4 +1,4 @@
-/** 압축 풀기와 압축하기. 파일은 모두 진짜로 만들고 푼다. */
+/** 압축 풀기와 압축하기. 파일은 모두 진짜로 만들고 풀어 봄 */
 
 import { chmodSync, readFileSync, truncateSync } from 'node:fs';
 import { expect, look, test, type App } from './app';
@@ -10,7 +10,7 @@ import { at, calls, open, row } from './windows';
 const dialog = (app: App) => app.page.getByRole('dialog');
 const field = (app: App, name: string) => dialog(app).getByLabel(name, { exact: true });
 
-/** 목록에서 이름들을 골라 우클릭하고, 메뉴에서 고른다. */
+/** 목록에서 이름들을 골라 우클릭하고, 메뉴에서 고름 */
 async function choose(app: App, names: string[], ...labels: string[]) {
   const spot = { position: { x: 60, y: 12 } };
   await app.row(names[0]!).click(spot);
@@ -19,7 +19,7 @@ async function choose(app: App, names: string[], ...labels: string[]) {
   await app.pick(...labels);
 }
 
-/** 고른 것을 비밀번호로 잠가 zip으로 만든다. */
+/** 고른 것을 비밀번호로 잠가 zip으로 만듦 */
 async function lock(app: App, names: string[], zipName: string, password: string) {
   await choose(app, names, '압축하기');
   await field(app, '이름').fill(zipName);
@@ -46,7 +46,7 @@ test('묻지 않고 zip 옆에 풀고, 여러 개면 새 폴더에 담는다', a
   await expect.poll(() => app.selected()).toEqual(['여러 개']);
   expect([app.read('A/여러 개/하나.txt'), app.read('A/여러 개/둘/셋.txt'), app.has('A/여러 개/__MACOSX')]).toEqual(['1', '3', false]);
 
-  // 이미 있으면 번호를 붙이고, 있던 것과 zip은 그대로 둔다.
+  // 이미 있으면 번호를 붙이고, 있던 것과 zip은 그대로 둠
   await choose(app, ['한 장.zip', '여러 개.zip', '견적서.zip'], '압축 풀기');
   await expect(app.toast()).toContainText('3개의 압축을 풀었습니다');
   await expect.poll(() => app.selected()).toEqual(['견적 (2)', '여러 개 (2)', '바다.png']);
@@ -69,7 +69,7 @@ test('zip과 그 밖의 것은 메뉴가 다르다', async ({ app }) => {
     for (const name of names.slice(1)) await app.row(name).click({ ...spot, modifiers: ['ControlOrMeta'] });
     await app.row(names[0]!).click({ ...spot, button: 'right' });
   };
-  // Linux에는 정해 둔 압축 프로그램이 없어, 이 앱이 폴더처럼 연다.
+  // Linux에는 정해 둔 압축 프로그램이 없어 폴더처럼 열림
   await open('묶음.zip');
   const top = ['잘라내기', '복사', '이름 변경', '휴지통으로 이동'];
   await expectMenu(page, ['열기', '압축 풀기', '미리보기', ['다른 폴더로', ['이동', '복사', '압축 풀기', '모아 두기', '고른 것으로 새 폴더']], '경로 복사'], top);
@@ -90,7 +90,7 @@ test('다른 폴더를 골라 풀고, 거기로 데려다준다', async ({ app }
   await choose(app, ['견적서.zip'], '다른 폴더로', '압축 풀기', '문서');
   await expect(app.toast()).toContainText('‘견적서.zip’의 압축을 풀었습니다');
   expect(app.read('Documents/견적/견적서.txt')).toBe('3,000원');
-  // 보던 폴더에는 달라진 것이 없으므로 고른 것도 그대로다.
+  // 보던 폴더에는 달라진 것이 없으므로 고른 것도 그대로
   expect(await app.selected()).toEqual(['견적서.zip']);
   await app.toast().getByRole('button', { name: '폴더에서 보기' }).click();
   await expect.poll(() => app.selected()).toEqual(['견적']);
@@ -102,7 +102,7 @@ test('다른 폴더를 골라 풀고, 거기로 데려다준다', async ({ app }
   await dialog(app).getByLabel('폴더', { exact: true }).fill(app.path('B'));
   await dialog(app).getByRole('button', { name: '압축 풀기' }).click();
   await expect.poll(() => app.has('B/견적/견적서.txt')).toBe(true);
-  // 다음에는 방금 고른 폴더가 메뉴에 바로 나온다.
+  // 다음에는 방금 고른 폴더가 메뉴에 바로 나옴
   await choose(app, ['견적서.zip'], '다른 폴더로', '압축 풀기', 'B');
   await expect.poll(() => app.has('B/견적 (2)/견적서.txt')).toBe(true);
 });
@@ -137,7 +137,7 @@ test('비밀번호를 걸어 만들고, 풀 때는 맞을 때까지 그 자리�
   await page.keyboard.press('Enter');
   await expect(dialog(app).getByRole('alert')).toHaveText('비밀번호가 맞지 않습니다');
   expect(await app.names()).toEqual(['견적', '견적.zip']);
-  // 틀린 것이 골라져 있어 그대로 다시 적으면 된다.
+  // 틀린 것이 골라져 있어 그대로 다시 적으면 됨
   await page.keyboard.type('p@ss 1!');
   await expect(dialog(app).getByRole('alert')).toHaveCount(0);
   await page.keyboard.press('Enter');
@@ -145,11 +145,11 @@ test('비밀번호를 걸어 만들고, 풀 때는 맞을 때까지 그 자리�
   await expect.poll(() => app.selected()).toEqual(['견적 (2)']);
   expect([app.read('A/견적 (2)/견적서.txt'), app.has('A/견적 (2)/빈 폴더')]).toEqual(['3,000원', true]);
 
-  // 한 번 맞게 적은 비밀번호는 앱을 닫을 때까지 다시 묻지 않는다.
+  // 한 번 맞게 적은 비밀번호는 앱을 닫을 때까지 다시 묻지 않음
   await choose(app, ['견적.zip'], '압축 풀기');
   await expect.poll(() => app.selected()).toEqual(['견적 (3)']);
 
-  // 아무것도 적지 않았으면 밖을 눌러 닫을 수 있고, 아무것도 풀지 않는다.
+  // 아무것도 적지 않았으면 밖을 눌러 닫을 수 있고, 아무것도 풀지 않음
   await lock(app, ['견적 (3)'], '다른 것.zip', 'other');
   await choose(app, ['다른 것.zip'], '압축 풀기');
   await expect(dialog(app)).toBeVisible();
@@ -189,7 +189,7 @@ test('이름과 만들 곳이 적혀 있어 Enter만 눌러도 되고, 바로 �
   await expect(app.toast()).toContainText('‘보고서.zip’으로 압축했습니다');
   await expect.poll(() => app.selected()).toEqual(['보고서.zip']);
 
-  // 확장자는 두고 이름만 골라져 있다. 이미 있는 이름이면 만들지 않고 알린다.
+  // 확장자는 두고 이름만 골라져 있음. 이미 있는 이름이면 만들지 않고 알림
   await choose(app, ['여행 사진', '메모.txt'], '압축하기');
   await expect(field(app, '이름')).toHaveValue('A.zip');
   await page.keyboard.type('보고서');
@@ -224,7 +224,7 @@ test('만들 곳을 고르다 그만두면 적던 창으로 돌아온다', async
   await expect(dialog(app)).toContainText('어디에 만들까요?');
   await dialog(app).getByRole('button', { name: '취소' }).click();
   await expect(field(app, '비밀번호')).toHaveValue('abc');
-  // 고치지 않은 이름은 고른 폴더에 맞춰 바뀐다.
+  // 고치지 않은 이름은 고른 폴더에 맞춰 바뀜
   await dialog(app).getByRole('button', { name: '바꾸기' }).click();
   await dialog(app).getByLabel('폴더', { exact: true }).fill(app.path('B'));
   await dialog(app).getByRole('button', { name: '선택' }).click();
@@ -243,11 +243,11 @@ test('미리보기에서 안에 든 것을 보고, 거기서 바로 푼다', asy
   await look(app, '견적서.zip');
   await expect(page.locator('.zip-row')).toHaveCount(2);
   await page.locator('.facts').getByRole('button', { name: '압축 풀기' }).click();
-  // 풀 때까지 그대로 있었으면 목록으로 돌아가 푼 것을 보여 준다.
+  // 풀 때까지 그대로 있었으면 목록으로 돌아가 푼 것을 보여 줌
   await expect(page.locator('.preview')).toHaveCount(0);
   await expect.poll(() => app.selected()).toEqual(['견적']);
 
-  // 그사이에 다른 것을 보고 있으면 그대로 두고 알리기만 한다.
+  // 그사이에 다른 것을 보고 있으면 그대로 두고 알리기만 함
   await look(app, '다른 것.zip');
   await page.evaluate(() => {
     document.querySelector<HTMLElement>('.facts .button')!.click();
@@ -298,7 +298,7 @@ test('보기 전용으로 연결한 곳의 zip은 풀 폴더를 묻는다', asyn
   await dialog(app).getByRole('button', { name: '압축 풀기' }).click();
   await expect(app.toast()).toContainText('압축을 풀었습니다');
   expect(app.read('Documents/견적/견적서.txt')).toBe('3,000원');
-  // 거기 있는 것을 압축하면 zip은 내 컴퓨터에 만든다.
+  // 거기 있는 것을 압축하면 zip은 내 컴퓨터에 만듦
   await choose(app, ['메모.txt'], '압축하기');
   await expect(dialog(app).locator('.place [data-tip]')).toHaveAttribute('data-tip', app.path('Downloads'));
   await page.keyboard.press('Enter');
@@ -383,7 +383,7 @@ test('Windows에서 zip을 원래 탐색기가 여는 컴퓨터면, 두 번 눌�
   await expect(page.locator('.crumbs [aria-current="page"]')).toHaveText('자료 모음.zip');
   await expect(row(page, '읽어보기.txt')).toBeVisible();
   expect(await calls(page, 'open')).toEqual([]);
-  // 미리보기에서 누르는 ‘열기’도 같다. 원래 탐색기로는 옆의 화살표에서 연다.
+  // 미리보기의 ‘열기’도 같음. 원래 탐색기로 여는 것은 옆의 화살표
   await page.keyboard.press('Alt+ArrowUp');
   await target.click();
   await page.keyboard.press('Space');

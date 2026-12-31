@@ -22,11 +22,11 @@ interface Props {
   onGo: (page: number) => void;
 }
 
-/** 왼쪽에 펴는 축소판. 목차가 있는 문서는 목차도 볼 수 있다. */
+/** 왼쪽에 펴는 축소판. 목차가 있는 문서는 목차도 볼 수 있음 */
 export function Thumbs({ outline, ...rest }: Props) {
   const { open, now, unit, onGo } = rest;
   const [tab, setTab] = useState<'pages' | 'outline'>('pages');
-  // 접히는 동안에는 있던 것이 그대로 보여야 하고, 한 번도 펴지 않았으면 그리지 않는다.
+  // 접히는 동안에는 있던 것이 그대로 보여야 하고, 한 번도 펴지 않았으면 그리지 않음
   const [used, setUsed] = useState(open);
   if (open && !used) setUsed(true);
   return (
@@ -54,7 +54,7 @@ function Pictures({ doc, count, edition, now, usual, open, unit, onGo }: Omit<Pr
   const room = useSize(box).height;
   const long = { starts, lead: EDGE, room, most: Math.max(total - room, 0) };
   const [[from, to], look] = useInView(long);
-  // 문서를 넘기면 축소판도 따라간다.
+  // 문서를 넘기면 축소판도 따라감
   useEffect(() => {
     if (open && room) box.current!.scrollTop = scrollToSee(long, now, box.current!.scrollTop);
   }, [now, open, room > 0]);

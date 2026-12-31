@@ -1,11 +1,11 @@
-/** 보기 방식마다 항목이 놓이는 자리. 화면과 상관없는 계산만 한다. */
+/** 보기 방식마다 항목이 놓이는 자리. 화면과 상관없는 계산만 함 */
 
 import type { ViewMode } from '../bindings/core';
 import type { Group } from './sort';
 
-/** 함께 그리는 한 묶음. 세로로 쌓이는 보기에서는 한 줄, ‘목록’ 보기에서는 한 칸(세로줄)이다. */
+/** 함께 그리는 한 묶음. 세로로 쌓이는 보기에서는 한 줄, ‘목록’ 보기에서는 세로줄 하나 */
 export interface Strip {
-  /** 묶어 볼 때의 제목. ‘목록’ 보기에서는 칸 맨 위에, 나머지는 따로 한 줄로 놓인다. */
+  /** 묶어 볼 때의 제목. ‘목록’ 보기에서는 칸 맨 위에, 나머지는 따로 한 줄로 놓임 */
   label: string | null;
   /** 제목이 있으면, 이 묶음에 든 수와 접혀 있는지 */
   size?: number;
@@ -14,10 +14,10 @@ export interface Strip {
   count: number;
 }
 
-/** 칸의 크기와 보기만으로 정해지는 것. 너비가 조금 바뀌어도 대개 그대로라서, 그러면 줄을 다시 놓지 않는다. */
+/** 칸의 크기와 보기만으로 정해지는 것. 너비가 조금 바뀌어도 대개 그대로라 줄을 다시 놓지 않음 */
 export interface Frame {
   mode: ViewMode;
-  /** ‘목록’ 보기는 아래로 채운 다음 옆으로 넘어간다. */
+  /** ‘목록’ 보기는 아래로 채운 다음 옆으로 넘어감 */
   sideways: boolean;
   cols: number;
   /** 한 묶음에 들어가는 만큼 */
@@ -33,7 +33,7 @@ export interface Frame {
 
 export interface Layout extends Frame {
   strips: Strip[];
-  /** 묶음마다 시작하는 자리. 마지막은 전체 길이다. */
+  /** 묶음마다 시작하는 자리. 마지막은 전체 길이 */
   starts: number[];
 }
 
@@ -51,7 +51,7 @@ interface Room {
   compact: boolean;
 }
 
-/** 목록 양쪽 여백. 좁은 단에서는 반만 둔다. styles/list.css와 같다. */
+/** 목록 양쪽 여백. 좁은 단에서는 반만 둠. styles/list.css와 같음 */
 export const EDGE = 16;
 
 const isGrouped = (groups: Group[]) => groups.some((group) => group.label);
@@ -87,7 +87,7 @@ export function frameOf(mode: ViewMode, groups: Group[], room: Room): Frame {
   })();
 
   const sideways = mode === 'list';
-  // 가로로 넘어가는 보기에서는 창 높이에 들어가는 만큼이 한 칸이다.
+  // 가로로 넘어가는 보기에서는 창 높이에 들어가는 만큼이 한 칸
   const per = sideways ? Math.max(1, Math.floor((room.height - (isGrouped(groups) ? head : 0)) / row)) : cols;
   return { mode, sideways, cols, per, row: height, width: Math.min(size(60, 200), Math.max(1, inner)), head, edge };
 }
@@ -131,7 +131,7 @@ export function stripOf(layout: Layout, index: number): number {
     if (layout.strips[middle]!.from <= index) low = middle;
     else high = middle - 1;
   }
-  // 제목만 있는 묶음과 시작 번호가 같으면 뒤의 것이 진짜다.
+  // 제목만 있는 묶음과 시작 번호가 같으면 뒤의 것이 진짜
   return low;
 }
 
@@ -147,7 +147,7 @@ export function boxOf(layout: Layout, index: number, startOf: (strip: number) =>
   return { x: layout.edge + (inside % layout.cols) * cell, y: startOf(at), width: cell, height: layout.row };
 }
 
-/** 화살표로 옮겨 갈 항목. 더 갈 곳이 없으면 그대로다. */
+/** 화살표로 옮겨 갈 항목. 더 갈 곳이 없으면 그대로 */
 export function stepFrom(layout: Layout, index: number, dx: number, dy: number, total: number): number {
   const [along, across] = layout.sideways ? [dy, dx] : [dx, dy];
   if (along) return Math.min(Math.max(index + along, 0), total - 1);

@@ -1,7 +1,5 @@
-//! PDF에서 고른 쪽만 새 PDF로 만든다.
-//!
-//! 일부만 보내려고 빼내는 것이라, 고르지 않은 쪽의 것이 파일 속에 숨어 남으면 안 된다. 그래서 옮길 것을 정해 두고 나머지는 옮기지
-//! 않는다. 여러 쪽이 함께 쓰는 그림의 목록이나 양식의 칸처럼 섞여 있는 것은 고른 쪽의 것만 추린다.
+//! PDF에서 고른 쪽만 새 PDF로 만듦
+//! 고르지 않은 쪽의 것이 숨어 남으면 안 되므로 정해 둔 것만 옮기고, 함께 쓰는 것은 추림
 
 use super::pdf::{array, chain, dict, lines, name_to_place, open, references, settle, Merged, DEEPEST};
 use crate::{
@@ -17,7 +15,7 @@ use std::{
 /// 할 수 없는 까닭의 끝에 붙이는 말
 const CANNOT: &str = "쪽을 빼낼 수 없습니다";
 
-/// 쪽에 적힌 것 가운데 옮길 것. 만든 프로그램이 남긴 작업 내용이나 이어지는 글의 자리는 다른 쪽의 것을 담고 있기도 하다
+/// 쪽에 적힌 것 가운데 옮길 것. 작업 내용이나 이어지는 글은 다른 쪽의 것을 담기도 함
 const PAGE: [&[u8]; 13] = [
     b"Type",
     b"MediaBox",
@@ -37,18 +35,18 @@ const PAGE: [&[u8]; 13] = [
 /// 글에 적혀 있지 않아도 쓰이는 색
 const DEFAULT_COLORS: [&[u8]; 3] = [b"DefaultGray", b"DefaultRGB", b"DefaultCMYK"];
 
-/// 쪽을 그리는 글이 풀면 이보다 커지는 파일은 다루지 않는다
+/// 쪽을 그리는 글이 풀면 이보다 커지는 파일은 다루지 않음
 const LONGEST: usize = 512 << 20;
 
-/// `file`에서 `picked`에 적은 쪽만 `to`에 적는다. 쪽은 1부터 세고, 늘 원래 차례대로 놓는다.
-/// 할 수 없으면 적지 않고, 까닭을 돌려준다.
+/// `file`에서 `picked`에 적은 쪽만 원래 차례대로 `to`에 적음. 쪽은 1부터 셈
+/// 할 수 없으면 적지 않고 까닭을 돌려줌
 pub fn extract(file: &Path, picked: &[u32], to: &Path, progress: Progress) -> Result<Vec<(PathBuf, AppError)>> {
     if !progress(0, 0) {
         return Err(AppError::cancelled());
     }
     let document = match open(file, CANNOT).and_then(|document| only(document, picked)) {
         Ok(document) => document,
-        // 디스크가 빠졌으면 돌아온 다음에 처음부터 다시 한다.
+        // 디스크가 빠졌으면 돌아온 다음에 처음부터 다시 함
         Err(error) if error.code == ErrorCode::Disconnected => return Err(error.at(file)),
         Err(error) => return Ok(vec![(file.to_path_buf(), error.at(file))]),
     };
@@ -75,7 +73,7 @@ fn only(mut document: Document, picked: &[u32]) -> Result<Document> {
     let is_kept: HashSet<ObjectId> = kept.iter().copied().collect();
     let gone: Vec<ObjectId> = all.into_iter().filter(|page| !is_kept.contains(page)).collect();
 
-    // 링크와 목차가 어디로 가는지는 쪽을 지우기 전에 본다.
+    // 링크와 목차가 어디로 가는지는 쪽을 지우기 전에 봄
     let outlines = document.new_object_id();
     let old = dict(&document, &catalog, b"Outlines").cloned().unwrap_or_default();
     let tops = keep_lines(&mut document, &old, &is_kept, &mut HashSet::new(), 0);
@@ -87,7 +85,7 @@ fn only(mut document: Document, picked: &[u32]) -> Result<Document> {
     for page in &gone {
         document.objects.remove(page);
     }
-    // 문서 전체를 가리키는 것을 따라 옛 내용이 딸려 오지 않게 한다.
+    // 문서 전체를 가리키는 것을 따라 옛 내용이 딸려 오지 않게 함
     if let Ok(root) = document.trailer.get(b"Root").and_then(Object::as_reference) {
         document.objects.remove(&root);
     }
@@ -124,14 +122,14 @@ fn is(of: &Dictionary, key: &[u8], value: &[u8]) -> bool {
     of.get(key).and_then(Object::as_name).is_ok_and(|name| name == value)
 }
 
-/// 링크나 목차의 줄이 가는 쪽. 다른 파일이나 웹으로 가면 없다
+/// 링크나 목차의 줄이 가는 쪽. 다른 파일이나 웹으로 가면 없음
 fn goes_to(document: &Document, from: &Dictionary) -> Option<ObjectId> {
     let jump = dict(document, from, b"A").filter(|action| is(action, b"S", b"GoTo"));
     let place = array(document, from, b"Dest").or_else(|| array(document, jump?, b"D"))?;
     place.first()?.as_reference().ok()
 }
 
-/// `top` 아래에서, 남길 쪽으로 가는 줄과 그 윗줄만 남긴다. 남긴 것을 차례대로 돌려준다.
+/// `top` 아래에서, 남길 쪽으로 가는 줄과 그 윗줄만 남김. 남긴 것을 차례대로 돌려줌
 fn keep_lines(
     document: &mut Document,
     top: &Dictionary,
@@ -168,7 +166,7 @@ fn keep_lines(
     left
 }
 
-/// 쪽에서 옮길 것만 남기고, 빼지 않은 쪽으로 가는 링크를 지운다.
+/// 쪽에서 옮길 것만 남기고, 빼지 않은 쪽으로 가는 링크를 지움
 fn clean_page(document: &mut Document, page: ObjectId, kept: &HashSet<ObjectId>) {
     let Ok(old) = document.get_dictionary(page).cloned() else { return };
     let notes = array(document, &old, b"Annots").cloned().unwrap_or_default();
@@ -177,7 +175,7 @@ fn clean_page(document: &mut Document, page: ObjectId, kept: &HashSet<ObjectId>)
         let Ok((id, Object::Dictionary(own))) = document.dereference(&note) else { continue };
         let mut own = own.clone();
         let is_lost = goes_to(document, &own).is_some_and(|page| !kept.contains(&page))
-            // 이어지는 글을 따라가는 것은 어느 쪽으로 갈지 알 수 없다.
+            // 이어지는 글을 따라가는 것은 어느 쪽으로 갈지 알 수 없음
             || dict(document, &own, b"A").is_some_and(|action| is(action, b"S", b"Thread"));
         if is_lost && is(&own, b"Subtype", b"Link") {
             continue;
@@ -186,7 +184,7 @@ fn clean_page(document: &mut Document, page: ObjectId, kept: &HashSet<ObjectId>)
             own.remove(b"A");
             own.remove(b"Dest");
         }
-        // 구조를 따라가면 문서 전체의 글이 딸려 온다.
+        // 구조를 따라가면 문서 전체의 글이 딸려 옴
         if let Some(mut action) = dict(document, &own, b"A").filter(|action| action.has(b"SD")).cloned() {
             action.remove(b"SD");
             own.set("A", action);
@@ -216,26 +214,26 @@ fn notes_on(document: &Document, pages: &[ObjectId]) -> Vec<ObjectId> {
     notes.filter_map(|note| note.as_reference().ok()).collect()
 }
 
-/// 남길 쪽에 있는 칸과 그 칸을 묶는 것만 남긴 양식. 나머지 칸은 적어 넣은 값과 함께 지운다.
+/// 남길 쪽의 칸과 그것을 묶는 것만 남긴 양식. 나머지 칸은 적은 값과 함께 지움
 fn keep_form(
     document: &mut Document,
     catalog: &Dictionary,
     kept: &[ObjectId],
     gone: &[ObjectId],
 ) -> Option<Dictionary> {
-    // 칸에서 위로 올라가며 묶는 것을 모은다.
+    // 칸에서 위로 올라가며 묶는 것을 모음
     let mut left: HashSet<ObjectId> = HashSet::new();
     for note in notes_on(document, kept) {
         let mut next = Some(note);
         while let Some(id) = next.filter(|id| left.insert(*id)) {
             let field = document.get_dictionary(id).ok();
-            // 메모에 딸린 창도 위를 가리키지만, 그것은 같은 쪽에 있는 메모다.
+            // 메모에 딸린 창도 위를 가리키지만, 그것은 같은 쪽에 있는 메모
             next = field.and_then(|field| field.get(b"Parent").and_then(Object::as_reference).ok());
         }
     }
     let form = dict(document, catalog, b"AcroForm").cloned();
     let fields = form.as_ref().and_then(|form| array(document, form, b"Fields")).cloned().unwrap_or_default();
-    // 남기지 않을 것을 찾는다. 단추가 가리키고 있어도 값이 딸려 오지 않도록 아예 지운다.
+    // 남기지 않을 것을 찾음. 단추가 가리키고 있어도 값이 딸려 오지 않도록 아예 지움
     let mut next: Vec<ObjectId> = fields.iter().filter_map(|field| field.as_reference().ok()).collect();
     next.extend(notes_on(document, gone));
     let mut seen = HashSet::new();
@@ -255,12 +253,11 @@ fn keep_form(
         if let Some(kids) = array(document, &field, b"Kids") {
             field.set("Kids", kids.iter().filter(|kid| is_left(kid)).cloned().collect::<Vec<_>>());
         }
-        // 서명은 문서 전체를 확인하는 것이라, 쪽을 빼면 맞지 않게 된다. 도장의 모양은 쪽에 남는다.
-        // 적어 넣은 값은 글이나 이름이고, 사전으로 적은 것은 서명뿐이다.
+        // 서명은 문서 전체를 확인하므로 쪽을 빼면 맞지 않음. 값을 사전으로 적은 것은 서명뿐
         if dict(document, &field, b"V").is_some() {
             field.remove(b"V");
         }
-        // 모두 지우는 단추는 남은 칸만 지우게 한다.
+        // 모두 지우는 단추는 남은 칸만 지우게 함
         if let Some(mut action) = dict(document, &field, b"A").cloned() {
             if let Some(list) = array(document, &action, b"Fields") {
                 let list = list.iter().filter(|one| is_left(one) || one.as_str().is_ok()).cloned().collect::<Vec<_>>();
@@ -285,7 +282,7 @@ fn keep_form(
     Some(new)
 }
 
-/// 남길 쪽에서 쓰는 층만 남긴다. 층의 이름에도 글이 적혀 있다.
+/// 남길 쪽에서 쓰는 층만 남김. 층의 이름에도 글이 적혀 있음
 fn keep_layers(document: &mut Document, catalog: &Dictionary, used: &HashSet<ObjectId>) -> Option<Dictionary> {
     let all = dict(document, catalog, b"OCProperties")?.clone();
     let groups = only_used(document, array(document, &all, b"OCGs")?, used, 0);
@@ -302,7 +299,7 @@ fn keep_layers(document: &mut Document, catalog: &Dictionary, used: &HashSet<Obj
     (!groups.is_empty()).then(|| dictionary! { "OCGs" => groups, "D" => new })
 }
 
-/// 목록에서 `used`에 있는 것만 남긴다. 안에 묶인 것도 추리고, 이름만 남은 묶음은 뺀다.
+/// 목록에서 `used`에 있는 것만 남김. 안에 묶인 것도 추리고, 이름만 남은 묶음은 뺌
 fn only_used(document: &Document, list: &[Object], used: &HashSet<ObjectId>, depth: usize) -> Vec<Object> {
     let mut left = Vec::new();
     for one in list {
@@ -321,7 +318,7 @@ fn only_used(document: &Document, list: &[Object], used: &HashSet<ObjectId>, dep
     left
 }
 
-/// 쪽에서부터 따라가며, 그림과 글꼴의 목록을 실제로 쓰는 것만 남긴다. 닿은 것 모두를 돌려준다.
+/// 쪽에서부터 따라가며, 그림과 글꼴의 목록을 실제로 쓰는 것만 남김. 닿은 것 모두를 돌려줌
 fn thin_all(document: &mut Document, pages: &[ObjectId]) -> Result<HashSet<ObjectId>> {
     let mut seen = HashSet::new();
     let mut next = pages.to_vec();
@@ -333,9 +330,9 @@ fn thin_all(document: &mut Document, pages: &[ObjectId]) -> Result<HashSet<Objec
         let list = thin(document, object)?;
         let Some(object) = document.objects.get_mut(&id) else { continue };
         if let Object::Dictionary(own) | Object::Stream(Stream { dict: own, .. }) = object {
-            // 그림을 만든 프로그램이 작업하던 문서를 통째로 남겨 두기도 한다.
+            // 그림을 만든 프로그램이 작업하던 문서를 통째로 남겨 두기도 함
             own.remove(b"PieceInfo");
-            // 목록을 추린 다음에 따라가야 쓰지 않는 것에 닿지 않는다.
+            // 목록을 추린 다음에 따라가야 쓰지 않는 것에 닿지 않음
             if let Some(list) = list {
                 own.set("Resources", list);
             }
@@ -345,12 +342,9 @@ fn thin_all(document: &mut Document, pages: &[ObjectId]) -> Result<HashSet<Objec
     Ok(seen)
 }
 
-/// `owner`가 쓰는 것만 남긴 그림과 글꼴의 목록. 목록을 갖고 있지 않으면 없다.
+/// `owner`가 쓰는 것만 남긴 그림과 글꼴의 목록. 목록을 갖고 있지 않으면 없음
 fn thin(document: &Document, owner: &Object) -> Result<Option<Dictionary>> {
-    let own = match owner {
-        Object::Dictionary(own) | Object::Stream(Stream { dict: own, .. }) => own,
-        _ => return Ok(None),
-    };
+    let (Object::Dictionary(own) | Object::Stream(Stream { dict: own, .. })) = owner else { return Ok(None) };
     let Some(list) = dict(document, own, b"Resources") else { return Ok(None) };
     let mut used: HashSet<Vec<u8>> = DEFAULT_COLORS.iter().map(|name| name.to_vec()).collect();
     let mut seen = HashSet::new();
@@ -361,7 +355,7 @@ fn thin(document: &Document, owner: &Object) -> Result<Option<Dictionary>> {
             names(&read(stream)?, &mut found);
         }
         for name in found.into_iter().filter(|name| !used.contains(name)).collect::<Vec<_>>() {
-            // 제 목록이 없는 것은 부르는 쪽의 목록을 함께 쓴다.
+            // 제 목록이 없는 것은 부르는 쪽의 목록을 함께 씀
             for (_, kind) in list.iter() {
                 let Ok((_, Object::Dictionary(kind))) = document.dereference(kind) else { continue };
                 let Ok((Some(id), one)) = kind.get(&name).and_then(|one| document.dereference(one)) else { continue };
@@ -389,10 +383,10 @@ fn thin(document: &Document, owner: &Object) -> Result<Option<Dictionary>> {
     Ok(Some(left.collect()))
 }
 
-/// 이것을 그리는 글이 적힌 곳. 쪽과, 여러 번 쓰는 그림과, 그림으로 만든 글꼴이 저마다 다른 데에 적는다.
+/// 이것을 그리는 글이 적힌 곳. 쪽, 여러 번 쓰는 그림, 그림 글꼴이 저마다 다름
 fn drawings<'a>(document: &'a Document, owner: &'a Object) -> Vec<&'a Stream> {
     let own = match owner {
-        // 점으로 된 그림에는 글이 없다.
+        // 점으로 된 그림에는 글이 없음
         Object::Stream(stream) if is(&stream.dict, b"Subtype", b"Image") => return Vec::new(),
         Object::Stream(stream) => return vec![stream],
         Object::Dictionary(own) => own,
@@ -408,21 +402,21 @@ fn drawings<'a>(document: &'a Document, owner: &'a Object) -> Vec<&'a Stream> {
     found.into_iter().filter_map(|one| document.dereference(one).ok()?.1.as_stream().ok()).collect()
 }
 
-/// 풀어 읽은 글. 읽지 못한 채로 추리면 쓰는 그림까지 빠진다.
+/// 풀어 읽은 글. 읽지 못한 채로 추리면 쓰는 그림까지 빠짐
 fn read(stream: &Stream) -> Result<Vec<u8>> {
     let is_known = !stream.dict.has(b"Filter") || stream.filters().is_ok();
     let read = is_known.then(|| stream.decompressed_content_with_limit(LONGEST).ok()).flatten();
     read.ok_or_else(|| AppError::unsupported(format!("흔히 쓰지 않는 방법으로 만든 문서라 {CANNOT}")))
 }
 
-/// 글에 나오는 이름을 모두 모은다. 그림의 점이나 괄호 안의 글에 섞인 것까지 모이지만, 많이 모으는 것은 괜찮다.
+/// 글에 나오는 이름 모으기. 딴것이 섞여 많이 모이는 것은 괜찮음
 fn names(text: &[u8], found: &mut HashSet<Vec<u8>>) {
     let is_end = |byte: &u8| matches!(byte, 0 | 9 | 10 | 12 | 13 | b' ' | b'%') || b"()<>[]{}".contains(byte);
     for part in text.split(|byte| *byte == b'/').skip(1) {
         let mut rest = &part[..part.iter().position(is_end).unwrap_or(part.len())];
         let mut name = Vec::with_capacity(rest.len());
         while let Some((&byte, after)) = rest.split_first() {
-            // `#20`은 빈칸이다.
+            // `#20`은 빈칸
             let code = after.get(..2).filter(|_| byte == b'#').and_then(|code| std::str::from_utf8(code).ok());
             let code = code.and_then(|code| u8::from_str_radix(code, 16).ok());
             name.push(code.unwrap_or(byte));
@@ -446,7 +440,7 @@ mod tests {
         Document::load(&to).unwrap()
     }
 
-    /// 파일에 든 글 모두. 눌러 둔 것도 풀어서 본다.
+    /// 파일에 든 글 모두. 눌러 둔 것도 풀어서 봄
     fn everything(document: &mut Document) -> String {
         document.decompress();
         let mut bytes = Vec::new();
@@ -465,7 +459,7 @@ mod tests {
         let mut made = take(tmp.path(), &mut whole, &[3, 1, 3]);
         assert_eq!(made.page_iter().count(), 2);
         assert_eq!([1, 2].map(|page| text(&made, page)), ["one", "three"]);
-        // 위에서 물려받던 크기와 방향이 그대로다.
+        // 위에서 물려받던 크기와 방향이 그대로
         for page in made.page_iter() {
             let page = made.get_dictionary(page).unwrap();
             assert_eq!(page.get(b"MediaBox").unwrap().as_array().unwrap()[2].as_i64().unwrap(), 300);
@@ -475,7 +469,7 @@ mod tests {
         assert!(all.contains("(one)") && !all.contains("two") && !all.contains("four"));
     }
 
-    /// 고르지 않은 쪽에 이어질 수 있는 것을 모두 갖춘 문서. 1쪽과 3쪽의 것에는 `keep`, 나머지에는 `lose`가 들어 있다.
+    /// 고르지 않은 쪽에 이어질 수 있는 것을 갖춘 문서. 1, 3쪽의 것에는 `keep`, 나머지에는 `lose`
     fn tangled() -> Book {
         let mut book = book(&["keep first", "lose second", "keep third"]);
         let pages = book.pages.clone();
@@ -491,7 +485,7 @@ mod tests {
         let other = put(picture("lose picture"));
         let layer = put(dictionary! { "Type" => "OCG", "Name" => words("keep layer") }.into());
         let hidden = put(dictionary! { "Type" => "OCG", "Name" => words("lose layer") }.into());
-        // 그림을 그리는 그림. 하나는 제 목록이 없어 쪽의 목록을 빌려 쓰고, 하나는 문서 전체의 목록을 가리킨다.
+        // 그림을 그리는 그림. 하나는 쪽의 목록을 빌려 쓰고, 하나는 문서 전체의 목록을 가리킴
         let list = put(Object::Null);
         let borrows = put(form(dictionary! { "Subtype" => "Form" }, "/In#6Eer Do"));
         let work = dictionary! { "App" => dictionary! { "Private" => words("lose work") } };
@@ -518,7 +512,7 @@ mod tests {
         ];
         let contents = contents.map(|text| put(form(Dictionary::new(), text)));
 
-        // 두 칸이 한 묶음에 들어 있고, 단추는 둘 다 가리킨다.
+        // 두 칸이 한 묶음에 들어 있고, 단추는 둘 다 가리킴
         let (group, sign, root) = (put(Object::Null), put(Object::Null), put(Object::Null));
         let field = |name: &str, page: usize| {
             dictionary! { "Subtype" => "Widget", "FT" => "Tx", "T" => words(name), "Parent" => group,
@@ -531,7 +525,7 @@ mod tests {
         let button =
             put(dictionary! { "Subtype" => "Widget", "FT" => "Btn", "T" => words("keep button"), "A" => reset }.into());
 
-        // 문서의 구조에는 쪽마다의 글이 다시 적혀 있다.
+        // 문서의 구조에는 쪽마다의 글이 다시 적혀 있음
         let second =
             put(dictionary! { "Type" => "StructElem", "ActualText" => words("lose actual text"), "Pg" => pages[1] }
                 .into());
@@ -641,13 +635,13 @@ mod tests {
         let all = everything(&mut made);
         let left: Vec<&str> = all.match_indices("lose").map(|(at, _)| &all[at..(at + 24).min(all.len())]).collect();
         assert!(left.is_empty(), "{left:?}");
-        // 맞지 않게 된 서명과, 없어진 칸을 가리키던 자리도 남지 않는다.
+        // 맞지 않게 된 서명과, 없어진 칸을 가리키던 자리도 남지 않음
         assert!(!all.contains("/Type/Sig") && !all.contains("null null"));
         let is_group =
             |own: &&Dictionary| own.get(b"T").and_then(Object::as_str).is_ok_and(|name| name == b"keep group");
         let group = made.objects.values().filter_map(|object| object.as_dict().ok()).find(is_group).unwrap();
         assert_eq!(array(&made, group, b"Kids").unwrap().len(), 1);
-        // 고른 쪽의 것은 하나도 빠지지 않는다.
+        // 고른 쪽의 것은 하나도 빠지지 않음
         for kept in [
             "keep first",
             "keep third",
@@ -685,11 +679,11 @@ mod tests {
         assert_eq!(notes.len(), 5, "빼지 않은 쪽으로 가는 링크 둘이 없다");
         let tops = lines_of(&made, dict(&made, made.catalog().unwrap(), b"Outlines").unwrap());
         assert_eq!(tops.iter().map(|line| title(line)).collect::<Vec<_>>(), ["keep one", "keep chapter"]);
-        // 제 쪽은 빠졌어도 아래에 남은 줄이 있으면 제목만 남는다.
+        // 제 쪽은 빠졌어도 아래에 남은 줄이 있으면 제목만 남음
         assert_eq!([goes_to(&made, tops[0]), goes_to(&made, tops[1])], [Some(pages[0]), None]);
         let inside = lines_of(&made, tops[1]);
         assert_eq!((inside.len(), goes_to(&made, inside[0])), (1, Some(pages[1])));
-        // 층은 고른 쪽에서 쓰는 것만, 꺼져 있던 대로 남는다.
+        // 층은 고른 쪽에서 쓰는 것만, 꺼져 있던 대로 남음
         let layers = dict(&made, made.catalog().unwrap(), b"OCProperties").unwrap();
         assert_eq!(array(&made, layers, b"OCGs").unwrap().len(), 1);
         assert_eq!(array(&made, dict(&made, layers, b"D").unwrap(), b"OFF").unwrap().len(), 1);
@@ -726,7 +720,7 @@ mod tests {
         let (code, message) = why(&closed.save(tmp.path(), "암호.pdf"), &[1]);
         assert_eq!((code, message.as_str()), (ErrorCode::Unsupported, "암호가 걸려 있어 쪽을 빼낼 수 없습니다"));
         assert_eq!(why(&tmp.path().join("없음.pdf"), &[1]).0, ErrorCode::NotFound);
-        // 풀 줄 모르는 방법으로 누른 글이 있으면, 쓰는 그림까지 빠질 수 있어 하지 않는다.
+        // 풀 줄 모르는 방법으로 누른 글이 있으면, 쓰는 그림까지 빠질 수 있어 하지 않음
         let mut odd = book(&["one"]);
         let page = odd.pages[0];
         let text = odd.document.get_dictionary(page).unwrap().get(b"Contents").unwrap().as_reference().unwrap();

@@ -1,4 +1,4 @@
-//! 화면이 부를 수 있는 명령 전부. 화면은 여기에 없는 일을 할 수 없다.
+//! 화면이 부를 수 있는 명령 전부. 화면은 여기에 없는 일을 할 수 없음
 
 use crate::{
     app::{emit, no_window},
@@ -44,7 +44,7 @@ use tauri::{ipc::Invoke, AppHandle, Manager, Runtime, State, WebviewWindow};
 
 pub type Shared<'a> = State<'a, Arc<App>>;
 
-/// 읽거나 여는 것. 연결한 곳이면 먼저 접속한다. 서버에 있는 것이면 그 자리에서는 할 수 없다고 한다.
+/// 읽거나 여는 것. 연결한 곳이면 먼저 접속함. 서버에 있는 것이면 그 자리에서는 할 수 없음
 pub fn reach(app: &App, path: &str) -> Result<PathBuf> {
     let path = to_path(path)?;
     if paths::is_remote(&path) {
@@ -54,7 +54,7 @@ pub fn reach(app: &App, path: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
-/// 서버에 있어도 되는 것. 받은 쪽이 `paths::is_remote`를 보고 서버에 묻는다.
+/// 서버에 있어도 되는 것. 받은 쪽이 `paths::is_remote`를 보고 서버에 물음
 pub fn reach_anywhere(app: &App, path: &str) -> Result<PathBuf> {
     let path = to_path(path)?;
     app.connections.reach(&path)?;
@@ -65,7 +65,7 @@ pub fn reach_all(app: &App, list: &[String]) -> Result<Vec<PathBuf>> {
     list.iter().map(|path| reach(app, path)).collect()
 }
 
-/// 바꾸거나 지우는 것. 보기 전용으로 연결한 곳이나 압축 파일 안이면 거절한다.
+/// 바꾸거나 지우는 것. 보기 전용으로 연결한 곳이나 압축 파일 안이면 거절함
 pub fn change(app: &App, path: &str) -> Result<PathBuf> {
     let path = to_path(path)?;
     if paths::is_remote(&path) {
@@ -103,14 +103,14 @@ fn change_all_anywhere(app: &App, list: &[String]) -> Result<Vec<PathBuf>> {
     list.iter().map(|path| change_anywhere(app, path)).collect()
 }
 
-/// 새로 만들 것을 둘 폴더. 쓸 권한이 없는 곳이면 오래 걸리는 일을 시작하기 전에 거절한다.
+/// 새로 만들 것을 둘 폴더. 쓸 권한이 없는 곳이면 오래 걸리는 일을 시작하기 전에 거절함
 pub fn change_in(app: &App, dir: &str) -> Result<PathBuf> {
     let dir = change_dir(app, dir)?;
     platform::can_add(&dir).at(&dir)?;
     Ok(dir)
 }
 
-/// 이미 한 일을 되돌리거나 다시 할 때도 보기 전용은 지킨다.
+/// 이미 한 일을 되돌리거나 다시 할 때도 보기 전용은 지킴
 fn check_again(app: &App, list: &[PathBuf]) -> Result<()> {
     list.iter().try_for_each(|path| app.connections.check_writable(path))?;
     list.iter().try_for_each(|path| app.connections.reach(path))
@@ -160,7 +160,7 @@ fn save_tabs<R: Runtime>(window: WebviewWindow<R>, tabs: Value) {
     windows::save_tabs(window.app_handle(), window.label(), tabs);
 }
 
-/// 새 창은 메인 스레드 밖에서 만들어야 한다.
+/// 새 창은 메인 스레드 밖에서 만들어야 함
 #[tauri::command]
 fn open_window<R: Runtime>(window: WebviewWindow<R>, tabs: Value) -> Result<()> {
     windows::open_beside(window.app_handle(), Some(window.label()), tabs)
@@ -175,13 +175,13 @@ fn close_window<R: Runtime>(window: WebviewWindow<R>, all: bool) {
     }
 }
 
-/// 바탕화면이나 다른 프로그램에서 연 폴더. 이 창의 새 탭으로 연다.
+/// 바탕화면이나 다른 프로그램에서 연 폴더. 이 창의 새 탭으로 열기
 #[tauri::command]
 fn asked_folders<R: Runtime>(window: WebviewWindow<R>) -> Vec<String> {
     windows::take_asked(window.app_handle(), window.label())
 }
 
-/// Win+E와 바탕화면의 폴더가 이 앱으로 열리게 해 두었는지. Windows에 적힌 것이라 볼 때마다 새로 읽는다.
+/// Win+E와 바탕화면의 폴더가 이 앱으로 열리는지. Windows에 적힌 것이라 볼 때마다 새로 읽음
 #[tauri::command]
 fn default_explorer() -> bool {
     platform::is_default_explorer()
@@ -224,7 +224,7 @@ async fn check_update<R: Runtime>(handle: AppHandle<R>) -> Result<()> {
     update::check(&handle).await
 }
 
-/// 받아서 설치하고 앱을 다시 켠다.
+/// 받아서 설치하고 앱을 다시 켬
 #[tauri::command]
 async fn install_update<R: Runtime>(handle: AppHandle<R>) -> Result<()> {
     update::install(&handle).await
@@ -241,8 +241,8 @@ pub fn asleep(path: &Path) -> AppError {
     AppError::new(ErrorCode::NotConnected, "아직 연결하지 않았습니다").at(path)
 }
 
-/// 폴더를 읽는다. `visit`은 사용자가 직접 열었을 때만, `quiet`은 사용자가 시키지 않았을 때만 참이다.
-/// 시키지 않은 일로는 접속하지 않고 로그인도 묻지 않는다.
+/// 폴더 읽기. `visit`은 직접 열었을 때만, `quiet`은 시키지 않았을 때만 참
+/// 시키지 않은 일로는 접속하지 않고 로그인도 묻지 않음
 #[tauri::command]
 fn list_dir<R: Runtime>(
     window: WebviewWindow<R>,
@@ -261,7 +261,7 @@ fn list_dir<R: Runtime>(
         return server::list(&app, &dir, &|| task.cancelled());
     }
     if let Some(entries) = app.connections.with_login(&dir, || app.archives.list(&dir, &|| task.cancelled()))? {
-        // 보이는 것이 전부인 줄 알면, 나머지가 든 압축 파일을 지우게 된다.
+        // 보이는 것이 전부인 줄 알면, 나머지가 든 압축 파일을 지우게 됨
         if visit && app.archives.is_partial(&dir) {
             crate::app::emit_to(window.app_handle(), window.label(), CoreEvent::Partial);
         }
@@ -273,11 +273,11 @@ fn list_dir<R: Runtime>(
             crate::app::emit_to(window.app_handle(), window.label(), CoreEvent::Listing(part));
         })
     })?;
-    // 남은 용량은 목록을 기다리게 하지 않고 따로 읽는다.
+    // 남은 용량은 목록을 기다리게 하지 않고 따로 읽음
     let measuring = app.inner().clone();
     let place = dir.clone();
     tauri::async_runtime::spawn_blocking(move || measuring.connections.measure(&place));
-    // 자주 가는 곳으로 권할 수 있는 것은 폴더뿐이다.
+    // 자주 가는 곳으로 권할 수 있는 것은 폴더뿐
     if visit && paths::server(&dir).is_none() {
         app.store.add_visit(&dir, now_ms())?;
     }
@@ -289,11 +289,11 @@ fn cancel<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64) {
     app.cancel(window.label(), id);
 }
 
-/// 이 창에 보이는 폴더들. 바뀌면 알려 준다.
-/// 그 가운데 `trees`는 안의 폴더를 펼쳐 보고 있는 것이고, `whole`은 하위 폴더의 파일까지 한꺼번에 보고 있는 것이다.
+/// 이 창에 보이는 폴더들. 바뀌면 알려 줌
+/// `trees`는 안의 폴더를 펼쳐 보는 것, `whole`은 하위 폴더의 파일까지 한꺼번에 보는 것
 #[tauri::command]
 fn watch<R: Runtime>(window: WebviewWindow<R>, app: Shared, dirs: Vec<String>, trees: Vec<String>, whole: Vec<String>) {
-    // 압축 파일 안은 저절로 바뀌지 않고, 서버는 바뀌어도 알려 주지 않는다.
+    // 압축 파일 안은 저절로 바뀌지 않고, 서버는 바뀌어도 알려 주지 않음
     let seen = |dir: &PathBuf| {
         !paths::is_remote(dir) && (app.connections.peek(dir) == Peek::Asleep || check_dest(dir).is_ok())
     };
@@ -301,7 +301,7 @@ fn watch<R: Runtime>(window: WebviewWindow<R>, app: Shared, dirs: Vec<String>, t
     app.engine.watcher().set(window.label(), Wanted { dirs: paths(dirs), trees: paths(trees), whole: paths(whole) });
 }
 
-/// 항목 하나의 정보. 오른쪽 패널이 저절로 묻는 것이라 이것 때문에 접속하지는 않는다.
+/// 항목 하나의 정보. 오른쪽 패널이 저절로 묻는 것이라 이것 때문에 접속하지는 않음
 #[tauri::command]
 fn entry(app: Shared, path: String) -> Result<Entry> {
     let path = to_path(&path)?;
@@ -321,11 +321,11 @@ pub fn entry_of(app: &App, path: &Path) -> Result<Entry> {
     }
 }
 
-/// 경로에 압축 파일이 끼어 있으면 그 압축 파일. 화면이 그 안을 바꿀 수 없는 곳으로 다루게 한다.
+/// 경로에 끼어 있는 압축 파일. 화면이 그 안을 바꿀 수 없는 곳으로 다루게 함
 #[tauri::command]
 fn archive_above(app: Shared, path: String) -> Result<Option<String>> {
     let path = to_path(&path)?;
-    // 서버에 있는 압축 파일은 받아야 열 수 있어서 폴더처럼 열지 않는다.
+    // 서버에 있는 압축 파일은 받아야 열 수 있어서 폴더처럼 열지 않음
     if paths::is_remote(&path) {
         return Ok(None);
     }
@@ -336,7 +336,7 @@ fn archive_above(app: Shared, path: String) -> Result<Option<String>> {
     Ok(holder(&path.join("안")).map(|zip| paths::display(&zip)))
 }
 
-/// 디스크에 없는 것으로 보인 경로가 압축 파일 안을 가리키는지 본다.
+/// 디스크에 없는 것으로 보인 경로가 압축 파일 안을 가리키는지 봄
 fn look_inside(app: &App, found: Resolved, base: Option<&Path>) -> Result<Resolved> {
     let from_inside = base.is_some_and(|base| check_dest(base).is_err());
     Ok(match found {
@@ -348,18 +348,18 @@ fn look_inside(app: &App, found: Resolved, base: Option<&Path>) -> Result<Resolv
             Err(error) if error.code == ErrorCode::Locked => return Err(error),
             _ => Resolved::Missing { path },
         },
-        // 압축 파일 안에서 `..`으로 올라온 것이다.
+        // 압축 파일 안에서 `..`으로 올라온 것
         Resolved::File { path, .. } if from_inside && is_archive(&path) => Resolved::Folder { path },
         found => found,
     })
 }
 
-/// 등록하지 않은 다른 컴퓨터의 주소면 접속하지 않고 주소라고만 알린다.
+/// 등록하지 않은 다른 컴퓨터의 주소면 접속하지 않고 주소라고만 알림
 #[tauri::command]
 fn resolve(app: Shared, text: String, base: Option<String>) -> Result<Resolved> {
     let base = base.as_deref().map(Path::new);
     if let Some(path) = paths::typed_remote(&text, base) {
-        // 인터넷 주소와 모양이 같아서, WebDAV는 등록한 곳만 폴더로 연다.
+        // 인터넷 주소와 모양이 같아서, WebDAV는 등록한 곳만 폴더로 열기
         if app.connections.knows(&path) || !text.trim().to_ascii_lowercase().starts_with("http") {
             return server::resolve(&app, &path, &text);
         }
@@ -382,7 +382,7 @@ fn resolve(app: Shared, text: String, base: Option<String>) -> Result<Resolved> 
 fn complete(app: Shared, text: String) -> Result<Vec<String>> {
     /// 압축 파일을 풀어 보아야 안을 알 수 있을 때 기다리는 시간
     const PATIENCE: Duration = Duration::from_millis(300);
-    // 적는 동안에 접속하지는 않는다.
+    // 적는 동안에 접속하지는 않음
     let open = app.connections.peek(&paths::expand(&text)) == Peek::Now;
     let since = Instant::now();
     let quit = || since.elapsed() > PATIENCE;
@@ -416,14 +416,14 @@ fn folder_size<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64, path:
     Ok(())
 }
 
-/// `root` 안에 든 것의 크기를 모두 세기 시작한다. 센 것은 `survey_look`으로 가져간다.
+/// `root` 안에 든 것의 크기를 모두 세기 시작함. 센 것은 `survey_look`으로 가져감
 #[tauri::command]
 fn survey<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64, root: String) -> Result<()> {
     app.engine.surveys.open(window.label(), id, Survey::start(reach(&app, &root)?));
     Ok(())
 }
 
-/// `dir`에 대해 지금까지 센 것. 세어 둔 것을 이미 버렸으면 `None`이다. 세는 중이면 `patience`밀리초까지 기다렸다가 준다.
+/// `dir`에 대해 지금까지 센 것. 이미 버렸으면 `None`. 세는 중이면 `patience`밀리초까지 기다림
 #[tauri::command]
 fn survey_look<R: Runtime>(
     window: WebviewWindow<R>,
@@ -438,7 +438,7 @@ fn survey_look<R: Runtime>(
     Ok(app.engine.surveys.get(window.label(), id).map(|survey| survey.look(&dir, largest, patience)))
 }
 
-/// 이미 센 폴더를 다시 읽는다. 보고 있지 않은 동안 다른 프로그램이 바꾼 것을 맞춘다.
+/// 이미 센 폴더를 다시 읽음. 보고 있지 않은 동안 다른 프로그램이 바꾼 것을 맞춤
 #[tauri::command]
 fn survey_reread<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64, dir: String) -> Result<()> {
     let dir = to_path(&dir)?;
@@ -448,7 +448,7 @@ fn survey_reread<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64, dir
     Ok(())
 }
 
-/// 세기를 멈추거나 이어서 센다.
+/// 세기를 멈추거나 이어서 셈
 #[tauri::command]
 fn survey_pause<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64, paused: bool) {
     if let Some(survey) = app.engine.surveys.get(window.label(), id) {
@@ -461,8 +461,8 @@ fn survey_forget<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64) {
     app.engine.surveys.forget(window.label(), id);
 }
 
-/// 찾기 시작하고 먼저 찾은 것을 돌려준다. 그다음 것은 `search_more`로 가져간다.
-/// `root`가 없으면 컴퓨터 전체에서 찾고, `asked`가 없으면 하위 폴더에 든 파일을 모두 모은다.
+/// 찾기 시작하고 먼저 찾은 것을 돌려줌. 그다음 것은 `search_more`로 가져감
+/// `root`가 없으면 컴퓨터 전체에서 찾고, `asked`가 없으면 하위 폴더의 파일을 모두 모음
 #[tauri::command]
 fn search_in<R: Runtime>(
     window: WebviewWindow<R>,
@@ -533,7 +533,7 @@ fn remove_search<R: Runtime>(handle: AppHandle<R>, app: Shared, id: i64) -> Resu
     searches_changed(&handle, &app)
 }
 
-/// 찾은 말을 기억한다.
+/// 찾은 말을 기억함
 #[tauri::command]
 fn add_searched<R: Runtime>(handle: AppHandle<R>, app: Shared, text: String) -> Result<()> {
     app.store.add_searched(&text, now_ms())?;
@@ -558,7 +558,7 @@ fn frequent_folders(app: Shared) -> Result<Vec<FrequentFolder>> {
     recent::frequent(&app.store, now_ms(), &|path| app.connections.glance(path))
 }
 
-/// 이름으로 갈 수 있는, 최근에 연 폴더들. `shown`은 그 창에서 방금 보던 폴더다.
+/// 이름으로 갈 수 있는, 최근에 연 폴더들. `shown`은 그 창에서 방금 보던 폴더
 #[tauri::command]
 fn visited_folders(app: Shared, shown: Vec<PathBuf>) -> Result<Vec<VisitedFolder>> {
     recent::visited(&app.store, now_ms(), shown, &|path| app.connections.glance(path))
@@ -635,7 +635,7 @@ fn move_favorite<R: Runtime>(handle: AppHandle<R>, app: Shared, id: i64, to: usi
     favorites_changed(&handle, &app)
 }
 
-/// 사라진 폴더의 위치를 다시 지정한다.
+/// 사라진 폴더의 위치를 다시 지정함
 #[tauri::command]
 fn relocate_favorite<R: Runtime>(handle: AppHandle<R>, app: Shared, from: String, to: String) -> Result<()> {
     let to = reach_anywhere(&app, &to)?;
@@ -645,19 +645,19 @@ fn relocate_favorite<R: Runtime>(handle: AppHandle<R>, app: Shared, from: String
     }
     app.store.relocate(&to_path(&from)?, &to)?;
     favorites_changed(&handle, &app)?;
-    // 그 안을 찾는 저장한 검색도 함께 옮겨진다.
+    // 그 안을 찾는 저장한 검색도 함께 옮겨짐
     searches_changed(&handle, &app)
 }
 
 // ── 연결한 주소 ───────────────────────────────────────────────
 
-/// 주소를 적는 동안 종류를 알려 준다. 접속하지는 않는다.
+/// 주소를 적는 동안 종류를 알려 줌. 접속하지는 않음
 #[tauri::command]
 fn read_address(text: String) -> Option<Address> {
     read_text(&text, true)
 }
 
-/// 답하지 않는 주소는 오래 걸린다. `task`는 기다리다가 그만둘 때 `cancel`에 넘기는 번호다.
+/// 답하지 않는 주소는 오래 걸림. `task`는 기다리다가 그만둘 때 `cancel`에 넘기는 번호
 #[tauri::command]
 fn add_connection<R: Runtime>(
     window: WebviewWindow<R>,
@@ -679,7 +679,7 @@ fn edit_connection<R: Runtime>(
     app.connections.edit(id, draft, &Asker::new(window, &app, task))
 }
 
-/// `path`는 로그인이 필요하다고 알린 오류의 경로다.
+/// `path`는 로그인이 필요하다고 알린 오류의 경로
 #[tauri::command]
 fn log_in<R: Runtime>(window: WebviewWindow<R>, app: Shared, task: u64, path: String, draft: LoginDraft) -> Result<()> {
     app.connections.log_in(&to_place(&path)?, draft, &Asker::new(window, &app, task))
@@ -717,8 +717,7 @@ fn set_read_only(app: Shared, id: i64, read_only: bool) -> Result<()> {
 
 // ── 파일 작업 ─────────────────────────────────────────────────
 
-/// 옮기면 원본도 사라지므로 원본이 있는 곳도 바꿀 수 있어야 한다.
-/// 압축 파일 안의 것은 고른 것만 풀어서 꺼낸다.
+/// 옮기면 원본도 사라지므로 원본이 있는 곳도 바꿀 수 있어야 함. 압축 파일 안의 것은 풀어서 꺼냄
 fn send(app: &App, window: &str, mode: Mode, from: &[String], dir: &str) -> Result<()> {
     let dir = change_dir_anywhere(app, dir)?;
     let from = if mode == Mode::Move {
@@ -750,7 +749,7 @@ fn transfer<R: Runtime>(
     send(&app, window.label(), mode, &paths, &dir)
 }
 
-/// 바로 가기를 만들고, 만든 것의 경로를 돌려준다.
+/// 바로 가기를 만들고, 만든 것의 경로를 돌려줌
 #[tauri::command]
 fn link(app: Shared, paths: Vec<String>, dir: String) -> Result<Vec<String>> {
     let paths = reach_all(&app, &paths)?;
@@ -792,7 +791,7 @@ fn rename_many(app: Shared, paths: Vec<String>, how: Renaming) -> Result<Vec<Str
     Ok(shown(&app.engine.rename_many(&change_all(&app, &paths)?, &how)?))
 }
 
-/// `rename_many`가 바꿀 이름을 고른 차례대로 돌려준다. 아무것도 바꾸지 않는다.
+/// `rename_many`가 바꿀 이름을 고른 차례대로 돌려줌. 아무것도 바꾸지 않음
 #[tauri::command]
 fn plan_names(app: Shared, paths: Vec<String>, how: Renaming) -> Result<Vec<String>> {
     Ok(ops::new_names(&reach_all(&app, &paths)?, &how)?.iter().map(|path| paths::file_name(path)).collect())
@@ -804,20 +803,20 @@ fn new_folder<R: Runtime>(window: WebviewWindow<R>, app: Shared, dir: String, ad
     Ok(paths::display(&app.engine.new_folder(&change_dir_anywhere(&app, &dir)?, owner)?))
 }
 
-/// 새 폴더를 만들어 고른 것을 모두 넣는다.
+/// 새 폴더를 만들어 고른 것을 모두 넣음
 #[tauri::command]
 fn new_folder_with(app: Shared, paths: Vec<String>, dir: String) -> Result<String> {
     let (list, dir) = (change_all_anywhere(&app, &paths)?, change_dir_anywhere(&app, &dir)?);
     Ok(paths::display(&app.engine.new_folder_with(&list, &dir)?))
 }
 
-/// `name` 폴더와 그 안의 폴더들을 한 번에 만든다. 안쪽 폴더는 `계약/견적서`처럼 적는다.
+/// `name` 폴더와 그 안의 폴더들을 한 번에 만듦. 안쪽 폴더는 `계약/견적서`처럼 적음
 #[tauri::command]
 fn new_folders(app: Shared, dir: String, name: String, inside: Vec<String>) -> Result<String> {
     Ok(paths::display(&app.engine.new_folders(&change_dir_anywhere(&app, &dir)?, &name, &inside)?))
 }
 
-/// 폴더 안에 든 폴더들의 이름. 같은 구성으로 새 폴더를 만들 때 쓴다.
+/// 폴더 안에 든 폴더들의 이름. 같은 구성으로 새 폴더를 만들 때 씀
 #[tauri::command]
 fn folder_tree(app: Shared, path: String) -> Result<FolderTree> {
     ops::folder_tree(&reach(&app, &path)?)
@@ -890,11 +889,11 @@ fn dismiss_job(app: Shared, id: u64) {
 
 // ── 모아 두기 ─────────────────────────────────────────────────
 
-/// 담고, 새로 담은 수를 돌려준다. 이미 담긴 폴더 안의 것뿐이면 0이다.
+/// 담고, 새로 담은 수를 돌려줌. 이미 담긴 폴더 안의 것뿐이면 0
 #[tauri::command]
 fn shelve(app: Shared, paths: Vec<String>) -> Result<usize> {
     let paths = paths.iter().map(|path| reach_anywhere(&app, path)).collect::<Result<Vec<_>>>()?;
-    // 모아 둔 것은 옮길 수도 있어야 하고, 앱을 다시 켜도 제자리에 있어야 한다.
+    // 모아 둔 것은 옮길 수도 있어야 하고, 앱을 다시 켜도 제자리에 있어야 함
     paths.iter().try_for_each(|path| inside::check_writable(path))?;
     app.engine.shelve(&paths)
 }
@@ -905,14 +904,14 @@ fn unshelve(app: Shared, paths: Vec<String>) -> Result<()> {
     Ok(())
 }
 
-/// 앱 밖에서 지워진 것을 뺀다. 접속하지 않은 곳의 것은 그대로 둔다.
+/// 앱 밖에서 지워진 것을 뺌. 접속하지 않은 곳의 것은 그대로 둠
 #[tauri::command]
 fn check_shelf(app: Shared) {
     let mut reachable = Reachable::default();
     app.engine.check_shelf(&mut |path| app.connections.glance(path) == Peek::Now && reachable.check(path));
 }
 
-/// 모아 둔 것을 모두 `dir`로 보낸다.
+/// 모아 둔 것을 모두 `dir`로 보냄
 #[tauri::command]
 fn send_shelf<R: Runtime>(window: WebviewWindow<R>, app: Shared, mode: Mode, dir: String) -> Result<()> {
     let dir = change_dir_anywhere(&app, &dir)?;
@@ -939,7 +938,7 @@ fn restore<R: Runtime>(window: WebviewWindow<R>, app: Shared, ids: Vec<String>) 
     app.engine.restore(window.label(), ids);
 }
 
-/// 고른 것만, 또는 `ids`가 없으면 모두 완전히 지운다.
+/// 고른 것만, 또는 `ids`가 없으면 모두 완전히 지움
 #[tauri::command]
 fn purge<R: Runtime>(handle: AppHandle<R>, app: Shared, ids: Option<Vec<String>>) -> Result<()> {
     let result = match ids {
@@ -954,8 +953,8 @@ fn purge<R: Runtime>(handle: AppHandle<R>, app: Shared, ids: Option<Vec<String>>
 
 // ── 클립보드와 끌어 놓기 ──────────────────────────────────────
 
-/// 압축 파일 안의 것은 꺼내서 담아, 다른 프로그램에도 붙여넣을 수 있게 한다. 너무 크면 그대로 담아 두고, 이 앱에 붙여넣을 때 꺼낸다.
-/// 서버의 것은 주소만 담는다. 이 앱에 붙여넣을 때 받는다.
+/// 압축 파일 안의 것은 다른 프로그램에도 붙여넣을 수 있게 꺼내서 담음. 너무 크면 붙여넣을 때 꺼냄
+/// 서버의 것은 주소만 담고 이 앱에 붙여넣을 때 받음
 #[tauri::command]
 fn copy<R: Runtime>(handle: AppHandle<R>, app: Shared, paths: Vec<String>, cut: bool) -> Result<()> {
     let mut paths: Vec<PathBuf> = paths.iter().map(|path| to_path(path)).collect::<Result<_>>()?;
@@ -971,8 +970,8 @@ fn copy<R: Runtime>(handle: AppHandle<R>, app: Shared, paths: Vec<String>, cut: 
     Ok(())
 }
 
-/// 붙여넣는다. 파일이면 작업을 시작하고, 글자나 그림이면 새 파일로 적어 그 경로를 돌려준다.
-/// `picture`면 다른 것이 함께 있어도 그림을 붙여넣는다. 잘라낸 것은 한 번만 붙여넣을 수 있다.
+/// 파일이면 작업을 시작하고, 글자나 그림이면 새 파일로 적어 그 경로를 돌려줌
+/// `picture`면 다른 것이 함께 있어도 그림을 붙여넣음. 잘라낸 것은 한 번만 붙여넣을 수 있음
 #[tauri::command]
 fn paste<R: Runtime>(window: WebviewWindow<R>, app: Shared, dir: String, picture: bool) -> Result<Option<String>> {
     let clipboard = platform::clipboard();
@@ -999,11 +998,11 @@ fn paste<R: Runtime>(window: WebviewWindow<R>, app: Shared, dir: String, picture
     Ok(Some(paths::display(&made)))
 }
 
-/// 창 밖으로 끌어낸 파일을 Windows에 넘긴다. 다른 프로그램에 놓을 때까지 돌아오지 않는다.
+/// 창 밖으로 끌어낸 파일을 Windows에 넘김. 다른 프로그램에 놓을 때까지 돌아오지 않음
 #[tauri::command]
 fn drag_out<R: Runtime>(window: WebviewWindow<R>, app: Shared, paths: Vec<String>) -> Result<()> {
     let paths = paths.iter().map(|path| reach_anywhere(&app, path)).collect::<Result<Vec<_>>>()?;
-    // 보기 전용인 곳에서는 복사만 할 수 있다. 옮기면 원본이 사라진다. 서버의 것은 받아 둔 것을 넘긴다.
+    // 보기 전용인 곳에서는 복사만 할 수 있음. 서버의 것은 받아 둔 것을 넘김
     let can_move = |path: &PathBuf| {
         !paths::is_remote(path) && app.connections.check_writable(path).is_ok() && holder(path).is_none()
     };
@@ -1017,7 +1016,7 @@ fn drag_out<R: Runtime>(window: WebviewWindow<R>, app: Shared, paths: Vec<String
     };
     let (tx, rx) = mpsc::channel();
     let owner = owner(&window);
-    // 마우스를 잡고 있는 창의 스레드에서 시작해야 한다.
+    // 마우스를 잡고 있는 창의 스레드에서 시작해야 함
     let start = move || drop(tx.send(platform::drag_out(&paths, movable, owner)));
     window.run_on_main_thread(start).map_err(|e| AppError::other(e.to_string()))?;
     rx.recv().unwrap_or_else(|_| Err(no_window()))
@@ -1037,7 +1036,8 @@ fn open<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: u64, path: String
     used(window.app_handle(), &app, &path)
 }
 
-/// 다른 프로그램으로 열 파일. 압축 파일 안의 것은 꺼내고, 서버의 것은 받는다. `id`는 받다가 그만둘 때 `cancel`에 넘기는 번호다.
+/// 다른 프로그램으로 열 파일. 압축 파일 안의 것은 꺼내고 서버의 것은 받음
+/// `id`는 받다가 그만둘 때 `cancel`에 넘기는 번호
 fn outside<R: Runtime>(window: &WebviewWindow<R>, app: &Arc<App>, id: u64, path: &Path) -> Result<PathBuf> {
     if paths::is_remote(path) {
         let task = app.task(window.label(), id);
@@ -1047,7 +1047,7 @@ fn outside<R: Runtime>(window: &WebviewWindow<R>, app: &Arc<App>, id: u64, path:
     }
 }
 
-/// 최근 파일에 적는다. 압축 파일 안의 것은 압축 파일을 연 것이다. 서버의 것은 접속해 있을 때만 열려서 적지 않는다.
+/// 최근 파일에 적음. 압축 파일 안의 것은 압축 파일을 연 것. 서버의 것은 적지 않음
 fn used<R: Runtime>(handle: &AppHandle<R>, app: &App, path: &Path) -> Result<()> {
     if paths::is_remote(path) {
         return Ok(());
@@ -1076,7 +1076,7 @@ fn open_with<R: Runtime>(
     used(window.app_handle(), &app, &path)
 }
 
-/// Windows의 연결 프로그램 창. 여기에서 기본 프로그램을 바꾼다.
+/// Windows의 연결 프로그램 창. 여기에서 기본 프로그램을 바꿈
 #[tauri::command]
 fn change_program(app: Shared, path: String) -> Result<()> {
     platform::change_program(&app.archives.open_outside(&reach(&app, &path)?)?)
@@ -1115,8 +1115,8 @@ fn show_properties<R: Runtime>(window: WebviewWindow<R>, app: Shared, paths: Vec
     platform::show_properties(&reach_all(&app, &paths)?, owner)
 }
 
-/// 원래 탐색기의 우클릭 메뉴. `background`면 폴더의 빈 곳을 누른 메뉴다. 자리는 창의 왼쪽 위에서 잰 실제 픽셀이다.
-/// 이 메뉴로는 이름을 바꾸고 지울 수 있어서 보기 전용인 곳에서는 띄우지 않는다.
+/// 원래 탐색기의 우클릭 메뉴. 자리는 창의 왼쪽 위에서 잰 실제 픽셀
+/// `background`면 빈 곳을 누른 메뉴. 이름을 바꾸고 지울 수 있어 보기 전용인 곳에서는 띄우지 않음
 #[tauri::command]
 fn windows_menu<R: Runtime>(
     window: WebviewWindow<R>,
@@ -1136,7 +1136,7 @@ fn windows_menu<R: Runtime>(
 fn shortcut_target(app: Shared, path: String) -> Result<Option<ShortcutTarget>> {
     let path = reach(&app, &path)?;
     let target = platform::shortcut_target(&path);
-    // 등록해 두고 아직 접속하지 않은 곳을 가리키면 접속한 뒤에 다시 본다.
+    // 등록해 두고 아직 접속하지 않은 곳을 가리키면 접속한 뒤에 다시 봄
     let asleep = |target: &ShortcutTarget| app.connections.peek(Path::new(&target.path)) == Peek::Asleep;
     match target {
         Some(target) if asleep(&target) => {
@@ -1157,7 +1157,7 @@ fn set_settings<R: Runtime>(handle: AppHandle<R>, app: Shared, settings: Setting
     Ok(())
 }
 
-/// 폴더 하나에서 바꾼 보기를 적는다.
+/// 폴더 하나에서 바꾼 보기를 적음
 #[tauri::command]
 fn set_view<R: Runtime>(handle: AppHandle<R>, app: Shared, path: String, view: ViewChange) -> Result<()> {
     app.store.set_folder_view(&to_path(&path)?, &view)?;
@@ -1165,7 +1165,7 @@ fn set_view<R: Runtime>(handle: AppHandle<R>, app: Shared, path: String, view: V
     Ok(())
 }
 
-/// 모든 폴더에 같은 보기를 쓴다.
+/// 모든 폴더에 같은 보기를 씀
 #[tauri::command]
 fn set_every_view<R: Runtime>(handle: AppHandle<R>, app: Shared, view: FolderView) -> Result<()> {
     app.store.clear_folder_views()?;
@@ -1178,15 +1178,14 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
     apart(all())
 }
 
-/// 화면이 부른 것을 저마다 다른 스레드에서 돌린다. 그래서 명령은 디스크나 Windows가 답할 때까지 그냥 기다려도 된다.
-///
-/// Tauri가 함께 쓰는 스레드는 코어 수만큼뿐이다. 거기에서 기다리면 꺼진 컴퓨터를 몇 번 부른 것만으로 앱의 모든 명령이 멈춘다.
+/// 화면이 부른 것을 저마다 다른 스레드에서 돌림. 명령은 디스크나 Windows를 그냥 기다려도 됨
+/// Tauri가 함께 쓰는 스레드는 코어 수만큼뿐이라, 거기서 기다리면 앱의 모든 명령이 멈출 수 있음
 fn apart<R: Runtime>(
     run: impl Fn(Invoke<R>) -> bool + Send + Sync + 'static,
 ) -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
-    /// 나중에 부른 것이 이겨야 하는 일. 모두 금방 끝나므로 한 스레드에서 부른 차례대로 한다.
+    /// 나중에 부른 것이 이겨야 하는 일. 모두 금방 끝나므로 한 스레드에서 부른 차례대로 함
     const IN_TURN: [&str; 5] = ["save_tabs", "watch", "set_settings", "set_view", "set_every_view"];
-    /// 되돌릴 수 있는 일. 부르는 대로 적어 두어서, 바로 이어서 되돌리면 이것이 끝나기를 기다린다.
+    /// 되돌릴 수 있는 일. 부르는 대로 적어 두어, 바로 이어서 되돌리면 끝나기를 기다림
     const UNDOABLE: [&str; 18] = [
         "transfer",
         "send_shelf",
@@ -1227,7 +1226,7 @@ fn apart<R: Runtime>(
     }
 }
 
-/// 뜻밖의 문제로 멈추어도 화면이 대답을 끝없이 기다리지 않게 한다.
+/// 뜻밖의 문제로 멈추어도 화면이 대답을 끝없이 기다리지 않게 함
 fn answer<R: Runtime>(run: &impl Fn(Invoke<R>) -> bool, invoke: Invoke<R>) {
     let resolver = invoke.resolver.clone();
     match guarded(|| run(invoke)) {
@@ -1415,7 +1414,7 @@ mod tests {
     mod fake {
         use super::{SAVED, SILENT};
 
-        /// 꺼진 컴퓨터를 부른 것처럼 답하지 않는다.
+        /// 꺼진 컴퓨터를 부른 것처럼 답하지 않음
         #[tauri::command]
         pub fn stuck() {
             drop(SILENT.lock());

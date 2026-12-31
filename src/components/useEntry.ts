@@ -4,7 +4,7 @@ import { host } from '../lib/host';
 import { parentOf, pathKey, samePath } from '../lib/paths';
 import { useDirs } from '../state/dirs';
 
-/** 보고 있는 폴더에서 먼저 찾고, 최근 파일처럼 거기에 없는 것은 물어본다. 다른 프로그램을 쓰다 돌아오면 다시 물어본다. */
+/** 보고 있는 폴더에서 먼저 찾고, 없는 것은 물어봄. 다른 프로그램을 쓰다 돌아오면 다시 물어봄 */
 export function useEntry(path: string | null): Entry | null {
   const dir = path === null ? '' : pathKey(parentOf(path) ?? '');
   const listed = useDirs((state) => (path === null ? undefined : state[dir]?.entries.find((entry) => entry.path === path)));

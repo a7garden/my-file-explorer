@@ -31,7 +31,7 @@ const PLAN_TEXT = PLAN.map((row) => row.join('\t')).join('\n');
 const pill = (page: Page) => page.locator('.pill');
 const number = (page: Page) => pill(page).getByLabel(/번호$/);
 
-/** 보이는 쪽에서 `text`를 끌어서 고른다. 여러 줄에 걸쳐 있어도 된다. */
+/** 보이는 쪽에서 `text`를 끌어서 고름. 여러 줄에 걸쳐 있어도 됨 */
 async function pick(page: Page, text: string) {
   const [from, to] = await shown(page).locator('.textLayer').first().evaluate((layer, wanted) => {
     const letters = [...layer.querySelectorAll('span')].map((span) => span.firstChild as Text).flatMap((node) => Array.from(node.data, (letter, i) => ({ node, i, letter })));
@@ -64,17 +64,17 @@ for (const as of ['hwp', 'hwpx'] as const) {
     await app.go(app.path('A'));
     await look(app, `안내.${as}`);
     await expect(page.locator('.pill-page')).toHaveText('/ 3');
-    // 이 컴퓨터에 없는 글꼴로 만든 문서라고 한 번 알린다.
+    // 이 컴퓨터에 없는 글꼴로 만든 문서라고 한 번 알림
     await expect(app.toast()).toContainText('모양이 다를 수 있습니다');
     expect(await painted(page, '.paper', '50A0DC')).toBeGreaterThan(20_000);
 
     const text = await copied(page, ['Control+a', 'Control+c']);
-    // 줄이 바뀐 곳에서 문단이 끊기지 않고, 표는 칸마다 탭으로 나뉜다.
+    // 줄이 바뀐 곳에서 문단이 끊기지 않고, 표는 칸마다 탭으로 나뉨
     expect(text.split(LONG)).toHaveLength(3);
     expect(text).toContain(PLAN_TEXT);
     expect(text).toContain('예약은 두 달 전에 한다.');
     expect(text.match(/여행 모임/g)).toHaveLength(3);
-    // 끌어서 고른 것도 같다.
+    // 끌어서 고른 것도 같음
     await pick(page, LONG);
     expect(await copied(page)).toBe(LONG);
 
@@ -85,7 +85,7 @@ for (const as of ['hwp', 'hwpx'] as const) {
     await expect(found(page)).toHaveText('1/2');
     await page.keyboard.press('Escape');
 
-    // 화살표로 다른 파일에 갈 수 있고, 다시 열면 보던 쪽이다.
+    // 화살표로 다른 파일에 갈 수 있고, 다시 열면 보던 쪽
     await number(page).click();
     await page.keyboard.type('2');
     await page.keyboard.press('Enter');
@@ -152,13 +152,13 @@ test('PPT는 슬라이드를 한 장씩 꽉 채워 넘긴다', async ({ app }) =
   await expect(page.locator('.pill-page')).toHaveText('/ 4');
   await expect(pill(page)).toContainText('화면에 맞춤');
   expect(await painted(page, '.paper', 'FFF4E5')).toBeGreaterThan(100_000);
-  // 축소판은 펴 둔 채로 시작하고, 발표할 때 건너뛰는 장에는 그렇게 적는다.
+  // 축소판은 펴 둔 채로 시작하고, 발표할 때 건너뛰는 장에는 그렇게 적음
   const thumbs = page.locator('.thumb');
   await expect(thumbs).toHaveCount(4);
   await expect(thumbs.nth(2)).toHaveAttribute('aria-label', '슬라이드 3, 숨김');
   await expect(thumbs.nth(3).locator('canvas')).toBeVisible();
 
-  // 지금 보이는 장. 한 장이 화면 하나를 차지한다.
+  // 지금 보이는 장. 한 장이 화면 하나를 차지함
   const now = (at: number) => expect(shown(page).locator(`.paper[aria-label="슬라이드 ${at}"]`)).toBeInViewport({ ratio: 0.99 });
   for (const [key, at] of [['ArrowDown', 2], ['PageDown', 3], ['ArrowUp', 2], ['End', 4], ['PageUp', 3], ['Home', 1]] as const) {
     await page.keyboard.press(key);
@@ -174,7 +174,7 @@ test('PPT는 슬라이드를 한 장씩 꽉 채워 넘긴다', async ({ app }) =
   await now(4);
   expect(await painted(page, '.paper[aria-label="슬라이드 4"]', 'F0B43C')).toBeGreaterThan(20_000);
 
-  // 좌우 화살표는 앞뒤 파일이고, 돌아오면 보던 장이다.
+  // 좌우 화살표는 앞뒤 파일이고, 돌아오면 보던 장
   await page.keyboard.press('ArrowRight');
   await expect(shown(page)).toContainText('회의');
   await page.keyboard.press('ArrowLeft');
@@ -204,7 +204,7 @@ test('PPT에서 찾고, 복사하고, 발표자 노트를 편다', async ({ app 
   await page.keyboard.press('Home');
   await expect(notes).toHaveText('첫 장에서는 인사만 짧게 한다.');
   await expect(notes).toBeInViewport({ ratio: 0.99 });
-  // 노트가 하나도 없는 문서에는 단추도 없고, 다시 돌아오면 펴 둔 그대로다.
+  // 노트가 하나도 없는 문서에는 단추도 없고, 다시 돌아오면 펴 둔 그대로
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.preview .crumbs h1')).toHaveText('짧은 발표.pptx');
   await expect(pill(page)).toContainText('/ 1');
@@ -219,7 +219,7 @@ test('PPT에서 찾고, 복사하고, 발표자 노트를 편다', async ({ app 
 test('옛 오피스 문서도 같은 화면으로 보고, 모양을 그릴 수 없으면 글만 본다', async ({ app }) => {
   app.files({
     'A/1 안내.doc': old('trip.doc'), 'A/2 기획안.doc': old('plan.doc'), 'A/3 새 메뉴.ppt': old('menu.ppt'), 'A/4 매출.xls': old('sales.xls'),
-    // 이름만 바꾼 파일은 이름이 아니라 내용대로 연다.
+    // 이름만 바꾼 파일은 내용에 맞게 열림
     'A/5 새 형식.doc': docx(['이름만 옛 형식인 문서']), 'A/6 옛 형식.docx': old('plan.doc'),
   });
   await app.start();
@@ -276,7 +276,7 @@ test('암호가 걸렸거나 깨진 문서는 까닭을 말하고, 앱은 멀쩡
 
 // ── 엑셀 ──────────────────────────────────────────────────────
 
-/** 1900년부터 센 날수. 엑셀은 날짜를 이렇게 적는다. */
+/** 1900년부터 센 날수. 엑셀은 날짜를 이렇게 적음 */
 const day = (text: string) => Math.round((Date.parse(text) - Date.UTC(1899, 11, 30)) / 86_400_000);
 const head = (names: string[]) => names.map((value) => ({ value, style: 'head' as const }));
 
@@ -308,13 +308,13 @@ test('엑셀의 시트를 넘기고, 칸을 골라 더하고, 복사한다', asy
   const { page } = app;
   await app.go(app.path('A'));
   await look(app, '매출.xlsx');
-  // 숨긴 시트는 나오지 않는다.
+  // 숨긴 시트는 나오지 않음
   const tabs = page.getByRole('tablist', { name: '시트' }).getByRole('tab');
   await expect(tabs).toHaveText(['매출', '주문 목록']);
   expect(await painted(page, '.cells', '4F81BD')).toBeGreaterThan(1000);
   await expect(pill(page)).toContainText('100%');
 
-  // 끌어서 고르면 아래에 합계가 나온다.
+  // 끌어서 고르면 아래에 합계가 나옴
   const [from, to] = [await spot(page, 230, 75), await spot(page, 230, 115)];
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
@@ -323,7 +323,7 @@ test('엑셀의 시트를 넘기고, 칸을 골라 더하고, 복사한다', asy
   await expect(pill(page)).toContainText('개수 3');
   await expect(pill(page)).toContainText('합계 4,480,000');
   expect(await copied(page)).toBe('1,250,000\r\n830,000\r\n2,400,000');
-  // 화살표는 칸을 옮기고, 처음 누른 Esc는 고른 칸을 놓기만 한다.
+  // 화살표는 칸을 옮기고, 처음 누른 Esc는 고른 칸을 놓기만 함
   await page.keyboard.press('ArrowLeft');
   expect(await copied(page)).toBe('2024-03-02');
   await page.keyboard.press('Shift+ArrowDown');
@@ -340,7 +340,7 @@ test('엑셀의 시트를 넘기고, 칸을 골라 더하고, 복사한다', asy
   await page.keyboard.press('Control+PageUp');
   await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
 
-  // 화살표로 다음 파일에 갔다가 돌아와도 보던 시트다.
+  // 화살표로 다음 파일에 갔다가 돌아와도 보던 시트
   await tabs.nth(1).click();
   await expect(page.locator('.book-view')).not.toHaveAttribute('aria-busy');
   await page.keyboard.press('ArrowRight');
@@ -369,7 +369,7 @@ test('엑셀에서 찾으면 다른 시트에 있는 것까지 이어서 간다'
   await page.keyboard.press('Shift+Enter');
   await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
   await expect(now).toBeInViewport();
-  // 서식이 붙어 보이는 대로 찾는다.
+  // 서식이 붙어 보이는 대로 찾음
   await search(page, '2025-11');
   await expect(found(page)).toHaveText('1/1');
   await search(page, '없는 말');
@@ -415,7 +415,7 @@ test('작게 보던 문서를 크게 열면 읽어 둔 것을 그대로 쓰고, 
   await app.start();
   const { page } = app;
   await app.go(app.path('A'));
-  // 파일의 내용을 읽을 때마다 이름을 적는다.
+  // 파일의 내용을 읽을 때마다 이름을 적음
   await page.evaluate(() => {
     const [{ __core: core }, reads] = [window as unknown as Spied, [] as string[]];
     Object.assign(window, {

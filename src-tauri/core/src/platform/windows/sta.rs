@@ -1,4 +1,4 @@
-//! 셸의 메뉴와 속성 창은 메시지를 계속 받는 스레드가 있어야 움직인다. 그 스레드를 하나 둔다.
+//! 셸의 메뉴와 속성 창은 메시지를 계속 받는 스레드가 있어야 움직임. 그 스레드를 하나 둠
 
 use crate::error::{AppError, Result};
 use std::{
@@ -72,7 +72,7 @@ impl ShellThread {
         Self { window: rx.recv().unwrap_or(0) }
     }
 
-    /// 그 스레드에서 하고 결과를 기다린다. 메뉴가 떠 있는 동안에도 다른 일을 맡길 수 있다.
+    /// 그 스레드에서 하고 결과를 기다림. 메뉴가 떠 있는 동안에도 다른 일을 맡길 수 있음
     pub fn run<T: Send + 'static>(&self, work: impl FnOnce(HWND) -> Result<T> + Send + 'static) -> Result<T> {
         if self.window == 0 {
             return Err(AppError::other("Windows 기능을 부르지 못했습니다"));
@@ -92,11 +92,11 @@ impl ShellThread {
 unsafe extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if message == RUN {
         let work = unsafe { Box::from_raw(lparam.0 as *mut Work) };
-        // 셸 확장 하나가 잘못되어도 이 스레드는 살아 있어야 한다.
+        // 셸 확장 하나가 잘못되어도 이 스레드는 살아 있어야 함
         let _ = catch_unwind(AssertUnwindSafe(|| work(window)));
         return LRESULT(0);
     }
-    // 처리하는 동안 다른 메뉴가 열릴 수 있어 꺼내 온 뒤에 부른다.
+    // 처리하는 동안 다른 메뉴가 열릴 수 있어 꺼내 온 뒤에 부름
     let menu = OPEN_MENU.with_borrow(Clone::clone);
     if let Some(result) = menu.and_then(|menu| menu.handle(message, wparam, lparam)) {
         return result;
@@ -106,7 +106,7 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM,
 
 thread_local!(static OPEN_MENU: RefCell<Option<OpenMenu>> = const { RefCell::new(None) });
 
-/// 떠 있는 Windows 메뉴. 아이콘을 직접 그리는 항목과 하위 메뉴는 메시지를 넘겨받아야 나온다.
+/// 떠 있는 Windows 메뉴. 아이콘을 직접 그리는 항목과 하위 메뉴는 메시지를 넘겨받아야 나옴
 #[derive(Clone)]
 struct OpenMenu {
     v2: Option<IContextMenu2>,
@@ -133,7 +133,7 @@ impl OpenMenu {
     }
 }
 
-/// `body`가 도는 동안 메뉴 메시지를 `menu`에 넘긴다.
+/// `body`가 도는 동안 메뉴 메시지를 `menu`에 넘김
 pub fn with_menu<T>(menu: &IContextMenu, body: impl FnOnce() -> T) -> T {
     let open = OpenMenu { v2: menu.cast().ok(), v3: menu.cast().ok() };
     let before = OPEN_MENU.replace(Some(open));

@@ -1,4 +1,4 @@
-/** 양옆 패널이 지금 차지하는 너비. 설정에 적힌 값을 창의 크기에 맞춰 화면에 쓴다. */
+/** 양옆 패널이 지금 차지하는 너비. 설정에 적힌 값을 창의 크기에 맞춰 화면에 씀 */
 
 import { create } from 'zustand';
 import { MOVE, still } from '../lib/motion';
@@ -10,13 +10,16 @@ import { report } from './ui';
 export const useWidths = create<Record<Side, number>>(() => ({ left: SIDES.left.usual, right: SIDES.right.usual }));
 
 const KEYS = { left: 'sideWidth', right: 'panelWidth' } as const;
-/** 선을 끄는 동안의 값. 놓으면 설정에 적는다. */
+/** 선을 끄는 동안의 값. 놓으면 설정에 적음 */
 const held: Partial<Record<Side, number>> = {};
 
-/** 창이 좁으면 오른쪽 패널을 목록 옆이 아니라 위에 띄운다. styles/shell.css와 같다. */
+/** 창이 좁으면 오른쪽 패널을 목록 옆이 아니라 위에 띄움(styles/shell.css) */
 export const isNarrow = () => window.innerWidth < 1080 * textScale();
 
-/** 너비를 화면에 쓴다. 끄는 동안에는 그 너비로 놓이는 것에만 적는다. 맨 위에 적으면 화면의 모든 것이 장면마다 제 모양을 다시 셈한다. */
+/**
+ * 너비를 화면에 씀. 끄는 동안에는 그 너비로 놓이는 것에만 적음
+ * 맨 위에 적으면 화면의 모든 것이 장면마다 제 모양을 다시 셈함
+ */
 function write(side: Side, width: number) {
   const name = side === 'left' ? '--w-side' : '--w-panel';
   const live = held[side] !== undefined;
@@ -43,13 +46,13 @@ export function watchWidths() {
   window.addEventListener('resize', fit);
 }
 
-/** 화면에서만 바꾼다. 창이 좁아 다 넓어지지 못하면 넓어진 데까지를 고른 것으로 본다. */
+/** 화면에서만 바꿈. 창이 좁아 다 넓어지지 못하면 넓어진 데까지를 고른 것으로 봄 */
 export function stretch(side: Side, width: number) {
   held[side] = wantedFrom(side, width, textScale());
   fit();
 }
 
-/** 끌거나 키를 누르는 것이 끝났다. */
+/** 끌거나 키를 누르는 것이 끝났음 */
 export function keepWidth(side: Side) {
   if (held[side] === undefined) return;
   const width = useWidths.getState()[side];
@@ -61,13 +64,13 @@ export function keepWidth(side: Side) {
 
 let frame = 0;
 
-/** 잡은 순간의 너비. 처음 너비로 돌아가던 중이었으면 거기서 멈춘다. */
+/** 잡은 순간의 너비. 처음 너비로 돌아가던 중이었으면 거기서 멈춤 */
 export function grabWidth(side: Side): number {
   cancelAnimationFrame(frame);
   return useWidths.getState()[side];
 }
 
-/** 처음 너비로 돌아간다. */
+/** 처음 너비로 돌아감 */
 export function resetWidth(side: Side) {
   const from = grabWidth(side);
   const to = widthsIn(window.innerWidth, textScale(), { left: SIDES.left.usual, right: SIDES.right.usual }, isNarrow())[side];

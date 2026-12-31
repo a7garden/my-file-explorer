@@ -1,4 +1,4 @@
-/** 단축키 안내. F1이나 더보기에서 연다. */
+/** 단축키 안내. F1이나 더보기에서 열기 */
 
 import { SHORTCUTS } from '../../lib/shortcuts';
 import { closeDialog } from '../../state/ui';

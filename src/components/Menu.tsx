@@ -22,7 +22,7 @@ function Inside({ item, icons }: { item: MenuItem; icons: boolean }) {
   );
 }
 
-/** 마우스를 움직여서 일어난 일인지. 키보드로 옮겨 갔으면 옆 메뉴를 바로 닫는다. */
+/** 마우스를 움직여서 일어난 일인지. 키보드로 옮겨 갔으면 옆 메뉴를 바로 닫음 */
 let pointing = false;
 /** 방금 마우스가 지나온 자리 */
 let trail: { x: number; y: number; at: number }[] = [];
@@ -41,7 +41,7 @@ const watchInput = {
   },
 };
 
-/** 나란히 놓은 줄에서는 ←와 →로 오간다. 위아래로는 줄 하나로 쳐서, ↑로 들어설 때는 맨 앞의 것부터 고른다. */
+/** 나란히 놓은 줄에서는 ←와 →로 오감. 위아래로는 줄 하나로 쳐서 맨 앞의 것부터 고름 */
 function acrossRow(event: KeyboardEvent<HTMLElement>) {
   const all = (kind: string) => [...event.currentTarget.querySelectorAll<HTMLElement>(`${kind}:not([data-disabled])`)];
   const cells = all('.menu-cell');
@@ -55,16 +55,16 @@ function acrossRow(event: KeyboardEvent<HTMLElement>) {
   next.focus();
 }
 
-/** 가는 쪽을 볼 때 이만큼 전에 있던 자리부터 본다. 한 번에 1픽셀씩 움직이는 것으로는 쪽을 알 수 없다. */
+/** 가는 쪽을 이만큼 전에 있던 자리로 판단함. 한 번에 1픽셀씩 움직여서는 알 수 없음 */
 const TRAIL = 60;
-/** 이만큼 멈춰 있으면 옆 메뉴로 가는 중이 아니다. */
+/** 이만큼 멈춰 있으면 옆 메뉴로 가는 중이 아님 */
 const RESTS = 70;
-/** 옆 메뉴가 있는 항목을 가리킨 다음 그것이 열릴 때까지. 훑고 지나갈 때는 열리지 않는다. */
+/** 옆 메뉴가 있는 항목을 가리킨 다음 그것이 열릴 때까지. 훑고 지나갈 때는 열리지 않음 */
 const OPENS = 100;
-/** 마우스가 떠난 옆 메뉴를 그대로 두는 시간. 다음 옆 메뉴가 열릴 때까지보다 조금 길어서, 그 사이가 비지 않고 그 자리에서 바뀐다. */
+/** 마우스가 떠난 옆 메뉴를 두는 시간. 다음 메뉴가 열릴 때까지보다 조금 길어 그 자리에서 바뀜 */
 const LINGERS = OPENS + 30;
 
-/** 이 항목이 든 메뉴에서 열려 있는 옆 메뉴로 마우스가 가고 있는지. 가던 대로 가면 그 옆면에 닿는지를 본다. */
+/** 마우스가 열려 있는 옆 메뉴로 가고 있는지. 가던 대로 가면 그 옆면에 닿는지를 봄 */
 function headsAside(item: Element | null): boolean {
   const opened = item?.closest('[role="menu"]')?.querySelector('[aria-haspopup="menu"][aria-expanded="true"]');
   const aside = document.getElementById(opened?.getAttribute('aria-controls') ?? '')?.getBoundingClientRect();
@@ -78,8 +78,8 @@ function headsAside(item: Element | null): boolean {
 }
 
 /**
- * 가리킨 항목을 바로 고른다. 쓰는 라이브러리는 옆 메뉴가 떠 있으면 0.3초 동안 다른 항목을 보지 않고, 그사이 마우스가 멈추면
- * 다시 움직일 때까지 그대로 둔다. 그래서 옆 메뉴로 비스듬히 가는 중일 때만 기다리고, 멈추면 거기로 온 것으로 본다.
+ * 가리킨 항목을 바로 고름. 옆 메뉴로 비스듬히 가는 중일 때만 기다리고, 멈추면 고른 것으로 봄
+ * 라이브러리는 옆 메뉴가 떠 있으면 0.3초 동안 다른 항목을 보지 않아 직접 함
  */
 function follow({ currentTarget: item, pointerType }: PointerEvent<HTMLElement>) {
   if (pointerType !== 'mouse' || document.activeElement === item) return;
@@ -87,7 +87,7 @@ function follow({ currentTarget: item, pointerType }: PointerEvent<HTMLElement>)
   else resting = window.setTimeout(() => item.matches(':hover') && item.focus({ preventScroll: true }), RESTS);
 }
 
-/** `time` 뒤에 한다. 그때 옆 메뉴로 가는 중이면 거기에 닿거나 멈출 때까지 미룬다. */
+/** `time` 뒤에 함. 그때 옆 메뉴로 가는 중이면 거기에 닿거나 멈출 때까지 미룸 */
 function later(timer: RefObject<number>, time: number, run: () => void) {
   timer.current = window.setTimeout(() => {
     if (performance.now() - (trail.at(-1)?.at ?? 0) < RESTS && headsAside(document.activeElement)) later(timer, RESTS, run);
@@ -102,7 +102,7 @@ interface Side {
   swapped: boolean;
 }
 
-/** 한 메뉴에서 옆 메뉴는 하나만 열린다. */
+/** 한 메뉴에서 옆 메뉴는 하나만 열림 */
 function useSide() {
   const [side, setSide] = useState<Side>({ at: null, swapped: false });
   const latest = useRef(side);
@@ -114,7 +114,7 @@ function useSide() {
     closing.current = 0;
   };
   const pass = () => clearTimeout(opening.current);
-  /** 열려 있는 옆 메뉴 안으로 들어왔다. 닫으려던 것도, 다른 것을 열려던 것도 거둔다. */
+  /** 열려 있는 옆 메뉴 안으로 들어왔음. 닫으려던 것도, 다른 것을 열려던 것도 거둠 */
   const stay = () => {
     keep();
     pass();
@@ -138,7 +138,7 @@ function useSide() {
   };
   return {
     side, latest, turn, pass, stay,
-    /** 옆 메뉴가 있는 항목에 닿았다. 그것이 열릴 때까지 앞의 것을 둔다. */
+    /** 옆 메뉴가 있는 항목에 닿았음. 그것이 열릴 때까지 앞의 것을 둠 */
     reach: (index: number) => {
       const { at } = latest.current;
       pass();
@@ -235,7 +235,7 @@ function Popup({ at, items }: OpenMenu) {
     <DropdownMenu.Content
       ref={box}
       className="menu"
-      // 누른 자리에서 열 때는 아래가 모자라면 위로 밀어 올린다.
+      // 누른 자리에서 열 때는 아래가 모자라면 위로 밀어 올림
       side={height ? 'bottom' : 'right'}
       align={width && !start ? 'end' : 'start'}
       sideOffset={height ? 4 : 0}
@@ -252,19 +252,19 @@ function Popup({ at, items }: OpenMenu) {
   );
 }
 
-/** 패널을 여닫는 중에 열었으면 버튼도 움직이고 있다. 멈출 때까지 메뉴가 따라간다. */
+/** 패널을 여닫는 중에 열었으면 버튼도 움직이고 있음. 멈출 때까지 메뉴가 따라감 */
 function stayUnder(button: Element, anchor: HTMLElement, { x, y }: At): () => void {
   const until = performance.now() + PANEL;
   let frame = requestAnimationFrame(function step(now) {
     const at = button.getBoundingClientRect();
-    // 눌렀던 버튼은 도로 커지면서 자리가 조금 달라진다.
+    // 눌렀던 버튼은 도로 커지면서 자리가 조금 달라짐
     if (Math.hypot(at.x - x, at.y - y) > 4) Object.assign(anchor.style, { left: `${at.x}px`, top: `${at.y}px` });
     if (now < until) frame = requestAnimationFrame(step);
   });
   return () => cancelAnimationFrame(frame);
 }
 
-/** 우클릭과 더보기로 여는 메뉴. 누른 자리나 버튼에 붙어서 나온다. */
+/** 우클릭과 더보기로 여는 메뉴. 누른 자리나 버튼에 붙어서 나옴 */
 export function Menu() {
   const menu = useUi((state) => state.menu);
   const anchor = useRef<HTMLSpanElement>(null);

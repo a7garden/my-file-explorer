@@ -6,7 +6,7 @@ import { SCENES } from './scenes';
 import { connect, resize } from './shim';
 
 const WIDTHS = [720, 800, 900, 1000, 1080, 1200, 1280, 1440, 1600, 1920];
-/** 이보다 넓으면 한 줄에 들어갈 것이 다 들어간다. */
+/** 이보다 넓으면 한 줄에 들어갈 것이 다 들어감 */
 const WIDE = 1280;
 const SCALES = [1, 2];
 
@@ -25,7 +25,7 @@ for (const scale of SCALES) {
       for (const width of WIDTHS) {
         await resize(page, width, 760);
         found.push(...(await page.evaluate(findProblems)).map((problem) => `${width}px ${problem}`));
-        // 글자를 크게 해 둔 사람에게는 줄이 바뀌어도 다 보이는 것이 낫다.
+        // 글자를 크게 해 둔 사람에게는 줄이 바뀌어도 다 보이는 것이 나음
         if (scale === 1) found.push(...(await page.evaluate(findLongTexts)).map((problem) => `${width}px ${problem}`));
         if (scale === 1 && width >= WIDE) found.push(...(await page.evaluate(findLoose)).map((problem) => `${width}px ${problem}`));
       }

@@ -1,4 +1,4 @@
-/** 등록한 주소. 앞의 것들은 진짜 핵심으로, 뒤의 것들은 본보기 자료로 본다. */
+/** 등록한 주소. 앞의 것들은 진짜 핵심으로, 뒤의 것들은 본보기 자료로 봄 */
 
 import { readdirSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,7 +7,7 @@ import { expectMenu, OPENS, SENDS, SHIFTS } from './menus';
 import { CONNECTIONS, HOME, NAS, PHOTOS, SITE } from './sample';
 import { at, calls, open, problem, row, side } from './windows';
 
-/** 가짜 네트워크의 공유 폴더. `.login`에 적은 아이디와 비밀번호로만 들어간다. */
+/** 가짜 네트워크의 공유 폴더. `.login`에 적은 아이디와 비밀번호로만 들어감 */
 const SHARE = 'shares/nas/자료';
 const LOGIN = { [`${SHARE}/.login`]: 'minji 바른-s3cret\n' };
 
@@ -16,7 +16,7 @@ const button = (app: App, name: string) => app.page.getByRole('button', { name, 
 /** 접속하고 끊은 일을 적어 둔 것 */
 const network = (app: App) => (app.read('shares/.log') ?? '').split('\n').filter(Boolean);
 
-/** 사이드바의 더하기로 등록한다. */
+/** 사이드바의 더하기로 등록함 */
 async function register(app: App, { share = SHARE, name = '집 NAS', user = '', password = '', readOnly = true, save = true } = {}) {
   await button(app, '주소 연결').click();
   await field(app, '주소').fill(app.path(share));
@@ -36,7 +36,7 @@ test('주소를 넣어 열고, 다시 켜도 사이드바에서 한 번에 다�
   const { page } = app;
   await button(app, '주소 연결').click();
   await expect(field(app, '주소')).toBeFocused();
-  // 주소를 알아보기 전에는 주소 칸만 보인다.
+  // 주소를 알아보기 전에는 주소 칸만 보임
   await expect(field(app, '아이디')).toHaveCount(0);
   await field(app, '주소').fill(app.path(SHARE));
   await expect(page.getByText('공유 폴더(SMB)로 연결합니다')).toBeVisible();
@@ -45,7 +45,7 @@ test('주소를 넣어 열고, 다시 켜도 사이드바에서 한 번에 다�
   await field(app, '표시 이름').fill('집 NAS');
   await page.keyboard.press('Enter');
 
-  // 틀리면 창을 닫지 않고 까닭을 적는다. 비밀번호가 골라져 있어 바로 다시 적으면 된다.
+  // 틀리면 창을 닫지 않고 까닭을 적음. 비밀번호가 골라져 있어 바로 다시 적으면 됨
   await expect(page.getByRole('alert')).toHaveText('아이디나 비밀번호가 맞지 않습니다');
   await expect(app.side('집 NAS')).toHaveCount(0);
   await expect(field(app, '비밀번호')).toBeFocused();
@@ -56,7 +56,7 @@ test('주소를 넣어 열고, 다시 켜도 사이드바에서 한 번에 다�
   await expect(app.side('집 NAS')).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('.crumbs button')).toHaveText(['집 NAS']);
   await expect(page.locator('.status')).toContainText('보기 전용');
-  // 목록에 포커스가 있어 키보드로 이어서 쓸 수 있다.
+  // 목록에 포커스가 있어 키보드로 이어서 쓸 수 있음
   await page.keyboard.press('ArrowDown');
   await expect.poll(() => app.selected()).toEqual(['가족 사진']);
 
@@ -72,7 +72,7 @@ test('주소를 넣어 열고, 다시 켜도 사이드바에서 한 번에 다�
   await expect(app.row('할머니 생신.jpg')).toBeVisible();
   await expect(app.page.locator('.crumbs button')).toHaveText(['집 NAS', '가족 사진']);
 
-  // 비밀번호는 맡겨 두는 곳에만 있고, 앱의 데이터에는 어떤 모양으로도 없다.
+  // 비밀번호는 맡겨 두는 곳에만 있고, 앱의 데이터에는 어떤 모양으로도 없음
   const files = readdirSync(app.path('.app'), { recursive: true, withFileTypes: true }).filter((file) => file.isFile());
   expect(files.length).toBeGreaterThan(0);
   for (const file of files) {
@@ -93,7 +93,7 @@ test('비밀번호를 틀린 뒤 고쳐 넣으면 열려던 폴더가 바로 열
   await expect(app.side('2026 제주')).toBeVisible();
   await app.side('바탕화면').click();
 
-  // 저장하지 않았으니 다시 켜면 묻는다. 연결한 곳 안의 폴더도 마찬가지다.
+  // 저장하지 않았으니 다시 켜면 물음. 연결한 곳 안의 폴더도 마찬가지
   await app.restart();
   const { page } = app;
   await app.side('2026 제주').click();
@@ -110,7 +110,7 @@ test('비밀번호를 틀린 뒤 고쳐 넣으면 열려던 폴더가 바로 열
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('.crumbs button')).toHaveText(['집 NAS', '가족 사진', '2026 제주']);
 
-  // 그만두면 까닭과 할 수 있는 일이 남고, 거기서 다시 로그인할 수 있다.
+  // 그만두면 까닭과 할 수 있는 일이 남고, 거기서 다시 로그인할 수 있음
   await app.side('바탕화면').click();
   await app.restart();
   await app.side('집 NAS').click();
@@ -135,7 +135,7 @@ test('보기 전용으로 연결한 곳은 허락해야 바뀐다', async ({ app
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
   };
-  // 정리는 통째로 바꾸는 일이라, 허락하기 전에는 메뉴에도 없다.
+  // 정리는 통째로 바꾸는 일이라, 허락하기 전에는 메뉴에도 없음
   const more = page.getByRole('button', { name: '더보기' }).first();
   await more.click();
   await expect(page.getByRole('menuitem', { name: '용량 살펴보기' })).toBeVisible();
@@ -150,12 +150,12 @@ test('보기 전용으로 연결한 곳은 허락해야 바뀐다', async ({ app
   await app.side('집 NAS').click();
   await expect(app.row('가.txt')).toBeVisible();
   await refuse(() => page.keyboard.press('Control+v'));
-  // 끌어다 놓아도, 다른 곳으로 옮기려 해도 묻는다.
+  // 끌어다 놓아도, 다른 곳으로 옮기려 해도 물음
   await refuse(() => app.drag(app.row('가.txt'), app.side('바탕화면'), { keys: ['Shift'] }));
   await refuse(() => page.keyboard.press('Control+x'));
   expect(readdirSync(app.path(SHARE)).sort()).toEqual(['가.txt', '나.txt']);
 
-  // 허락하면 하려던 일이 그대로 이어진다.
+  // 허락하면 하려던 일이 그대로 이어짐
   await app.side('집 NAS').click();
   await app.row('가.txt').click();
   await page.keyboard.press('F2');
@@ -173,7 +173,7 @@ test('보기 전용으로 연결한 곳은 허락해야 바뀐다', async ({ app
   await expect(app.row('다.txt')).toBeVisible();
   await page.keyboard.press('Control+v');
   await expect(app.row('올릴 것.txt')).toBeVisible();
-  // 다른 컴퓨터에는 휴지통이 없을 수 있어 되돌릴 수 없다고 알린다.
+  // 다른 컴퓨터에는 휴지통이 없을 수 있어 되돌릴 수 없다고 알림
   await app.row('나.txt').click();
   await page.keyboard.press('Delete');
   await expect(dialog).toContainText(/‘나\.txt’[을를] 완전히 삭제합니다/);
@@ -206,7 +206,7 @@ test('보던 중에 끊기면 목록은 두고 알리며, 다시 연결하면 �
   await expect(notice).toHaveCount(0);
   await expect(app.side('집 NAS')).not.toContainText('끊김');
 
-  // 직접 끊어도 같다.
+  // 직접 끊어도 같음
   await app.side('집 NAS').click({ button: 'right' });
   await app.menu('연결 끊기').click();
   await expect(notice).toContainText('집 NAS와 연결이 끊겼습니다');
@@ -230,7 +230,7 @@ test('경로 칸에 처음 보는 주소를 넣으면 연결하는 창이 나온
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(app.side('집 NAS')).toBeVisible();
 
-  // 등록한 다음에는 묻지 않고 바로 연다.
+  // 등록한 뒤에는 묻지 않고 바로 열림
   await app.side('바탕화면').click();
   await app.go(app.path(`${SHARE}/문서`));
   await expect(app.row('가.txt')).toBeVisible();
@@ -264,7 +264,7 @@ test('연결의 이름, 차례, 주소를 바꾸고 목록에서 뺀다', async 
   await expect.poll(names).toEqual(['집 NAS', '사무실']);
   await expect(page.locator('.crumbs button')).toHaveText(['사무실']);
 
-  // 주소를 바꾸면 보고 있던 탭도 새 주소를 따라간다. 안 되는 주소면 그대로 남는다.
+  // 주소를 바꾸면 보고 있던 탭도 새 주소를 따라감. 안 되는 주소면 그대로 남음
   await app.side('사무실').click({ button: 'right' });
   await app.menu('주소 편집').click();
   await expect(field(app, '표시 이름')).toHaveValue('사무실');
@@ -296,7 +296,7 @@ test('연결한 곳의 파일을 내려받고, 옮긴 파일의 이름도 이어
   await expect.poll(() => app.read('Downloads/가.txt')).toBe('가');
   expect(app.has(`${SHARE}/가.txt`)).toBe(true);
 
-  // 메뉴에서 골라도 적는 칸에 포커스가 간다.
+  // 메뉴에서 골라도 적는 칸에 포커스가 감
   await app.row('나.txt').click({ button: 'right' });
   await app.menu('이름 변경').click();
   await expect(page.locator('.row input')).toBeFocused();
@@ -331,7 +331,7 @@ test('연결한 곳에서는 할 수 있는 일만 메뉴에 나온다', async (
   await page.locator('.scroller').click({ button: 'right', position: { x: 300, y: 520 } });
   await expectMenu(page, ['실행 취소', '새로 고침', '보기', '정렬', '묶어 보기', '용량 살펴보기', '속성']);
 
-  // 다른 컴퓨터에 있으니 끌어다 놓으면 복사한다.
+  // 다른 컴퓨터에 있으니 끌어다 놓으면 복사함
   const [from, to] = [(await row(page, '할머니 생신.jpg').boundingBox())!, (await side(page, '바탕화면').boundingBox())!];
   await page.mouse.move(from.x + 40, from.y + 16);
   await page.mouse.down();
@@ -340,7 +340,7 @@ test('연결한 곳에서는 할 수 있는 일만 메뉴에 나온다', async (
   await page.mouse.up();
   await expect.poll(() => calls(page, 'transfer')).toEqual([{ mode: 'copy', paths: [`${PHOTOS}\\할머니 생신.jpg`], dir: `${HOME}\\Desktop` }]);
 
-  // 수정을 허용하면 나머지가 더해진다.
+  // 수정을 허용하면 나머지가 더해짐
   core.emit({ type: 'connections', data: CONNECTIONS.map((item) => ({ ...item, readOnly: false })) });
   await expect(page.locator('.status-lock')).toHaveCount(0);
   await row(page, '할머니 생신.jpg').click({ button: 'right' });
@@ -352,7 +352,7 @@ test('연결하는 데 오래 걸리면 알리고, 그만둘 수 있다', async 
   await side(page, '회사 자료').click();
   const empty = page.locator('.empty');
   await expect(empty).toContainText('여는 중');
-  // 그동안 다른 탭은 그대로 쓸 수 있다.
+  // 그동안 다른 탭은 그대로 쓸 수 있음
   await page.keyboard.press('Control+t');
   await expect(page.locator('.home')).toBeVisible();
   await page.keyboard.press('Control+w');
@@ -414,7 +414,7 @@ test('로그인이 여럿 필요하면 차례로 묻고, 다른 창에서 로그
   const dialog = page.getByRole('dialog');
   await side(page, '집 NAS').click();
   await expect(dialog).toContainText('집 NAS에 로그인');
-  // 다른 창에서 로그인했다.
+  // 다른 창에서 로그인했음
   core.emit({ type: 'connections', data: two.map((item) => ({ ...item, live: item.path === NAS })) });
   logged = [NAS];
   await expect(dialog).toHaveCount(0);

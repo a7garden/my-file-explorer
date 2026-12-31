@@ -3,7 +3,7 @@ import { useLeave } from '../lib/motion';
 
 const DELAY = 500;
 
-/** 버튼은 늘, 글자는 줄어들어 다 보이지 않을 때만 툴팁이 필요하다. */
+/** 버튼은 늘, 글자는 줄어들어 다 보이지 않을 때만 툴팁이 필요함 */
 function worth(element: Element) {
   const cut = [element, ...element.querySelectorAll('.cut, .name-head, .label')];
   return element.matches('button, [data-tip-always]') && !element.matches(':has(.cut, .name)')
@@ -17,7 +17,7 @@ interface Tip {
   x: number;
 }
 
-/** `data-tip`이 붙은 것에 마우스를 올리면 나온다. */
+/** `data-tip`이 붙은 것에 마우스를 올리면 나옴 */
 export function Tooltip() {
   const [tip, setTip] = useState<Tip | null>(null);
 
@@ -30,7 +30,7 @@ export function Tooltip() {
       setTip(null);
     };
     const at = (event: PointerEvent) => (event.target instanceof Element ? event.target.closest('[data-tip]') : null);
-    // 창이 닫혀서 마우스 아래의 것이 바뀐 것으로는 띄우지 않는다. 마우스를 움직여야 가리킨 것이다.
+    // 창이 닫혀서 마우스 아래의 것이 바뀐 것으로는 띄우지 않음. 마우스를 움직여야 가리킨 것
     const over = (event: PointerEvent) => {
       if (at(event) === target) return;
       target = null;

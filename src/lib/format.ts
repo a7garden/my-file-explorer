@@ -11,17 +11,17 @@ function scale(bytes: number): [number, string] {
   return [bytes, UNITS[unit]!];
 }
 
-/** 파일 크기. 탐색기처럼 KB는 올림한 정수로, 그 위로는 소수 한 자리까지 적는다. */
+/** 파일 크기. 탐색기처럼 KB는 올림한 정수로, 그 위로는 소수 한 자리까지 적음 */
 export function fileSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.ceil(bytes / 1024).toLocaleString('ko')}KB`;
   const [value, unit] = scale(bytes);
   return `${Number(value.toFixed(1))}${unit}`;
 }
 
-/** 디스크 크기. 탐색기와 같은 숫자가 나오도록 세 자리까지만 두고 나머지는 버린다. */
+/** 디스크 크기. 탐색기와 같은 숫자가 나오도록 세 자리까지만 두고 나머지는 버림 */
 export function diskSize(bytes: number): string {
   let [value, unit] = scale(bytes);
-  // 탐색기는 1,000GB부터 0.97TB처럼 다음 단위로 적는다.
+  // 탐색기는 1,000GB부터 0.97TB처럼 다음 단위로 적음
   if (value >= 1000 && unit !== 'PB') [value, unit] = [value / 1024, UNITS[UNITS.indexOf(unit) + 1]!];
   const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
   const cut = Math.floor(value * 10 ** digits + 1e-9) / 10 ** digits;
@@ -32,7 +32,7 @@ const two = (n: number) => String(n).padStart(2, '0');
 const clock = (date: Date) => `${two(date.getHours())}:${two(date.getMinutes())}`;
 const midnight = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 
-/** 오늘에서 며칠 전인지. 시계가 바뀌는 날이 있어도 날짜로만 센다. */
+/** 오늘에서 며칠 전인지. 시계가 바뀌는 날이 있어도 날짜로만 셈 */
 export const daysAgo = (time: number, now = Date.now()) =>
   Math.round((midnight(new Date(now)) - midnight(new Date(time))) / 86_400_000);
 
@@ -50,7 +50,7 @@ export function when(time: number, now = Date.now()): string {
   return date.getFullYear() === new Date(now).getFullYear() ? day : `${date.getFullYear()}년 ${day}`;
 }
 
-/** 이미 날짜로 묶어 둔 목록에서는 시각만 적는다. */
+/** 이미 날짜로 묶어 둔 목록에서는 시각만 적음 */
 export function whenInGroup(time: number, now = Date.now()): string {
   const days = daysAgo(time, now);
   return days === 0 || days === 1 ? when(time, now).replace(/^(오늘|어제) /, '') : when(time, now);
@@ -84,10 +84,13 @@ export function duration(seconds: number): string {
 
 export const count = (n: number) => n.toLocaleString('ko');
 
-/** 우리말로 읽을 때 받침이 남는 영어의 끝. ‘Internet’은 ‘인터넷’이고, ‘Sheet’는 ‘시트’다. */
+/** 우리말로 읽을 때 받침이 남는 영어의 끝. ‘Internet’은 ‘인터넷’, ‘Sheet’는 ‘시트’ */
 const CLOSED = /(?:[lmn]e?|[aeiou]ng|(?:^|[^aeiou])[aeiou](?:pp?|(?<!hu)b|c|tt?)|(?:oo|[aeiou]c|o|tal)k|peg|type)$/;
 
-/** 받침이 있는지. 영어는 소리로 어림하고, `png`나 `PC`처럼 줄여 쓴 것은 한 글자씩 읽는다. 괄호로 끝나면 그 안의 글자를 본다. */
+/**
+ * 받침이 있는지. 영어는 소리로 어림하고, `png`나 `PC`처럼 줄여 쓴 것은 한 글자씩 읽음
+ * 괄호로 끝나면 그 안의 글자를 봄
+ */
 export function finalSound(word: string): { any: boolean; rieul: boolean } {
   const text = word.normalize('NFC').replace(/[^\p{L}\p{N}]+$/u, '');
   const last = text.at(-1) ?? '';
@@ -119,7 +122,7 @@ export const topic = (word: string) => `${word}${finalSound(word).any ? '은' : 
 /** `파일을`, `폴더를` */
 export const object = (word: string) => `${word}${finalSound(word).any ? '을' : '를'}`;
 
-/** 따옴표로 묶은 이름에 조사를 붙인다. `quoted('사진.zip', toward)`는 `‘사진.zip’으로` */
+/** 따옴표로 묶은 이름에 조사 붙이기. `quoted('사진.zip', toward)`는 `‘사진.zip’으로` */
 export const quoted = (word: string, attach: (word: string) => string) => `‘${word}’${attach(word).slice(word.length)}`;
 
 /** 줄일 때 남길 끝부분. 이름의 마지막 세 글자와 확장자 */
@@ -134,7 +137,7 @@ export function splitMiddle(text: string): [string, string] {
 /** 한글 한 자를 1로 친 너비 */
 export const spanOf = (text: string) => [...text].reduce((sum, letter) => sum + (letter >= '\u1100' ? 1 : 0.55), 0);
 
-/** 문장에 넣는 이름. 길면 가운데를 줄여, 문장이 한 줄에 들어가고 번호와 확장자도 보인다. */
+/** 문장에 넣는 이름. 길면 가운데를 줄여, 문장이 한 줄에 들어가고 번호와 확장자도 보임 */
 export function brief(name: string, room = 18): string {
   const text = name.normalize('NFC');
   if (spanOf(text) <= room) return text;

@@ -1,4 +1,4 @@
-/** 화면에서 쓰는 경로 계산. 규칙은 핵심의 paths.rs와 같다. */
+/** 화면에서 쓰는 경로 계산. 규칙은 핵심의 paths.rs와 같음 */
 
 let onWindows = true;
 
@@ -9,10 +9,10 @@ export function setWindowsPaths(value: boolean) {
 /** SFTP, FTP, WebDAV 서버의 주소. `sftp://서버:번호` */
 const SERVER = /^(?:sftp|ftps?|https?):[\\/]+(\[[^\]]*\]|[^\\/:]+)(?::\d*)?/i;
 
-/** 서버에 있는 것인지. 디스크처럼 바로 읽을 수 없어서, 이 앱이 받아다 보여 주고 올린다. */
+/** 서버에 있는 것인지. 디스크처럼 바로 읽을 수 없어서, 이 앱이 받아다 보여 주고 올림 */
 export const onServer = (path: string) => SERVER.test(path);
 
-/** 서버의 주소는 Windows에서도 `/`로 잇는다. */
+/** 서버의 주소는 Windows에서도 `/`로 이음 */
 export const separator = (path: string) => (onWindows && !onServer(path) ? '\\' : '/');
 
 function trimEnd(path: string): string {
@@ -20,7 +20,7 @@ function trimEnd(path: string): string {
   return trimmed === '' ? '/' : trimmed;
 }
 
-/** 같은 경로인지 비교할 때 쓰는 값. Windows는 대소문자를 가리지 않고, 서버는 대부분 가린다. */
+/** 같은 경로인지 비교할 때 쓰는 값. Windows는 대소문자를 가리지 않고, 서버는 대부분 가림 */
 export function pathKey(path: string): string {
   const base = trimEnd(path);
   return onWindows && !onServer(base) ? base.replaceAll('/', '\\').toLowerCase() : base;
@@ -35,8 +35,8 @@ export function isInside(child: string, parent: string): boolean {
 }
 
 /**
- * 옮기기 전의 경로가 지금은 어디인지 알려 주는 것을 만든다. 이름을 서로 바꿀 때처럼 같은 것을 여러 번 옮겼으면, 옮긴 차례대로 끝까지 따라간다.
- * 수천 개를 한꺼번에 옮기기도 하므로 옮긴 것과 하나하나 견주지 않고, 위 폴더로 거슬러 오르며 찾는다.
+ * 옮기기 전의 경로가 지금은 어디인지 알려 주는 것을 만듦. 여러 번 옮겼으면 끝까지 따라감
+ * 수천 개를 옮기기도 해서 하나하나 견주지 않고 위 폴더로 거슬러 오르며 찾음
  */
 export function follower(moved: [string, string][]): (path: string) => string {
   const turns = new Map<string, number[]>();
@@ -60,12 +60,12 @@ export function follower(moved: [string, string][]): (path: string) => string {
   };
 }
 
-/** 폴더와 그 안의 것을 함께 골랐으면 폴더만 남긴다. 안의 것은 폴더를 따라간다. */
+/** 폴더와 그 안의 것을 함께 골랐으면 폴더만 남김. 안의 것은 폴더를 따라감 */
 export function outermost(paths: string[]): string[] {
   const keys = paths.map(pathKey);
   const chosen = new Set(keys);
   const up = (key: string) => key.slice(0, Math.max(key.lastIndexOf(separator(key)), 0));
-  // 같은 폴더에 든 것이 대부분이라, 폴더마다 한 번만 알아본다.
+  // 같은 폴더에 든 것이 대부분이라, 폴더마다 한 번만 알아봄
   const known = new Map<string, boolean>([['', false]]);
   const covered = (key: string): boolean => {
     const before = known.get(key);
@@ -77,26 +77,26 @@ export function outermost(paths: string[]): string[] {
   return paths.filter((_, i) => !covered(up(keys[i]!)));
 }
 
-/** 네트워크 전체. 그 안에 컴퓨터가 있고, 컴퓨터 안에 공유 폴더가 있다. */
+/** 네트워크 전체. 그 안에 컴퓨터가 있고, 컴퓨터 안에 공유 폴더가 있음 */
 const NETWORK = '\\\\';
 
-/** 내 컴퓨터에 설치한 Linux가 모여 있는 곳. 주소만 다른 컴퓨터처럼 생겼다. */
+/** 내 컴퓨터에 설치한 Linux가 모여 있는 곳. 주소만 다른 컴퓨터처럼 생겼음 */
 export const isLinux = (server: string) => /^wsl(\.localhost|\$)$/i.test(server);
 
 const SHARED = /^\\\\([^\\/]*)/;
-/** 다른 컴퓨터에 있는 곳이면 그 컴퓨터의 이름. 네트워크 전체면 빈 글자다. */
+/** 다른 컴퓨터에 있는 곳이면 그 컴퓨터의 이름. 네트워크 전체면 빈 글자 */
 export const computerOf = (path: string): string | null => ((onWindows && SHARED.exec(path)) || SERVER.exec(path))?.[1] ?? null;
 
 /**
- * `\\서버`에서 서버의 이름. 네트워크 전체면 빈 글자, 폴더면 null.
- * 여기에는 파일이 아니라 컴퓨터나 공유 폴더가 들어 있어서 목록을 보는 것만 할 수 있다.
+ * `\\서버`에서 서버의 이름. 네트워크 전체면 빈 글자, 폴더면 null
+ * 파일이 아니라 컴퓨터나 공유 폴더가 들어 있어 목록만 볼 수 있음
  */
 export function serverOf(path: string): string | null {
   const name = onWindows ? /^\\\\([^\\/]*)\\*$/.exec(path)?.[1] : undefined;
   return name === undefined || name === '?' || name === '.' ? null : name;
 }
 
-/** 디스크마다 버린 것을 모아 두는 숨긴 폴더인지. 안에는 이름을 알아볼 수 없게 바뀐 파일뿐이다. */
+/** 디스크마다 버린 것을 모아 두는 숨긴 폴더인지. 안에는 이름을 알아볼 수 없게 바뀐 파일뿐 */
 export const isBin = (path: string) => onWindows && /^[a-z]:\\\$recycle\.bin\\*$/i.test(path);
 
 /** 이 경로가 있는 드라이브나 공유 폴더 */
@@ -109,7 +109,7 @@ export interface Crumb {
   path: string;
 }
 
-/** 맨 위부터 이 폴더까지. 다른 컴퓨터의 폴더는 네트워크에서, Linux의 폴더는 Linux에서 시작한다. */
+/** 맨 위부터 이 폴더까지. 다른 컴퓨터의 폴더는 네트워크에서, Linux의 폴더는 Linux에서 시작함 */
 export function crumbs(path: string): Crumb[] {
   const host = SERVER.exec(path)?.[0];
   if (host !== undefined) {
@@ -149,8 +149,8 @@ export function join(dir: string, name: string): string {
 }
 
 /**
- * 문서에 적힌 상대 경로가 가리키는 파일. `folder`는 그 문서가 있는 폴더다.
- * 인터넷 주소나 다른 드라이브처럼 이 폴더에서 이어지지 않는 것은 null이고, `..`로 드라이브 밖까지 나가지 못한다.
+ * 문서에 적힌 상대 경로가 가리키는 파일. `folder`는 그 문서가 있는 폴더
+ * 인터넷 주소나 다른 드라이브면 null. `..`로 드라이브 밖까지 나가지 못함
  */
 export function resolveRelative(folder: string, link: string): string | null {
   const [text] = link.split(/[?#]/);
@@ -158,7 +158,7 @@ export function resolveRelative(folder: string, link: string): string | null {
   try {
     relative = decodeURIComponent(relative);
   } catch {
-    // %가 그대로 적힌 이름이다.
+    // %가 그대로 적힌 이름
   }
   if (!relative || /^([a-z][a-z\d+.-]*:|[\\/])/i.test(relative)) return null;
   const top = volumeOf(folder);
@@ -170,7 +170,7 @@ export function resolveRelative(folder: string, link: string): string | null {
   return at;
 }
 
-/** 이름과 확장자(점 포함). 폴더와 `.gitignore`는 통째로 이름이다. */
+/** 이름과 확장자(점 포함). 폴더와 `.gitignore`는 통째로 이름 */
 export function splitName(name: string, isDir: boolean): [string, string] {
   const dot = name.lastIndexOf('.');
   return isDir || dot <= 0 ? [name, ''] : [name.slice(0, dot), name.slice(dot)];

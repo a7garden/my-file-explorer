@@ -1,4 +1,4 @@
-//! 모든 창이 함께 쓰는 것.
+//! 모든 창이 함께 쓰는 것
 
 use crate::{preview::OpenTable, system::System, update::Updates, windows::Windows};
 use explorer_core::{
@@ -46,7 +46,7 @@ pub struct App {
     pub asks: Mutex<HashMap<(String, u64), Sender<Option<Secret>>>>,
     /// 창마다 마지막으로 미리 보려고 한 차례
     glances: Mutex<HashMap<String, u64>>,
-    /// 켤 때 다운로드 폴더로 옮긴 것. 창이 뜨면 알린다
+    /// 켤 때 다운로드 폴더로 옮긴 것. 창이 뜨면 알림
     pub brought: Mutex<Vec<PathBuf>>,
 }
 
@@ -65,7 +65,7 @@ impl Task {
 
 impl Drop for Task {
     fn drop(&mut self) {
-        // 같은 번호로 새로 시킨 일이 있으면 그것은 둔다.
+        // 같은 번호로 새로 시킨 일이 있으면 그것은 둠
         let mut tasks = self.app.tasks.lock();
         if tasks.get(&self.key).is_some_and(|now| Arc::ptr_eq(now, &self.cancelled)) {
             tasks.remove(&self.key);
@@ -74,7 +74,7 @@ impl Drop for Task {
 }
 
 impl App {
-    /// `taken`은 압축 파일에서 꺼낸 것과 서버에서 받은 것을 잠깐 두는 폴더다.
+    /// `taken`은 압축 파일에서 꺼낸 것과 서버에서 받은 것을 잠깐 두는 폴더
     pub fn start<R: Runtime>(handle: &AppHandle<R>, data_dir: &Path, taken: &Path) -> Result<()> {
         fs::create_dir_all(data_dir)?;
         let store = Arc::new(Store::open(&data_dir.join("explorer.db"))?);
@@ -101,7 +101,7 @@ impl App {
             connections.clone(),
             watcher,
             Arc::new(move |event| {
-                // 옮기거나 지우면 남은 용량도 바뀐다.
+                // 옮기거나 지우면 남은 용량도 바뀜
                 if matches!(event, CoreEvent::Dirs(_) | CoreEvent::Trash) {
                     if let Some(app) = sender.try_state::<Arc<App>>() {
                         app.system.refresh();
@@ -114,7 +114,7 @@ impl App {
         let (tasks, finds, tables) = (Mutex::default(), Mutex::default(), Mutex::default());
         let archives = Archives::new(taken.join("taken-out"));
         let holds = Holds::new(taken.join("from-servers"));
-        // 거기서 연 것을 다른 이름으로 저장하면 앱의 폴더에 남는다. 사용자가 찾을 수 있는 곳으로 옮긴다.
+        // 거기서 연 것을 다른 이름으로 저장하면 앱의 폴더에 남아, 찾을 수 있는 곳으로 옮김
         let saved = [archives.take_saved(), holds.take_saved()].concat();
         let brought = downloads.map_or_else(Vec::new, |dir| bring_out(&saved, Path::new(&dir)));
         handle.manage(Arc::new(App {
@@ -147,7 +147,7 @@ impl App {
         Task { app: self.clone(), key, cancelled }
     }
 
-    /// 이 창에서 다른 파일을 미리 보려고 하면 참을 돌려주는 것. 서버에서 받는 것을 그만둘 때 쓴다.
+    /// 이 창에서 다른 파일을 미리 보려고 하면 참을 돌려줌. 서버에서 받는 것을 그만둘 때 씀
     pub fn glance(self: &Arc<Self>, window: &str) -> impl Fn() -> bool {
         let (app, window) = (self.clone(), window.to_string());
         let mine = {
@@ -165,11 +165,11 @@ impl App {
             cancelled.store(true, Ordering::Relaxed);
         }
         self.finds.lock().remove(&key);
-        // 답을 기다리던 것도 그만둔다.
+        // 답을 기다리던 것도 그만둠
         self.asks.lock().remove(&key);
     }
 
-    /// 새로 찾은 것을 넘긴다. 이미 다 넘겼거나 그만둔 것이면 끝났다고만 한다.
+    /// 새로 찾은 것을 넘김. 이미 다 넘겼거나 그만둔 것이면 끝났다고만 함
     pub fn found(&self, window: &str, id: u64) -> SearchProgress {
         let key = (window.to_string(), id);
         let finds = self.finds.lock().get(&key).cloned();
@@ -180,7 +180,7 @@ impl App {
         part
     }
 
-    /// 창이 닫히면 그 창이 시킨 일을 모두 그만둔다.
+    /// 창이 닫히면 그 창이 시킨 일을 모두 그만둠
     pub fn forget(&self, window: &str) {
         self.tasks.lock().iter().filter(|(key, _)| key.0 == window).for_each(|(_, c)| c.store(true, Ordering::Relaxed));
         self.finds.lock().retain(|key, _| key.0 != window);
@@ -193,7 +193,7 @@ impl App {
     }
 }
 
-/// 바탕화면과 다운로드처럼 누구나 쓰는 폴더를 한 번만 등록해 둔다. 나중에 사용자가 뺀 것은 다시 넣지 않는다.
+/// 바탕화면과 다운로드처럼 누구나 쓰는 폴더를 한 번만 등록함. 사용자가 뺀 것은 다시 넣지 않음
 fn register_first_favorites(store: &Store, folders: Vec<KnownFolder>) -> Result<()> {
     const KEY: &str = "firstFavorites";
     const ALL: &str = "all";
@@ -239,7 +239,7 @@ mod tests {
         let store = Store::in_memory().unwrap();
         register_first_favorites(&store, folders()).unwrap();
         assert_eq!(names(&store), ["바탕화면", "다운로드", "문서", "사진", "음악", "동영상"]);
-        // 뺀 폴더는 앱을 다시 켜도 돌아오지 않는다.
+        // 뺀 폴더는 앱을 다시 켜도 돌아오지 않음
         store.remove_favorite(store.favorites().unwrap()[4].id).unwrap();
         register_first_favorites(&store, folders()).unwrap();
         assert_eq!(names(&store), ["바탕화면", "다운로드", "문서", "사진", "동영상"]);
@@ -250,7 +250,7 @@ mod tests {
         let store = Store::in_memory().unwrap();
         store.add_favorite(Path::new("/home/다운로드"), true, Some("다운로드"), None).unwrap();
         store.set("firstFavorites", "done").unwrap();
-        // 바탕화면과 문서는 사용자가 뺀 것이다.
+        // 바탕화면과 문서는 사용자가 뺀 것
         register_first_favorites(&store, folders()).unwrap();
         assert_eq!(names(&store), ["다운로드", "사진", "음악", "동영상"]);
     }

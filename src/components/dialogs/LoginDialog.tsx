@@ -16,12 +16,12 @@ interface Props {
   answer: (yes: boolean) => void;
 }
 
-/** 로그인이 필요할 때 보던 화면 위에 뜨는 창. 틀려도 닫지 않고, 들어가면 하려던 일이 이어진다. */
+/** 로그인이 필요할 때 보던 화면 위에 뜨는 창. 틀려도 닫지 않고, 들어가면 하려던 일이 이어짐 */
 export function LoginDialog({ connection, error, answer }: Props) {
   const { path, name } = connection;
   const [typed, setTyped] = useState(false);
   const [login, setLogin] = useState<Typed>({ user: connection.user ?? '', password: '', key: connection.key });
-  // 지난번에 저장하지 않기로 했으면 이번에도 그대로 둔다.
+  // 지난번에 저장하지 않기로 했으면 이번에도 그대로 둠
   const [save, setSave] = useState(connection.user === null || connection.saved);
   const [problem, setProblem] = useState(error.code === 'loginNeeded' && !isAboutKey(error) ? null : explainConnect(error, path));
   const isSftp = path.startsWith('sftp:');
@@ -40,7 +40,7 @@ export function LoginDialog({ connection, error, answer }: Props) {
       answer(true);
     } catch (failed) {
       const problem = toAppError(failed);
-      // 서버가 묻는 것에 답하지 않고 그만두었다.
+      // 서버가 묻는 것에 답하지 않고 그만두었음
       if (problem.code === 'cancelled') return;
       setProblem(explainConnect(problem, path));
       fields.password.current?.focus();

@@ -1,4 +1,4 @@
-//! 압축 파일에 무엇이 들었는지 본다. zip은 맨 뒤에 적힌 목록만 읽는다.
+//! 압축 파일에 무엇이 들었는지 봄. zip은 맨 뒤에 적힌 목록만 읽음
 
 use crate::{
     archive::{
@@ -14,18 +14,18 @@ use std::path::Path;
 
 /// 화면에 보내는 항목 수
 const MOST: usize = 10_000;
-/// 이보다 긴 목록은 읽지 않는다. 보통 파일이라면 항목이 백만 개쯤 된다.
+/// 이보다 긴 목록은 읽지 않음. 보통 파일이라면 항목이 백만 개쯤 됨
 const MOST_BYTES: u64 = 128 << 20;
 
 const ENTRY: &[u8] = b"PK\x01\x02";
 
-/// 숫자를 작은 자리부터 읽는다. 자리를 벗어나면 `None`
+/// 숫자를 작은 자리부터 읽음. 자리를 벗어나면 `None`
 fn int(data: &[u8], at: usize, bytes: usize) -> Option<u64> {
     Some(data.get(at..at.checked_add(bytes)?)?.iter().rev().fold(0, |sum, b| sum << 8 | u64::from(*b)))
 }
 
-/// 안에 든 것. 이름까지 잠근 것은 `secrets`에 맞는 비밀번호가 있어야 보인다. 눌러 둔 tar는 다 풀어 보아야 해서, `quit`가 참이면
-/// 그만둔다.
+/// 안에 든 것. 이름까지 잠근 것은 `secrets`에 맞는 비밀번호가 있어야 보임
+/// 눌러 둔 tar는 오래 걸려서 `quit`가 참이면 그만둠
 pub fn list(path: &Path, secrets: &[Secret], quit: &dyn Fn() -> bool) -> Result<Archive> {
     match plain_list(path, MOST_BYTES)? {
         Some(data) => list_zip(&data).ok_or_else(|| unknown().at(path)),
@@ -85,7 +85,7 @@ fn list_zip(data: &[u8]) -> Option<Archive> {
     Some(archive)
 }
 
-/// 목록에 적힌 차례대로 읽는다. 망가진 곳이 나오면 거기서 끝난다.
+/// 목록에 적힌 차례대로 읽음. 망가진 곳이 나오면 거기서 끝남
 fn records(data: &[u8]) -> impl Iterator<Item = Record<'_>> {
     let mut at = 0;
     std::iter::from_fn(move || Record::read(data, at).inspect(|record| at = record.next))
@@ -142,7 +142,7 @@ impl<'a> Record<'a> {
     }
 }
 
-/// 압축 파일에 적는 날짜와 시각. 1980년부터 센다
+/// 압축 파일에 적는 날짜와 시각. 1980년부터 셈
 fn moment(date: u64, time: u64) -> Option<String> {
     let (year, month, day) = (1980 + (date >> 9), date >> 5 & 15, date & 31);
     let (hour, minute, second) = (time >> 11, time >> 5 & 63, (time & 31) * 2);
@@ -165,7 +165,7 @@ mod tests {
         size: u32,
         flags: u16,
         extra: Vec<u8>,
-        /// Windows에서 만든 것이면 `0x10`이 폴더라는 표시다
+        /// Windows에서 만든 것이면 `0x10`이 폴더라는 표시
         marks: u32,
     }
 
@@ -248,7 +248,7 @@ mod tests {
             [(item(b"a.txt", 3), false), (link, true), (certificate, true), (item(b"../a", 3), true)]
         {
             let mut bytes = zip(&[item(b"b.txt", 1), odd], b"");
-            // 둘째 것을 Unix에서 만든 것으로 적는다.
+            // 둘째 것을 Unix에서 만든 것으로 적음
             let at = bytes.windows(4).rposition(|part| part == ENTRY).unwrap();
             bytes[at + 5] = 3;
             assert_eq!(open(&bytes).unwrap().partial, is_partial);
@@ -284,7 +284,7 @@ mod tests {
         for bytes in [&b""[..], b"PK", b"not a zip at all", &whole[..whole.len() - 10], &whole[20..60]] {
             assert_eq!(open(bytes).unwrap_err().code, ErrorCode::Other);
         }
-        // 한 바이트씩 망가뜨려도 멈추거나 꺼지지 않는다.
+        // 한 바이트씩 망가뜨려도 멈추거나 꺼지지 않음
         for at in 0..whole.len() {
             for value in [0, 0x7F, 0xFF] {
                 let mut broken = whole.clone();

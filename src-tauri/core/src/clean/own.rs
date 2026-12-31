@@ -1,6 +1,5 @@
-//! 살펴볼 내 파일. 다운로드나 문서처럼 늘 쓰는 폴더부터 보고, 그다음에 디스크의 나머지를 본다.
-//!
-//! 프로그램과 Windows의 폴더는 들여다보지 않고, 사람이 만들거나 받는 종류의 파일만 본다. 처음부터 골라 두는 것은 없다.
+//! 살펴볼 내 파일. 늘 쓰는 폴더부터 보고 디스크의 나머지를 봄
+//! 사람이 만들거나 받는 종류만 보고, 처음부터 골라 두는 것은 없음
 
 use super::{found, measure, Measure, Search, What, DAY};
 use crate::{
@@ -28,14 +27,14 @@ const MB: u64 = 1 << 20;
 /// 크고 오래 안 쓴 것으로 칠 크기와 날
 const LARGE: u64 = 100 * MB;
 const UNUSED: i64 = 180 * DAY;
-/// 받은 지 이만큼 지난 설치 파일은 이미 설치했을 것이다
+/// 받은 지 이만큼 지난 설치 파일은 이미 설치했을 것
 const INSTALLED: i64 = 30 * DAY;
-/// 이만큼 손대지 않은 프로젝트만 본다
+/// 이만큼 손대지 않은 프로젝트만 봄
 const ASLEEP: i64 = 90 * DAY;
-/// 이보다 작은 폴더는 프로젝트에서 골라내지 않는다
+/// 이보다 작은 폴더는 프로젝트에서 골라내지 않음
 const HEAVY: u64 = 10 * MB;
 
-/// 프로그램이 저마다 쓰는 폴더. 안에 든 영상이나 압축 파일도 그 프로그램의 것이다.
+/// 프로그램이 저마다 쓰는 폴더. 안에 든 영상이나 압축 파일도 그 프로그램의 것
 const CLOSED: [&str; 20] = [
     "windows",
     "windows.old",
@@ -58,12 +57,12 @@ const CLOSED: [&str; 20] = [
     "kakaogames",
     "wechat files",
 ];
-/// 메신저가 받은 것을 담는 폴더. 대화 기록은 여기에 두지 않는다.
+/// 메신저가 받은 것을 담는 폴더. 대화 기록은 여기에 두지 않음
 const MESSENGERS: [&str; 5] =
     ["카카오톡 받은 파일", "kakaotalk downloads", "telegram desktop", "네이트온 받은 파일", "nateon downloads"];
 
 const SETUPS: [&str; 9] = ["exe", "msi", "msix", "msixbundle", "appx", "appxbundle", "apk", "dmg", "pkg"];
-/// 사람이 만들거나 받는 파일. 여기에 없는 것은 어느 프로그램의 것인지 알 수 없어서 말하지 않는다.
+/// 사람이 만들거나 받는 파일. 나머지는 어느 프로그램의 것인지 알 수 없음
 const MADE: [&str; 74] = [
     "jpg", "jpeg", "jfif", "png", "gif", "bmp", "webp", "heic", "heif", "avif", "tif", "tiff", "dng", "cr2", "cr3",
     "nef", "arw", "orf", "rw2", "raf", "psd", "psb", "ai", "eps", "mp4", "m4v", "mov", "avi", "mkv", "wmv", "flv",
@@ -72,14 +71,14 @@ const MADE: [&str; 74] = [
     "epub", "zip", "7z", "rar", "alz", "egg", "tar", "gz", "tgz", "bz2", "xz", "iso", "img",
 ];
 
-/// 찾은 내 파일 하나. 지우기 전에 그대로인지 다시 본다.
+/// 찾은 내 파일 하나. 지우기 전에 그대로인지 다시 봄
 #[derive(Debug)]
 pub struct Mine {
     pub kind: CleanKind,
     pub path: PathBuf,
     /// 똑같은 파일 가운데 남겨 둘 것
     pub keep: Option<PathBuf>,
-    /// 찾았을 때의 크기와 바뀐 때. 폴더면 없다
+    /// 찾았을 때의 크기와 바뀐 때. 폴더면 없음
     seen: Option<(u64, i64)>,
     /// 이것이 든 프로젝트
     project: Option<PathBuf>,
@@ -106,10 +105,10 @@ fn stamp(meta: &Metadata) -> (u64, i64) {
     (meta.len(), millis(meta.modified()))
 }
 
-/// 어떤 폴더 안인지. 안쪽 폴더로 그대로 이어진다.
+/// 어떤 폴더 안인지. 안쪽 폴더로 그대로 이어짐
 #[derive(Clone, Copy, Default)]
 struct Zone {
-    /// 다운로드와 바탕화면. 받은 것이 모인다
+    /// 다운로드와 바탕화면. 받은 것이 모임
     arrivals: bool,
     messenger: bool,
     backup: bool,
@@ -128,9 +127,9 @@ struct Seen {
 
 pub(super) struct Walk<'a> {
     search: &'a Search,
-    /// 여기서부터 차례로 본다. 늘 쓰는 폴더가 먼저고 디스크의 맨 위가 마지막이다
+    /// 여기서부터 차례로 봄. 늘 쓰는 폴더가 먼저고 디스크의 맨 위가 마지막
     folders: Vec<(PathBuf, Zone)>,
-    /// 들어가지 않는 폴더. 먼저 보는 폴더도 여기에 넣어 두 번 보지 않는다
+    /// 들어가지 않는 폴더. 먼저 보는 폴더도 여기에 넣어 두 번 보지 않음
     closed: HashSet<String>,
     /// 여러 가지가 모이는 자리
     gathers: HashSet<String>,
@@ -143,7 +142,7 @@ pub(super) struct Walk<'a> {
 
 impl<'a> Walk<'a> {
     pub fn new(search: &'a Search, folders: Vec<KnownFolder>, profile: Option<PathBuf>, off: OffLimits) -> Self {
-        // 다운로드와 바탕화면은 받은 것이 모이는 곳이다.
+        // 다운로드와 바탕화면은 받은 것이 모이는 곳
         let zone = |name: &str| Zone { arrivals: ["다운로드", "바탕화면"].contains(&name), ..Zone::default() };
         let mut folders: Vec<_> = folders
             .into_iter()
@@ -151,7 +150,7 @@ impl<'a> Walk<'a> {
             .filter(|(dir, _)| paths::is_inside(dir, &search.root))
             .collect();
         folders.push((search.root.clone(), Zone::default()));
-        // 두 폴더를 한자리로 정했거나 디스크의 맨 위를 문서 폴더로 정해 두기도 한다. 같은 곳은 한 번만 본다.
+        // 두 폴더를 한자리로 정해 두기도 함. 같은 곳은 한 번만 봄
         let mut known = HashSet::new();
         folders.retain(|(dir, _)| known.insert(paths::key(dir)));
         let first = || folders.iter().map(|(dir, _)| paths::key(dir));
@@ -169,7 +168,7 @@ impl<'a> Walk<'a> {
     }
 
     pub fn run(mut self) {
-        // 뒤에서부터 꺼내므로 거꾸로 넣는다.
+        // 뒤에서부터 꺼내므로 거꾸로 넣음
         let mut waiting: Vec<_> = self.folders.iter().rev().cloned().collect();
         while let Some((dir, zone)) = waiting.pop() {
             if self.search.is_over() {
@@ -188,14 +187,14 @@ impl<'a> Walk<'a> {
         CLOSED.contains(&name) || self.closed.contains(&key) || of_others()
     }
 
-    /// 폴더 하나에 바로 든 것을 보고, 들어가 볼 폴더를 돌려준다.
+    /// 폴더 하나에 바로 든 것을 보고, 들어가 볼 폴더를 돌려줌
     fn visit(&mut self, dir: &Path, zone: Zone) -> Vec<(PathBuf, Zone)> {
         let items: Vec<(String, Metadata)> = paths::items(dir)
             .filter_map(|item| Some((item.file_name().into_string().ok()?, item.metadata().ok()?)))
             .collect();
         let names: BTreeSet<String> = items.iter().map(|(name, _)| name.to_lowercase()).collect();
         let key = paths::key(dir);
-        // 다운로드나 사용자 폴더에는 남의 설정 파일이 하나쯤 섞여 있기도 하다. 그런 곳을 프로젝트로 보지 않는다.
+        // 다운로드나 사용자 폴더에는 남의 설정 파일이 섞이기도 해서 프로젝트로 보지 않음
         if !paths::same(dir, &self.search.root) && !self.gathers.contains(&key) {
             match kept(dir, names.clone()) {
                 Some(KeptFolder::Project) if project::is_project(dir, names) => {
@@ -209,7 +208,7 @@ impl<'a> Walk<'a> {
         let runs = items.iter().any(|(name, _)| name.to_lowercase().ends_with(".dll"));
         let mut inside = Vec::new();
         for (name, meta) in items {
-            // 인터넷에만 있는 것은 자리를 차지하지 않고, 열면 내려받는다.
+            // 인터넷에만 있는 것은 자리를 차지하지 않고, 열면 내려받음
             if meta.is_symlink() || is_hidden(&name, &meta) || platform::is_online(&meta) {
                 continue;
             }
@@ -218,7 +217,7 @@ impl<'a> Walk<'a> {
             if meta.is_dir() {
                 if !self.is_closed(&name, &path, &key) {
                     let messenger = zone.messenger || MESSENGERS.contains(&name.as_str());
-                    // 일부러 하나 더 둔 것은 똑같은 파일로 치지 않는다.
+                    // 일부러 하나 더 둔 것은 똑같은 파일로 치지 않음
                     let backup = zone.backup || name.contains("백업") || name.contains("backup");
                     inside.push((path, Zone { messenger, backup, ..zone }));
                 }
@@ -231,7 +230,7 @@ impl<'a> Walk<'a> {
         inside
     }
 
-    /// `runs`는 같은 폴더에 프로그램의 부품이 있는지다. 그 옆의 실행 파일은 풀어 놓고 쓰는 프로그램이다.
+    /// `runs`는 같은 폴더에 프로그램의 부품이 있는지. 있으면 실행 파일도 풀어 놓고 쓰는 것
     fn file(&mut self, path: PathBuf, name: &str, meta: &Metadata, zone: Zone, runs: bool) {
         let ext = name.rsplit_once('.').map_or("", |(_, ext)| ext);
         let is_setup = SETUPS.contains(&ext) && zone.arrivals && !runs;
@@ -274,7 +273,7 @@ impl<'a> Walk<'a> {
         self.search.add(item, What::Mine(Arc::new(mine)))
     }
 
-    /// 오래 손대지 않은 프로젝트에서, 다시 내려받거나 만들 수 있는 폴더를 찾는다.
+    /// 오래 손대지 않은 프로젝트에서, 다시 내려받거나 만들 수 있는 폴더를 찾음
     fn project(&self, root: &Path) {
         let mut count = |files| _ = self.search.seen.fetch_add(files, Ordering::Relaxed);
         let heavy = rebuilt_in(root, self.now, &|| self.search.is_over(), &mut count);
@@ -294,7 +293,7 @@ impl<'a> Walk<'a> {
         }
     }
 
-    /// 똑같은 파일을 큰 것부터 찾아, 하나를 남기고 나머지를 알린다.
+    /// 똑같은 파일을 큰 것부터 찾아, 하나를 남기고 나머지를 알림
     fn copies(mut self) {
         self.seen.sort_by_key(|one| Reverse(one.size));
         for alike in self.seen.chunk_by(|a, b| a.size == b.size) {
@@ -315,7 +314,7 @@ impl<'a> Walk<'a> {
     }
 }
 
-/// 프로젝트에서 다시 내려받거나 만들 수 있는 폴더. 요즘 손댄 프로젝트이거나 그만두었으면 `None`이다.
+/// 프로젝트에서 다시 만들 수 있는 폴더. 요즘 손댄 프로젝트이거나 그만두었으면 `None`
 fn rebuilt_in(root: &Path, now: i64, quit: &dyn Fn() -> bool, count: &mut dyn FnMut(u32)) -> Option<Vec<PathBuf>> {
     let mut found = Vec::new();
     let mut waiting = vec![root.to_path_buf()];
@@ -331,7 +330,7 @@ fn rebuilt_in(root: &Path, now: i64, quit: &dyn Fn() -> bool, count: &mut dyn Fn
                 files += 1;
                 newest = newest.max(platform::arrived(&meta));
             } else if name == ".git" {
-                // 커밋하거나 내려받으면 바로 안의 파일이 바뀐다.
+                // 커밋하거나 내려받으면 바로 안의 파일이 바뀜
                 newest = newest.max(newest_in(&item.path()));
             } else if meta.is_dir() {
                 inside.push(item.path());
@@ -358,7 +357,7 @@ fn is_copy_name(name: &str) -> bool {
         || stem.ends_with("copy")
 }
 
-/// 풀지 않고 목록만 읽을 수 있는 압축 파일인지. 눌러 둔 tar는 다 풀어 보아야 해서, 찾는 동안에는 열어 보지 않는다.
+/// 풀지 않고 목록만 읽을 수 있는 압축 파일인지. 눌러 둔 tar는 열어 보지 않음
 fn is_listed(name: &str) -> bool {
     names::is_archive(name)
         && !names::is_pressed(name)
@@ -366,9 +365,9 @@ fn is_listed(name: &str) -> bool {
         && names::spanned(name).is_none()
 }
 
-/// 여러 개로 나눈 압축 파일 가운데 하나인지. 하나만 지우면 나머지도 쓸 수 없게 된다.
+/// 여러 개로 나눈 압축 파일 가운데 하나인지. 하나만 지우면 나머지도 쓸 수 없게 됨
 fn is_part(name: &str, path: &Path) -> bool {
-    // 나눈 zip은 마지막 것만 이름이 zip이다.
+    // 나눈 zip은 마지막 것만 이름이 zip
     if name.ends_with(".zip") && path.with_extension("z01").exists() {
         return true;
     }
@@ -376,7 +375,7 @@ fn is_part(name: &str, path: &Path) -> bool {
     number.is_some_and(|(number, _)| !number.is_empty() && number.chars().all(|digit| digit.is_ascii_digit()))
 }
 
-/// 크기가 같은 파일들 가운데 내용까지 같은 것끼리. 처음과 가운데와 끝만 견준다. 지우기 전에 핵심이 끝까지 견준다.
+/// 크기가 같은 것 가운데 내용도 같은 것끼리. 처음, 가운데, 끝만 견줌. 지우기 전에 끝까지 견줌
 fn identical<'a>(alike: &'a [Seen], quit: &dyn Fn() -> bool) -> Vec<Vec<&'a Seen>> {
     let mut groups: Vec<Vec<&Seen>> = vec![alike.iter().collect()];
     for ends in [false, true] {
@@ -396,7 +395,7 @@ fn identical<'a>(alike: &'a [Seen], quit: &dyn Fn() -> bool) -> Vec<Vec<&'a Seen
         groups = next;
     }
     for group in &mut groups {
-        // 다른 길로 들어가 한 파일을 두 번 보았거나, 한 파일에 이름이 둘일 수 있다.
+        // 다른 길로 들어가 한 파일을 두 번 보았거나, 한 파일에 이름이 둘일 수 있음
         let mut known = HashSet::new();
         group.retain(|one| platform::file_number(&one.path).is_none_or(|number| known.insert(number)));
     }
@@ -425,7 +424,7 @@ pub fn is_unpacked(path: &Path) -> bool {
     let Ok(archive) = archive::list(path, &[], &|| false) else { return false };
     let files: Vec<_> = archive.entries.iter().filter(|entry| !entry.is_dir).collect();
     let names: HashSet<_> = files.iter().map(|entry| entry.path.to_lowercase()).collect();
-    // 풀 때 빠지는 것은 압축 파일에만 남아 있다. 너무 많아 앞쪽의 목록만 왔거나 이름이 같은 것이 있으면 다 풀렸는지 알 수 없다.
+    // 목록이 일부이거나 이름이 같은 것이 있으면 다 풀렸는지 알 수 없음
     if archive.partial || files.is_empty() || names.len() != archive.files as usize {
         return false;
     }

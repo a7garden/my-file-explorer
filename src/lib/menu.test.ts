@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { drawer, handy, menu, type MenuEntry, type MenuItem } from './menu';
 
 const item = (label: string): MenuItem => ({ label });
-/** 선은 `-`로, 나란히 놓인 줄은 `[가 나]`로, 서랍은 `이름(가 나)`로 적는다. */
+/** 선은 `-`로, 나란히 놓인 줄은 `[가 나]`로, 서랍은 `이름(가 나)`로 적음 */
 const written = (entries: MenuEntry[]): string => entries.map((entry) => {
   if (entry === '-') return entry;
   if ('row' in entry) return `[${written(entry.row)}]`;

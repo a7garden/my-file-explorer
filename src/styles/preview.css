@@ -1,6 +1,6 @@
 /* ── 큰 미리보기 ─────────────────────────────────────────── */
 
-/* 작업 영역을 덮는다. */
+/* 작업 영역을 덮음 */
 .preview {
   container: pane / inline-size;
   position: absolute;
@@ -12,10 +12,10 @@
   transition: opacity var(--t-panel) var(--ease-out), transform var(--t-panel) var(--ease-out);
 }
 .preview:focus-visible { outline: none; }
-/* 덮인 목록도 패널이 다시 펴진 다음의 너비 그대로 두어, 보이지 않는 줄을 여러 번 다시 놓지 않는다. */
+/* 덮인 목록도 패널이 다시 펴진 다음의 너비로 두어, 보이지 않는 줄을 다시 놓지 않음 */
 @container app (width >= 108rem) {
   .shell[data-keeps-panel]:not([data-panel]) > .main:has(> .preview) > .pane { flex: none; width: calc(100% - var(--w-tuck)); }
-  /* 닫으면 패널은 다시 나오지만 목록은 제자리에 있으므로, 고른 줄의 바탕도 제자리에서 끝난다. */
+  /* 닫으면 패널은 다시 나오지만 목록은 제자리에 있으므로, 고른 줄의 바탕도 제자리에서 끝남 */
   .shell[data-moving="in"] > .main:has(> .preview) .pane-body::after { right: 0; width: calc(16px + var(--w-tuck)); }
 }
 .preview[data-closing] { opacity: 0; transform: translateY(24px) scale(0.97); }
@@ -25,7 +25,7 @@
 .preview .crumbs { gap: 0; }
 .preview .crumbs > button { flex: 0 1 auto; min-width: 2rem; }
 .preview .crumbs > h1 { flex: 0 1 auto; min-width: 6rem; padding: 0 4px; font-size: var(--f-14); font-weight: 600; line-height: 1.5; }
-/* 좁으면 폴더 이름을 빼서 파일 이름에 자리를 준다. */
+/* 좁으면 폴더 이름을 빼서 파일 이름에 자리를 줌 */
 @container pane (width < 40rem) {
   .preview .crumbs > :is(button, svg) { display: none; }
   .preview .crumbs > h1 { min-width: 0; }
@@ -41,15 +41,20 @@
 .open-with > .button { padding: 0 var(--s-12); white-space: nowrap; }
 .open-with > .button:first-child { flex: 0 1 auto; min-width: 0; }
 .open-with > .button:first-child:not(:last-child) { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
-.open-with > .button:not(:first-child) { flex: none; padding: 0 6px; border-left: 1px solid var(--border); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.open-with > .button:not(:first-child) {
+  flex: none;
+  padding: 0 6px;
+  border-left: 1px solid var(--border);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
 .open-with > .button[data-kind="primary"]:not(:first-child) { border-color: rgba(255,255,255,0.4); }
 .open-with > .button:active:not(:disabled) { scale: none; }
 
-/* 파일 하나가 한 겹이다. 다음 것은 준비될 때까지 숨어 있다가 앞의 것과 한 번에 바뀐다. */
+/* 파일 하나가 한 겹. 다음 것은 준비될 때까지 숨어 있다가 앞의 것과 한 번에 바뀜 */
 .stage-view { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .take { position: absolute; inset: 0; display: flex; flex-direction: column; visibility: hidden; }
 .take[data-on] { visibility: visible; }
-/* 기다리는 동안에는 회색 줄만 보인다. 아직 그리지 않은 빈 종이가 먼저 나오면, 다 그린 다음 새로 들어올 때 한 번 번쩍인다. */
+/* 기다리는 동안에는 회색 줄만 보임. 빈 종이가 먼저 나오면 다 그린 것이 들어올 때 번쩍임 */
 .take[data-wait] > :not(.opening, .empty) { visibility: hidden; }
 .take[data-motion="forward"]:not([data-wait]) { animation: from-right var(--t-move) var(--ease-out); }
 .take[data-motion="back"]:not([data-wait]) { animation: from-left var(--t-move) var(--ease-out); }
@@ -61,7 +66,7 @@
 .about > h3 { color: var(--text-primary); font-size: var(--f-16); font-weight: 600; line-height: 1.4; }
 .about > small { font-size: var(--f-12); }
 
-/* 위쪽 막대 아래의 한 줄. 크기와 찍은 때, 글자를 읽은 방식처럼 파일에 관한 것을 적는다. */
+/* 위쪽 막대 아래의 한 줄. 크기와 찍은 때, 글자를 읽은 방식처럼 파일에 관한 것을 적음 */
 .facts {
   display: flex;
   flex: none;
@@ -76,8 +81,17 @@
 .facts > .cut { flex: 0 1 auto; }
 .facts > .button { flex: none; min-height: 0; }
 .facts > .segmented { margin-left: -8px; }
-/* 지금 읽는 방법을 적은 글이면서, 누르면 바꾸는 버튼이다. */
-.fact { position: relative; flex: 0 1 auto; min-width: 3rem; padding: 2px 6px; margin: 0 -6px; border-radius: var(--radius-xs); white-space: nowrap; transition: background var(--t-hover), color var(--t-hover); }
+/* 지금 읽는 방법을 적은 글이면서, 누르면 바꾸는 버튼 */
+.fact {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 3rem;
+  padding: 2px 6px;
+  margin: 0 -6px;
+  border-radius: var(--radius-xs);
+  white-space: nowrap;
+  transition: background var(--t-hover), color var(--t-hover);
+}
 .fact:hover { background: var(--bg-hover); color: var(--text-primary); }
 .fact + .fact { margin-left: 4px; }
 .fact + .fact::before { position: absolute; left: -7px; content: "·"; }
@@ -87,7 +101,7 @@
 .picture { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--bg-subtle); touch-action: none; }
 .picture[data-pans] { cursor: grab; }
 .picture[data-held] { cursor: grabbing; }
-/* 비치는 곳은 바둑판 무늬로 보인다. */
+/* 비치는 곳은 바둑판 무늬로 보임 */
 .picture > img {
   position: absolute;
   top: 50%;
@@ -120,7 +134,7 @@
 }
 .seek:is(:hover, :active, :focus-visible)::-webkit-slider-thumb { scale: 1; }
 .seek:focus-visible { outline-offset: 0; border-radius: var(--radius-full); }
-/* 창이 좁고 글자가 크면 두 줄로 나뉜다. 재생 막대는 스스로 짧아진다. */
+/* 창이 좁고 글자가 크면 두 줄로 나뉨. 재생 막대는 스스로 짧아짐 */
 .pill[data-viewer]:not(:has(.seek)) { flex-wrap: wrap; justify-content: center; }
 .pill-fact { padding: 0 var(--s-8); font-size: var(--f-12); font-weight: 500; white-space: nowrap; }
 .pill-text { padding: 0 var(--s-4); color: var(--text-secondary); font-size: var(--f-12); white-space: nowrap; }
@@ -147,15 +161,31 @@
 .facts-end { flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 .sheet { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: none; }
-/* 제목은 위에, 줄 번호는 왼쪽에 붙어 있다. */
+/* 제목은 위에, 줄 번호는 왼쪽에 붙어 있음 */
 .sheet-head { position: sticky; z-index: 3; top: 0; min-width: 100%; height: var(--h-control); background: var(--bg-subtle); }
 .sheet-corner { position: sticky; z-index: 1; left: 0; display: block; width: var(--numbers); height: 100%; background: var(--bg-subtle); }
 .sheet-title { position: absolute; top: 0; height: 100%; font-weight: 600; }
-.sheet-title > button { display: flex; align-items: center; gap: 4px; width: 100%; height: 100%; padding: 0 var(--s-12); transition: background var(--t-hover); }
+.sheet-title > button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 0 var(--s-12);
+  transition: background var(--t-hover);
+}
 .sheet-title > button:hover { background: var(--bg-hover); }
 .sheet-title[data-numeric] > button { justify-content: flex-end; }
 .sheet-size { position: absolute; z-index: 1; inset: 0 -4px 0 auto; width: 8px; cursor: col-resize; touch-action: none; }
-.sheet-size::after { position: absolute; inset: 6px auto 6px 3px; width: 1px; background: var(--border); opacity: 0; content: ""; transition: opacity var(--t-hover); }
+.sheet-size::after {
+  position: absolute;
+  inset: 6px auto 6px 3px;
+  width: 1px;
+  background: var(--border);
+  opacity: 0;
+  content: "";
+  transition: opacity var(--t-hover);
+}
 .sheet-head:hover .sheet-size::after { opacity: 1; }
 .sheet-size:is(:hover, :active)::after { background: var(--accent); opacity: 1; }
 
@@ -182,7 +212,7 @@
 
 .book { display: grid; flex: 1; grid-template-rows: minmax(0, 1fr) var(--tabs); min-height: 0; }
 .book-view { position: relative; min-width: 0; min-height: 0; transition: opacity var(--t-hover); }
-/* 다음 시트를 읽는 데 오래 걸릴 때만, 앞의 시트가 흐려진다. */
+/* 다음 시트를 읽는 데 오래 걸릴 때만, 앞의 시트가 흐려짐 */
 .book-view[aria-busy] { opacity: 0.4; transition: opacity var(--t-move) 200ms; }
 :is(.cells, .book-values) { position: absolute; inset: 0; }
 .book-values { z-index: 5; display: flex; flex-direction: column; background: var(--bg-surface); visibility: hidden; }
@@ -201,11 +231,36 @@
 .cells-found > i { position: absolute; top: 0; left: 0; background: color-mix(in srgb, var(--accent) 20%, transparent); }
 .cells-found > i[data-now] { background: color-mix(in srgb, var(--accent) 48%, transparent); }
 
-.book-tabs { position: relative; display: flex; gap: 2px; overflow: auto hidden; padding: 0 var(--s-8); border-top: 1px solid var(--border); background: var(--bg-subtle); scrollbar-width: none; }
-.book-tabs > button { position: relative; flex: none; max-width: 20rem; height: 100%; padding: 0 var(--s-12); color: var(--text-secondary); font-size: var(--f-12); transition: color var(--t-hover); }
+.book-tabs {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  overflow: auto hidden;
+  padding: 0 var(--s-8);
+  border-top: 1px solid var(--border);
+  background: var(--bg-subtle);
+  scrollbar-width: none;
+}
+.book-tabs > button {
+  position: relative;
+  flex: none;
+  max-width: 20rem;
+  height: 100%;
+  padding: 0 var(--s-12);
+  color: var(--text-secondary);
+  font-size: var(--f-12);
+  transition: color var(--t-hover);
+}
 .book-tabs > button:is(:hover, [aria-selected="true"]) { color: var(--text-primary); }
 .book-tabs > button[aria-selected="true"] { font-weight: 600; }
-.book-tabs > button[data-toned]::after { position: absolute; inset: auto var(--s-12) 4px; height: 2px; border-radius: 1px; background: var(--tone); content: ""; }
+.book-tabs > button[data-toned]::after {
+  position: absolute;
+  inset: auto var(--s-12) 4px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--tone);
+  content: "";
+}
 .book-mark { position: absolute; inset: 0 auto 0 0; background: var(--bg-raised); }
 .book-mark[data-move] { transition: transform var(--t-move) var(--ease), width var(--t-move) var(--ease); }
 
@@ -226,7 +281,7 @@
   border-bottom: 1px solid var(--border);
 }
 .zip-row svg { color: var(--text-secondary); }
-/* 안으로 들인 만큼 이름 칸을 줄여, 날짜와 크기는 줄마다 같은 자리에 놓인다. `--name`은 가장 긴 이름에 맞춘 너비다. */
+/* 들인 만큼 이름 칸을 줄여 날짜와 크기는 같은 자리에 놓임. `--name`은 가장 긴 이름의 너비 */
 .zip-name { display: flex; flex: 0 1 max(12rem, var(--name) - var(--depth) * 24px); align-items: center; gap: var(--s-8); min-width: 0; }
 .zip-row > :is(.zip-when, .zip-size) { flex: none; color: var(--text-secondary); font-size: var(--f-12); white-space: nowrap; }
 .zip-when { width: 11rem; }
@@ -286,11 +341,11 @@
 .paper { position: absolute; top: 0; left: 0; background: var(--bg-surface); color: var(--text-primary); box-shadow: var(--shadow-sm); }
 .paper-picture { position: absolute; inset: 0; overflow: hidden; }
 .paper-picture > canvas { display: block; width: 100%; height: 100%; animation: appear var(--t-hover) var(--ease); }
-/* 확대한 다음 또렷하게 다시 그린 것은 티 나지 않게 바뀐다. */
+/* 확대한 다음 또렷하게 다시 그린 것은 티 나지 않게 바뀜 */
 .paper-picture[data-again] > canvas { animation: none; }
 .paper-broken { position: absolute; inset: 40% 0 auto; color: var(--text-secondary); text-align: center; }
 
-/* 그림 위에 덮은 투명한 글. 고르고 찾은 곳을 칠할 때만 보인다. PDF.js가 자리와 크기를 정한다. */
+/* 그림 위에 덮은 투명한 글. 고르고 찾은 곳을 칠할 때만 보임. 자리와 크기는 PDF.js가 정함 */
 .textLayer {
   --total-scale-factor: calc(var(--scale) * 96 / 72);
   --scale-round-x: 1px;
@@ -332,14 +387,29 @@
 .thumbs-in > .segmented > button { flex: 1; }
 .thumbs-list { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; }
 .thumb { position: absolute; top: 0; left: 0; display: grid; justify-items: center; gap: 4px; width: 100%; }
-.thumb-paper { display: block; overflow: hidden; border-radius: 2px; background: var(--bg-surface); outline: 1px solid var(--border); transition: outline-color var(--t-hover); }
+.thumb-paper {
+  display: block;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--bg-surface);
+  outline: 1px solid var(--border);
+  transition: outline-color var(--t-hover);
+}
 .thumb-paper > canvas { display: block; width: 100%; height: 100%; object-fit: contain; animation: appear var(--t-move) var(--ease); }
 .thumb:hover > .thumb-paper { outline-color: var(--text-tertiary); }
 .thumb[aria-current] > .thumb-paper { outline: 2px solid var(--accent); }
 .thumb-paper[data-hidden] > canvas { opacity: 0.4; }
 .thumb > small { color: var(--text-secondary); font-size: var(--f-11); }
 .thumb[aria-current] > small { color: var(--text-primary); font-weight: 600; }
-.outline { display: block; width: calc(100% - 16px); margin: 0 8px; padding: 5px 8px 5px calc(8px + var(--depth) * 10px); border-radius: var(--radius-xs); font-size: var(--f-12); transition: background var(--t-hover); }
+.outline {
+  display: block;
+  width: calc(100% - 16px);
+  margin: 0 8px;
+  padding: 5px 8px 5px calc(8px + var(--depth) * 10px);
+  border-radius: var(--radius-xs);
+  font-size: var(--f-12);
+  transition: background var(--t-hover);
+}
 .outline:first-child { margin-top: 8px; }
 .outline:hover:not(:disabled) { background: var(--bg-hover); }
 .outline[aria-current] { background: var(--bg-active); font-weight: 500; }
@@ -347,18 +417,38 @@
 
 /* 슬라이드 아래에 펴는 발표자 노트 */
 .notes { overflow: hidden auto; border-top: 1px solid var(--border); background: var(--bg-surface); animation: appear var(--t-move) var(--ease); }
-.notes > p { max-width: 720px; margin: 0 auto; padding: var(--s-16) var(--s-24); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; user-select: text; }
+.notes > p {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--s-16) var(--s-24);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  user-select: text;
+}
 .notes > [data-none] { color: var(--text-tertiary); cursor: default; user-select: none; }
 
 .pill-page { display: flex; align-items: center; gap: 1px; padding: 0 var(--s-4); font-size: var(--f-12); font-weight: 500; white-space: pre; }
-.pill-input { height: 24px; padding: 0 4px; border: 0; border-radius: var(--radius-xs); background: none; font-weight: 500; text-align: right; cursor: text; user-select: text; transition: background var(--t-hover); }
+.pill-input {
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  font-weight: 500;
+  text-align: right;
+  cursor: text;
+  user-select: text;
+  transition: background var(--t-hover);
+}
 .pill-input:hover { background: var(--bg-hover); }
 .pill-input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 .pill .icon-button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 
 /* ── 오른쪽 패널의 작은 미리보기 ─────────────────────────── */
 
-/* 패널을 넓히면 함께 커지고, 안의 글자도 조금씩 커진다. */
+/* 패널을 넓히면 함께 커지고, 안의 글자도 조금씩 커짐 */
 .small {
   container: small / inline-size;
   position: relative;
@@ -378,7 +468,7 @@
 .small-take:has(~ .small-take) > svg { visibility: hidden; }
 .shot { position: absolute; inset: 0; overflow: hidden; }
 .small-take:not([data-look="ready"]) > .shot { visibility: hidden; }
-/* 아이콘을 먼저 보여 준 다음에 나온 것도 부드럽게 바뀐다. */
+/* 아이콘을 먼저 보여 준 다음에 나온 것도 부드럽게 바뀜 */
 .small-take[data-look="ready"] > .shot { animation: appear var(--t-move) var(--ease); }
 .small-take :is(pre, .doc-table) { overflow: hidden; }
 .small-open { position: absolute; inset: 0; border-radius: inherit; cursor: zoom-in; transition: background var(--t-hover); }
@@ -392,7 +482,7 @@
 .shot-play > svg { box-sizing: content-box; padding: 9px 8px 9px 10px; border-radius: var(--radius-full); background: rgba(0,0,0,0.5); color: #FFFFFF; }
 .shot-paper { container-type: size; position: absolute; inset: 14px; display: grid; place-items: center; }
 .shot-paper > canvas { width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); background: var(--bg-surface); box-shadow: var(--shadow-sm); }
-/* 쪽이 없는 것은 앞부분이 보이게 위만 맞춘다. */
+/* 쪽이 없는 것은 앞부분이 보이게 위만 맞춤 */
 .shot-sheet {
   position: absolute;
   inset: 14px 14px 0;
@@ -414,16 +504,33 @@ pre.shot-sheet[data-prose] { font-family: inherit; font-size: var(--letter); whi
 :is(.shot-table, .shot-book) { padding: 0; }
 .shot-book > canvas { display: block; }
 .shot-table table { border-collapse: collapse; }
-.shot-table td { max-width: 10em; padding: 2px 6px; overflow: hidden; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); text-overflow: ellipsis; white-space: nowrap; }
+.shot-table td {
+  max-width: 10em;
+  padding: 2px 6px;
+  overflow: hidden;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .shot-table tr:first-child { background: var(--bg-subtle); font-weight: 600; }
 .shot-list { list-style: none; }
 .shot-list > li { display: flex; align-items: center; gap: 4px; height: 1.8em; }
 .shot-list > li[data-dim] { opacity: 0.6; }
 .shot-list :is(svg, img) { flex: none; color: var(--text-secondary); }
-/* 종이가 끝나는 자리에 모두 몇 개인지 적는다. */
-.shot-sum { position: absolute; inset: auto 14px 0; padding: 4px 12px 6px; border-top: 1px solid var(--border); background: var(--bg-surface); color: var(--text-secondary); font-size: var(--f-11); text-align: center; }
+/* 종이가 끝나는 자리에 모두 몇 개인지 적음 */
+.shot-sum {
+  position: absolute;
+  inset: auto 14px 0;
+  padding: 4px 12px 6px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: var(--f-11);
+  text-align: center;
+}
 
-/* 찾은 곳. 지금 보고 있는 것은 더 짙다. */
+/* 찾은 곳. 지금 보고 있는 것은 더 짙음 */
 mark { color: inherit; }
 ::highlight(found) { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 ::highlight(found-now) { background: color-mix(in srgb, var(--accent) 48%, transparent); }

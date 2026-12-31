@@ -1,4 +1,4 @@
-//! 사진 변환, PDF로 묶기, PDF 쪽 빼내기. 늘 새 파일을 만들고 원본은 읽기만 한다.
+//! 사진 변환, PDF로 묶기, PDF 쪽 빼내기. 늘 새 파일을 만들고 원본은 읽기만 함
 
 use super::{
     archive::new_folder,
@@ -20,17 +20,17 @@ use std::{
     thread,
 };
 
-/// 여러 장을 바꾸면 이 이름의 새 폴더에 모은다
+/// 여러 장을 바꾸면 이 이름의 새 폴더에 모음
 const FOLDER: &str = "변환한 사진";
 
 /// 형식이나 크기를 바꿀 사진들
 #[derive(Clone)]
 pub struct Convert {
     pub items: Vec<PathBuf>,
-    /// 한 장이면 여기에, 여러 장이면 여기에 만든 새 폴더에 둔다
+    /// 한 장이면 여기에, 여러 장이면 여기에 만든 새 폴더에 둠
     pub dest: PathBuf,
     pub order: picture::Order,
-    /// 일부만 바꾸고 다시 할 때 쓴다. 그때 만든 폴더에 이어서 넣는다
+    /// 일부만 바꾸고 다시 할 때 씀. 그때 만든 폴더에 이어서 넣음
     folder: Option<PathBuf>,
 }
 
@@ -44,9 +44,9 @@ impl Convert {
 #[derive(Clone)]
 pub struct Merge {
     pub items: Vec<PathBuf>,
-    /// 사진마다 오른쪽으로 몇 번 돌릴지. 적지 않은 것은 그대로다
+    /// 사진마다 오른쪽으로 몇 번 돌릴지. 적지 않은 것은 그대로
     pub turns: Vec<u8>,
-    /// 한 쪽에 놓을 사진의 수. 1, 2, 4 가운데 하나다
+    /// 한 쪽에 놓을 사진의 수. 1, 2, 4 가운데 하나
     pub per: usize,
     pub dest: PathBuf,
     pub name: String,
@@ -56,7 +56,7 @@ pub struct Merge {
 #[derive(Clone)]
 pub struct Extract {
     pub item: PathBuf,
-    /// 1부터 센다
+    /// 1부터 셈
     pub pages: Vec<u32>,
     pub dest: PathBuf,
     pub name: String,
@@ -116,7 +116,7 @@ impl Engine {
             }
             made.clear();
         }
-        // 하나도 만들지 못했으면 빈 폴더를 남기지 않는다.
+        // 하나도 만들지 못했으면 빈 폴더를 남기지 않음
         if let Some(folder) = fresh.as_ref().filter(|_| made.is_empty()) {
             let _ = platform::remove_dir(folder);
         }
@@ -132,7 +132,7 @@ impl Engine {
         Ok(())
     }
 
-    /// 사진을 푸는 데 오래 걸려서 몇 장씩 함께 하고, 적는 것은 차례대로 한다.
+    /// 사진을 푸는 데 오래 걸려서 몇 장씩 함께 하고, 적는 것은 차례대로 함
     fn convert_all(
         &self,
         job: &Job,
@@ -156,7 +156,7 @@ impl Engine {
             });
             for ((path, size), mut ready) in items.iter().zip(sizes).zip(ready) {
                 let written = self.persist(job, || {
-                    // 앞에서 되지 않은 것은 디스크가 빠진 탓일 수도 있어, 여기서 다시 하며 까닭을 본다.
+                    // 앞에서 되지 않은 것은 디스크가 빠진 탓일 수도 있어, 여기서 다시 하며 까닭을 봄
                     let bytes = ready.take().map_or_else(|| picture::convert(path, order.order), Ok).at(path)?;
                     write(path, &bytes, folder, picture::extension(order.order.format))
                 });
@@ -179,7 +179,7 @@ impl Engine {
     }
 }
 
-/// 원본과 같은 이름과 날짜로 적는다. 날짜로 늘어놓았을 때 찍은 차례가 그대로다.
+/// 원본과 같은 이름과 날짜로 적음. 날짜로 늘어놓았을 때 찍은 차례가 그대로
 fn write(from: &Path, bytes: &[u8], folder: &Path, ext: &str) -> Result<Option<PathBuf>> {
     let name = paths::file_name(from);
     let name = format!("{}{ext}", paths::split_name(&name, false).0);

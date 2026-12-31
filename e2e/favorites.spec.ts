@@ -35,13 +35,13 @@ test('저장한 검색은 즐겨찾기 아래에 남고, 누르면 그 폴더로
   await expect.poll(async () => (await app.names()).sort()).toEqual(['바다.jpg', '산.jpg']);
   await expect(app.side('자료의 사진')).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('.side-item[aria-current]')).toHaveCount(1);
-  // 찾은 말은 조건 버튼에서 다시 고른다.
+  // 찾은 말은 조건 버튼에서 다시 고름
   await input.fill('');
   await expect(app.side('자료의 사진')).not.toHaveAttribute('aria-current');
   await page.getByRole('button', { name: '찾기 조건' }).click();
   await app.pick('최근에 찾은 말', '종류:사진');
   await expect(input).toHaveValue('종류:사진');
-  // 뺀 것은 바로 되돌릴 수 있다.
+  // 뺀 것은 바로 되돌릴 수 있음
   await app.side('자료의 사진').click({ button: 'right' });
   await app.menu('저장한 검색 빼기').click();
   await expect(app.side('자료의 사진')).toHaveCount(0);

@@ -22,13 +22,13 @@ interface Props {
   hasKey: boolean;
   /** 비워 두면 어떻게 되는지 */
   hints: { user?: string; password?: string };
-  /** 로그인하지 못한 까닭. 칸 아래에 적는다. */
+  /** 로그인하지 못한 까닭. 칸 아래에 적음 */
   problem: string | null;
-  /** 이어서 놓을 칸. 키를 쓰면 ‘키의 암호’ 옆의 빈자리에 들어간다. */
+  /** 이어서 놓을 칸. 키를 쓰면 ‘키의 암호’ 옆의 빈자리에 들어감 */
   more?: ReactNode;
 }
 
-/** 아이디와 비밀번호를 적는 칸. SFTP에서는 비밀번호 대신 SSH 키 파일로도 들어간다. */
+/** 아이디와 비밀번호를 적는 칸. SFTP에서는 비밀번호 대신 SSH 키 파일로도 들어감 */
 export function LoginFields({ value: { user, password, key }, onChange, fields, hasKey, hints, problem, more }: Props) {
   const wrong = problem !== null || undefined;
   const choose = () => void host.chooseKey().then((path) => {

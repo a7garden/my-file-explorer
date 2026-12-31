@@ -7,19 +7,19 @@ interface Letter {
   /** 한글이면 첫소리부터 받침까지 푼 것 */
   jamo: string;
   hangul: boolean;
-  /** 낱말의 첫 글자. `myFile2`는 my, File, 2이다. */
+  /** 낱말의 첫 글자. `myFile2`는 my, File, 2 */
   first: boolean;
 }
 
-/** 낱말 사이에 넣는 것. 쳐도 되고 치지 않아도 되므로, 맞춰 볼 때는 양쪽에서 뺀다. */
+/** 낱말 사이에 넣는 것. 쳐도 되고 치지 않아도 되므로, 맞춰 볼 때는 양쪽에서 뺌 */
 const GAPS = /[\s\-_.,:·‘’“”()[\]]+/g;
 const isGap = (char: string) => char.replace(GAPS, '') === '';
 const kindOf = (char: string) => (/[가-힣]/.test(char) ? 'hangul' : /\p{N}/u.test(char) ? 'number' : /\p{L}/u.test(char) ? 'letter' : 'sign');
 const isBig = (char: string) => char !== char.toLowerCase();
 
-/** 맞는 정도. 작을수록 잘 맞는다. 줄여 친 것은 다 친 것보다 뒤고, 이름을 다 치면 자주 여는 다른 것에도 밀리지 않는다. */
+/** 맞는 정도. 작을수록 잘 맞음. 이름을 다 치면 자주 여는 다른 것에도 밀리지 않음 */
 const FIT = { whole: -2, start: 1, word: 2, shortStart: 3, shortWord: 4, inside: 5, shortInside: 6 };
-/** 이름이 아니라 들어 있는 곳의 이름에서 맞으면 그만큼 뒤로 간다. */
+/** 이름이 아니라 들어 있는 곳의 이름에서 맞으면 그만큼 뒤로 감 */
 const OVER = 6;
 /** 다르게 부르는 이름에서 맞은 것 */
 const ALSO = 0.5;
@@ -42,7 +42,7 @@ function spell(name: string): Letter[] {
   return letters;
 }
 
-/** `at`번째 글자부터 친 그대로 이어지는지. 마지막 글자는 덜 쳐도 된다. */
+/** `at`번째 글자부터 친 그대로 이어지는지. 마지막 글자는 덜 쳐도 됨 */
 function goesOn(letters: Letter[], at: number, typed: string): boolean {
   let from = 0;
   for (let i = at; i < letters.length; i++) {
@@ -54,7 +54,7 @@ function goesOn(letters: Letter[], at: number, typed: string): boolean {
   return from >= typed.length;
 }
 
-/** 한글은 첫소리만, 영어는 낱말의 첫 글자만 쳐도 맞는 것으로 본다. 다 친 글자와 섞여 있어도 된다. */
+/** 한글은 첫소리만, 영어는 낱말의 첫 글자만 쳐도 맞음. 다 친 글자와 섞여 있어도 됨 */
 function abbreviates(letters: Letter[], start: number, typed: string): boolean {
   const dead = new Set<number>();
   const from = (at: number, done: number): boolean => {
@@ -66,7 +66,7 @@ function abbreviates(letters: Letter[], start: number, typed: string): boolean {
     if (letter.jamo.startsWith(typed.slice(done))) return true;
     if (typed.startsWith(letter.jamo, done) && from(at + 1, done + letter.jamo.length)) return true;
     if (letter.hangul && typed[done] === letter.jamo[0] && from(at + 1, done + 1)) return true;
-    // 하나라도 맞춘 다음이면 뒤의 낱말로 건너뛴다. 한글은 한 글자씩 이어져야 한다.
+    // 하나라도 맞춘 다음이면 뒤의 낱말로 건너뜀. 한글은 한 글자씩 이어져야 함
     if (at > start && !letter.hangul) {
       const next = letters.findIndex(({ first }, i) => i > at && first);
       if (next > 0 && from(next, done)) return true;
@@ -77,7 +77,7 @@ function abbreviates(letters: Letter[], start: number, typed: string): boolean {
   return from(start, 0);
 }
 
-/** 친 것이 이름에 얼마나 잘 맞는지. 맞지 않으면 null이다. */
+/** 친 것이 이름에 얼마나 잘 맞는지. 맞지 않으면 null */
 export function fitness(name: string, text: string): number | null {
   const letters = spell(name);
   const wanted = text.normalize('NFC').replace(GAPS, '');
@@ -88,7 +88,7 @@ export function fitness(name: string, text: string): number | null {
   if (firsts.some((at) => goesOn(letters, at, typed))) return FIT.word;
   if (abbreviates(letters, 0, typed)) return FIT.shortStart;
   if (firsts.some((at) => abbreviates(letters, at, typed))) return FIT.shortWord;
-  // 한 글자만 치면 어디에나 들어 있어서, 낱말이 그 글자로 시작하는 것만 고른다.
+  // 한 글자만 치면 어디에나 들어 있어서, 낱말이 그 글자로 시작하는 것만 고름
   if ([...wanted].length < 2) return null;
   if (letters.some((_, at) => goesOn(letters, at, typed))) return FIT.inside;
   if (letters.some(({ hangul }, at) => hangul && abbreviates(letters, at, typed))) return FIT.shortInside;
@@ -97,9 +97,12 @@ export function fitness(name: string, text: string): number | null {
 
 export interface Findable {
   name: string;
-  /** 이름 앞에 붙은, 이것까지 쳐야 나오는 말. ‘이동: 사진’이 ‘사진’만으로 나오면 그 폴더로 가려는 것과 섞인다. */
+  /**
+   * 이름 앞에 붙은, 이것까지 쳐야 나오는 말
+   * ‘이동: 사진’이 ‘사진’만으로 나오면 그 폴더로 가려는 것과 섞임
+   */
   verb?: string;
-  /** 다르게 부르는 이름. 다운로드 폴더의 진짜 이름이 Downloads인 것과 같다. */
+  /** 다르게 부르는 이름. 다운로드 폴더의 진짜 이름이 Downloads인 것과 같음 */
   also: string[];
   /** 들어 있는 곳들의 이름 */
   over: string[];
@@ -135,11 +138,11 @@ function fit(item: Findable, text: string, words: string[]): number | null {
     if (now === Infinity) return whole;
     sum += Math.max(now, 0);
   }
-  // 적은 그대로 이어지는 이름이 먼저다.
+  // 적은 그대로 이어지는 이름이 먼저
   return named ? Math.min(whole ?? Infinity, sum / words.length + ALSO) : whole;
 }
 
-/** 맞는 것만 남기고 잘 맞는 것부터 세운다. 비슷하게 맞으면 자주 여는 것이 먼저고, 그마저 같으면 원래 차례다. */
+/** 맞는 것만 남기고 잘 맞는 것부터 세움. 비슷하면 자주 여는 것이 먼저, 그마저 같으면 원래 차례 */
 export function findNamed<T extends Findable>(items: T[], text: string): T[] {
   const wanted = text.trim();
   const words = wanted.split(/\s+/);

@@ -17,9 +17,9 @@ import { activePane, folder, go } from '../../state/tabs';
 import { Button, FileIcon } from '../parts';
 import { useSize } from '../useSize';
 
-/** 목록을 지나가기만 하는 파일은 읽지 않는다. */
+/** 목록을 지나가기만 하는 파일은 읽지 않음 */
 const RESTS = 120;
-/** 앞의 것이 보이는 채로 기다리는 시간. 이보다 늦으면 아이콘을 먼저 보여 준다. */
+/** 앞의 것이 보이는 채로 기다리는 시간. 이보다 늦으면 아이콘을 먼저 보여 줌 */
 const PATIENCE = 350;
 
 interface Take {
@@ -31,8 +31,8 @@ interface Take {
 }
 
 /**
- * 오른쪽 패널에 보이는 첫 쪽이나 앞부분. 누르면 크게 본다. 폴더는 안에 든 것이고, 누르면 들어간다.
- * 조용히 보여 주는 것이라, 읽지 못하면 까닭을 말하지 않고 아이콘만 둔다. `bare`면 안이 이미 다른 자리에 나와 있는 폴더다.
+ * 오른쪽 패널에 보이는 첫 쪽이나 앞부분. 누르면 크게 봄. 폴더는 안에 든 것이고 누르면 들어감
+ * 읽지 못하면 까닭을 말하지 않고 아이콘만 둠. `bare`면 안이 이미 다른 자리에 나와 있는 폴더
  */
 export function SmallPreview({ entry, shown, bare }: { entry: Entry; shown: boolean; bare: boolean }) {
   const id = `${entry.path} ${entry.modified} ${entry.size}`;
@@ -58,11 +58,11 @@ export function SmallPreview({ entry, shown, bare }: { entry: Entry; shown: bool
   useEffect(() => {
     if (!top) return;
     const waiting = top.look === 'hidden';
-    // 바쁜 컴퓨터에서는 다 그렸거나 다른 파일로 넘어간 다음에 울리기도 한다. 그러면 아무것도 바꾸지 않는다.
+    // 바쁜 컴퓨터에서는 다른 파일로 넘어간 다음에 울리기도 함. 그러면 아무것도 바꾸지 않음
     const change = (next: (all: Take[]) => Take[]) => setTakes((all) => (all.at(-1) === top ? next(all) : all));
     const timer = waiting
       ? setTimeout(() => change((all) => [...all.slice(0, -1), { ...top, look: 'icon' }]), PATIENCE - RESTS)
-      // 다 바뀐 다음에 아래에 깔린 것을 치운다.
+      // 다 바뀐 다음에 아래에 깔린 것을 치움
       : setTimeout(() => change((all) => all.slice(-1)), MOVE);
     return () => clearTimeout(timer);
   }, [top]);
@@ -111,7 +111,7 @@ const shotOf = (entry: Entry) => {
   return Shot && !entry.isDir && onServer(entry.path) ? FarShot : Shot;
 };
 
-/** 서버의 파일은 받아 둔 다음에 그린다. */
+/** 서버의 파일은 받아 둔 다음에 그림 */
 function FarShot({ entry, done }: ShotProps) {
   const [here, setHere] = useState(false);
   useEffect(() => {
@@ -123,7 +123,7 @@ function FarShot({ entry, done }: ShotProps) {
   return here && <Shot entry={entry} done={done} />;
 }
 
-/** 처음 한 번 읽는다. 그사이 다른 파일을 골랐으면 버린다. */
+/** 처음 한 번 읽음. 그사이 다른 파일을 골랐으면 버림 */
 function useOnce(work: (stop: AbortSignal) => Promise<boolean>, done: (ok: boolean) => void) {
   useEffect(() => {
     const stop = new AbortController();
@@ -132,7 +132,7 @@ function useOnce(work: (stop: AbortSignal) => Promise<boolean>, done: (ok: boole
   }, []);
 }
 
-/** 오래 걸릴 수 있는 것을 시킨다. 그사이 다른 파일을 골랐으면 핵심도 그만두게 한다. */
+/** 오래 걸릴 수 있는 것을 시킴. 그사이 다른 파일을 골랐으면 핵심도 그만두게 함 */
 function stoppable<T>(stop: AbortSignal, ask: (id: number) => Promise<T>): Promise<T> {
   const id = nextId();
   const leave = () => void host.cancel(id);
@@ -140,7 +140,7 @@ function stoppable<T>(stop: AbortSignal, ask: (id: number) => Promise<T>): Promi
   return ask(id).finally(() => stop.removeEventListener('abort', leave));
 }
 
-/** 크기에 맞춰 그리는 것. 패널을 넓히는 동안에는 그려 둔 것을 늘려 보여 주고, 다 넓히면 그 크기로 다시 그린다. */
+/** 크기에 맞춰 그리는 것. 패널을 넓히는 동안에는 늘려 보여 주고, 다 넓히면 다시 그림 */
 function useDrawn(box: RefObject<HTMLElement | null>, draw: (stop: AbortSignal) => Promise<boolean>, done: (ok: boolean) => void) {
   useOnce(draw, done);
   const { width } = useSize(box);
@@ -151,7 +151,7 @@ function useDrawn(box: RefObject<HTMLElement | null>, draw: (stop: AbortSignal) 
     const stop = new AbortController();
     const timer = setTimeout(() => {
       drawn.current = width;
-      // 그사이 지워졌거나 해서 다시 그리지 못하면, 있던 것을 그대로 둔다.
+      // 그사이 지워졌거나 해서 다시 그리지 못하면, 있던 것을 그대로 둠
       draw(stop.signal).catch(() => {});
     }, 200);
     return () => {
@@ -282,10 +282,13 @@ function Rows({ rows }: { rows: string[][] }) {
   );
 }
 
-/** 작은 종이 한 장에 나오는 줄의 수보다 조금 많다. */
+/** 작은 종이 한 장에 나오는 줄의 수보다 조금 많음 */
 const LINES = 24;
 
-/** 들어가지 않고 보는 폴더의 안. 그 폴더에서 보이는 차례대로 놓는다. 폴더를 옮겨 다니며 고르는 동안에는 앞의 것을 그만 읽는다. */
+/**
+ * 들어가지 않고 보는 폴더의 안. 그 폴더에서 보이는 차례대로
+ * 폴더를 옮겨 다니며 고르는 동안에는 앞의 것을 그만 읽음
+ */
 function FolderShot({ entry, done }: ShotProps) {
   const [inside, setInside] = useState<Entry[]>([]);
   const { showExtensions } = useCore((state) => state.settings);

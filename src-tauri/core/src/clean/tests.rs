@@ -5,7 +5,7 @@ use crate::{
 };
 use std::{fs::File, io::Write};
 
-/// 사용자 폴더 하나가 든 디스크. 만든 것은 모두 오래된 것으로 적어 둔다.
+/// 사용자 폴더 하나가 든 디스크. 만든 것은 모두 오래된 것으로 적어 둠
 struct Lab {
     tmp: tempfile::TempDir,
 }
@@ -30,7 +30,7 @@ impl Lab {
         self.at(&format!("Users/minji/{path}"))
     }
 
-    /// 사용자 폴더에 `size`만큼의 파일을 만든다. 내용은 `letter`가 이어진 것이다.
+    /// 사용자 폴더에 `size`만큼의 파일을 만듦. 내용은 `letter`가 이어진 것
     fn put(&self, path: &str, size: usize, letter: u8) -> &Self {
         let path = self.home(path);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -58,7 +58,7 @@ impl Lab {
         self
     }
 
-    /// 이 안에 든 것이 모두 `days`일 전에 생긴 것으로 한다.
+    /// 이 안에 든 것이 모두 `days`일 전에 생긴 것으로 함
     fn age(&self, path: &str, days: i64) -> &Self {
         age(&self.at(path), days);
         self
@@ -69,7 +69,7 @@ impl Lab {
         self.scan_with(&usual.map(|(dir, name)| (self.home(dir), name)))
     }
 
-    /// `folders`는 늘 쓰는 폴더의 자리와 이름이다.
+    /// `folders`는 늘 쓰는 폴더의 자리와 이름
     fn scan_with(&self, folders: &[(PathBuf, &str)]) -> Scan {
         let folder = |(dir, name): &(PathBuf, &str)| KnownFolder { path: paths::display(dir), name: name.to_string() };
         let data = DataPlaces {
@@ -84,14 +84,14 @@ impl Lab {
         Scan::start_within(self.tmp.path().to_path_buf(), Some(data), folders, off)
     }
 
-    /// 오래된 것으로 만들어 놓고 찾은 것. 갈래와 이름의 차례로 준다.
+    /// 오래된 것으로 만들어 놓고 찾은 것. 갈래와 이름의 차례로 줌
     fn found(&self) -> Vec<(CleanKind, String, u64)> {
         self.age("", LONG_AGO);
         told(&self.scan())
     }
 }
 
-/// 휴지통은 컴퓨터에 하나뿐이라, 다른 시험이 넣은 것이 보일 수 있다.
+/// 휴지통은 컴퓨터에 하나뿐이라, 다른 시험이 넣은 것이 보일 수 있음
 fn told(scan: &Scan) -> Vec<(CleanKind, String, u64)> {
     let mut out: Vec<_> = items(scan).into_iter().map(|item| (item.kind, item.name, item.bytes)).collect();
     out.sort();
@@ -114,7 +114,7 @@ pub(crate) fn age(path: &Path, days: i64) {
     #[cfg(windows)]
     let times = {
         use std::os::windows::fs::{FileTimesExt, OpenOptionsExt};
-        // 폴더도 열 수 있고, 적힌 때만 바꾼다.
+        // 폴더도 열 수 있고, 적힌 때만 바꿈
         open.access_mode(0x100).custom_flags(0x0200_0000);
         times.set_created(at)
     };
@@ -123,7 +123,7 @@ pub(crate) fn age(path: &Path, days: i64) {
     open.open(path).unwrap().set_times(times).unwrap();
 }
 
-/// 찾던 일이 뜻밖에 멈춰도 ‘찾는 중’으로 남지 않고, 나머지는 끝까지 찾는다.
+/// 찾던 일이 뜻밖에 멈춰도 ‘찾는 중’으로 남지 않고, 나머지는 끝까지 찾음
 #[test]
 fn a_search_that_breaks_down_does_not_keep_people_waiting() {
     let search = Arc::new(Search::new(PathBuf::from("/")));
@@ -135,7 +135,7 @@ fn a_search_that_breaks_down_does_not_keep_people_waiting() {
     assert_eq!((view.searching.len(), view.items.len()), (0, 1));
 }
 
-/// 비울지 묻는 동안에도 휴지통에는 새로 들어온다. 보여 준 적이 없는 것까지 비우면 되찾을 길이 없다.
+/// 묻는 동안 휴지통에 새로 들어온 것까지 비우면 되찾을 길이 없음
 #[test]
 fn only_what_was_shown_in_the_bin_is_emptied() {
     let search = Arc::new(Search::new(PathBuf::from("/")));
@@ -219,7 +219,7 @@ fn caches_of_apps_and_tools_are_told_under_the_names_people_know() {
     ];
     assert_eq!(lab.found(), expected.map(|(kind, name, size)| (kind, name.to_string(), size)));
 
-    // 개발 도구가 받아 둔 것은 다시 받는 데 오래 걸려서 골라 두지 않는다.
+    // 개발 도구가 받아 둔 것은 다시 받는 데 오래 걸려서 골라 두지 않음
     let suggested = |kind| items(&lab.scan()).into_iter().filter(|one| one.kind == kind).all(|one| one.suggested);
     assert_eq!([App, Report, Tool].map(suggested), [true, true, false]);
 }
@@ -233,7 +233,7 @@ fn temporary_things_wait_until_nobody_touched_them_for_a_day() {
         .put("Local/Packages/Notes_1/TempState/old.png", 40, b't')
         .put("Local/Packages/Notes_1/LocalState/notes.db", 1000, b't')
         .age("", 2);
-    // 오늘 쓴 것이 하나라도 들어 있으면 폴더째 둔다.
+    // 오늘 쓴 것이 하나라도 들어 있으면 폴더째 둠
     lab.put("Temp/busy folder/a/new.tmp", 5, b't').put("Temp/new.tmp", 5, b't').put(
         "Local/Packages/Notes_1/TempState/new.png",
         5,
@@ -254,7 +254,7 @@ fn a_strange_temporary_folder_is_left_alone() {
         roaming: lab.home("Roaming"),
         profile: lab.home(""),
     };
-    // 사용자 폴더나 다른 이름의 폴더를 임시 폴더로 정해 둔 컴퓨터도 있다.
+    // 사용자 폴더나 다른 이름의 폴더를 임시 폴더로 정해 둔 컴퓨터도 있음
     for temp in [lab.home(""), lab.at("Users"), lab.home("Documents"), lab.tmp.path().to_path_buf()] {
         assert_eq!(places::spots(&data(temp)).map(|(_, spots)| spots.len()).sum::<usize>(), 0);
     }
@@ -290,7 +290,7 @@ fn files_worth_a_look_are_told_once_and_none_is_picked() {
         .put("Downloads/자료/보고서.pdf", MB, b'z')
         .put("Downloads/자료/그림/표.png", 10, b'z')
         .zip("Downloads/안 푼 것.zip", &[("보고서.pdf", MB + 1)])
-        // 나눈 것은 하나만 지우면 나머지도 쓸 수 없게 된다.
+        // 나눈 것은 하나만 지우면 나머지도 쓸 수 없게 됨
         .zip("Downloads/나눈 것.zip", &[("설계.pdf", MB + 2)])
         .put("Downloads/나눈 것.z01", 10, b'a')
         .put("Downloads/나눈 것/설계.pdf", MB + 2, b'z')
@@ -310,7 +310,7 @@ fn files_worth_a_look_are_told_once_and_none_is_picked() {
     assert_eq!(names, expected.map(|(kind, name)| (kind, name.to_string())));
 }
 
-/// 풀 때 빠진 것이 있으면, 그것은 압축 파일에만 남아 있다.
+/// 풀 때 빠진 것이 있으면, 그것은 압축 파일에만 남아 있음
 #[test]
 fn an_archive_that_could_not_be_unpacked_whole_is_kept() {
     let lab = Lab::new();
@@ -350,12 +350,12 @@ fn of_identical_files_the_one_people_put_away_stays() {
         "Documents/여행/바다.jpg",
         "Documents/여행/바다 (1).jpg",
         "Downloads/바다.jpg",
-        // 일부러 하나 더 둔 것은 말하지 않는다.
+        // 일부러 하나 더 둔 것은 말하지 않음
         "Documents/백업/바다.jpg",
     ] {
         made(path);
     }
-    // 크기만 같고 내용이 다르다.
+    // 크기만 같고 내용이 다름
     let other = lab.home("Documents/여행/산.jpg");
     let mut bytes = vec![b'p'; MB + 5];
     bytes[MB / 2 + 100] = b'q';
@@ -369,12 +369,11 @@ fn of_identical_files_the_one_people_put_away_stays() {
     let path = |path: &str| paths::display(&lab.home(path));
     assert_eq!(
         copies,
-        [(Copy, path("Documents/여행/바다 (1).jpg"), keep.clone()), (Copy, path("Downloads/바다.jpg"), keep.clone())]
+        [(Copy, path("Documents/여행/바다 (1).jpg"), keep.clone()), (Copy, path("Downloads/바다.jpg"), keep)]
     );
 }
 
-/// 디스크의 맨 위를 문서 폴더로 정했거나 두 폴더를 한자리로 정해 두면 같은 곳을 두 번 보기 쉽다.
-/// 그 파일을 똑같은 파일 둘로 알고 하나를 버리면 하나뿐인 것이 없어진다.
+/// 같은 곳을 두 번 보면 그 파일을 똑같은 파일 둘로 알고 하나뿐인 것을 버리게 됨
 #[test]
 fn a_file_is_never_its_own_copy() {
     let lab = Lab::new();
@@ -385,7 +384,7 @@ fn a_file_is_never_its_own_copy() {
         assert_eq!(told(&lab.scan_with(&folders)), [], "{folders:?}");
     }
 
-    // 한 파일에 이름을 하나 더 붙인 것도 하나다. 버려도 자리가 비지 않는다.
+    // 한 파일에 이름을 하나 더 붙인 것도 하나. 버려도 자리가 비지 않음
     fs::hard_link(lab.home("Documents/바다.jpg"), lab.home("Documents/하늘.jpg")).unwrap();
     assert_eq!(lab.found(), []);
     lab.put("Downloads/바다.jpg", 2 * MB, b'p');
@@ -403,7 +402,7 @@ fn a_large_file_that_turns_out_to_be_a_copy_moves_there() {
     let found = [(Large, path("Documents/영상/여행.mp4")), (Copy, path("Downloads/여행.mp4"))];
     assert_eq!(list(), found);
     assert_eq!(view.gone.len(), 1);
-    // 다시 살펴보아도 옮겨 가기 전의 갈래에 되살아나지 않는다.
+    // 다시 살펴보아도 옮겨 가기 전의 갈래에 되살아나지 않음
     scan.recheck();
     assert_eq!(list(), found);
 }
@@ -450,7 +449,7 @@ fn what_belongs_to_programs_windows_and_others_is_not_looked_at() {
         .put_big("../junho/Videos/영상.mp4", video + 3)
         .put_big("../../Windows/영상.mp4", video + 4)
         .put_big("Documents/game.pak", video + 5)
-        // 부품이 곁에 있는 실행 파일은 설치 파일이 아니라 풀어 놓고 쓰는 프로그램이다.
+        // 부품이 곁에 있는 실행 파일은 설치 파일이 아니라 풀어 놓고 쓰는 프로그램
         .put("Downloads/tool.exe", 1, b't')
         .put("Downloads/tool.dll", 1, b't')
         .put("Documents/setup.exe", 1, b't');
@@ -468,7 +467,7 @@ fn a_look_brings_only_what_changed_since_the_last_one() {
     let again = scan.look(first.turn, Duration::ZERO);
     assert_eq!((again.items, again.gone, again.turn), (Vec::new(), Vec::new(), first.turn));
 
-    // 다른 곳에서 지웠다가 되돌린 것도 알아차린다.
+    // 다른 곳에서 지웠다가 되돌린 것도 알아차림
     let setup = lab.home("Downloads/setup.exe");
     let kept = lab.home("Downloads/잠깐");
     fs::rename(&setup, &kept).unwrap();
@@ -486,7 +485,7 @@ fn a_look_brings_only_what_changed_since_the_last_one() {
     assert_eq!((items, gone), (vec![id], vec![]));
 }
 
-/// 지우는 동안에도 화면은 다시 봐 달라고 한다. 그때 재다 만 것을 다 지운 뒤의 크기로 알면 안 된다.
+/// 지우는 동안 재다 만 것을 다 지운 뒤의 크기로 알면 안 됨
 #[test]
 fn what_was_cleaned_is_measured_again_only_when_told() {
     let lab = Lab::new();

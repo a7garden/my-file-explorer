@@ -1,4 +1,4 @@
-//! 레지스트리 읽고 쓰기.
+//! 레지스트리 읽고 쓰기
 
 use super::from_wide;
 use crate::error::Result;
@@ -62,7 +62,7 @@ pub fn number(key: HKEY, name: &str) -> Option<u32> {
     Some(u32::from_le_bytes(value(key, name)?.try_into().ok()?))
 }
 
-/// 글자를 적는다. 없는 키는 만든다.
+/// 글자를 적음. 없는 키는 만듦
 pub fn set_text(parent: HKEY, path: &str, name: &str, text: &str) -> Result<()> {
     let data: Vec<u8> = text.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
     set(parent, path, name, REG_SZ, &data)
@@ -74,7 +74,7 @@ fn set(parent: HKEY, path: &str, name: &str, kind: REG_VALUE_TYPE, data: &[u8]) 
     Ok(unsafe { RegSetKeyValueW(parent, &path, &name, kind.0, Some(start), size) }.ok()?)
 }
 
-/// `from` 안에 든 것을 모두 `to`에 옮겨 적는다. `to`에만 있던 것은 그대로 남는다.
+/// `from` 안에 든 것을 모두 `to`에 옮겨 적음. `to`에만 있던 것은 그대로 남음
 pub fn copy(parent: HKEY, from: &str, to: &str) -> Result<()> {
     let mut key = HKEY::default();
     unsafe {
@@ -85,7 +85,7 @@ pub fn copy(parent: HKEY, from: &str, to: &str) -> Result<()> {
     }
 }
 
-/// `from`의 값 하나를 종류까지 그대로 `to`에 적는다. 없으면 아무 일도 하지 않는다.
+/// `from`의 값 하나를 종류까지 그대로 `to`에 적음. 없으면 아무 일도 하지 않음
 pub fn copy_value(parent: HKEY, from: &str, to: &str, name: &str) -> Result<()> {
     match open(parent, from).and_then(|key| raw(*key, name)) {
         Some((kind, data)) => set(parent, to, name, kind, &data),
@@ -93,12 +93,12 @@ pub fn copy_value(parent: HKEY, from: &str, to: &str, name: &str) -> Result<()> 
     }
 }
 
-/// 이미 없는 것은 지운 것으로 친다.
+/// 이미 없는 것은 지운 것으로 침
 fn removed(result: WIN32_ERROR) -> Result<()> {
     Ok(if result == ERROR_FILE_NOT_FOUND { ERROR_SUCCESS } else { result }.ok()?)
 }
 
-/// 안에 든 것까지 지운다.
+/// 안에 든 것까지 지움
 pub fn remove(parent: HKEY, path: &str) -> Result<()> {
     removed(unsafe { RegDeleteTreeW(parent, &HSTRING::from(path)) })
 }

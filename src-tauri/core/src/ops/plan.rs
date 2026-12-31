@@ -1,4 +1,4 @@
-//! 옮기기 전에 할 일을 모두 적어 둔다. 같은 이름은 이때 찾아서 한 번에 묻는다.
+//! 옮기기 전에 할 일을 모두 적어 둠. 같은 이름은 이때 찾아서 한 번에 물음
 
 use super::{
     engine::Volumes,
@@ -30,7 +30,7 @@ pub enum Target {
     Into(PathBuf),
     /// 정확히 이 경로로
     Exactly(PathBuf),
-    /// 정확히 이 경로로. 거기에 있는 것을 바꾸기로 이미 정했다
+    /// 정확히 이 경로로. 거기에 있는 것을 바꾸기로 이미 정했음
     Over(PathBuf),
 }
 
@@ -44,12 +44,12 @@ pub struct Pair {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeKind {
-    /// 같은 디스크 안에서 통째로 자리만 바꾼다
+    /// 같은 디스크 안에서 통째로 자리만 바꿈
     Rename,
     Dir,
     File,
     Link,
-    /// 복사본이 온전한지 다시 보고 원본을 지운다
+    /// 복사본이 온전한지 다시 보고 원본을 지움
     Finish,
 }
 
@@ -63,22 +63,22 @@ pub struct Node {
     conflict: Option<u32>,
 }
 
-/// 사용자가 고른 항목 하나와 그 안의 모든 것. 폴더가 안의 파일보다 먼저 온다.
+/// 사용자가 고른 항목 하나와 그 안의 모든 것. 폴더가 안의 파일보다 먼저 옴
 #[derive(Debug, Clone)]
 pub struct Item {
     pub from: PathBuf,
     pub to: PathBuf,
-    /// 다른 디스크로 옮기므로 복사한 뒤 원본을 지워야 한다
+    /// 다른 디스크로 옮기므로 복사한 뒤 원본을 지워야 함
     pub across: bool,
-    /// 어느 한쪽이라도 서버에 있다
+    /// 어느 한쪽이라도 서버에 있음
     pub far: bool,
-    /// 이미 있으면 묻지 않고 바꾼다
+    /// 이미 있으면 묻지 않고 바꿈
     pub over: bool,
     pub nodes: Vec<Node>,
 }
 
 impl Item {
-    /// 하지 못한 것을 다시 할 때의 자리. 한번 바꾸기로 한 것은 또 묻지 않는다.
+    /// 하지 못한 것을 다시 할 때의 자리. 한번 바꾸기로 한 것은 또 묻지 않음
     pub fn again(&self, node: &Node) -> Target {
         let to = node.to.clone();
         if self.over || node.replace {
@@ -111,7 +111,7 @@ pub struct Planner<'a> {
 impl Pair {
     pub fn target(&self) -> PathBuf {
         match &self.to {
-            // 서버에는 Windows에서 쓸 수 없는 이름도 있다.
+            // 서버에는 Windows에서 쓸 수 없는 이름도 있음
             Target::Into(dir) if paths::is_remote(&self.from) && !paths::is_remote(dir) => {
                 dir.join(near_name(&paths::file_name(&self.from)))
             }
@@ -139,7 +139,7 @@ impl<'a> Planner<'a> {
     }
 
     pub fn build(mut self, pairs: &[Pair]) -> Result<Plan> {
-        // 서버에 있는 것을 여럿 골랐으면 하나씩 묻지 않고 폴더를 한 번에 읽는다.
+        // 서버에 있는 것을 여럿 골랐으면 하나씩 묻지 않고 폴더를 한 번에 읽음
         if let Some(pair) = pairs.iter().filter(|pair| paths::is_remote(&pair.from)).nth(2) {
             let _ = self.eyes.there(&pair.from);
         }
@@ -182,7 +182,7 @@ impl<'a> Planner<'a> {
                     let why = "다른 폴더로 이어진 링크는 서버로 옮기거나 서버에서 가져올 수 없습니다";
                     return Err(AppError::unsupported(why).at(from));
                 }
-                // 링크를 골라 복사하면 그것이 가리키는 폴더를 복사한다.
+                // 링크를 골라 복사하면 그것이 가리키는 폴더를 복사함
                 about.what = What::Dir;
             }
         }
@@ -192,11 +192,11 @@ impl<'a> Planner<'a> {
             if self.mode == Mode::Move {
                 return Ok(None);
             }
-            // 같은 폴더에 붙여넣으면 복사본을 만든다.
+            // 같은 폴더에 붙여넣으면 복사본을 만듦
             self.eyes.there(&to)?;
             to = paths::copy_name(&dir, &name, is_dir, &|p| self.is_taken(p));
         } else if self.taken.contains(&paths::key(&to)) {
-            // 이름이 같은 항목을 서로 다른 폴더에서 함께 골랐다. 둘 다 남긴다.
+            // 이름이 같은 항목을 서로 다른 폴더에서 함께 골랐음. 둘 다 남김
             to = paths::free_name(&dir, &name, is_dir, &|p| self.is_taken(p));
         }
         self.taken.insert(paths::key(&to));
@@ -209,7 +209,7 @@ impl<'a> Planner<'a> {
         }
         let over = matches!(pair.to, Target::Over(_));
         if over {
-            // 바꾸기로 하고 시킨 일이라 다시 묻지 않는다.
+            // 바꾸기로 하고 시킨 일이라 다시 묻지 않음
             for node in &mut nodes {
                 node.replace = node.conflict.take().is_some_and(|id| self.plan.conflicts[id as usize].can_replace);
             }
@@ -222,7 +222,7 @@ impl<'a> Planner<'a> {
         self.taken.contains(&paths::key(path)) || self.eyes.is_there(path)
     }
 
-    /// 같은 디스크 안의 이동. 이름이 겹치는 폴더만 안으로 들어가 하나씩 옮긴다.
+    /// 같은 디스크 안의 이동. 이름이 겹치는 폴더만 안으로 들어가 하나씩 옮김
     fn rename(&mut self, from: &Path, to: &Path, about: &About, nodes: &mut Vec<Node>) -> Result<()> {
         self.check()?;
         let there = self.eyes.there(to)?;
@@ -259,7 +259,7 @@ impl<'a> Planner<'a> {
         let kind = match about.what {
             What::Dir => NodeKind::Dir,
             What::File => NodeKind::File,
-            // 서버와는 링크를 주고받을 수 없어 가리키는 파일의 내용을 옮긴다.
+            // 서버와는 링크를 주고받을 수 없어 가리키는 파일의 내용을 옮김
             What::Link if far => NodeKind::File,
             What::Link | What::DirLink => NodeKind::Link,
         };
@@ -268,12 +268,12 @@ impl<'a> Planner<'a> {
         let size = if kind == NodeKind::File { about.size } else { 0 };
         nodes.push(Node { from: from.into(), to: to.into(), kind, size, replace: false, conflict });
         if kind == NodeKind::Dir {
-            // 폴더를 자기 자신 옆에 복사할 때 방금 만든 것을 다시 읽지 않도록 목록을 먼저 읽는다.
+            // 폴더를 자기 자신 옆에 복사할 때 방금 만든 것을 다시 읽지 않도록 목록을 먼저 읽음
             for (path, to, mut about) in self.eyes.inside(from, to)? {
                 if far {
                     about = self.eyes.follow(&path, about);
                 }
-                // 링크를 따라가면 엉뚱한 폴더를 통째로 옮기거나 끝없이 돌 수 있다.
+                // 링크를 따라가면 엉뚱한 폴더를 통째로 옮기거나 끝없이 돌 수 있음
                 if about.what == What::DirLink {
                     self.plan.links += 1;
                     continue;
@@ -317,7 +317,7 @@ impl<'a> Planner<'a> {
 }
 
 impl Plan {
-    /// 사용자의 답을 반영한다. 답이 없는 것은 건너뛴다. 조용히 덮어쓰는 길은 없다.
+    /// 사용자의 답을 반영함. 답이 없는 것은 건너뜀. 조용히 덮어쓰는 길은 없음
     pub fn decide(&mut self, decisions: &[Decision], eyes: &Eyes) {
         let choices: HashMap<u32, ConflictChoice> = decisions.iter().map(|d| (d.id, d.choice)).collect();
         let mut taken: HashSet<String> = self.items.iter().flat_map(|i| &i.nodes).map(|n| paths::key(&n.to)).collect();
@@ -330,7 +330,7 @@ impl Plan {
                 if skipped.iter().any(|dir| node.from.starts_with(dir)) {
                     continue;
                 }
-                // 이름을 바꾼 폴더 안의 항목은 새 이름을 따라간다. 서버에 있던 이름은 이미 고쳐 두었으므로 가려던 자리에서 옮긴다.
+                // 이름을 바꾼 폴더 안의 항목은 새 이름을 따라감. 이미 고쳐 둔 이름이 있어 가려던 자리에서 옮김
                 let planned = node.to.clone();
                 if let Some((_, old, new)) = moved.iter().rev().find(|(from, ..)| node.from.starts_with(from)) {
                     node.to = paths::rebase(&planned, old, new).unwrap_or(planned.clone());
@@ -368,7 +368,7 @@ impl Plan {
         self.conflicts.clear();
     }
 
-    /// 내용을 실제로 옮겨 적는 일이 있는지. 자리만 바꾸는 일은 바로 끝난다.
+    /// 내용을 실제로 옮겨 적는 일이 있는지. 자리만 바꾸는 일은 바로 끝남
     pub fn writes_data(&self) -> bool {
         self.items.iter().flat_map(|i| &i.nodes).any(|n| matches!(n.kind, NodeKind::File | NodeKind::Finish))
     }
@@ -379,7 +379,7 @@ mod tests {
     use super::*;
     use crate::ops::SystemVolumes;
 
-    /// 폴더를 따로 두기로 하면 안의 것도 새 폴더로 간다. 그때도 이 컴퓨터에서 쓸 수 있게 고친 이름이어야 한다.
+    /// 폴더를 따로 두기로 해도, 안의 것은 이 컴퓨터에서 쓸 수 있게 고친 이름이어야 함
     #[test]
     fn what_is_inside_a_kept_folder_keeps_the_name_it_was_given() {
         let tmp = tempfile::tempdir().unwrap();

@@ -1,4 +1,4 @@
-/** 축소판을 만드는 차례와, 만든 것을 들고 있는 곳. 화면과 상관없는 일만 한다. */
+/** 축소판을 만드는 차례와, 만든 것을 들고 있는 곳. 화면과 상관없는 일만 함 */
 
 export interface Thumb {
   url: string;
@@ -14,7 +14,7 @@ type Make = () => Promise<Thumb | null>;
 interface Wish {
   file: string;
   make: Make;
-  /** 함께 부탁한 무리의 번호. 뒤에 온 무리가 지금 화면에 있는 것이다. */
+  /** 함께 부탁한 무리의 번호. 뒤에 온 무리가 지금 화면에 있는 것 */
   batch: number;
   running: boolean;
   waiting: Set<() => void>;
@@ -22,14 +22,14 @@ interface Wish {
 
 /** 한꺼번에 만드는 수 */
 const AT_ONCE = 4;
-/** 들고 있는 그림의 양. 넘으면 오래 보지 않은 것부터 버린다. */
+/** 들고 있는 그림의 양. 넘으면 오래 보지 않은 것부터 버림 */
 const ROOM = 64 * 1024 * 1024;
 /** 만들 수 없는 파일을 적어 두는 데 드는 양 */
 const NOTE = 200;
 
 export class ThumbShelf {
   private readonly made = new Map<string, Thumb | null>();
-  /** 파일마다 마지막으로 만든 것. 크기를 바꾸거나 파일이 바뀌면 새것이 나올 때까지 이것을 보여 준다. */
+  /** 파일마다 마지막으로 만든 것. 크기나 파일이 바뀌면 새것이 나올 때까지 이것을 보여 줌 */
   private readonly latest = new Map<string, string>();
   private readonly wishes = new Map<string, Wish>();
   private batch = 0;
@@ -43,7 +43,7 @@ export class ThumbShelf {
   peek(key: string): Thumb | null | undefined {
     const thumb = this.made.get(key);
     if (thumb === undefined) return undefined;
-    // 방금 본 것은 맨 나중에 버린다.
+    // 방금 본 것은 맨 나중에 버림
     this.made.delete(key);
     this.made.set(key, thumb);
     return thumb;
@@ -53,10 +53,10 @@ export class ThumbShelf {
     return this.made.get(this.latest.get(file) ?? '') ?? undefined;
   }
 
-  /** 만들어 달라고 한다. 다 되거나 실패하면 `done`을 부른다. 돌려준 함수를 부르면 더 기다리지 않는다. */
+  /** 만들어 달라고 함. 되거나 실패하면 `done`을 부름. 돌려준 함수를 부르면 더 기다리지 않음 */
   want(file: string, key: string, make: Make, done: () => void): () => void {
     if (!this.gathering) {
-      // 한꺼번에 화면에 나온 것이 다 모이면 시작한다.
+      // 한꺼번에 화면에 나온 것이 다 모이면 시작함
       this.gathering = true;
       this.batch += 1;
       queueMicrotask(() => {
@@ -70,14 +70,14 @@ export class ThumbShelf {
     this.wishes.set(key, wish);
     return () => {
       wish.waiting.delete(done);
-      // 지나가 버린 것은 만들지 않는다. 만들던 것은 마저 만들어 둔다.
+      // 지나가 버린 것은 만들지 않음. 만들던 것은 마저 만들어 둠
       if (!wish.running && wish.waiting.size === 0 && this.wishes.get(key) === wish) this.wishes.delete(key);
     };
   }
 
   private pump() {
     while (this.running < this.atOnce) {
-      // 나중에 온 무리부터, 그 안에서는 위에서 아래로 만든다.
+      // 나중에 온 무리부터, 그 안에서는 위에서 아래로 만듦
       let next: [string, Wish] | undefined;
       for (const [key, wish] of this.wishes) if (!wish.running && (!next || wish.batch > next[1].batch)) next = [key, wish];
       if (!next) return;
@@ -88,7 +88,7 @@ export class ThumbShelf {
   private async run(key: string, wish: Wish) {
     wish.running = true;
     this.running += 1;
-    // 다른 프로그램이 쓰고 있는 파일처럼 지금만 안 되는 것은 적어 두지 않는다. 다음에 화면에 나올 때 다시 해 본다.
+    // 다른 프로그램이 쓰는 파일처럼 지금만 안 되는 것은 적지 않고, 다음에 보일 때 다시 해 봄
     const thumb = await wish.make().catch(() => undefined);
     if (thumb !== undefined) this.keep(wish.file, key, thumb);
     this.running -= 1;
@@ -112,19 +112,19 @@ export class ThumbShelf {
   }
 }
 
-/** 화면의 점으로 셀 때 필요한 크기. 조금씩 다른 크기를 저마다 만들지 않게 몇 단계로 맞춘다. */
+/** 화면의 점으로 셀 때 필요한 크기. 조금씩 다른 크기를 저마다 만들지 않게 몇 단계로 맞춤 */
 export function sideOf(box: number, ratio: number): number {
   const steps = [48, 96, 160, 256, 384, 512];
   return steps.find((side) => side >= box * ratio) ?? steps.at(-1)!;
 }
 
-/** 자리에 들어가게 줄인 크기. 작은 그림을 늘리지는 않는다. */
+/** 자리에 들어가게 줄인 크기. 작은 그림을 늘리지는 않음 */
 export function fitIn(box: number, { width, height }: Pick<Thumb, 'width' | 'height'>): { width: number; height: number } {
   const scale = Math.min(1, box / width, box / height);
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
-/** 그림을 통째로 적은 주소. 따로 읽어 올 것이 없어서, 스크롤하는 동안 수십 장이 한꺼번에 나와도 주고받는 일로 막히지 않는다. */
+/** 그림을 통째로 적은 주소. 스크롤하는 동안 수십 장이 한꺼번에 나와도 읽어 오느라 막히지 않음 */
 export function inline(file: ArrayBuffer, type: string): string {
   const bytes = new Uint8Array(file) as Uint8Array & { toBase64?: () => string };
   if (bytes.toBase64) return `data:${type};base64,${bytes.toBase64()}`;

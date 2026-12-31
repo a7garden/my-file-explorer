@@ -1,8 +1,6 @@
 /**
- * 방금 만든 설치 파일을 진짜 Windows에 설치하고, 사람이 하듯 켜서 눌러 본다. 배포할 때 GitHub가 돌린다.
- *
- * 설치된 앱, 사용자 계정, 공유 폴더를 건드리므로 쓰고 있는 컴퓨터에서는 돌리지 않는다.
- * 리눅스에서는 다른 시험처럼 창만 가짜인 앱으로 돌아서, 누르는 순서가 맞는지를 본다.
+ * 방금 만든 설치 파일을 진짜 Windows에 설치해 눌러 봄. 배포할 때 GitHub가 실행
+ * 앱과 계정, 공유 폴더를 건드리므로 쓰는 컴퓨터에서는 금지. 리눅스에서는 누르는 순서만 봄
  */
 
 import { chromium, expect, test as base, type Browser } from '@playwright/test';
@@ -28,10 +26,10 @@ const WINDOWS = process.platform === 'win32';
 const ROOT = join(import.meta.dirname, '..');
 const NAME = '나만의 파일 탐색기';
 const PROGRAM = 'my-file-explorer.exe';
-/** 설치 프로그램이 바로 가기에 적는 아이콘의 자리. 비어 있으면 작업 표시줄에 흰 종이가 나올 수 있다. 까닭은 nsis.nsh에 적었다. */
+/** 바로 가기에 적는 아이콘 자리. 비우면 작업 표시줄에 흰 종이가 나옴(nsis.nsh 참고) */
 const ICON = `\\${NAME}\\${PROGRAM},-32512`;
 const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string };
-/** 배포한 다음에는 바로 앞 버전을 설치해, 업데이트 버튼으로 이 버전이 되는지 본다. */
+/** 배포한 다음에는 바로 앞 버전을 설치해, 업데이트 버튼으로 이 버전이 되는지 봄 */
 const { EXPLORER_PREVIOUS: previous, LOCALAPPDATA = '', APPDATA = '' } = process.env;
 const DATA = join(APPDATA, 'kr.my-file-explorer');
 /** 앱의 화면을 밖에서 누를 때 드나드는 곳 */
@@ -42,8 +40,8 @@ const PASSWORD = 'Bareun-s3cret';
 const run = (program: string, ...args: string[]) => execFileSync(program, args, { stdio: ['ignore', 'pipe', 'pipe'] }).toString();
 /** 지울 것이 없어도 괜찮을 때 */
 const attempt = (program: string, ...args: string[]) => void spawnSync(program, args);
-/** 방금 만든 설치 파일. 배포한 다음에는 바로 앞 버전의 것 */
-/** 만들고 바꾼 지 `days`일이 지난 것으로 적는다. Windows에는 만든 날짜가 따로 있다. */
+
+/** `days`일 전에 만들고 바꾼 것으로 적음. Windows에는 만든 날짜가 따로 있음 */
 function aged(path: string, days: number) {
   if (WINDOWS) {
     powershell(`$at = (Get-Date).AddDays(-${days})
@@ -57,6 +55,7 @@ function aged(path: string, days: number) {
   for (const one of [...inside, '']) utimesSync(join(path, one), at, at);
 }
 
+/** 방금 만든 설치 파일. 배포한 다음에는 바로 앞 버전의 것 */
 function setup(): string {
   const built = join(ROOT, 'src-tauri/target/release/bundle/nsis');
   return previous ? resolve(previous) : join(built, readdirSync(built).find((file) => file.endsWith(`_${version}_x64-setup.exe`))!);
@@ -88,7 +87,7 @@ android {
 `,
   [MAIN]: main('int count = 3;'),
 };
-/** 리눅스에서는 정해 둔 대로 적고 만드는 것으로 바꿔, 누르는 순서만 본다. */
+/** 리눅스에서는 정해 둔 대로 적고 만드는 것으로 바꿔, 누르는 순서만 봄 */
 const PRETEND = `#!/bin/sh
 case "$1" in
 assembleDebug)
@@ -114,14 +113,14 @@ class Installed extends App {
     await this.attach();
   }
 
-  /** 켜진 앱의 화면에 붙는다. */
+  /** 켜진 앱의 화면에 붙음 */
   async attach() {
     await expect(async () => {
       this.browser = await chromium.connectOverCDP(DOOR);
       this.page = this.browser.contexts()[0]!.pages()[0]!;
       await this.page.waitForSelector('.shell', { timeout: 5_000 });
     }).toPass({ timeout: 60_000 }).catch((error: Error) => {
-      // 켜지지 않은 것인지, 켜졌는데 붙지 못한 것인지 알 수 있게 한다.
+      // 켜지지 않은 것인지, 켜졌는데 붙지 못한 것인지 알 수 있게 함
       shootDesktop('붙지 못했을 때');
       const running = powershell(`
         Get-CimInstance Win32_Process -Filter "Name='${PROGRAM}' OR Name='msedgewebview2.exe'" | % { "$($_.ProcessId) $($_.CommandLine)" }
@@ -132,7 +131,7 @@ class Installed extends App {
     this.page.on('console', (message) => message.type() === 'error' && this.problems.push(message.text()));
   }
 
-  /** 화면이 사라질 때까지 기다린다. */
+  /** 화면이 사라질 때까지 기다림 */
   override over = () => new Promise<void>((done) => {
     if (this.browser.isConnected()) this.browser.once('disconnected', () => done());
     else done();
@@ -154,7 +153,7 @@ class Installed extends App {
     await Installed.ended();
   }
 
-  /** 화면을 그리던 WebView2까지 다 끝날 때까지 기다린다. */
+  /** 화면을 그리던 WebView2까지 다 끝날 때까지 기다림 */
   private static async ended() {
     const running = async () => run('tasklist', '/nh', '/fi', `imagename eq ${PROGRAM}`).includes(PROGRAM)
       || fetch(`${DOOR}/json/version`).then(() => true, () => false);
@@ -162,7 +161,7 @@ class Installed extends App {
   }
 }
 
-/** Windows에서는 설치한 앱의 화면을 쓰므로 브라우저를 따로 띄우지 않는다. */
+/** Windows에서는 설치한 앱의 화면을 쓰므로 브라우저를 따로 띄우지 않음 */
 const start = WINDOWS ? base.extend({ context: async ({}, use) => use(undefined as never) }) : base;
 
 const test = start.extend<{ app: App; shoot: (name: string) => Promise<void> }>({
@@ -170,11 +169,11 @@ const test = start.extend<{ app: App; shoot: (name: string) => Promise<void> }>(
     const home = mkdtempSync(join(WINDOWS ? homedir() : '/tmp', 'explorer 시험 '));
     const app = WINDOWS ? new Installed(undefined as never, home) : new App(context, home);
     app.files({ 'Desktop/': '', 'Documents/': '', 'Downloads/': '' });
-    // 앞의 시험에서 쓰던 기록을 지우고 처음부터 시작한다.
+    // 앞의 시험에서 쓰던 기록을 지우고 처음부터 시작함
     if (WINDOWS) rmSync(DATA, { recursive: true, force: true });
     await use(app);
     if (WINDOWS) {
-      // GitHub의 컴퓨터는 한 번 쓰고 버리므로 치우지 않는다. 공유했던 폴더는 앱이 끝난 뒤에도 한동안 지워지지 않는다.
+      // GitHub의 컴퓨터는 쓰고 버리므로 치우지 않음. 공유했던 폴더는 한동안 지워지지도 않음
       await Installed.kill();
     } else {
       await app.stop();
@@ -182,7 +181,7 @@ const test = start.extend<{ app: App; shoot: (name: string) => Promise<void> }>(
     }
     expect(app.problems, '화면에서 난 오류').toEqual([]);
   },
-  /** Windows에서는 창의 테두리까지 보이게 바탕화면째로 찍고, 안 되면 창의 안쪽만 찍는다. */
+  /** Windows에서는 창의 테두리까지 보이게 바탕화면째로 찍고, 안 되면 창의 안쪽만 찍음 */
   shoot: async ({ app }, use) => use(async (name) => {
     await app.settled();
     if (!WINDOWS || !shootDesktop(name)) await app.page.screenshot({ path: join(SHOTS, `${name}.png`) });
@@ -193,13 +192,13 @@ test.beforeAll(() => {
   if (!WINDOWS) return;
   if (!process.env.CI) throw new Error('설치된 앱과 계정을 바꾸는 시험이라 GitHub의 컴퓨터에서만 돌립니다');
   run(setup(), '/S');
-  // GitHub는 모든 것을 관리자 권한으로 돌린다. 그렇게 켠 앱의 WebView2는 환경 변수를 보지 않고 컴퓨터 전체의 설정만 본다.
+  // GitHub는 관리자 권한이라 WebView2가 환경 변수 대신 컴퓨터 전체의 설정만 봄
   run('reg', 'add', 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments',
     '/v', PROGRAM, '/t', 'REG_SZ', '/d', `--remote-debugging-port=${PORT}`, '/f');
 });
 
 if (previous) {
-  /** 최신 버전을 물었을 때 GitHub가 가 보라고 하는 주소. 그 버전의 번호가 들어 있다. */
+  /** 최신 버전을 물었을 때 GitHub가 가 보라고 하는 주소. 그 버전의 번호가 들어 있음 */
   const latest = () => new Promise<string>((done, fail) => {
     const url = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/releases/latest/download/latest.json`;
     get(url, { agent: false, headers: { accept: 'application/json' } }, (answer) => {
@@ -207,8 +206,8 @@ if (previous) {
       done(answer.headers.location ?? '');
     }).on('error', fail);
   });
-  // 배포한 다음에도 GitHub는 1분쯤 앞 버전을 최신이라고 답한다. 묻는 모양(머리말)마다 답을 따로 기억해 두므로, 앱과 똑같은 모양으로 물어야
-  // 앱도 새 버전을 들을 때를 안다. 새 버전과 앞 버전을 번갈아 답하기도 해서, 여러 번 이어서 새 버전이라고 할 때까지 기다린다.
+  // 배포 직후 1분쯤은 GitHub가 앞 버전을 최신이라고도 답함
+  // 머리말마다 답을 따로 기억하므로 앱과 똑같이 묻고, 새 버전이라는 답이 이어질 때까지 기다림
   test.beforeAll(async () => {
     let times = 0;
     const again = async () => (times = (await latest().catch(() => '')).includes(`/v${version}/`) ? times + 1 : 0);
@@ -221,7 +220,7 @@ if (previous) {
     await app.go(app.path('A'));
     await expect(app.row('가.txt')).toBeVisible();
     const card = app.page.locator('.side-update');
-    // 앱은 한 번 물어보면 여섯 시간 뒤에야 다시 묻는다. 그래도 앞 버전이라고 들었으면 사람이 하듯 설정에서 다시 물어본다.
+    // 앱은 여섯 시간 뒤에야 다시 물음. 앞 버전이라고 들었으면 설정에서 다시 물어봄
     await expect(card).toContainText(`새 버전 ${version}`, { timeout: 30_000 }).catch(async () => {
       await app.settings('업데이트');
       const dialog = app.page.getByRole('dialog');
@@ -229,7 +228,7 @@ if (previous) {
       await expect(async () => {
         await dialog.getByRole('button', { name: '업데이트 확인' }).click();
         await expect(answer).toHaveText(/니다$/);
-        // ‘최신 버전입니다’면 GitHub의 답이 아직 늦은 것이고, 다른 말이면 앱에서 고칠 것이 있다.
+        // ‘최신 버전입니다’면 GitHub의 답이 늦은 것, 다른 말이면 앱의 문제
         const said = await answer.textContent();
         console.log(`${new Date().toISOString()} 업데이트 확인의 답: ${said}`);
         expect(said).toBe(`${version} 버전이 나왔습니다`);
@@ -240,7 +239,7 @@ if (previous) {
     const over = app.over();
     await card.getByRole('button', { name: '업데이트' }).click();
     await over;
-    // 설치 프로그램이 다시 켠 앱이다.
+    // 설치 프로그램이 다시 켠 앱
     await (app as Installed).attach();
     await expect(app.toast()).toHaveText(`${version} 버전으로 업데이트했습니다`);
     await expect(app.row('가.txt')).toBeVisible();
@@ -254,7 +253,7 @@ if (previous) {
     const { page } = app;
     for (const name of ['바탕화면', '다운로드', '문서', '휴지통']) await expect(app.side(name)).toBeVisible();
     if (WINDOWS) await expect(app.side('(C:)')).toContainText(/\d(GB|TB)/);
-    // 이 컴퓨터는 화면이 작다. 그래도 맨 위의 탭 줄이 화면 안에 있다.
+    // 이 컴퓨터는 화면이 작음. 그래도 맨 위의 탭 줄이 화면 안에 있음
     expect(await page.evaluate(() => screenY)).toBeGreaterThanOrEqual(0);
     await shoot('첫 화면');
 
@@ -286,7 +285,7 @@ if (previous) {
     await shoot('폴더와 메뉴');
     await page.keyboard.press('Escape');
 
-    // 다른 프로그램이 만든 것도 저절로 보인다.
+    // 다른 프로그램이 만든 것도 저절로 보임
     app.files({ 'A/밖에서 만든 것.txt': '' });
     await expect(app.row('밖에서 만든 것.txt')).toBeVisible();
 
@@ -307,7 +306,7 @@ if (previous) {
     if (WINDOWS) effects(false);
     await app.start();
     const { page } = app;
-    // 시험 도구는 화면에 붙으면서 이 설정을 덮어쓴다.
+    // 시험 도구는 화면에 붙으면서 이 설정을 덮어씀
     await page.emulateMedia({ reducedMotion: null });
     if (WINDOWS) expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), '정말로 꺼졌는지').toBe(true);
     await app.go(app.path('많은 것'));
@@ -317,7 +316,7 @@ if (previous) {
     await page.keyboard.press('Escape');
     await app.settled();
 
-    // 목록은 여러 장에 걸쳐 내려간다. WebView2는 휠을 돌릴 때도 같은 설정을 따른다.
+    // 목록은 여러 장에 걸쳐 내려감. WebView2는 휠을 돌릴 때도 같은 설정을 따름
     const passed = (glide: boolean) => page.evaluate((glide) => new Promise<number[]>((done) => {
       const scroller = document.querySelector('.scroller')!;
       const tops: number[] = [];
@@ -334,7 +333,7 @@ if (previous) {
     expect(tops.at(-1)).toBe(400);
     expect(tops.length, `지나간 자리: ${tops.join(' ')}`).toBeGreaterThan(5);
     if (!WINDOWS) return;
-    // 진짜 휠은 바탕화면이 있어야 돌아가므로, 어떻게 움직였는지 적어만 둔다.
+    // 진짜 휠은 바탕화면이 있어야 돌아가므로, 어떻게 움직였는지 적어만 둠
     const rolled = passed(false);
     wheel();
     console.log(`진짜 휠로 지나간 자리: ${(await rolled).join(' ')}`);
@@ -352,7 +351,7 @@ if (previous) {
       await app.go(app.path('A'));
       await app.row('회의').click();
       raiseWindow();
-      // 보여 줄 메뉴가 없는 창에서 메뉴 키를 누르면, 무엇이든 하나 더 누를 때까지 화면이 멈추던 일이 있었다.
+      // 메뉴가 없는 창에서 메뉴 키를 누르면 다음 키까지 화면이 멈추던 일이 있었음
       typeKeys(alt, down);
       await chosen('가지.txt');
       typeKeys(f10, down);
@@ -405,13 +404,13 @@ if (previous) {
     const seen = overMaximize();
     console.log(`최대화 버튼: ${JSON.stringify(seen)}`);
     await shoot('최대화 버튼');
-    // 버튼을 덮은 것이 버튼의 그림을 가리지 않는다.
+    // 버튼을 덮은 것이 버튼의 그림을 가리지 않음
     expect(seen.drawn).toBeGreaterThan(20);
     if (seen.build >= 22000) {
       expect(seen).toMatchObject({ under: 'MyFileExplorer.MaximizeButton', answer: 9 });
       await expect(maximize).toHaveAttribute('data-hover');
     }
-    // 메뉴를 열어 둔 채 눌러도 메뉴는 닫히고, 창은 커졌다가 돌아온다.
+    // 메뉴를 열어 둔 채 눌러도 메뉴는 닫히고, 창은 커졌다가 돌아옴
     await app.side('문서').click({ button: 'right' });
     await expect(page.locator('.menu')).toBeVisible();
     overMaximize(true);
@@ -419,7 +418,7 @@ if (previous) {
     await expect.poll(name).not.toBe(before);
     overMaximize(true);
     await expect.poll(name).toBe(before);
-    // Alt+스페이스바로 여는 창 메뉴는 그대로 나온다. 버튼을 눌러 닫은 다음 마우스가 나가면 버튼의 색도 돌아온다.
+    // Alt+스페이스바 메뉴는 그대로 나옴. 눌러 닫은 뒤 마우스가 나가면 버튼 색도 돌아옴
     expect(closeMenuOnMaximize()).toBe(true);
     await expect(maximize).not.toHaveAttribute('data-hover');
 
@@ -439,7 +438,7 @@ if (previous) {
     const rested = memoryOfPages();
     app.files({ '사진/쉬는 동안 생긴 폴더/': '' });
     raiseWindow();
-    // 올리면 쉬는 동안 바뀐 것이 보이고, 진짜 키보드도 바로 듣는다.
+    // 올리면 쉬는 동안 바뀐 것이 보이고, 진짜 키보드도 바로 들음
     await expect(app.row('쉬는 동안 생긴 폴더')).toBeVisible();
     await app.row('3.png').click();
     typeKeys(KEY.down);
@@ -489,12 +488,12 @@ if (previous) {
     await expect(view.locator('article img')).toHaveJSProperty('naturalWidth', 640);
     await next();
     await expect(view).toContainText('둘째 줄');
-    // 메모장처럼 진짜로 여는 프로그램의 이름이 나온다.
+    // 메모장처럼 진짜로 여는 프로그램의 이름이 나옴
     if (WINDOWS) await expect(page.locator('.open-with')).toContainText(/로 열기/);
     await shoot('글 미리보기');
     await page.keyboard.press('Escape');
 
-    // 보고 있는 파일도 옮기거나 지울 수 있다.
+    // 보고 있는 파일도 옮기거나 지울 수 있음
     await look(app, `나.${ext}`);
     await page.locator('.pill').getByRole('button', { name: '재생' }).click();
     renameSync(app.path(`볼 것/나.${ext}`), app.path(`볼 것/옮긴 것.${ext}`));
@@ -504,13 +503,13 @@ if (previous) {
   });
 
   test('한글과 오피스가 없는 컴퓨터에서도 문서를 보고, 큰 문서의 첫 쪽이 나오기까지 걸린 시간을 적는다', async ({ app, shoot }) => {
-    // GitHub의 컴퓨터는 그림을 그리는 장치가 없어 느리다. 얼마나 걸렸는지는 마지막에 적는다.
+    // GitHub의 컴퓨터는 그림을 그리는 장치가 없어 느림. 얼마나 걸렸는지는 마지막에 적음
     test.setTimeout(420_000);
     const patient = { timeout: 60_000 };
     const text = '제주의 바람은 하루에도 몇 번씩 방향을 바꾼다. 우리는 아침 일찍 숙소를 나서 동쪽 해안을 따라 걸었고, 점심 무렵에는 작은 항구에 닿았다.';
     const rows = [['날짜', '장소', '할 일'], ['10월 2일', '성산', '일출 보기'], ['10월 3일', '우도', '자전거 타기']];
     const old = (name: string) => readFileSync(join(import.meta.dirname, 'files', name));
-    /** 거의 줄어들지 않는 그림. 하나가 3MB를 넘는다. */
+    /** 거의 줄어들지 않는 그림. 하나가 3MB를 넘음 */
     const grainy = (seed: number) => png(1200, 900, (x, y) => [0, 1, 2].map((i) => (Math.sin((x * 1200 + y * 900 * 1201) * 12.9898 + seed * 78.233 + i) * 43758.5453) % 1 * 127 + 128) as [number, number, number]);
     const pictures = [1, 2, 3].map((seed) => ({ picture: grainy(seed), width: 480, height: 360 }));
     app.files({
@@ -535,7 +534,7 @@ if (previous) {
       await shoot(name);
       await page.keyboard.press('ArrowRight');
     }
-    // 엑셀은 그림이라 고른 칸의 합계로 본다.
+    // 엑셀은 그림이라 고른 칸의 합계로 봄
     const tabs = page.getByRole('tablist', { name: '시트' }).getByRole('tab');
     await expect(tabs).toHaveText(['매출', '주문 목록'], patient);
     await expect(view.locator('.cells canvas').first()).toBeVisible(patient);
@@ -555,7 +554,7 @@ if (previous) {
     await expect(view.locator('.sheet-cell').first()).toBeVisible();
     await page.keyboard.press('Escape');
 
-    // 아이콘으로 보면 첫 쪽이 그림으로 나온다.
+    // 아이콘으로 보면 첫 쪽이 그림으로 나옴
     await page.keyboard.press('Control+Shift+2');
     for (const name of ['1.hwp', '3.docx', '4.pptx', '5.xlsx']) {
       const picture = app.row(name).locator('.miniature > img').first();
@@ -565,7 +564,7 @@ if (previous) {
 
     await app.go(app.path('큰 것'));
     await page.keyboard.press('Control+Shift+6');
-    // 창이 넓으면 고르기만 해도 오른쪽 패널이 같은 문서를 작게 그린다. 그것이 끝나고 잰다.
+    // 창이 넓으면 고르기만 해도 오른쪽 패널이 같은 문서를 작게 그림. 그것이 끝나고 잼
     const beside = await page.evaluate(() => window.innerWidth >= 1080);
     const lines: string[] = [];
     for (const round of ['처음', '다시']) {
@@ -594,7 +593,7 @@ if (previous) {
     await page.keyboard.press('Control+Shift+9');
     for (const name of ['가', '나']) await app.row(name).locator('[data-twist]').click();
     await expect.poll(() => app.names()).toEqual(['가', '나', '깊은.txt', '바다.png', '제주.pdf', '메모.txt']);
-    // 펼친 안쪽이 바뀌면 따라 바뀐다.
+    // 펼친 안쪽이 바뀌면 따라 바뀜
     app.files({ '일/가/나/새것.txt': '' });
     await expect(app.row('새것.txt')).toBeVisible();
     await shoot('트리');
@@ -627,7 +626,7 @@ if (previous) {
       '많은 것/가 안쪽/속.txt': '',
     });
     await app.start();
-    // 처음 켤 때는 처음에만 하는 일이 섞이므로 다시 켜서 잰다.
+    // 처음 켤 때는 처음에만 하는 일이 섞이므로 다시 켜서 잼
     await app.restart();
     const { page } = app;
     const lines: string[] = [];
@@ -677,7 +676,7 @@ if (previous) {
     await timed('하나 고르기', () => app.row('자료 0003.hwp').click(), `!(${has('3,001개 선택')})`);
     await timed('오른쪽 클릭 메뉴', () => app.row('자료 0003.hwp').click({ button: 'right' }), menus(1, '이름 변경'));
     for (const [name, inside] of [['다른 프로그램', '고르기'], ['다른 폴더로', '이동']] as const) {
-      // ‘다른 프로그램’은 Windows에만 있다.
+      // ‘다른 프로그램’은 Windows에만 있음
       if (await app.menu(name).count()) await timed(`옆 메뉴 ‘${name}’`, () => app.menu(name).hover(), menus(2, inside));
     }
     await press('Escape')();
@@ -697,7 +696,7 @@ if (previous) {
       for (let i = 0; i < 15; i++) await page.mouse.wheel(0, 240);
     }, `document.querySelector('.scroller').scrollTop > 1000`);
 
-    // 명령마다 핵심이 대답하는 데 걸린 시간. 느린 차례로 적는다.
+    // 명령마다 핵심이 대답하는 데 걸린 시간. 느린 차례로 적음
     const asked = await page.evaluate(() => performance.getEntriesByType('resource')
       .filter(({ name }) => name.includes('ipc.localhost/')).map(({ name, duration }) => [decodeURIComponent(name.split('/').pop()!), duration] as const));
     const commands = [...Map.groupBy(asked, ([name]) => name)].map(([name, calls]) => {
@@ -781,7 +780,7 @@ if (previous) {
     await expect.poll(inside).toEqual(before);
   });
 
-  // 이 시험이 만든 것만 지운다. 이름으로 걸러서 고른다.
+  // 이 시험이 만든 것만 지움. 이름으로 걸러서 고름
   test('디스크에서 지울 것을 찾고, 고른 것만 지운 만큼 자리가 난다', async ({ app, shoot }) => {
     const MARK = '비우기 시험';
     const big = (WINDOWS ? 400 : 40) << 20;
@@ -831,7 +830,7 @@ if (previous) {
       await expect(kind('브라우저 캐시')).not.toContainText('Chrome');
     }
 
-    // 저절로 골라 둔 것은 모두 빼고, 찾는 말로 거른 것만 고른다.
+    // 저절로 골라 둔 것은 모두 빼고, 찾는 말로 거른 것만 고름
     const picked = page.locator('.clean-line[aria-level="1"]:not([aria-checked="false"])');
     for (const title of await picked.evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')!))) await kind(title).locator('[data-check]').click();
     await expect(over.locator('strong')).toHaveText('0KB');
@@ -846,7 +845,7 @@ if (previous) {
     await expect(app.toast()).toContainText(`${fileSize(big)}를 비웠습니다`);
     expect([existsSync(leftover), existsSync(setupFile)]).toEqual([false, true]);
     console.log(`남은 자리 ${fileSize(before)} → ${fileSize(free())}`);
-    // 다른 프로그램도 디스크를 쓰므로 딱 맞지는 않는다.
+    // 다른 프로그램도 디스크를 쓰므로 딱 맞지는 않음
     expect(free() - before).toBeGreaterThan(big * 0.7);
 
     await kind('다 쓴 설치 파일').locator('[data-check]').click();
@@ -857,7 +856,7 @@ if (previous) {
     await expect.poll(() => existsSync(setupFile)).toBe(true);
     if (!real) return;
 
-    // 진짜 Chrome에서도 캐시만 지워지고 방문 기록과 설정은 그대로다.
+    // 진짜 Chrome에서도 캐시만 지워지고 방문 기록과 설정은 그대로
     const kept = readdirSync(chrome);
     await find.fill('Chrome');
     await kind('브라우저 캐시').click();
@@ -926,7 +925,7 @@ if (previous) {
     const LOCK = 'p@ss 1!';
     const spot = { position: { x: 60, y: 12 } };
 
-    /** 압축할 것을 만들고, 다른 프로그램을 시키는 법과 푼 것을 견주는 법을 돌려준다. */
+    /** 압축할 것을 만들고, 다른 프로그램을 시키는 법과 푼 것을 견주는 법을 돌려줌 */
     const things = (app: App) => {
       const at = (...names: string[]) => app.path('받은 것', ...names);
       app.files({
@@ -936,10 +935,10 @@ if (previous) {
       aged(at('제주 여행'), 40);
       return {
         at,
-        // zip에는 만든 곳의 시각을 적는다. 리눅스에서 도는 앱은 서울에 있는 것으로 친다.
+        // zip에는 만든 곳의 시각을 적음. 리눅스에서 도는 앱은 서울에 있는 것으로 침
         tool: (program: string, ...args: string[]) =>
           void execFileSync(program, args, { cwd: at(), stdio: 'pipe', env: { ...process.env, ...(!WINDOWS && { TZ: 'Asia/Seoul' }) } }),
-        /** `first`와 든 것도 날짜도 같은지. zip은 날짜를 2초 단위로 적는다. */
+        /** `first`와 든 것도 날짜도 같은지. zip은 날짜를 2초 단위로 적음 */
         same: (dir: string, first = '제주 여행') => expect(() => {
           const files = (readdirSync(at(first), { recursive: true }) as string[]).filter((name) => statSync(at(first, name)).isFile());
           expect(files).toHaveLength(2);
@@ -958,7 +957,7 @@ if (previous) {
     test('PowerShell과 7-Zip, 원래 탐색기가 만든 zip을 푼다', async ({ app, shoot }) => {
       const { at, tool, same, choose } = things(app);
       if (WINDOWS) {
-        // 인터넷에서 받은 것이라는 표시까지 붙인다. 이름을 한국어 Windows의 글자로 적은 옛날식 zip도 만든다.
+        // 인터넷에서 받은 표시를 붙이고, 이름을 CP949로 적은 옛날식 zip도 만듦
         powershell(`Compress-Archive -LiteralPath '${at('제주 여행')}' -DestinationPath '${at('받음.zip')}'
           Set-Content -LiteralPath '${at('받음.zip')}' -Stream Zone.Identifier -Value "[ZoneTransfer]\`r\`nZoneId=3"
           Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -989,7 +988,7 @@ if (previous) {
       await expect.poll(() => app.selected()).toEqual(['제주 여행 (4)']);
       await same('받은 것/제주 여행 (4)');
 
-      // 원래 탐색기는 그 Windows의 글자로 적을 수 없는 이름을 거절하므로 영어 이름으로 만든다.
+      // 원래 탐색기가 받아 주도록 영어 이름으로 만듦
       app.files({ '받은 것/Jeju/plan.txt': '첫째 날 – 동백꽃', '받은 것/Jeju/photos/sea.png': png(320, 200, scenery(0.4)), '받은 것/memo.txt': '우유, 달걀' });
       aged(at('Jeju'), 40);
       if (!WINDOWS) tool('zip', '-qr', '탐색기.zip', 'Jeju', 'memo.txt');
@@ -997,7 +996,7 @@ if (previous) {
         console.log('이 Windows의 탐색기가 압축하지 못해 7-Zip으로 대신 만들었습니다');
         tool(SEVEN, 'a', '-tzip', '탐색기.zip', 'Jeju', 'memo.txt');
       }
-      // zip을 여는 프로그램을 따로 정하지 않았으면, 두 번 눌러 폴더처럼 들어간다.
+      // zip을 여는 프로그램을 따로 정하지 않았으면, 두 번 눌러 폴더처럼 들어감
       await app.row('탐색기.zip').dblclick(spot);
       await expect(app.row('Jeju')).toBeVisible();
       await shoot('압축 파일의 안');
@@ -1045,7 +1044,7 @@ if (previous) {
         expect(app.read('푼 곳/탐색기/메모.txt')).toBe('우유, 달걀');
         return;
       }
-      // 여기서 만든 zip이 잘못되어 못 푼 것이면 7-Zip으로 만든 것은 풀린다.
+      // 여기서 만든 zip이 잘못되어 못 푼 것이면 7-Zip으로 만든 것은 풀림
       tool(SEVEN, 'a', '-tzip', '-mcu=on', '견줄 것.zip', ...names);
       expect(unzipByExplorer(at('견줄 것.zip'), app.path('푼 곳/견줄 것'), names)).toBe(false);
       console.log('이 Windows의 탐색기는 7-Zip으로 만든 것도 풀지 못했습니다');
@@ -1053,9 +1052,9 @@ if (previous) {
   });
 
   test('Android 프로젝트를 진짜 APK로 만들고, 보내기 좋게 묶는다', async ({ app, shoot }) => {
-    // 처음에는 Gradle과 Android 도구를 인터넷에서 내려받는다.
+    // 처음에는 Gradle과 Android 도구를 인터넷에서 내려받음
     test.setTimeout(900_000);
-    // Windows의 Android 도구는 한글이 든 경로에서 돌아가지 않아, 시험용 폴더의 바깥에 둔다.
+    // Windows의 Android 도구는 한글 경로에서 실패해 시험 폴더 밖에 둠
     const dev = WINDOWS ? relative(app.home, mkdtempSync('C:\\dev-')) : 'dev';
     const dir = `${dev}/budget`;
     const write = (tree: Record<string, string>) => app.files(Object.fromEntries(Object.entries(tree).map(([name, text]) => [`${dir}/${name}`, text])));
@@ -1076,7 +1075,7 @@ if (previous) {
       await page.getByRole('button', { name: '프로젝트', exact: true }).click();
       await app.menu(label).click();
     };
-    /** 다 되면 골라 놓은 파일. 실패했으면 빌드 도구가 적은 것을 보여 준다. */
+    /** 다 되면 골라 놓은 파일. 실패했으면 빌드 도구가 적은 것을 보여 줌 */
     const reason = dialog.locator('.reason');
     const made = async () => {
       const since = Date.now();
@@ -1109,7 +1108,7 @@ if (previous) {
     expect(await made()).toEqual(['app-debug.apk']);
     await shoot('만든 APK');
     if (WINDOWS) {
-      // 휴대폰이 설치할 때 하는 것처럼 서명을 확인한다.
+      // 휴대폰이 설치할 때 하는 것처럼 서명을 확인함
       const { ANDROID_HOME, JAVA_HOME } = process.env;
       const tools = join(ANDROID_HOME!, 'build-tools');
       const signer = join(tools, readdirSync(tools).sort().at(-1)!, 'lib', 'apksigner.jar');
@@ -1117,7 +1116,7 @@ if (previous) {
       expect(run(join(JAVA_HOME!, 'bin', 'java.exe'), '-jar', signer, 'verify', '--print-certs', apk)).toContain('CN=Android Debug');
     }
 
-    // 코드가 틀리면 어디가 틀렸는지 보여 준다. 같은 명령이라 다시 묻지 않는다.
+    // 코드가 틀리면 어디가 틀렸는지 보여 줌. 같은 명령이라 다시 묻지 않음
     write({ [MAIN]: main('int count = "셋";') });
     await press('APK 만들기');
     await expect(dialog).toContainText('코드에 고칠 곳이 있습니다', { timeout: 300_000 });
@@ -1136,7 +1135,7 @@ if (previous) {
     await expect(dialog.locator('.left-out')).toContainText('build');
     await dialog.getByRole('button', { name: '묶기' }).click();
     await expect(app.toast()).toContainText('‘budget.zip’으로 묶었습니다', { timeout: 60_000 });
-    // 다른 프로그램으로 읽어도 온전하다.
+    // 다른 프로그램으로 읽어도 온전함
     const zip = app.path(dev, 'budget.zip');
     const names = WINDOWS ? run('C:\\Windows\\System32\\tar.exe', '-tf', zip) : run('python3', '-m', 'zipfile', '-l', zip);
     expect(names).toContain(`budget/${MAIN}`);
@@ -1177,7 +1176,7 @@ if (previous) {
     await expect(app.row('바다.jpg')).toBeVisible({ timeout: 30_000 });
     await shoot('공유 폴더');
 
-    // 비밀번호는 맡겨 두는 곳에만 있고, 앱의 데이터에는 어떤 모양으로도 없다.
+    // 비밀번호는 맡겨 두는 곳에만 있고, 앱의 데이터에는 어떤 모양으로도 없음
     if (WINDOWS) expect(run('cmdkey', '/list')).toContain('MyFileExplorer:');
     const files = readdirSync(WINDOWS ? DATA : app.path('.app'), { recursive: true, withFileTypes: true }).filter((file) => file.isFile());
     expect(files.length).toBeGreaterThan(0);
@@ -1194,7 +1193,7 @@ if (previous) {
     await app.stop();
     const aside = statSync(join(DATA, 'explorer.db-wal'), { throwIfNoEntry: false });
     expect(aside?.size ?? 0).toBe(0);
-    // 여러 날 쓴 것처럼 쌓아 둔다. 앞에 켠 것이 폴더를 놓을 때까지는 비우지 못하므로, 옮길 수 있을 때까지 기다린다.
+    // 여러 날 쓴 것처럼 쌓아 둠. 앞에 켠 앱이 폴더를 놓을 때까지 기다림
     mkdirSync(compiled, { recursive: true });
     const old = join(compiled, 'old');
     writeFileSync(old, Buffer.alloc(90 << 20));
@@ -1206,14 +1205,14 @@ if (previous) {
     await expect.poll(() => existsSync(join(local, 'EBWebView')), { timeout: 30_000 }).toBe(false);
   });
 
-  // 물어볼 주소는 배포할 때 넣는다.
+  // 물어볼 주소는 배포할 때 넣음
   if (WINDOWS) test('새 버전이 있는지 GitHub에 물어본다', async ({ app }) => {
     await app.start();
     await app.settings('업데이트');
     const dialog = app.page.getByRole('dialog');
     await expect(dialog).toContainText(`버전 ${version}`);
     await dialog.getByRole('button', { name: '업데이트 확인' }).click();
-    // 처음 배포할 때는 아직 배포한 버전이 없다.
+    // 처음 배포할 때는 아직 배포한 버전이 없음
     await expect(dialog).toContainText(/최신 버전입니다|배포한 버전을 찾지 못했습니다/, { timeout: 30_000 });
   });
 
@@ -1224,19 +1223,19 @@ if (previous) {
       return iconInStartMenu(NAME);
     };
     expect(install('C:\\Windows\\explorer.exe', '/UPDATE')).toBe('C:\\Windows\\explorer.exe,0');
-    // 0.9.1까지는 비워 두었다.
+    // 0.9.1까지는 비워 두었음
     expect(install('')).toContain(ICON);
     expect(install('', '/UPDATE')).toContain(ICON);
   });
 
-  // 진짜 키와 바탕화면, 원래 탐색기가 있어야 한다. 앱을 지우면서 끝나므로 맨 뒤에 둔다.
+  // 진짜 키와 바탕화면, 원래 탐색기가 있어야 함. 앱을 지우면서 끝나므로 맨 뒤에 둠
   if (WINDOWS) test('기본 탐색기로 지정하면 Win+E와 바탕화면의 폴더가 이 앱에서 열리고, 끄거나 앱을 지우면 원래대로 돌아간다', async ({ app, shoot }) => {
     test.setTimeout(400_000);
     const installed = app as Installed;
     app.files({ '밖/안/깊은 곳/': '', '일/': '' });
     const shortcut = join(desktopFolder(), '바탕화면의 폴더');
     mkdirSync(join(shortcut, '바탕화면 안'), { recursive: true });
-    // 실패해서 다시 하는 것이면 앞에서 하다 만 것부터 치운다.
+    // 실패해서 다시 하는 것이면 앞에서 하다 만 것부터 치움
     run(join(LOCALAPPDATA, NAME, PROGRAM), '--restore-explorer');
     closeExplorers();
     const before = folderSettings();
@@ -1257,7 +1256,7 @@ if (previous) {
     const settings = folderSettings();
     expect(settings).not.toBe(before);
 
-    // 켜 둔 앱이 있으면 폴더는 그 창의 새 탭으로, Win+E는 새 창으로 열린다.
+    // 켜 둔 앱이 있으면 폴더는 그 창의 새 탭으로, Win+E는 새 창으로 열림
     openOnDesktop('바탕화면의 폴더');
     await expect(app.row('바탕화면 안')).toBeVisible();
     await expect(tabs()).toHaveCount(2);
@@ -1275,15 +1274,15 @@ if (previous) {
     expect(explorers()).toEqual([]);
     await second.locator('[data-close]').click();
 
-    // 원래 탐색기의 창과 다른 프로그램의 ‘열기’ 창 안에서는 폴더가 그 자리에서 열린다.
+    // 원래 탐색기의 창과 다른 프로그램의 ‘열기’ 창 안에서는 폴더가 그 자리에서 열림
     expect(openInExplorer(app.path('밖'), '안')).toEqual([app.path('밖/안')]);
     closeExplorers();
     expect(openInDialog(app.path('밖'), '안', false)).toContain('깊은 곳');
-    // 옛 모양의 창은 지금 보고 있는 폴더의 이름만 알려 준다.
+    // 옛 모양의 창은 지금 보고 있는 폴더의 이름만 알려 줌
     expect(openInDialog(app.path('밖'), '안', true)).toContain('안');
     await expect(tabs()).toHaveCount(3);
 
-    // 앱을 꺼 두었으면 켜지면서 연다.
+    // 꺼져 있으면 켜지면서 열림
     await app.stop();
     winE();
     await installed.attach();
@@ -1294,14 +1293,14 @@ if (previous) {
     await installed.attach();
     await expect(app.row('바탕화면 안')).toBeVisible();
 
-    // 끄면 원래 탐색기가 뜬다.
+    // 끄면 원래 탐색기가 뜸
     await makeDefault(false);
     expect(folderSettings()).toBe(before);
     winE();
     await expect.poll(explorers).toHaveLength(1);
     closeExplorers();
 
-    // 켜 둔 채로 업데이트하면 그대로이고, 앱을 지우면 원래대로 돌아간다.
+    // 켜 둔 채로 업데이트하면 그대로이고, 앱을 지우면 원래대로 돌아감
     await makeDefault(true);
     await app.stop();
     run(setup(), '/S', '/UPDATE');

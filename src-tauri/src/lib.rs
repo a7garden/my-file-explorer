@@ -1,4 +1,4 @@
-//! 화면(창)과 핵심을 잇는다. 파일을 다루는 코드는 모두 `explorer-core`에 있다.
+//! 화면(창)과 핵심을 이음. 파일을 다루는 코드는 모두 `explorer-core`에 있음
 
 mod app;
 mod archive;
@@ -30,16 +30,16 @@ use tauri::{
     AppHandle, Builder, Manager, RunEvent, Runtime, WindowEvent,
 };
 
-/// 앱을 지울 때 지우는 프로그램이 이 말을 붙여 부른다. `nsis.nsh`에 같은 말이 적혀 있다.
+/// 앱을 지울 때 지우는 프로그램이 붙여 부르는 말. `nsis.nsh`에 같은 말이 적혀 있음
 const RESTORE_EXPLORER: &str = "--restore-explorer";
 
 pub fn run() {
     if std::env::args().nth(1).as_deref() == Some(RESTORE_EXPLORER) {
-        // 지운 앱을 가리키는 채로 두면 폴더가 열리지 않는다. 창은 띄우지 않는다.
+        // 지운 앱을 가리키는 채로 두면 폴더가 열리지 않음. 창은 띄우지 않음
         let _ = platform::set_default_explorer(false);
         return;
     }
-    // 배포한 앱에는 콘솔이 없다. 켜지지 못하면 까닭을 창으로 알린다.
+    // 배포한 앱에는 콘솔이 없음. 켜지지 못하면 까닭을 창으로 알림
     #[cfg(not(debug_assertions))]
     std::panic::set_hook(Box::new(|crash| {
         if std::thread::current().name() == Some("main") {
@@ -48,7 +48,7 @@ pub fn run() {
     }));
     let mut context = tauri::generate_context!();
     if cfg!(debug_assertions) {
-        // 설치해서 쓰는 앱을 켜 둔 채로 개발 중인 앱을 따로 켤 수 있다. 기록도 따로 둔다.
+        // 설치해서 쓰는 앱을 켜 둔 채로 개발 중인 앱을 따로 켤 수 있음. 기록도 따로 둠
         context.config_mut().identifier.push_str(".dev");
     }
     let builder = Builder::default();
@@ -63,8 +63,7 @@ pub fn run() {
         .run(|handle, event| on_event(handle, &event));
 }
 
-/// `folder`는 앱을 켜면서 넘겨받은 폴더다.
-/// 테스트에서는 같은 설정을 가짜 창 위에 얹고 `data_dir`를 따로 준다.
+/// `folder`는 앱을 켜면서 넘겨받은 폴더. 시험에서는 가짜 창 위에 얹고 `data_dir`를 따로 줌
 pub fn configure<R: Runtime>(builder: Builder<R>, data_dir: Option<PathBuf>, folder: Option<PathBuf>) -> Builder<R> {
     builder
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -72,7 +71,7 @@ pub fn configure<R: Runtime>(builder: Builder<R>, data_dir: Option<PathBuf>, fol
         .register_asynchronous_uri_scheme_protocol("icon", |context, request, responder| {
             let path = paths::expand(&percent_decode(request.uri().path().trim_start_matches('/')));
             let app = context.app_handle().state::<Arc<App>>().inner().clone();
-            // 목록이 화면에 남아 있어도, 끊긴 곳의 아이콘을 읽으려고 다시 접속하지는 않는다.
+            // 목록이 화면에 남아 있어도, 끊긴 곳의 아이콘을 읽으려고 다시 접속하지는 않음
             let asleep = app.connections.glance(&path) == Peek::Asleep;
             tauri::async_runtime::spawn_blocking(move || responder.respond(icon(&path, asleep)));
         })
@@ -85,7 +84,7 @@ pub fn configure<R: Runtime>(builder: Builder<R>, data_dir: Option<PathBuf>, fol
         })
         .setup(move |app| {
             platform::quiet();
-            // 압축 파일과 서버에서 잠깐 꺼내 두는 것은 다른 컴퓨터로 따라다니지 않는 폴더에 둔다.
+            // 압축 파일과 서버에서 잠깐 꺼내 두는 것은 다른 컴퓨터로 따라다니지 않는 폴더에 둠
             let (dir, taken) = match data_dir {
                 Some(dir) => (dir.clone(), dir),
                 None => (app.path().app_data_dir()?, app.path().app_local_data_dir()?),
@@ -105,7 +104,7 @@ pub fn on_event<R: Runtime>(handle: &AppHandle<R>, event: &RunEvent) {
         RunEvent::WindowEvent { label, event, .. } => (label, event),
         RunEvent::Exit => {
             return handle.try_state::<Arc<App>>().iter().for_each(|app| {
-                // 비밀번호를 저장하지 않은 곳이 앱을 닫은 뒤에도 열려 있지 않게 한다.
+                // 비밀번호를 저장하지 않은 곳이 앱을 닫은 뒤에도 열려 있지 않게 함
                 app.connections.close();
                 app.archives.close();
                 app.holds.close();
@@ -142,7 +141,7 @@ pub fn on_event<R: Runtime>(handle: &AppHandle<R>, event: &RunEvent) {
     }
 }
 
-/// 실행 파일과 바로 가기의 아이콘. 없으면 화면이 기본 아이콘을 그린다.
+/// 실행 파일과 바로 가기의 아이콘. 없으면 화면이 기본 아이콘을 그림
 fn icon(path: &Path, asleep: bool) -> Response<Vec<u8>> {
     const SIZE: u32 = 64;
     let response = Response::builder();

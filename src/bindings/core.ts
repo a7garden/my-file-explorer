@@ -26,7 +26,7 @@ export type Amount = { files: number, size: number, };
 
 export type AppError = { code: ErrorCode, 
 /**
- * 운영체제가 알려 준 내용. 화면은 `code`에 맞는 문구가 없을 때만 보여 준다.
+ * 운영체제가 알려 준 내용. 화면은 `code`에 맞는 문구가 없을 때만 보여 줌
  */
 message: string, path: string | null, 
 /**
@@ -39,7 +39,7 @@ program: string | null, };
  */
 export type Archive = { 
 /**
- * 너무 많으면 앞쪽만 담는다
+ * 너무 많으면 앞쪽만 담음
  */
 entries: Array<ArchiveEntry>, 
 /**
@@ -55,7 +55,7 @@ size: number,
  */
 locked: boolean, 
 /**
- * 다 풀어도 빠지는 것이 있는지. 손상되어 뒷부분을 읽지 못한 것도 그렇다
+ * 다 풀어도 빠지는 것이 있는지. 손상되어 뒷부분을 읽지 못한 것도 그러함
  */
 partial: boolean, };
 
@@ -70,7 +70,7 @@ path: string, isDir: boolean, size: number,
 modified: string | null, locked: boolean, };
 
 /**
- * 찾을 것. 적은 것이 모두 맞아야 한다
+ * 찾을 것. 적은 것이 모두 맞아야 함
  */
 export type Asked = { 
 /**
@@ -82,16 +82,12 @@ name: string,
  */
 inside: string, kinds: AskedKinds | null, 
 /**
- * 바이트. 크기를 정하면 폴더는 빠진다
+ * 바이트. 크기를 정하면 폴더는 빠짐
  */
-size: Span | null, 
-/**
- * 바뀐 때
- */
-modified: Span | null, };
+size: Span | null, modified: Span | null, };
 
 /**
- * 찾는 종류. 어느 하나에 들면 맞는다
+ * 찾는 종류. 어느 하나에 들면 맞음
  */
 export type AskedKinds = { folders: boolean, 
 /**
@@ -108,11 +104,11 @@ export type Boot = {
  */
 window: string, onWindows: boolean, settings: Settings, 
 /**
- * ‘기본값으로 되돌리기’에 쓴다
+ * ‘기본값으로 되돌리기’에 씀
  */
 defaults: Settings, folderViews: { [key in string]: ViewChange }, favorites: Array<Favorite>, searches: Searches, connections: Array<Connection>, disks: Array<Disk>, locations: Array<Location>, known: Array<KnownFolder>, 
 /**
- * 사용자 폴더. 홈에서 찾을 때 여기서부터 찾는다
+ * 사용자 폴더. 홈에서 찾을 때 여기서부터 찾음
  */
 home: string, jobs: Array<Job>, history: HistoryState, clipboard: Clipboard, 
 /**
@@ -120,11 +116,11 @@ home: string, jobs: Array<Job>, history: HistoryState, clipboard: Clipboard,
  */
 shelf: Array<Entry>, textScale: number, update: UpdateState, 
 /**
- * 업데이트하고 처음 켜졌는지. 맨 앞 창에만 한 번 알린다
+ * 업데이트하고 처음 켜졌는지. 맨 앞 창에만 한 번 알림
  */
 updated: boolean, 
 /**
- * 서버나 압축 파일에서 연 것 옆에 저장해 두어서 다운로드 폴더로 옮긴 것. 맨 앞 창에만 한 번 알린다
+ * 서버나 압축 파일에서 연 것 옆에 저장해 다운로드로 옮긴 것. 맨 앞 창에만 한 번 알림
  */
 brought: Array<string>, 
 /**
@@ -138,7 +134,7 @@ tabs: unknown, };
 export type BuildCaution = "unsigned" | "testKey" | "devServer";
 
 /**
- * 앱 프로젝트로 만들 수 있는 것. 화면은 이 가운데 하나만 시킬 수 있고, 실행할 명령은 핵심이 정한다.
+ * 앱 프로젝트로 만들 수 있는 것. 실행할 명령은 핵심이 정함
  */
 export type BuildGoal = "testApk" | "releaseApk" | "storeBundle";
 
@@ -147,7 +143,7 @@ export type BuildGoal = "testApk" | "releaseApk" | "storeBundle";
  */
 export type BuildLog = { 
 /**
- * `lines`의 첫 줄이 몇 번째 줄인지. 오래된 줄은 버리므로 물어본 것보다 뒤일 수 있다
+ * `lines`의 첫 줄이 몇 번째인지. 오래된 줄은 버리므로 물어본 것보다 뒤일 수 있음
  */
 first: number, lines: Array<string>, };
 
@@ -157,7 +153,7 @@ first: number, lines: Array<string>, };
 export type BuildNeeds = { "kind": "java", gradle: string, from: number, to: number | null, found: Array<number>, } | { "kind": "androidSdk" } | { "kind": "flutter" } | { "kind": "libraries", command: string, } | { "kind": "plainPath" };
 
 /**
- * 빌드하면 무엇을 실행하는지. 처음에는 이것을 보여 주고 묻는다.
+ * 빌드하면 무엇을 실행하는지. 처음에는 이것을 보여 주고 물음
  */
 export type BuildPlan = { project: Project, goal: BuildGoal, 
 /**
@@ -202,7 +198,7 @@ export type BundleExtras = { git: boolean, secrets: boolean, };
  */
 export type BundlePlan = { project: Project, 
 /**
- * 만들 zip의 이름. 같은 이름이 있으면 뒤에 번호가 붙는다
+ * 만들 zip의 이름. 같은 이름이 있으면 뒤에 번호가 붙음
  */
 file: string, 
 /**
@@ -218,35 +214,31 @@ contents: Amount,
  */
 leftOut: Array<LeftOut>, 
 /**
- * 링크는 가리키는 것이 다른 컴퓨터에 없어서 뺀다
+ * 링크는 가리키는 것이 다른 컴퓨터에 없어서 뺌
  */
 links: number, 
 /**
- * Git 기록. 없으면 비어 있다
+ * Git 기록. 없으면 비어 있음
  */
 git: Amount, 
 /**
- * 비밀번호나 열쇠가 들어 있어 보이는 파일의 경로. 프로젝트 폴더에서부터 적는다
+ * 비밀번호나 열쇠가 들어 있어 보이는 파일의 경로. 프로젝트 폴더에서부터 적음
  */
 secrets: Array<string>, secret: Amount, };
 
 /**
- * 화면에 그린 최대화 버튼의 자리. 배율이 100%일 때의 픽셀이고, `right`는 창의 오른쪽 끝에서 떨어진 만큼이다
+ * 화면에 그린 최대화 버튼의 자리. 배율 100%의 픽셀, `right`는 창의 오른쪽 끝에서 잰 것
  */
 export type ButtonArea = { right: number, top: number, width: number, height: number, };
 
 /**
- * 지울 수 있는 것 하나. 지울 때는 번호만 보낸다
+ * 지울 수 있는 것 하나. 지울 때는 번호만 보냄
  */
 export type CleanItem = { id: number, kind: CleanKind, name: string, 
 /**
- * 있는 자리. 휴지통에 있는 것은 없다
+ * 있는 자리. 휴지통에 있는 것은 없음
  */
-path: string | null, isDir: boolean, bytes: number, files: number, 
-/**
- * 마지막으로 바뀐 때
- */
-modified: number | null, 
+path: string | null, isDir: boolean, bytes: number, files: number, modified: number | null, 
 /**
  * 그 프로그램이 켜져 있어서 지금은 지울 수 없는지
  */
@@ -261,7 +253,7 @@ suggested: boolean,
 keep: string | null, };
 
 /**
- * 디스크 정리에서 찾는 것의 갈래. 앞의 여섯은 지워도 되는 것이고, 뒤의 여섯은 살펴볼 내 파일이다.
+ * 디스크 정리에서 찾는 갈래. 앞의 여섯은 지워도 되는 것, 뒤의 여섯은 살펴볼 내 파일
  */
 export type CleanKind = "trash" | "temp" | "browser" | "app" | "report" | "tool" | "copy" | "installer" | "archive" | "large" | "received" | "project";
 
@@ -270,7 +262,7 @@ export type CleanKind = "trash" | "temp" | "browser" | "app" | "report" | "tool"
  */
 export type CleanView = { 
 /**
- * 다음에 볼 때 알려 줄 차례. 이 뒤로 달라진 것만 다시 준다
+ * 다음에 볼 때 알려 줄 차례. 이 뒤로 달라진 것만 다시 줌
  */
 turn: number, 
 /**
@@ -309,7 +301,7 @@ left: number, };
 
 export type Clipboard = { 
 /**
- * 파일을 복사해 두지 않았으면 비어 있다
+ * 파일을 복사해 두지 않았으면 비어 있음
  */
 paths: Array<string>, cut: boolean, 
 /**
@@ -321,7 +313,7 @@ export type Column = { key: SortKey, width: number, visible: boolean, };
 
 export type Conflict = { id: number, source: FileBrief, target: FileBrief, 
 /**
- * 파일과 폴더의 이름이 같으면 바꿀 수 없다
+ * 파일과 폴더의 이름이 같으면 바꿀 수 없음
  */
 canReplace: boolean, };
 
@@ -356,7 +348,7 @@ live: boolean,
  */
 broken: boolean, 
 /**
- * 알려 주지 않는 서버도 있다
+ * 알려 주지 않는 서버도 있음
  */
 space: Space | null, };
 
@@ -365,7 +357,7 @@ space: Space | null, };
  */
 export type ConnectionDraft = { address: string, 
 /**
- * 비어 있으면 주소로 만든 이름을 쓴다
+ * 비어 있으면 주소로 만든 이름을 씀
  */
 name: string, login: LoginDraft, readOnly: boolean, };
 
@@ -398,7 +390,7 @@ ready: boolean, };
 export type DiskKind = "fixed" | "removable" | "network" | "optical";
 
 /**
- * 서버에서 받아 다른 프로그램으로 연 파일을 고쳤음. `send_edited`로 올리거나 `leave_edited`로 그냥 둔다
+ * 서버에서 받아 다른 프로그램으로 연 파일을 고쳤음. `send_edited`로 올리거나 `leave_edited`로 둠
  */
 export type EditedFile = { id: string, 
 /**
@@ -440,7 +432,7 @@ export type FolderSize = { id: number, bytes: number, files: number, folders: nu
  */
 export type FolderTree = { 
 /**
- * 안쪽 폴더는 `계약/견적서`처럼 적는다
+ * 안쪽 폴더는 `계약/견적서`처럼 적음
  */
 folders: Array<string>, 
 /**
@@ -465,7 +457,7 @@ export type HistoryState = {
  */
 undo: string | null, redo: string | null, 
 /**
- * 되돌릴 일을 시킨 차례. 작업이면 그 작업의 번호와 같고, 되돌릴 것이 없으면 0이다
+ * 되돌릴 일을 시킨 차례. 작업이면 그 작업의 번호와 같고, 되돌릴 것이 없으면 0
  */
 last: number, };
 
@@ -487,7 +479,7 @@ progress: number, etaSecs: number | null,
  */
 verifying: boolean, conflicts: Array<Conflict>, failures: Array<Failure>, 
 /**
- * 끝난 뒤에 생긴 항목의 경로. 화면이 새로 온 것을 골라 준다
+ * 끝난 뒤에 생긴 항목의 경로. 화면이 새로 온 것을 골라 줌
  */
 results: Array<string>, 
 /**
@@ -495,11 +487,11 @@ results: Array<string>,
  */
 links: number, 
 /**
- * 빌드일 때만 있다
+ * 빌드일 때만 있음
  */
 build: BuildProgress | null, 
 /**
- * 디스크 정리가 끝났을 때만 있다
+ * 디스크 정리가 끝났을 때만 있음
  */
 cleaned: Cleaned | null, };
 
@@ -518,7 +510,7 @@ export type KeptFolder = "project" | "program" | "web" | "place" | "hidden" | "l
 export type KnownFolder = { path: string, name: string, };
 
 /**
- * 묶을 때 빼는 것. 이름이 같은 것은 한데 센다
+ * 묶을 때 빼는 것. 이름이 같은 것은 한데 셈
  */
 export type LeftOut = { name: string, count: number, };
 
@@ -536,11 +528,11 @@ export type LocationKind = "phone" | "cloud" | "network" | "linux";
 
 export type LoginDraft = { guest: boolean, 
 /**
- * 비어 있으면 지금 Windows에 로그인한 사람으로 접속한다. 서버에는 아이디 없이 들어가 본다
+ * 비어 있으면 지금 Windows에 로그인한 사람. 서버에는 아이디 없이 들어가 봄
  */
 user: string, 
 /**
- * 없으면 저장해 둔 비밀번호를 쓴다
+ * 없으면 저장해 둔 비밀번호를 씀
  */
 password: string | null, 
 /**
@@ -548,12 +540,12 @@ password: string | null,
  */
 save: boolean, 
 /**
- * SSH 키 파일. 적었으면 `password`는 키의 암호다
+ * SSH 키 파일. 적었으면 `password`는 키의 암호
  */
 key: string | null, };
 
 /**
- * 최대화 버튼과 마우스. Windows가 알아보게 덮어 둔 동안에는 화면에 마우스가 오지 않는다
+ * 최대화 버튼과 마우스. Windows가 알아보게 덮어 둔 동안에는 화면에 마우스가 오지 않음
  */
 export type MaxButton = "away" | "over" | "down" | "click";
 
@@ -587,7 +579,7 @@ export type Order = { sort: SortKey, descending: boolean, group: SortKey | null,
  */
 export type PackPlan = { 
 /**
- * 만들 파일의 이름. 그 폴더에 아직 없는 이름이다
+ * 만들 파일의 이름. 그 폴더에 아직 없는 이름
  */
 name: string, 
 /**
@@ -630,12 +622,12 @@ export type Project = {
  */
 path: string, name: string, kind: ProjectKind, 
 /**
- * 만들 수 있는 것. 권하는 것이 맨 앞이다
+ * 만들 수 있는 것. 권하는 것이 맨 앞
  */
 goals: Array<BuildGoal>, unbuildable: Unbuildable | null, };
 
 /**
- * 무엇으로 만든 프로젝트인지. 여러 가지가 섞여 있으면 여기에 먼저 적은 것으로 부른다.
+ * 무엇으로 만든 프로젝트인지. 여러 가지가 섞여 있으면 여기에 먼저 적은 것으로 부름
  */
 export type ProjectKind = "flutter" | "reactNative" | "android" | "unity" | "rust" | "dotnet" | "java" | "go" | "php" | "ruby" | "python" | "web" | "cpp" | "git";
 
@@ -647,7 +639,7 @@ export type Question = { "kind": "newServer", fingerprint: string, } | { "kind":
 export type RecentItem = { path: string, name: string, folder: string, time: number, size: number, };
 
 /**
- * 여러 개의 이름을 한꺼번에 바꾸는 방법. 확장자는 늘 그대로 둔다
+ * 여러 개의 이름을 한꺼번에 바꾸는 방법. 확장자는 늘 그대로 둠
  */
 export type Renaming = { "how": "number", base: string, } | { "how": "replace", find: string, to: string, };
 
@@ -686,13 +678,13 @@ export type Searches = { saved: Array<SavedSearch>,
 recent: Array<string>, };
 
 /**
- * 접속하는 일 `task`가 묻는 것. `answer_server`로 답한다
+ * 접속하는 일 `task`가 묻는 것. `answer_server`로 답함
  */
 export type ServerAsks = { task: number, question: Question, };
 
 export type Settings = { theme: Theme, showHidden: boolean, showProtected: boolean, showExtensions: boolean, showCheckboxes: boolean, singleClick: boolean, compact: boolean, 
 /**
- * 열고 닫고 넘길 때 부드럽게 움직일지. Windows의 애니메이션 설정과는 상관없다
+ * 열고 닫고 넘길 때 부드럽게 움직일지. Windows의 애니메이션 설정과는 상관없음
  */
 motion: boolean, rightPanel: boolean, 
 /**
@@ -724,11 +716,11 @@ columnWidth: number,
  */
 sideWidth: number, panelWidth: number, 
 /**
- * 목록으로 볼 때와 아이콘으로 볼 때 마지막에 고른 모양. 다른 보기에 다녀와도 그 모양으로 돌아온다
+ * 목록과 아이콘에서 마지막에 고른 모양. 다른 보기에 다녀와도 그 모양으로 돌아옴
  */
 listMode: ViewMode, iconMode: ViewMode, 
 /**
- * 프로젝트 폴더를 만들 때 안에 함께 만들 폴더. 안쪽 폴더는 `계약/견적서`처럼 적는다
+ * 프로젝트 폴더를 만들 때 안에 함께 만들 폴더. 안쪽 폴더는 `계약/견적서`처럼 적음
  */
 projectFolders: Array<string>, };
 
@@ -758,8 +750,7 @@ export type SortKey = "name" | "modified" | "created" | "kind" | "size";
 export type Space = { total: number, free: number, };
 
 /**
- * 찾은 것의 일부. 앞서 넘긴 다음에 새로 찾은 것만 담는다
- * `from`부터 `to`의 바로 앞까지. 비어 있는 쪽은 끝이 없다
+ * 앞서 넘긴 다음에 새로 찾은 것만 담음. `from`부터 `to`의 바로 앞까지, 비면 끝이 없음
  */
 export type Span = { from: number | null, to: number | null, };
 
@@ -780,15 +771,15 @@ locked: number,
  */
 counted: number, 
 /**
- * 바로 안에 든 폴더. 파일은 보이는 크기와 차지하는 크기가 다른 것만 들어 있다
+ * 바로 안에 든 폴더. 파일은 보이는 크기와 차지하는 크기가 다른 것만 들어 있음
  */
 items: Array<SizedItem>, 
 /**
- * 안쪽까지 뒤져 찾은 큰 파일. 큰 것부터 준다
+ * 안쪽까지 뒤져 찾은 큰 파일. 큰 것부터 줌
  */
 largest: Array<Entry>, done: boolean, paused: boolean, 
 /**
- * 세지 않는 곳이다. 링크를 따라 들어간 폴더가 그렇다
+ * 세지 않는 곳. 링크를 따라 들어간 폴더가 그러함
  */
 outside: boolean, };
 
@@ -802,7 +793,7 @@ export type TabDrop = { tab: unknown,
 x: number, };
 
 /**
- * 고른 칸들. 끝도 들어간다
+ * 고른 칸들. 끝도 들어감
  */
 export type TableBlock = { top: number, bottom: number, left: number, right: number, };
 
@@ -831,7 +822,7 @@ export type TableInfo = { encoding: Encoding, delimiter: Delimiter, header: bool
 rows: number, };
 
 /**
- * 표를 읽는 방법. 비워 둔 것은 스스로 알아낸다
+ * 표를 읽는 방법. 비워 둔 것은 스스로 알아냄
  */
 export type TableOptions = { encoding: Encoding | null, delimiter: Delimiter | null, 
 /**
@@ -839,18 +830,18 @@ export type TableOptions = { encoding: Encoding | null, delimiter: Delimiter | n
  */
 header: boolean | null, 
 /**
- * 엑셀 파일이면 몇 번째 시트의 값을 볼지. 0부터 센다
+ * 엑셀 파일이면 몇 번째 시트의 값을 볼지. 0부터 셈
  */
 sheet: number | null, };
 
 export type TableRow = { 
 /**
- * 파일에서 몇 번째 줄인지. 제목 줄이 1이다
+ * 파일에서 몇 번째 줄인지. 제목 줄이 1
  */
 number: number, cells: Array<string>, };
 
 /**
- * 고른 칸 가운데 숫자만 더한 것. 자릿수가 많아도 틀리지 않게 글자로 보낸다
+ * 고른 칸 가운데 숫자만 더한 것. 자릿수가 많아도 틀리지 않게 글자로 보냄
  */
 export type TableSum = { count: number, sum: string, average: string, };
 
@@ -859,7 +850,7 @@ export type TableSum = { count: number, sum: string, average: string, };
  */
 export type TextPart = { text: string, encoding: Encoding, 
 /**
- * 이어서 읽을 자리. 끝까지 읽었으면 없다
+ * 이어서 읽을 자리. 끝까지 읽었으면 없음
  */
 next: number | null, };
 
@@ -895,23 +886,23 @@ filmed: number | null,
  */
 title: string | null, 
 /**
- * 문서의 앞부분. 이름만으로는 무슨 문서인지 모를 때 본다
+ * 문서의 앞부분. 이름만으로는 무슨 문서인지 모를 때 봄
  */
 lead: string | null, };
 
 export type TidyFile = { 
 /**
- * 들어 있는 폴더. `TidyLook::folders`에서의 번호다
+ * 들어 있는 폴더. `TidyLook::folders`에서의 번호
  */
 folder: number, name: string, size: number, modified: number, hidden: boolean, };
 
 export type TidyFolder = { 
 /**
- * 정리하는 폴더에서 이어지는 자리. `/`로 나누고, 정리하는 폴더 자신은 빈 글자다
+ * 정리하는 폴더에서 이어지는 자리. `/`로 나누고, 정리하는 폴더 자신은 빈 글자
  */
 path: string, kept: KeptFolder | null, 
 /**
- * 바로 안에 든 것의 수. 숨긴 것까지 센다
+ * 바로 안에 든 것의 수. 숨긴 것까지 셈
  */
 items: number, };
 
@@ -920,11 +911,11 @@ items: number, };
  */
 export type TidyLook = { 
 /**
- * 정리하는 폴더가 맨 앞이고, 바깥 폴더가 안쪽 폴더보다 먼저 온다
+ * 정리하는 폴더가 맨 앞이고, 바깥 폴더가 안쪽 폴더보다 먼저 옴
  */
 folders: Array<TidyFolder>, files: Array<TidyFile>, 
 /**
- * 여기가 정리하면 안 되는 곳이면 그 까닭. 그러면 아무것도 담지 않는다
+ * 여기가 정리하면 안 되는 곳이면 그 까닭. 그러면 아무것도 담지 않음
  */
 refused: Untidy | null, 
 /**
@@ -933,28 +924,28 @@ refused: Untidy | null,
 cut: boolean, };
 
 /**
- * 자리는 모두 정리하는 폴더에서부터, 정리하기 전의 폴더 이름으로 적는다.
+ * 자리는 모두 정리하는 폴더에서부터, 정리하기 전의 폴더 이름으로 적음
  */
 export type TidyMove = { from: string, to: string, };
 
 /**
- * 화면이 짠 정리 계획. 적힌 갈래의 차례대로 한다.
+ * 화면이 짠 정리 계획. 적힌 갈래의 차례대로 함
  */
 export type TidyPlan = { copies: Array<TidyCopy>, 
 /**
- * 새로 만들 폴더. 바깥 것부터 적는다
+ * 새로 만들 폴더. 바깥 것부터 적음
  */
 folders: Array<string>, moves: Array<TidyMove>, 
 /**
- * 비었으면 없앨 폴더. 안쪽 것부터 적는다
+ * 비었으면 없앨 폴더. 안쪽 것부터 적음
  */
 emptied: Array<string>, 
 /**
- * 폴더 안에 든 것이 폴더 하나뿐일 때 둘을 하나로. `from`이 안쪽, `to`가 바깥쪽이고 안쪽 것부터 적는다
+ * 폴더 안에 폴더 하나뿐일 때 둘을 하나로. `from`이 안쪽, `to`가 바깥쪽, 안쪽 것부터 적음
  */
 lifted: Array<TidyMove>, 
 /**
- * 이름을 바꿀 폴더. 안쪽 것부터 적는다
+ * 이름을 바꿀 폴더. 안쪽 것부터 적음
  */
 renames: Array<TidyMove>, };
 
@@ -983,7 +974,7 @@ export type UpdateState = {
  */
 version: string, 
 /**
- * 새 버전을 어디서 받을지 아는 앱인지. 직접 빌드한 앱은 모른다
+ * 새 버전을 어디서 받을지 아는 앱인지. 직접 빌드한 앱은 모름
  */
 supported: boolean, found: NewVersion | null, phase: UpdatePhase, 
 /**
@@ -992,7 +983,7 @@ supported: boolean, found: NewVersion | null, phase: UpdatePhase,
 progress: number, };
 
 /**
- * 사용자가 이 폴더에서 바꾼 것만 적는다. 나머지는 위 폴더에서 바꾼 것을, 그것도 없으면 기본 보기를 따른다
+ * 사용자가 이 폴더에서 바꾼 것만 적음. 나머지는 위 폴더, 그것도 없으면 기본 보기를 따름
  */
 export type ViewChange = { mode?: ViewMode, order?: Order, columns?: Array<Column>, };
 
@@ -1001,11 +992,7 @@ export type ViewMode = "extraLarge" | "large" | "medium" | "small" | "list" | "d
 /**
  * 30일 안에 연 폴더
  */
-export type VisitedFolder = { path: string, 
-/**
- * 연 횟수
- */
-count: number, 
+export type VisitedFolder = { path: string, count: number, 
 /**
  * 마지막으로 연 때
  */
@@ -1016,6 +1003,6 @@ last: number, };
  */
 export type WordsPart = { 
 /**
- * ‘슬라이드 3’이나 ‘각주’. 워드 문서의 본문에는 없다
+ * ‘슬라이드 3’이나 ‘각주’. 워드 문서의 본문에는 없음
  */
 title: string | null, lines: Array<string>, };

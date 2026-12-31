@@ -1,5 +1,5 @@
-//! 화면과 주고받는 값. 화면이 쓰는 타입(src/bindings/core.ts)을 여기에서 만든다.
-//! 시각은 모두 1970년 이후 밀리초, 크기는 바이트다.
+//! 화면과 주고받는 값. 화면의 타입(src/bindings/core.ts)을 여기에서 만듦
+//! 시각은 모두 1970년 이후 밀리초, 크기는 바이트
 
 use crate::{error::AppError, secret::Secret};
 use serde::{Deserialize, Serialize};
@@ -90,7 +90,7 @@ pub struct Connection {
     pub live: bool,
     /// 연결하지 못했거나 사용자가 끊음
     pub broken: bool,
-    /// 알려 주지 않는 서버도 있다
+    /// 알려 주지 않는 서버도 있음
     pub space: Option<Space>,
 }
 
@@ -100,7 +100,7 @@ pub struct Connection {
 #[ts(export, export_to = "core.ts")]
 pub struct ConnectionDraft {
     pub address: String,
-    /// 비어 있으면 주소로 만든 이름을 쓴다
+    /// 비어 있으면 주소로 만든 이름을 씀
     pub name: String,
     pub login: LoginDraft,
     pub read_only: bool,
@@ -111,14 +111,14 @@ pub struct ConnectionDraft {
 #[ts(export, export_to = "core.ts")]
 pub struct LoginDraft {
     pub guest: bool,
-    /// 비어 있으면 지금 Windows에 로그인한 사람으로 접속한다. 서버에는 아이디 없이 들어가 본다
+    /// 비어 있으면 지금 Windows에 로그인한 사람. 서버에는 아이디 없이 들어가 봄
     pub user: String,
-    /// 없으면 저장해 둔 비밀번호를 쓴다
+    /// 없으면 저장해 둔 비밀번호를 씀
     #[ts(type = "string | null")]
     pub password: Option<Secret>,
     /// 비밀번호를 저장할지
     pub save: bool,
-    /// SSH 키 파일. 적었으면 `password`는 키의 암호다
+    /// SSH 키 파일. 적었으면 `password`는 키의 암호
     pub key: Option<String>,
 }
 
@@ -133,14 +133,14 @@ pub enum Question {
     ChangedServer { fingerprint: String },
     /// Windows가 믿지 않는 인증서
     UnknownCertificate { fingerprint: String },
-    /// 추가 인증. 서버가 묻는 말을 그대로 보여 준다
+    /// 추가 인증. 서버가 묻는 말을 그대로 보여 줌
     Code { prompt: String, echo: bool },
     /// 비밀번호와 파일을 남이 볼 수 있음
     #[serde(rename_all = "camelCase")]
     Plain { can_encrypt: bool },
 }
 
-/// 서버에서 받아 다른 프로그램으로 연 파일을 고쳤음. `send_edited`로 올리거나 `leave_edited`로 그냥 둔다
+/// 서버에서 받아 다른 프로그램으로 연 파일을 고쳤음. `send_edited`로 올리거나 `leave_edited`로 둠
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
@@ -151,7 +151,7 @@ pub struct EditedFile {
     pub name: String,
 }
 
-/// 접속하는 일 `task`가 묻는 것. `answer_server`로 답한다
+/// 접속하는 일 `task`가 묻는 것. `answer_server`로 답함
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
@@ -170,7 +170,7 @@ pub enum AddressKind {
     Ftp,
     /// 폴더를 보여 주는 웹 주소(WebDAV)
     Dav,
-    /// 인터넷 주소. WebDAV인지는 접속해 봐야 안다
+    /// 인터넷 주소. WebDAV인지는 접속해 봐야 알 수 있음
     Website,
 }
 
@@ -207,7 +207,6 @@ pub struct FrequentFolder {
 #[ts(export, export_to = "core.ts")]
 pub struct VisitedFolder {
     pub path: String,
-    /// 연 횟수
     pub count: u32,
     /// 마지막으로 연 때
     pub last: i64,
@@ -267,9 +266,9 @@ pub enum ViewMode {
     Details,
     Tiles,
     Content,
-    /// 폴더를 그 자리에서 펼쳐 여러 단계를 한 목록으로 본다
+    /// 폴더를 그 자리에서 펼쳐 여러 단계를 한 목록으로 봄
     Tree,
-    /// 위 폴더부터 고른 폴더의 안까지 옆으로 나란히 본다
+    /// 위 폴더부터 고른 폴더의 안까지 옆으로 나란히 봄
     Columns,
 }
 
@@ -333,7 +332,7 @@ pub struct Order {
     pub group: Option<SortKey>,
 }
 
-/// 사용자가 이 폴더에서 바꾼 것만 적는다. 나머지는 위 폴더에서 바꾼 것을, 그것도 없으면 기본 보기를 따른다
+/// 사용자가 이 폴더에서 바꾼 것만 적음. 나머지는 위 폴더, 그것도 없으면 기본 보기를 따름
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export, export_to = "core.ts")]
@@ -350,7 +349,7 @@ pub struct ViewChange {
 }
 
 impl ViewChange {
-    /// 보기를 통째로 적어 두던 때의 것에서 기본 보기와 다른 것만 남긴다.
+    /// 보기를 통째로 적어 두던 때의 것에서 기본 보기와 다른 것만 남김
     pub fn between(default: &FolderView, view: FolderView) -> Self {
         let order = |view: &FolderView| Order { sort: view.sort, descending: view.descending, group: view.group };
         Self {
@@ -390,7 +389,7 @@ pub enum SidebarSectionId {
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
 pub enum Theme {
-    /// Windows의 설정을 따른다
+    /// Windows의 설정을 따름
     #[default]
     System,
     Light,
@@ -408,7 +407,7 @@ pub struct Settings {
     pub show_checkboxes: bool,
     pub single_click: bool,
     pub compact: bool,
-    /// 열고 닫고 넘길 때 부드럽게 움직일지. Windows의 애니메이션 설정과는 상관없다
+    /// 열고 닫고 넘길 때 부드럽게 움직일지. Windows의 애니메이션 설정과는 상관없음
     pub motion: bool,
     pub right_panel: bool,
     /// 오른쪽 패널에 고른 파일의 내용을 보일지
@@ -428,10 +427,10 @@ pub struct Settings {
     /// 왼쪽과 오른쪽 패널의 너비. 글자 크기 100%일 때의 값
     pub side_width: u32,
     pub panel_width: u32,
-    /// 목록으로 볼 때와 아이콘으로 볼 때 마지막에 고른 모양. 다른 보기에 다녀와도 그 모양으로 돌아온다
+    /// 목록과 아이콘에서 마지막에 고른 모양. 다른 보기에 다녀와도 그 모양으로 돌아옴
     pub list_mode: ViewMode,
     pub icon_mode: ViewMode,
-    /// 프로젝트 폴더를 만들 때 안에 함께 만들 폴더. 안쪽 폴더는 `계약/견적서`처럼 적는다
+    /// 프로젝트 폴더를 만들 때 안에 함께 만들 폴더. 안쪽 폴더는 `계약/견적서`처럼 적음
     pub project_folders: Vec<String>,
 }
 
@@ -461,7 +460,7 @@ impl Default for Settings {
             panel_width: 320,
             list_mode: ViewMode::Details,
             icon_mode: ViewMode::Large,
-            // 폴더 정리가 문서를 나눠 담는 이름과 같게 두어, 나중에 정리하면 이 폴더들로 들어간다.
+            // 폴더 정리가 문서를 나눠 담는 이름과 같게 두어, 나중에 정리하면 이 폴더들로 들어감
             project_folders: ["기획과 제안", "계약과 견적", "회의록", "보고서", "자료"].map(String::from).into(),
         }
     }
@@ -472,7 +471,7 @@ impl Default for Settings {
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
 pub struct FolderTree {
-    /// 안쪽 폴더는 `계약/견적서`처럼 적는다
+    /// 안쪽 폴더는 `계약/견적서`처럼 적음
     pub folders: Vec<String>,
     /// 너무 많아서 일부만 적었는지
     pub is_cut: bool,
@@ -484,7 +483,7 @@ pub struct FolderTree {
 #[ts(export, export_to = "core.ts")]
 pub enum Encoding {
     Utf8,
-    /// EUC-KR에 글자를 더한 것. 옛 메모장과 엑셀이 쓴다
+    /// EUC-KR에 글자를 더한 것. 옛 메모장과 엑셀이 씀
     Cp949,
     Utf16Le,
     Utf16Be,
@@ -497,7 +496,7 @@ pub enum Encoding {
 pub struct TextPart {
     pub text: String,
     pub encoding: Encoding,
-    /// 이어서 읽을 자리. 끝까지 읽었으면 없다
+    /// 이어서 읽을 자리. 끝까지 읽었으면 없음
     pub next: Option<u64>,
 }
 
@@ -511,7 +510,7 @@ pub enum Delimiter {
     Semicolon,
 }
 
-/// 표를 읽는 방법. 비워 둔 것은 스스로 알아낸다
+/// 표를 읽는 방법. 비워 둔 것은 스스로 알아냄
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export, export_to = "core.ts")]
@@ -520,7 +519,7 @@ pub struct TableOptions {
     pub delimiter: Option<Delimiter>,
     /// 첫 줄이 제목인지
     pub header: Option<bool>,
-    /// 엑셀 파일이면 몇 번째 시트의 값을 볼지. 0부터 센다
+    /// 엑셀 파일이면 몇 번째 시트의 값을 볼지. 0부터 셈
     pub sheet: Option<u32>,
 }
 
@@ -529,7 +528,7 @@ pub struct TableOptions {
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
 pub struct WordsPart {
-    /// ‘슬라이드 3’이나 ‘각주’. 워드 문서의 본문에는 없다
+    /// ‘슬라이드 3’이나 ‘각주’. 워드 문서의 본문에는 없음
     pub title: Option<String>,
     pub lines: Vec<String>,
 }
@@ -571,12 +570,12 @@ pub struct TableColumn {
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
 pub struct TableRow {
-    /// 파일에서 몇 번째 줄인지. 제목 줄이 1이다
+    /// 파일에서 몇 번째 줄인지. 제목 줄이 1
     pub number: u32,
     pub cells: Vec<String>,
 }
 
-/// 고른 칸들. 끝도 들어간다
+/// 고른 칸들. 끝도 들어감
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
@@ -587,7 +586,7 @@ pub struct TableBlock {
     pub right: u32,
 }
 
-/// 고른 칸 가운데 숫자만 더한 것. 자릿수가 많아도 틀리지 않게 글자로 보낸다
+/// 고른 칸 가운데 숫자만 더한 것. 자릿수가 많아도 틀리지 않게 글자로 보냄
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
@@ -635,7 +634,7 @@ pub struct PictureInfo {
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
 pub struct Archive {
-    /// 너무 많으면 앞쪽만 담는다
+    /// 너무 많으면 앞쪽만 담음
     pub entries: Vec<ArchiveEntry>,
     /// 폴더를 뺀 파일 수
     pub files: u32,
@@ -643,7 +642,7 @@ pub struct Archive {
     pub size: u64,
     /// 비밀번호를 알아야 풀 수 있는 파일이 있는지
     pub locked: bool,
-    /// 다 풀어도 빠지는 것이 있는지. 손상되어 뒷부분을 읽지 못한 것도 그렇다
+    /// 다 풀어도 빠지는 것이 있는지. 손상되어 뒷부분을 읽지 못한 것도 그러함
     pub partial: bool,
 }
 
@@ -730,7 +729,7 @@ pub struct Conflict {
     pub id: u32,
     pub source: FileBrief,
     pub target: FileBrief,
-    /// 파일과 폴더의 이름이 같으면 바꿀 수 없다
+    /// 파일과 폴더의 이름이 같으면 바꿀 수 없음
     pub can_replace: bool,
 }
 
@@ -782,19 +781,19 @@ pub struct Job {
     pub verifying: bool,
     pub conflicts: Vec<Conflict>,
     pub failures: Vec<Failure>,
-    /// 끝난 뒤에 생긴 항목의 경로. 화면이 새로 온 것을 골라 준다
+    /// 끝난 뒤에 생긴 항목의 경로. 화면이 새로 온 것을 골라 줌
     pub results: Vec<String>,
     /// 압축하거나 풀 때, 다른 곳으로 이어져서 뺀 링크의 수
     pub links: u32,
-    /// 빌드일 때만 있다
+    /// 빌드일 때만 있음
     pub build: Option<BuildProgress>,
-    /// 디스크 정리가 끝났을 때만 있다
+    /// 디스크 정리가 끝났을 때만 있음
     pub cleaned: Option<Cleaned>,
 }
 
 // ── 프로젝트 ──────────────────────────────────────────────────
 
-/// 무엇으로 만든 프로젝트인지. 여러 가지가 섞여 있으면 여기에 먼저 적은 것으로 부른다.
+/// 무엇으로 만든 프로젝트인지. 여러 가지가 섞여 있으면 여기에 먼저 적은 것으로 부름
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
@@ -816,7 +815,7 @@ pub enum ProjectKind {
     Git,
 }
 
-/// 앱 프로젝트로 만들 수 있는 것. 화면은 이 가운데 하나만 시킬 수 있고, 실행할 명령은 핵심이 정한다.
+/// 앱 프로젝트로 만들 수 있는 것. 실행할 명령은 핵심이 정함
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
@@ -850,7 +849,7 @@ pub struct Project {
     pub path: String,
     pub name: String,
     pub kind: ProjectKind,
-    /// 만들 수 있는 것. 권하는 것이 맨 앞이다
+    /// 만들 수 있는 것. 권하는 것이 맨 앞
     pub goals: Vec<BuildGoal>,
     pub unbuildable: Option<Unbuildable>,
 }
@@ -860,7 +859,7 @@ pub struct Project {
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 #[ts(export, export_to = "core.ts")]
 pub enum BuildNeeds {
-    /// 이 프로젝트의 Gradle이 돌아가는 자바. `from`부터 `to`까지고, `to`가 없으면 더 새로운 것도 된다
+    /// 이 프로젝트의 Gradle이 돌아가는 자바의 범위. `to`가 없으면 더 새로운 것도 됨
     Java {
         gradle: String,
         from: u32,
@@ -869,15 +868,15 @@ pub enum BuildNeeds {
     },
     AndroidSdk,
     Flutter,
-    /// 아직 내려받지 않은 라이브러리. `command`를 터미널에서 실행하면 받는다
+    /// 아직 내려받지 않은 라이브러리. `command`를 터미널에서 실행하면 받음
     Libraries {
         command: String,
     },
-    /// Windows의 Android 빌드 도구는 경로에 한글이 있으면 멈춘다
+    /// Windows의 Android 빌드 도구는 경로에 한글이 있으면 멈춤
     PlainPath,
 }
 
-/// 빌드하면 무엇을 실행하는지. 처음에는 이것을 보여 주고 묻는다.
+/// 빌드하면 무엇을 실행하는지. 처음에는 이것을 보여 주고 물음
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
@@ -944,7 +943,7 @@ pub struct BuildProgress {
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
 pub struct BuildLog {
-    /// `lines`의 첫 줄이 몇 번째 줄인지. 오래된 줄은 버리므로 물어본 것보다 뒤일 수 있다
+    /// `lines`의 첫 줄이 몇 번째인지. 오래된 줄은 버리므로 물어본 것보다 뒤일 수 있음
     pub first: u64,
     pub lines: Vec<String>,
 }
@@ -958,7 +957,7 @@ pub struct Amount {
     pub size: u64,
 }
 
-/// 묶을 때 빼는 것. 이름이 같은 것은 한데 센다
+/// 묶을 때 빼는 것. 이름이 같은 것은 한데 셈
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
@@ -973,7 +972,7 @@ pub struct LeftOut {
 #[ts(export, export_to = "core.ts")]
 pub struct BundlePlan {
     pub project: Project,
-    /// 만들 zip의 이름. 같은 이름이 있으면 뒤에 번호가 붙는다
+    /// 만들 zip의 이름. 같은 이름이 있으면 뒤에 번호가 붙음
     pub file: String,
     /// zip을 둘 폴더
     pub dest: String,
@@ -981,11 +980,11 @@ pub struct BundlePlan {
     pub contents: Amount,
     /// 빌드하거나 내려받으면 다시 생겨서 빼는 것
     pub left_out: Vec<LeftOut>,
-    /// 링크는 가리키는 것이 다른 컴퓨터에 없어서 뺀다
+    /// 링크는 가리키는 것이 다른 컴퓨터에 없어서 뺌
     pub links: u32,
-    /// Git 기록. 없으면 비어 있다
+    /// Git 기록. 없으면 비어 있음
     pub git: Amount,
-    /// 비밀번호나 열쇠가 들어 있어 보이는 파일의 경로. 프로젝트 폴더에서부터 적는다
+    /// 비밀번호나 열쇠가 들어 있어 보이는 파일의 경로. 프로젝트 폴더에서부터 적음
     pub secrets: Vec<String>,
     pub secret: Amount,
 }
@@ -1004,7 +1003,7 @@ pub enum PictureFormat {
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
 pub struct PackPlan {
-    /// 만들 파일의 이름. 그 폴더에 아직 없는 이름이다
+    /// 만들 파일의 이름. 그 폴더에 아직 없는 이름
     pub name: String,
     /// 만든 것을 둘 폴더
     pub dest: String,
@@ -1026,7 +1025,7 @@ pub struct HistoryState {
     /// `3개 이동`처럼 되돌릴 일의 이름
     pub undo: Option<String>,
     pub redo: Option<String>,
-    /// 되돌릴 일을 시킨 차례. 작업이면 그 작업의 번호와 같고, 되돌릴 것이 없으면 0이다
+    /// 되돌릴 일을 시킨 차례. 작업이면 그 작업의 번호와 같고, 되돌릴 것이 없으면 0
     #[ts(type = "number")]
     pub last: u64,
 }
@@ -1083,7 +1082,7 @@ pub struct NewTemplate {
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
 pub struct Clipboard {
-    /// 파일을 복사해 두지 않았으면 비어 있다
+    /// 파일을 복사해 두지 않았으면 비어 있음
     pub paths: Vec<String>,
     pub cut: bool,
     /// 새 파일로 적을 수 있는 글자와 그림
@@ -1103,11 +1102,11 @@ pub enum Resolved {
         path: String,
         folder: String,
     },
-    /// 인터넷 주소. 브라우저로 열거나, WebDAV로 등록해야 볼 수 있다
+    /// 인터넷 주소. 브라우저로 열거나, WebDAV로 등록해야 볼 수 있음
     Website {
         url: String,
     },
-    /// 아직 등록하지 않은 주소. 등록한 뒤에만 접속한다
+    /// 아직 등록하지 않은 주소. 등록한 뒤에만 접속함
     Address {
         address: String,
     },
@@ -1116,8 +1115,7 @@ pub enum Resolved {
     },
 }
 
-/// 찾은 것의 일부. 앞서 넘긴 다음에 새로 찾은 것만 담는다
-/// `from`부터 `to`의 바로 앞까지. 비어 있는 쪽은 끝이 없다
+/// 앞서 넘긴 다음에 새로 찾은 것만 담음. `from`부터 `to`의 바로 앞까지, 비면 끝이 없음
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
@@ -1132,7 +1130,7 @@ impl Span {
     }
 }
 
-/// 찾는 종류. 어느 하나에 들면 맞는다
+/// 찾는 종류. 어느 하나에 들면 맞음
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
@@ -1142,7 +1140,7 @@ pub struct AskedKinds {
     pub exts: Vec<String>,
 }
 
-/// 찾을 것. 적은 것이 모두 맞아야 한다
+/// 찾을 것. 적은 것이 모두 맞아야 함
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
@@ -1152,9 +1150,8 @@ pub struct Asked {
     /// 문서 안에 든 글자
     pub inside: String,
     pub kinds: Option<AskedKinds>,
-    /// 바이트. 크기를 정하면 폴더는 빠진다
+    /// 바이트. 크기를 정하면 폴더는 빠짐
     pub size: Option<Span>,
-    /// 바뀐 때
     pub modified: Option<Span>,
 }
 
@@ -1215,13 +1212,13 @@ pub struct SurveyView {
     pub locked: u32,
     /// 세기 시작한 곳 전체에서 지금까지 센 크기
     pub counted: u64,
-    /// 바로 안에 든 폴더. 파일은 보이는 크기와 차지하는 크기가 다른 것만 들어 있다
+    /// 바로 안에 든 폴더. 파일은 보이는 크기와 차지하는 크기가 다른 것만 들어 있음
     pub items: Vec<SizedItem>,
-    /// 안쪽까지 뒤져 찾은 큰 파일. 큰 것부터 준다
+    /// 안쪽까지 뒤져 찾은 큰 파일. 큰 것부터 줌
     pub largest: Vec<Entry>,
     pub done: bool,
     pub paused: bool,
-    /// 세지 않는 곳이다. 링크를 따라 들어간 폴더가 그렇다
+    /// 세지 않는 곳. 링크를 따라 들어간 폴더가 그러함
     pub outside: bool,
 }
 
@@ -1235,7 +1232,7 @@ pub struct SizedItem {
     pub done: bool,
 }
 
-/// 디스크 정리에서 찾는 것의 갈래. 앞의 여섯은 지워도 되는 것이고, 뒤의 여섯은 살펴볼 내 파일이다.
+/// 디스크 정리에서 찾는 갈래. 앞의 여섯은 지워도 되는 것, 뒤의 여섯은 살펴볼 내 파일
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
@@ -1269,7 +1266,7 @@ pub enum CleanKind {
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
 pub struct CleanView {
-    /// 다음에 볼 때 알려 줄 차례. 이 뒤로 달라진 것만 다시 준다
+    /// 다음에 볼 때 알려 줄 차례. 이 뒤로 달라진 것만 다시 줌
     pub turn: u32,
     /// 새로 찾았거나 달라진 것
     pub items: Vec<CleanItem>,
@@ -1281,7 +1278,7 @@ pub struct CleanView {
     pub seen: u32,
 }
 
-/// 지울 수 있는 것 하나. 지울 때는 번호만 보낸다
+/// 지울 수 있는 것 하나. 지울 때는 번호만 보냄
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
@@ -1289,12 +1286,11 @@ pub struct CleanItem {
     pub id: u32,
     pub kind: CleanKind,
     pub name: String,
-    /// 있는 자리. 휴지통에 있는 것은 없다
+    /// 있는 자리. 휴지통에 있는 것은 없음
     pub path: Option<String>,
     pub is_dir: bool,
     pub bytes: u64,
     pub files: u32,
-    /// 마지막으로 바뀐 때
     pub modified: Option<i64>,
     /// 그 프로그램이 켜져 있어서 지금은 지울 수 없는지
     pub in_use: bool,
@@ -1327,7 +1323,7 @@ pub struct ListingPart {
     pub entries: Vec<Entry>,
 }
 
-/// 화면에 그린 최대화 버튼의 자리. 배율이 100%일 때의 픽셀이고, `right`는 창의 오른쪽 끝에서 떨어진 만큼이다
+/// 화면에 그린 최대화 버튼의 자리. 배율 100%의 픽셀, `right`는 창의 오른쪽 끝에서 잰 것
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
@@ -1338,7 +1334,7 @@ pub struct ButtonArea {
     pub height: f64,
 }
 
-/// 최대화 버튼과 마우스. Windows가 알아보게 덮어 둔 동안에는 화면에 마우스가 오지 않는다
+/// 최대화 버튼과 마우스. Windows가 알아보게 덮어 둔 동안에는 화면에 마우스가 오지 않음
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
@@ -1390,7 +1386,7 @@ pub struct NewVersion {
 pub struct UpdateState {
     /// 지금 쓰는 버전
     pub version: String,
-    /// 새 버전을 어디서 받을지 아는 앱인지. 직접 빌드한 앱은 모른다
+    /// 새 버전을 어디서 받을지 아는 앱인지. 직접 빌드한 앱은 모름
     pub supported: bool,
     pub found: Option<NewVersion>,
     pub phase: UpdatePhase,
@@ -1407,7 +1403,7 @@ pub struct Boot {
     pub window: String,
     pub on_windows: bool,
     pub settings: Settings,
-    /// ‘기본값으로 되돌리기’에 쓴다
+    /// ‘기본값으로 되돌리기’에 씀
     pub defaults: Settings,
     pub folder_views: FolderViews,
     pub favorites: Vec<Favorite>,
@@ -1416,7 +1412,7 @@ pub struct Boot {
     pub disks: Vec<Disk>,
     pub locations: Vec<Location>,
     pub known: Vec<KnownFolder>,
-    /// 사용자 폴더. 홈에서 찾을 때 여기서부터 찾는다
+    /// 사용자 폴더. 홈에서 찾을 때 여기서부터 찾음
     pub home: String,
     pub jobs: Vec<Job>,
     pub history: HistoryState,
@@ -1425,9 +1421,9 @@ pub struct Boot {
     pub shelf: Vec<Entry>,
     pub text_scale: f64,
     pub update: UpdateState,
-    /// 업데이트하고 처음 켜졌는지. 맨 앞 창에만 한 번 알린다
+    /// 업데이트하고 처음 켜졌는지. 맨 앞 창에만 한 번 알림
     pub updated: bool,
-    /// 서버나 압축 파일에서 연 것 옆에 저장해 두어서 다운로드 폴더로 옮긴 것. 맨 앞 창에만 한 번 알린다
+    /// 서버나 압축 파일에서 연 것 옆에 저장해 다운로드로 옮긴 것. 맨 앞 창에만 한 번 알림
     pub brought: Vec<String>,
     /// 지난번에 열려 있던 탭들
     #[ts(type = "unknown")]
@@ -1437,14 +1433,14 @@ pub struct Boot {
 /// 폴더마다 정해 둔 보기. 열쇠는 `paths::key`
 pub type FolderViews = std::collections::BTreeMap<String, ViewChange>;
 
-/// 여러 개의 이름을 한꺼번에 바꾸는 방법. 확장자는 늘 그대로 둔다
+/// 여러 개의 이름을 한꺼번에 바꾸는 방법. 확장자는 늘 그대로 둠
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
 #[serde(tag = "how", rename_all = "camelCase", rename_all_fields = "camelCase")]
 #[ts(export, export_to = "core.ts")]
 pub enum Renaming {
-    /// 모두 같은 이름으로 바꾸고, 고른 차례대로 번호를 붙인다
+    /// 모두 같은 이름으로 바꾸고, 고른 차례대로 번호를 붙임
     Number { base: String },
-    /// 이름에 든 `find`를 모두 `to`로 바꾼다. `to`가 비어 있으면 지운다
+    /// 이름에 든 `find`를 모두 `to`로 바꿈. `to`가 비어 있으면 지움
     Replace { find: String, to: String },
 }
 
@@ -1474,7 +1470,7 @@ pub enum CoreEvent {
     TextScale(f64),
     Update(UpdateState),
 
-    // 여기부터는 부탁한 창에만 보낸다.
+    // 여기부터는 부탁한 창에만 보냄
     Listing(ListingPart),
     /// 폴더처럼 연 압축 파일에 풀 수 없는 것이 있음
     Partial,
@@ -1483,12 +1479,12 @@ pub enum CoreEvent {
     Edited(EditedFile),
     /// 옮기는 중에 마지막 창을 닫으려 함
     Closing,
-    /// 바탕화면이나 다른 프로그램에서 폴더를 열었음. `asked_folders`로 가져간다
+    /// 바탕화면이나 다른 프로그램에서 폴더를 열었음. `asked_folders`로 가져감
     Asked,
-    /// 다른 창의 탭이 이 창의 탭 줄 위에 있음. 창의 왼쪽에서 잰 실제 픽셀이고, 벗어나면 비어 있다
+    /// 다른 창의 탭이 이 창의 탭 줄 위에 있음. 창의 왼쪽에서 잰 실제 픽셀, 벗어나면 빈 값
     TabOver(Option<f64>),
     TabDrop(TabDrop),
-    /// 끌고 있는 것의 이름. 포인터를 따라다니는 작은 창이 받는다
+    /// 끌고 있는 것의 이름. 포인터를 따라다니는 작은 창이 받음
     Ghost(String),
     MaxButton(MaxButton),
 }
@@ -1529,10 +1525,10 @@ pub enum KeptFolder {
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
 pub struct TidyFolder {
-    /// 정리하는 폴더에서 이어지는 자리. `/`로 나누고, 정리하는 폴더 자신은 빈 글자다
+    /// 정리하는 폴더에서 이어지는 자리. `/`로 나누고, 정리하는 폴더 자신은 빈 글자
     pub path: String,
     pub kept: Option<KeptFolder>,
-    /// 바로 안에 든 것의 수. 숨긴 것까지 센다
+    /// 바로 안에 든 것의 수. 숨긴 것까지 셈
     pub items: u32,
 }
 
@@ -1540,7 +1536,7 @@ pub struct TidyFolder {
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
 pub struct TidyFile {
-    /// 들어 있는 폴더. `TidyLook::folders`에서의 번호다
+    /// 들어 있는 폴더. `TidyLook::folders`에서의 번호
     pub folder: u32,
     pub name: String,
     pub size: u64,
@@ -1553,10 +1549,10 @@ pub struct TidyFile {
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
 pub struct TidyLook {
-    /// 정리하는 폴더가 맨 앞이고, 바깥 폴더가 안쪽 폴더보다 먼저 온다
+    /// 정리하는 폴더가 맨 앞이고, 바깥 폴더가 안쪽 폴더보다 먼저 옴
     pub folders: Vec<TidyFolder>,
     pub files: Vec<TidyFile>,
-    /// 여기가 정리하면 안 되는 곳이면 그 까닭. 그러면 아무것도 담지 않는다
+    /// 여기가 정리하면 안 되는 곳이면 그 까닭. 그러면 아무것도 담지 않음
     pub refused: Option<Untidy>,
     /// 파일이 너무 많아 다 담지 못했는지
     pub cut: bool,
@@ -1573,11 +1569,11 @@ pub struct TidyDetail {
     pub filmed: Option<i64>,
     /// 문서의 첫 줄
     pub title: Option<String>,
-    /// 문서의 앞부분. 이름만으로는 무슨 문서인지 모를 때 본다
+    /// 문서의 앞부분. 이름만으로는 무슨 문서인지 모를 때 봄
     pub lead: Option<String>,
 }
 
-/// 자리는 모두 정리하는 폴더에서부터, 정리하기 전의 폴더 이름으로 적는다.
+/// 자리는 모두 정리하는 폴더에서부터, 정리하기 전의 폴더 이름으로 적음
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
@@ -1596,19 +1592,19 @@ pub struct TidyCopy {
     pub same: String,
 }
 
-/// 화면이 짠 정리 계획. 적힌 갈래의 차례대로 한다.
+/// 화면이 짠 정리 계획. 적힌 갈래의 차례대로 함
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "core.ts")]
 pub struct TidyPlan {
     pub copies: Vec<TidyCopy>,
-    /// 새로 만들 폴더. 바깥 것부터 적는다
+    /// 새로 만들 폴더. 바깥 것부터 적음
     pub folders: Vec<String>,
     pub moves: Vec<TidyMove>,
-    /// 비었으면 없앨 폴더. 안쪽 것부터 적는다
+    /// 비었으면 없앨 폴더. 안쪽 것부터 적음
     pub emptied: Vec<String>,
-    /// 폴더 안에 든 것이 폴더 하나뿐일 때 둘을 하나로. `from`이 안쪽, `to`가 바깥쪽이고 안쪽 것부터 적는다
+    /// 폴더 안에 폴더 하나뿐일 때 둘을 하나로. `from`이 안쪽, `to`가 바깥쪽, 안쪽 것부터 적음
     pub lifted: Vec<TidyMove>,
-    /// 이름을 바꿀 폴더. 안쪽 것부터 적는다
+    /// 이름을 바꿀 폴더. 안쪽 것부터 적음
     pub renames: Vec<TidyMove>,
 }

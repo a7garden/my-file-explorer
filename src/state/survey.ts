@@ -1,4 +1,4 @@
-/** 용량 살펴보기. 세는 일은 핵심이 하고, 여기서는 보고 있는 폴더의 것만 가져온다. */
+/** 용량 살펴보기. 세는 일은 핵심이 하고, 여기서는 보고 있는 폴더의 것만 가져옴 */
 
 import { create } from 'zustand';
 import type { SurveyView } from '../bindings/core';
@@ -10,34 +10,34 @@ import { reconcile } from './dirs';
 import { folderOf, leaveSurvey, surveyOf, useTabs, type Pane, type Visit } from './tabs';
 import { report } from './ui';
 
-/** 휴대폰과 서버는 이 컴퓨터의 자리를 차지하지 않는다. 압축 파일 안에 적힌 크기는 풀었을 때의 것이다. */
+/** 휴대폰과 서버는 이 컴퓨터의 자리를 차지하지 않음. 압축 파일 안에 적힌 크기는 풀었을 때의 것 */
 export const canSurvey = (path: string) => archiveAt(path) === null && !onServer(path) && !core().locations.some((item) => item.kind === 'phone' && isInside(path, item.path));
 
-/** 세는 동안 이만큼마다 새로 가져온다. 다 세면 바로 온다. */
+/** 세는 동안 이만큼마다 새로 가져옴. 다 세면 바로 옴 */
 const PACE = 400;
-/** 금방 다 셀 수 있는 폴더면 처음부터 다 센 것을 보여 준다. */
+/** 금방 다 셀 수 있는 폴더면 처음부터 다 센 것을 보여 줌 */
 const FIRST = 100;
-/** 떠난 뒤에도 이만큼은 세어 둔다. 뒤로 돌아오면 바로 나온다. 디스크 하나를 세어 두면 메모리를 수십 MB 쓴다. */
+/** 떠난 뒤에도 이만큼은 두어 돌아오면 바로 나옴. 디스크 하나에 메모리를 수십 MB 씀 */
 const KEEP = 5 * 60_000;
 
 // ── 센 것 ─────────────────────────────────────────────────────
 
 type Looks = Record<string, SurveyView>;
 
-/** 폴더마다 마지막으로 가져온 것. 되돌아가면 바로 나온다. */
+/** 폴더마다 마지막으로 가져온 것. 되돌아가면 바로 나옴 */
 export const useSurvey = create<Looks>()(() => ({}));
-/** 이만큼만 기억한다. */
+/** 이만큼만 기억함 */
 const MANY = 60;
 
 const lookKey = (root: string, dir: string, largest = false) => `${pathKey(root)}|${pathKey(dir)}|${largest}`;
 
-/** 이 칸이 보고 있는 폴더를 센 것. 처음 들어온 폴더면 잠깐 없다. */
+/** 이 칸이 보고 있는 폴더를 센 것. 처음 들어온 폴더면 잠깐 없음 */
 export function seenBy(looks: Looks, pane: Pane): SurveyView | undefined {
   const [survey, dir] = [surveyOf(pane), folderOf(pane)];
   return survey && dir !== null ? looks[lookKey(survey.root, dir, survey.largest)] : undefined;
 }
 
-/** 달라진 것이 없으면 화면을 다시 그리지 않는다. */
+/** 달라진 것이 없으면 화면을 다시 그리지 않음 */
 function show(key: string, view: SurveyView) {
   const looks = useSurvey.getState();
   const before = looks[key];
@@ -58,7 +58,7 @@ function keepLooks(wanted: (key: string) => boolean) {
 
 interface Count {
   id: number;
-  /** 핵심이 세기 시작하면 끝난다. */
+  /** 핵심이 세기 시작하면 끝남 */
   begun: Promise<void>;
   /** 끝까지 센 것을 받았는지 */
   done: boolean;
@@ -66,7 +66,7 @@ interface Count {
   leaving: number;
 }
 
-/** 이 창에서 세는 곳. 같은 곳을 두 칸에서 보면 한 번만 센다. */
+/** 이 창에서 세는 곳. 같은 곳을 두 칸에서 보면 한 번만 셈 */
 const counts = new Map<string, Count>();
 
 function forget(root: string) {
@@ -75,7 +75,7 @@ function forget(root: string) {
   clearTimeout(count.leaving);
   counts.delete(root);
   keepLooks((key) => watched(key) || !key.startsWith(`${root}|`));
-  // 시작하기도 전에 버리라고 하면 핵심이 모르고 지나친다.
+  // 시작하기도 전에 버리라고 하면 핵심이 모르고 지나침
   void count.begun.then(() => host.surveyForget(count.id)).catch(() => {});
 }
 
@@ -93,7 +93,7 @@ async function lookAt(root: string, dir: string, largest: boolean, patience: num
       count.done = view.done;
       return view;
     }
-    // 다른 곳을 여럿 세느라 핵심이 버렸다. 처음부터 다시 센다.
+    // 다른 곳을 여럿 세느라 핵심이 버렸음. 처음부터 다시 셈
     if (counts.get(key) === count) counts.delete(key);
   }
 }
@@ -105,20 +105,20 @@ async function reread(root: string, dir: string) {
 
 // ── 보고 있는 칸 ──────────────────────────────────────────────
 
-/** 센 것을 다시 가져온다. `stale`이면 그 폴더를 다시 읽고 가져온다. */
+/** 센 것을 다시 가져옴. `stale`이면 그 폴더를 다시 읽고 가져옴 */
 type Wake = (stale: boolean) => void;
 const watchers = new Map<Wake, string>();
 const watched = (key: string) => [...watchers.values()].includes(key);
 
-/** 무엇이 바뀌었다. 보고 있지 않은 폴더의 것은 이제 맞지 않을 수 있으므로 버린다. */
+/** 무엇이 바뀌었음. 보고 있지 않은 폴더의 것은 이제 맞지 않을 수 있으므로 버림 */
 export function wakeSurveys(stale = false) {
   keepLooks(watched);
   for (const wake of watchers.keys()) wake(stale);
 }
 
 /**
- * 이 칸이 보고 있는 동안 센 것을 이어서 가져온다. 다 세었거나 멈춰 두었으면, 무엇이 바뀔 때까지 쉰다. 돌려주는 것을 부르면 그만둔다.
- * 전에 세어 둔 곳이면 먼저 그것을 보여 주고, 이 폴더만 다시 읽어 그사이에 다른 프로그램이 바꾼 것을 맞춘다.
+ * 이 칸이 보고 있는 동안 센 것을 이어서 가져옴. 바뀔 것이 없으면 쉼. 돌려준 것을 부르면 그만둠
+ * 전에 세어 둔 곳이면 먼저 보여 주고, 이 폴더만 다시 읽어 그사이에 바뀐 것을 맞춤
  */
 export function followSurvey(pane: string, root: string, dir: string, largest: boolean): () => void {
   let live = true;
@@ -183,7 +183,7 @@ useTabs.subscribe(({ panes }, before) => {
       clearTimeout(count.leaving);
       count.leaving = 0;
     } else if (!count.done && !passed.has(root)) {
-      // 다 세기 전에 그만두었다. 뒤로 가도 나오지 않으므로 더 셀 까닭이 없다.
+      // 다 세기 전에 그만두었음. 뒤로 가도 나오지 않으므로 더 셀 까닭이 없음
       forget(root);
     } else {
       count.leaving ||= window.setTimeout(forget, KEEP, root);

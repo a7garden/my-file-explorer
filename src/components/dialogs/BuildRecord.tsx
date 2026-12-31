@@ -1,4 +1,4 @@
-/** 빌드가 어디까지 되었는지와 빌드 도구가 적은 것. 실패했으면 까닭도 함께 보여 준다. */
+/** 빌드가 어디까지 되었는지와 빌드 도구가 적은 것. 실패했으면 까닭도 함께 보여 줌 */
 
 import { ChevronDown, FolderOpen, SquareTerminal, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -17,7 +17,7 @@ import { Dialog } from './Dialog';
 
 export function BuildRecord({ id }: { id: number }) {
   const job = useCore((state) => state.jobs.find((other) => other.id === id));
-  // 그만두었거나 다시 만들기 시작하면 볼 것이 없어진다.
+  // 그만두었거나 다시 만들기 시작하면 볼 것이 없어짐
   useEffect(() => {
     if (!job?.build) closeDialog();
   }, [job]);
@@ -77,10 +77,10 @@ function Record({ job, build: { project, goal, since, trouble, caution } }: { jo
   );
 }
 
-/** 이만큼 안쪽이면 맨 아래를 보고 있는 것으로 친다. */
+/** 이만큼 안쪽이면 맨 아래를 보고 있는 것으로 침 */
 const NEAR = 24;
 
-/** 빌드 도구가 적은 그대로. 새로 적은 줄만 이어 붙여서, 길어져도 느려지지 않고 골라 둔 글자도 풀리지 않는다. */
+/** 빌드 도구가 적은 그대로. 새 줄만 이어 붙여 느려지지 않고 골라 둔 글자도 풀리지 않음 */
 function Log({ id, live }: { id: number; live: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const next = useRef(0);
@@ -92,7 +92,7 @@ function Log({ id, live }: { id: number; live: boolean }) {
       const view = box.current;
       if (!wanted || !log || !view) return;
       if (log.lines.length) {
-        // 위로 올려 보고 있으면 그 자리에 둔다.
+        // 위로 올려 보고 있으면 그 자리에 둠
         const atEnd = view.scrollHeight - view.scrollTop - view.clientHeight < NEAR;
         view.append(Object.assign(document.createElement('div'), { textContent: log.lines.map((line) => `${line}\n`).join('') }));
         next.current = log.first + log.lines.length;

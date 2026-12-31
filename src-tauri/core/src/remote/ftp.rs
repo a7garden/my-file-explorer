@@ -1,4 +1,4 @@
-//! FTP와 FTPS. 명령을 주고받는 연결 하나로는 한 번에 파일 하나만 오갈 수 있어서, 필요한 만큼 더 접속해 두고 돌려 쓴다.
+//! FTP와 FTPS. 연결 하나로는 한 번에 파일 하나만 오가서, 필요한 만큼 더 접속해 돌려 씀
 
 use super::{
     already, listed, lost, missing, names::Names, not_empty, split, tls, wrong_password, Item, Joined, Login, Scheme,
@@ -21,7 +21,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// 이만큼 쉰 접속은 쓰기 전에 살아 있는지 물어본다
+/// 이만큼 쉰 접속은 쓰기 전에 살아 있는지 물어봄
 const RESTED: Duration = Duration::from_secs(10);
 
 enum Wire {
@@ -81,7 +81,7 @@ impl Reply {
         self.code / 100 == class
     }
 
-    /// 바라던 대답이 아니면 까닭을 가려낸다. 번호 하나를 여러 뜻으로 써서 말까지 본다.
+    /// 바라던 대답이 아니면 까닭을 가려냄. 번호 하나를 여러 뜻으로 써서 말까지 봄
     fn error(&self) -> AppError {
         let said = self.text.to_lowercase();
         let has = |words: &[&str]| words.iter().any(|word| said.contains(word));
@@ -115,11 +115,11 @@ struct Control {
     /// EPSV를 모르는 서버
     is_old: bool,
     used: Instant,
-    /// 파일이 오가다가 멈춰서, 다음 대답이 무엇에 대한 것인지 알 수 없다
+    /// 파일이 오가다가 멈춰서, 다음 대답이 무엇에 대한 것인지 알 수 없음
     is_spoiled: bool,
 }
 
-/// 접속하는 법. 더 접속할 때도 똑같이 한다.
+/// 접속하는 법. 더 접속할 때도 똑같이 함
 struct Door {
     spot: Spot,
     login: Login,
@@ -134,7 +134,7 @@ struct Safe {
 }
 
 impl Safe {
-    /// 같은 설정을 함께 써야, 파일을 주고받는 연결이 명령을 주고받는 연결을 이어 쓴 것임을 서버가 알아본다.
+    /// 같은 설정을 함께 써야, 파일 연결이 명령 연결을 이어 쓴 것임을 서버가 알아봄
     fn wrap(&self, stream: TcpStream) -> Result<Wire> {
         let client = ClientConnection::new(self.config.clone(), self.name.clone())
             .map_err(|error| AppError::other(error.to_string()))?;
@@ -154,7 +154,7 @@ fn dial(address: SocketAddr) -> Result<TcpStream> {
     Ok(stream)
 }
 
-/// 서버의 주소를 하나씩 불러 본다.
+/// 서버의 주소를 하나씩 불러 봄
 fn call(host: &str, port: u16) -> Result<TcpStream> {
     let addresses = (host, port).to_socket_addrs().map_err(|_| lost("그런 이름의 서버를 찾지 못했습니다"))?;
     let mut failed = lost("서버를 찾지 못했습니다");
@@ -172,7 +172,7 @@ impl Door {
         self.spot.port.unwrap_or(if self.is_implicit { 990 } else { 21 })
     }
 
-    /// 인사를 나누고, 암호화하기로 했으면 암호화한다.
+    /// 인사를 나누고, 암호화하기로 했으면 암호화함
     fn knock(&self) -> Result<Control> {
         let stream = call(self.spot.address(), self.port())?;
         let peer = stream.peer_addr().map_err(from_io)?;
@@ -190,7 +190,7 @@ impl Door {
         };
         let hello = loop {
             let reply = control.hear()?;
-            // 120은 조금 기다리라는 말이다.
+            // 120은 조금 기다리라는 말
             if !reply.is(1) {
                 break reply;
             }
@@ -222,7 +222,7 @@ impl Door {
             reply = control.ask(format!("PASS {password}"))?;
         }
         if !reply.is(2) {
-            // 손님을 받지 않는 서버면 아이디를 물어봐야 한다.
+            // 손님을 받지 않는 서버면 아이디를 물어봐야 함
             return Err(match reply.code {
                 421 => reply.error(),
                 _ if self.login.guest => super::needs_login(),
@@ -244,7 +244,7 @@ impl Door {
             sets_time: features.contains("MFMT"),
         };
         if control.features.is_modern {
-            // 켜 달라고 해야 켜는 서버가 있고, 늘 켜 둔 서버는 모른다고 답하기도 한다.
+            // 켜 달라고 해야 켜는 서버가 있고, 늘 켜 둔 서버는 모른다고 답하기도 함
             control.ask("OPTS UTF8 ON")?;
         }
         control.must("TYPE I")?;
@@ -254,7 +254,7 @@ impl Door {
 
 impl Control {
     fn say(&mut self, words: &[u8]) -> Result<()> {
-        // 이름에 줄바꿈이 있으면 그 뒤가 다른 명령이 된다.
+        // 이름에 줄바꿈이 있으면 그 뒤가 다른 명령이 됨
         if words.iter().any(|byte| matches!(byte, b'\r' | b'\n' | 0)) {
             return Err(AppError::new(ErrorCode::InvalidName, "이름에 줄바꿈이 있어 다룰 수 없습니다"));
         }
@@ -275,7 +275,7 @@ impl Control {
         Ok(String::from_utf8_lossy(&line).trim_end().to_string())
     }
 
-    /// `230-환영합니다`처럼 여러 줄에 나눠 적은 대답은 `230 `으로 시작하는 줄에서 끝난다.
+    /// `230-환영합니다`처럼 여러 줄에 나눠 적은 대답은 `230 `으로 시작하는 줄에서 끝남
     fn hear(&mut self) -> Result<Reply> {
         let first = self.line()?;
         let code = first.get(..3).and_then(|code| code.parse().ok());
@@ -304,7 +304,7 @@ impl Control {
         self.hear()
     }
 
-    /// 됐다는 대답만 받는다.
+    /// 됐다는 대답만 받음
     fn must(&mut self, words: impl AsRef<[u8]>) -> Result<Reply> {
         let reply = self.ask(words)?;
         if reply.is(2) {
@@ -314,7 +314,7 @@ impl Control {
         }
     }
 
-    /// 파일을 주고받을 연결을 하나 연다. 서버가 알려 주는 번호로 우리가 건다.
+    /// 파일을 주고받을 연결 열기. 서버가 알려 주는 번호로 우리가 접속함
     fn passage(&mut self) -> Result<TcpStream> {
         if !self.is_old {
             let reply = self.ask("EPSV")?;
@@ -330,7 +330,7 @@ impl Control {
         let Some([.., high, low]) = numbers.get(..6).filter(|six| six.iter().all(|number| *number < 256)) else {
             return Err(AppError::unsupported("서버가 파일을 주고받을 자리를 알려 주지 않았습니다"));
         };
-        // 공유기 안의 서버는 밖에서 닿지 않는 주소를 알려 주기도 해서, 주소는 우리가 아는 것을 쓴다.
+        // 공유기 안의 서버는 닿지 않는 주소를 알려 주기도 해서, 주소는 우리가 아는 것을 씀
         dial(SocketAddr::new(self.peer.ip(), high * 256 + low))
     }
 }
@@ -338,7 +338,7 @@ impl Control {
 pub struct Ftp {
     door: Door,
     names: Names,
-    /// 새 명령을 모르는 서버. 무엇이 있는지는 사람이 보는 목록을 읽어서 안다
+    /// 새 명령을 모르는 서버. 무엇이 있는지는 사람이 보는 목록을 읽어 알아냄
     is_old: bool,
     /// 쉬고 있는 연결
     idle: Mutex<Vec<Control>>,
@@ -346,7 +346,7 @@ pub struct Ftp {
     busy: AtomicUsize,
 }
 
-/// 연결을 쓰는 동안 쓰는 중이라고 적어 둔다.
+/// 연결을 쓰는 동안 쓰는 중이라고 적어 둠
 struct Busy<'a>(&'a AtomicUsize);
 
 impl Drop for Busy<'_> {
@@ -377,7 +377,7 @@ pub fn join(spot: &Spot, login: &Login, trust: Option<&str>, talk: &dyn Talk) ->
         let door = Door { spot: spot.clone(), login: login.clone(), safe, is_implicit };
         let error = match door.knock() {
             Ok(control) if scheme == Scheme::Ftp && !login.guest && trust.as_deref() != Some(PLAIN) => {
-                // 비밀번호를 보내기 전에, 가려서 보낼 수 있는지 알아보고 묻는다.
+                // 비밀번호를 보내기 전에, 가려서 보낼 수 있는지 알아보고 물음
                 let can_encrypt = can_encrypt(control);
                 if talk.ask(Question::Plain { can_encrypt })?.reveal() == "encrypt" {
                     (scheme, trust) = (Scheme::Ftps, None);
@@ -392,7 +392,7 @@ pub fn join(spot: &Spot, login: &Login, trust: Option<&str>, talk: &dyn Talk) ->
         let Some(doubt) = doubt else { return Err(error) };
         match doubt.settle(trust.as_deref(), talk, error) {
             Ok(fingerprint) => trust = Some(fingerprint),
-            // 번호를 적지 않았으면 처음부터 암호화하는 번호도 불러 본다.
+            // 번호를 적지 않았으면 처음부터 암호화하는 번호도 불러 봄
             Err(error) if spot.port.is_none() && !is_implicit && error.code != ErrorCode::Cancelled => {
                 is_implicit = true;
                 if call(spot.address(), 990).is_err() {
@@ -414,12 +414,12 @@ pub fn join(spot: &Spot, login: &Login, trust: Option<&str>, talk: &dyn Talk) ->
     Ok(Joined { server: Arc::new(server), trust, scheme, port: spot.port, home })
 }
 
-/// 암호화한 접속도 받는 서버인지. 물어본 연결은 더 쓸 수 없다.
+/// 암호화한 접속도 받는 서버인지. 물어본 연결은 더 쓸 수 없음
 fn can_encrypt(mut control: Control) -> bool {
     control.ask("AUTH TLS").is_ok_and(|reply| reply.is(2))
 }
 
-/// `257 "/home/a" is current`에서 폴더만 꺼낸다. 이름에 든 `"`는 두 번 적혀 있다.
+/// `257 "/home/a" is current`에서 폴더만 꺼냄. 이름에 든 `"`는 두 번 적혀 있음
 fn quoted(text: &str) -> Option<String> {
     let inside = text.split_once('"')?.1;
     let mut out = String::new();
@@ -439,7 +439,7 @@ fn command(verb: &str, path: &[u8]) -> Vec<u8> {
 }
 
 impl Ftp {
-    /// 쉬는 연결을 꺼내거나 하나 더 접속한다. 더 받아 주지 않는 서버면 쓰던 것이 끝나기를 기다린다.
+    /// 쉬는 연결을 꺼내거나 하나 더 접속함. 더 받아 주지 않으면 쓰던 것이 끝나기를 기다림
     fn take(&self) -> Result<Control> {
         const QUEUE: Duration = Duration::from_secs(60);
         let since = Instant::now();
@@ -475,7 +475,7 @@ impl Ftp {
         done
     }
 
-    /// 파일이나 목록이 오갈 길을 연다. 뒤의 값은 서버가 이어 보내지 못해서 받는 대로 버려야 하는 크기다.
+    /// 파일이나 목록이 오갈 길 열기. 뒤의 값은 서버가 이어 보내지 못해 받는 대로 버릴 크기
     fn open(&self, control: &mut Control, words: &[u8], from: u64) -> Result<(Wire, u64)> {
         control.is_spoiled = true;
         let stream = control.passage()?;
@@ -492,7 +492,7 @@ impl Ftp {
         Ok((wire, if goes_on { 0 } else { from }))
     }
 
-    /// 다 주고받았다는 대답을 듣는다.
+    /// 다 주고받았다는 대답을 들음
     fn finish(control: &mut Control, wire: Wire) -> Result<()> {
         drop(wire);
         let reply = control.hear()?;
@@ -513,11 +513,11 @@ impl Ftp {
                 Ok(size) => {
                     let cut = skip.min(size as u64);
                     skip -= cut;
-                    // 버리는 동안에도 그만두라는 말은 들어야 한다.
+                    // 버리는 동안에도 그만두라는 말은 들어야 함
                     sink(&block[cut as usize..size])?;
                 }
                 Err(error) if error.kind() == ErrorKind::Interrupted => {}
-                // 암호화를 끝낸다는 말 없이 끊는 서버가 많다. 다 왔는지는 서버의 대답과 크기로 안다.
+                // 암호화를 끝낸다는 말 없이 끊는 서버가 많음. 다 왔는지는 서버의 대답과 크기로 판단
                 Err(error) if error.kind() == ErrorKind::UnexpectedEof => break,
                 Err(error) => return Err(from_io(error)),
             }
@@ -538,7 +538,7 @@ impl Ftp {
             Ok(())
         })?;
         let mut items = listed::read(&text, by_machine, &self.names);
-        // 링크는 들어가 보아야 폴더인지 안다.
+        // 링크는 들어가 보아야 폴더인지 알 수 있음
         for item in items.iter_mut().filter(|item| item.is_link).take(100) {
             let path = format!("{}/{}", dir.trim_end_matches('/'), item.name);
             item.is_dir = control.ask(command("CWD", &self.names.write(&path)))?.is(2);
@@ -574,7 +574,7 @@ impl Ftp {
         }
     }
 
-    /// 목록에 없다고 없는 것은 아니다. `.htaccess`처럼 점으로 시작하는 이름은 빼고 적는 서버가 많다.
+    /// 목록에 없다고 없는 것은 아님. `.htaccess`처럼 점으로 시작하는 이름은 빼는 서버가 많음
     fn unlisted(&self, control: &mut Control, path: &str) -> Result<Item> {
         let (name, raw) = (split(path).1, self.names.write(path));
         let size = control.ask(command("SIZE", &raw))?;
@@ -591,7 +591,7 @@ impl Ftp {
         if control.ask(command("CWD", &raw))?.is(2) {
             return Ok(Item::folder(name));
         }
-        // 크기도 모르는 서버면 이름을 바꿀 수 있는지 물어본다. 무엇이든 된다고 하는 서버도 있어서, 점으로 시작할 때만 믿는다.
+        // 크기도 모르면 이름을 바꿀 수 있는지 물어봄. 무엇이든 된다는 서버도 있어 점으로 시작할 때만 믿음
         let is_unknown = (500..=504).contains(&size.code) && name.starts_with('.');
         if is_unknown && control.ask(command("RNFR", &raw))?.is(3) {
             return Ok(Item { is_dir: false, ..Item::folder(name) });
@@ -599,9 +599,9 @@ impl Ftp {
         Err(missing())
     }
 
-    /// 그 자리가 비었는지. 거기 있던 것을 덮어쓰는 서버가 많아서 옮기기 전에 본다.
+    /// 그 자리가 비었는지. 거기 있던 것을 덮어쓰는 서버가 많아서 옮기기 전에 봄
     fn is_free(&self, control: &mut Control, path: &str) -> Result<bool> {
-        // 오래된 서버에서 이름 하나를 보려면 목록을 다 받아야 한다. 없는 것의 이름은 바꿀 수 없다고 하니 그것부터 묻는다.
+        // 오래된 서버에서는 목록을 다 받아야 함. 없는 것의 이름은 바꿀 수 없다고 하니 그것부터 물음
         if self.is_old && !control.ask(command("RNFR", &self.names.write(path)))?.is(3) {
             return Ok(true);
         }
@@ -646,7 +646,7 @@ impl Server for Ftp {
         self.with(|control| {
             let verb = if from == 0 { "STOR" } else { "APPE" };
             let (mut wire, _) = match self.open(control, &command(verb, &self.names.write(path)), 0) {
-                // 이어 적기를 막아 둔 서버가 있다. 정말 못 올리는 것이면 처음부터 올릴 때 까닭을 듣는다.
+                // 이어 적기를 막아 둔 서버가 있음. 정말 못 올리는 것이면 처음부터 올릴 때 까닭을 들음
                 Err(error) if from > 0 && error.code != ErrorCode::Disconnected => {
                     return Err(AppError::unsupported("이어서 올릴 수 없는 서버입니다"));
                 }
@@ -658,7 +658,7 @@ impl Server for Ftp {
                     0 => break,
                     size => {
                         if let Err(error) = wire.write_all(&block[..size]) {
-                            // 자리가 모자라면 서버가 길부터 끊는다. 까닭은 대답에 있다.
+                            // 자리가 모자라면 서버가 길부터 끊음. 까닭은 대답에 있음
                             let said = Self::finish(control, wire);
                             return Err(said.err().unwrap_or_else(|| from_io(error)));
                         }
@@ -672,7 +672,7 @@ impl Server for Ftp {
                 }
                 wire.socket().shutdown(Shutdown::Write).map_err(from_io)
             });
-            // 서버가 보낸 것을 읽지 않고 닫으면, 보낸 것까지 버려지기도 한다.
+            // 서버가 보낸 것을 읽지 않고 닫으면, 보낸 것까지 버려지기도 함
             let _ = wire.socket().set_read_timeout(Some(Duration::from_secs(5)));
             let mut rest = wire.socket();
             while sent.is_ok() && rest.read(&mut block).is_ok_and(|size| size > 0) {}
@@ -708,11 +708,11 @@ impl Server for Ftp {
 
     fn remove_dir(&self, path: &str) -> Result<()> {
         self.with(|control| {
-            // 안에 든 것까지 지우는 서버도 있다.
+            // 안에 든 것까지 지우는 서버도 있음
             if !self.listing(control, path)?.is_empty() {
                 return Err(not_empty());
             }
-            // 그 폴더 안에 서 있으면 지워지지 않는다.
+            // 그 폴더 안에 서 있으면 지워지지 않음
             control.must("CWD /")?;
             control.must(command("RMD", &self.names.write(path))).map(drop)
         })

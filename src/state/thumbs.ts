@@ -1,4 +1,4 @@
-/** 파일의 축소판. 만든 것은 기억에만 두고, 앱을 닫으면 사라진다. */
+/** 파일의 축소판. 만든 것은 기억에만 두고, 앱을 닫으면 사라짐 */
 
 import type { Entry } from '../bindings/core';
 import { host } from '../lib/host';
@@ -16,16 +16,19 @@ const DRAWN = 10 * 1024 * 1024;
 
 const keyOf = (entry: Entry, side: number) => `${pathKey(entry.path)}|${entry.modified}|${entry.size}|${side}`;
 
-/** 프로그램과 바로 가기는 그 프로그램의 아이콘이 곧 그림이다. 서버의 것은 보이는 대로 모두 받을 수 없어 아이콘으로 둔다. */
+/** 프로그램과 바로 가기는 아이콘이 곧 그림. 서버의 것은 모두 받을 수 없어 아이콘으로 둠 */
 export const mayHaveThumb = (entry: Entry) => !entry.isDir && entry.size > 0 && !hasOwnIcon(entry.name) && !onServer(entry.path);
 
-/** 만들어 둔 것. 새것을 만드는 동안에는 앞의 것이고, 없으면 `thumb`도 없다. `known`이 거짓이면 아직 모른다. */
+/**
+ * 만들어 둔 것. 새것을 만드는 동안에는 앞의 것이고 없으면 `thumb`도 없음
+ * `known`이 거짓이면 아직 모름
+ */
 export function thumbOf(entry: Entry, side: number): { thumb: Thumb | undefined; known: boolean } {
   const made = shelf.peek(keyOf(entry, side));
   return { thumb: made === undefined ? shelf.last(pathKey(entry.path)) : (made ?? undefined), known: made !== undefined };
 }
 
-/** 만들어 달라고 한다. 돌려준 함수를 부르면 그만둔다. */
+/** 만들어 달라고 함. 돌려준 함수를 부르면 그만둠 */
 export const wantThumb = (entry: Entry, side: number, done: () => void) =>
   shelf.want(pathKey(entry.path), keyOf(entry, side), () => make(entry, side), done);
 
@@ -39,7 +42,7 @@ async function make(entry: Entry, side: number): Promise<Thumb | null> {
     const file = await host.thumbnail(entry.path, side);
     if (file.byteLength) return pack(file, 'image/png', readPng(file));
   }
-  // Windows가 만들지 못하는 것은 미리보기와 같은 방법으로 직접 그린다.
+  // Windows가 만들지 못하는 것은 미리보기와 같은 방법으로 직접 그림
   const kind = viewerOf(entry.name);
   if (isTooBig(entry, isRemote(entry.path))) return null;
   if (isPaper(kind)) return drawn((signal) => drawFirst(kind, entry, (width, height) => side / Math.max(width, height), signal, true));
@@ -52,7 +55,7 @@ async function make(entry: Entry, side: number): Promise<Thumb | null> {
   return (extOf(entry.name) === 'svg' ? vector(file, side) : shrunk(file, side)).catch(() => null);
 }
 
-/** 선으로 된 그림은 줄이지 않고 그대로 쓴다. 늘려도 흐려지지 않는다. */
+/** 선으로 된 그림은 줄이지 않고 그대로 씀. 늘려도 흐려지지 않음 */
 async function vector(file: ArrayBuffer, side: number): Promise<Thumb> {
   const picture = new Image();
   picture.src = inline(file, 'image/svg+xml');
@@ -76,7 +79,7 @@ async function shrunk(file: ArrayBuffer, side: number): Promise<Thumb> {
   return pack(await made.arrayBuffer(), made.type, { width: canvas.width, height: canvas.height, clear });
 }
 
-/** 문서를 그리는 일은 무거우므로, 목록을 굴리는 데 걸리지 않게 한가할 때 하나씩 한다. */
+/** 문서를 그리는 일은 무거우므로, 목록을 굴리는 데 걸리지 않게 한가할 때 하나씩 함 */
 let line: Promise<unknown> = Promise.resolve();
 function drawn(draw: (signal: AbortSignal) => Promise<HTMLCanvasElement>): Promise<Thumb | null> {
   const made = line.then(async () => {
@@ -86,6 +89,6 @@ function drawn(draw: (signal: AbortSignal) => Promise<HTMLCanvasElement>): Promi
     return blob && pack(await blob.arrayBuffer(), blob.type, { width: canvas.width, height: canvas.height, clear: false });
   });
   line = made.catch(() => {});
-  // 암호가 걸렸거나 깨진 문서는 아이콘으로 둔다.
+  // 암호가 걸렸거나 깨진 문서는 아이콘으로 둠
   return made.catch(() => null);
 }

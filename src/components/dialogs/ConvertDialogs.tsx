@@ -22,7 +22,7 @@ const SIZES = [WHOLE, '2560', '1920', '1280'].map((size) => ({ value: size, labe
 
 export function ConvertDialog({ paths }: { paths: string[] }) {
   const [format, setFormat] = useState<PictureFormat>('jpeg');
-  // 모두 JPG면 형식은 바꿀 것이 없고, 줄이려고 연 것이다.
+  // 모두 JPG면 형식은 바꿀 것이 없고, 줄이려고 연 것
   const [size, setSize] = useState(paths.every((path) => ['jpg', 'jpeg', 'jfif'].includes(extOf(nameOf(path)))) ? '1920' : WHOLE);
   const start = () => {
     closeDialog();
@@ -51,7 +51,7 @@ export function ConvertDialog({ paths }: { paths: string[] }) {
 /** 한 쪽에 놓을 사진의 수 */
 const PER = ['1', '2', '4'].map((per) => ({ value: per, label: `${per}장` }));
 
-/** 무엇을 하는 창인지. 사진이 섞여 있으면 종이에 놓아 묶고, PDF뿐이면 이어 붙인다. */
+/** 무엇을 하는 창인지. 사진이 섞여 있으면 종이에 놓아 묶고, PDF뿐이면 이어 붙임 */
 function mergeWords(order: Entry[], photos: number): { title: string; body: string; action: string } {
   const [first, ...others] = order;
   if (!others.length) return { title: `‘${brief(first!.name, 20)}’ PDF로 만들기`, body: '원본은 그대로 두고 A4 종이에 맞춰 놓습니다', action: '만들기' };
@@ -115,17 +115,17 @@ export function MergeDialog(dialog: Open & { kind: 'merge' }) {
 
 interface OrderProps {
   entries: Entry[];
-  /** 사진마다 오른쪽으로 돌린 횟수. 한 바퀴를 넘어도 이어서 세어야 거꾸로 돌아가 보이지 않는다. */
+  /** 사진마다 오른쪽으로 돌린 횟수. 한 바퀴를 넘어도 이어서 세어야 거꾸로 돌아가 보이지 않음 */
   turns: Record<string, number>;
   onMove: (entries: Entry[]) => void;
   onTurn: (path: string) => void;
 }
 
-/** 끌거나 화살표를 눌러 차례를 바꾸는 목록. 바뀐 자리가 바로 보인다. */
+/** 끌거나 화살표를 눌러 차례를 바꾸는 목록. 바뀐 자리가 바로 보임 */
 const Order = memo(function Order({ entries, turns, onMove, onTurn }: OrderProps) {
   const list = useRef<HTMLUListElement>(null);
   const [held, setHeld] = useState<string | null>(null);
-  /** 방금 옮긴 것과 누른 버튼. 자리를 옮기면 버튼이 포커스를 잃는다. */
+  /** 방금 옮긴 것과 누른 버튼. 자리를 옮기면 버튼이 포커스를 잃음 */
   const moved = useRef<{ path: string; button: string | null } | null>(null);
   const move = (from: number, to: number, button: string | null) => {
     const entry = entries[from]!;
@@ -153,7 +153,7 @@ const Order = memo(function Order({ entries, turns, onMove, onTurn }: OrderProps
         const row = (event.target as Element).closest('li');
         if (event.button !== 0 || !row || entries.length < 2 || (event.target as Element).closest('button')) return;
         event.preventDefault();
-        // 줄은 자리를 옮기면서 화면에서 잠깐 빠지므로, 포인터는 목록이 붙잡는다.
+        // 줄은 자리를 옮기면서 화면에서 잠깐 빠지므로, 포인터는 목록이 붙잡음
         event.currentTarget.setPointerCapture(event.pointerId);
         setHeld(entries[[...event.currentTarget.children].indexOf(row)]!.path);
       }}
@@ -179,7 +179,7 @@ const DOWN = '아래로';
 
 interface OrderRowProps {
   entry: Entry;
-  /** 몇 번째 줄인지. 0부터 센다. */
+  /** 몇 번째 줄인지. 0부터 셈 */
   at: number;
   last: number;
   turns: number;
@@ -189,7 +189,7 @@ interface OrderRowProps {
   onTurn: (path: string) => void;
 }
 
-/** 차례 한 줄. 수백 장을 묶을 때 이름을 적거나 하나를 옮길 때마다 모두 다시 그리지 않게, 바뀐 줄만 그린다. */
+/** 차례 한 줄. 수백 장을 묶을 때도 느리지 않게 바뀐 줄만 그림 */
 const OrderRow = memo(function OrderRow({ entry, at, last, turns, held, list, onPress, onTurn }: OrderRowProps) {
   return (
     <li data-held={held || undefined}>
@@ -207,7 +207,7 @@ const OrderRow = memo(function OrderRow({ entry, at, last, turns, held, list, on
   );
 });
 
-/** 돌린 대로 보이는 작은 그림. 수백 장을 골랐을 때 모두 읽지 않게, 목록에서 보일 때가 되어야 그린다. */
+/** 돌린 대로 보이는 작은 그림. 모두 읽지 않게 목록에서 보일 때 그림 */
 function Turned({ entry, turns, list }: { entry: Entry; turns: number; list: RefObject<HTMLElement | null> }) {
   const box = useRef<HTMLSpanElement>(null);
   const [seen, setSeen] = useState(false);

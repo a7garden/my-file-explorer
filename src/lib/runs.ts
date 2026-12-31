@@ -1,9 +1,9 @@
-/** 엔진이 알려 준 글 조각으로, 그림 위에서 찾고 고를 수 있는 투명한 글을 만든다. */
+/** 엔진이 알려 준 글 조각으로, 그림 위에서 찾고 고를 수 있는 투명한 글을 만듦 */
 
 import { widthOf } from './measure';
 import type { Letters, PageSize } from './paged';
 
-/** 한 줄 안에서 모양이 같은 글. 자리와 크기는 100%일 때의 픽셀이다. */
+/** 한 줄 안에서 모양이 같은 글. 자리와 크기는 100%일 때의 픽셀 */
 export interface Run {
   text: string;
   /** 왼쪽 위 */
@@ -15,7 +15,7 @@ export interface Run {
   size: number;
   /** 왼쪽 위를 중심으로 돌린 각도 */
   angle?: number;
-  /** 다음 조각과의 사이에 넣을 것. 문단이 끝나면 줄바꿈, 표의 옆 칸으로 가면 탭이다. 줄만 바뀌었으면 아무것도 넣지 않는다. */
+  /** 다음 조각과의 사이에 넣을 것. 문단이 끝나면 줄바꿈, 표의 옆 칸이면 탭, 줄만 바뀌었으면 없음 */
   end: '' | ' ' | '\t' | '\n';
 }
 
@@ -37,10 +37,10 @@ export function lettersOf(runs: Run[], { height }: PageSize): Letters {
   return made;
 }
 
-/** 글의 모양은 보이지 않으므로 글꼴은 하나로 두고, 너비만 그림에 맞춘다. */
+/** 글의 모양은 보이지 않으므로 글꼴은 하나로 두고, 너비만 그림에 맞춤 */
 const FAMILY = 'sans-serif';
 
-/** `layer`를 채우고, `runs`의 차례대로 조각마다의 요소를 돌려준다. */
+/** `layer`를 채우고, `runs`의 차례대로 조각마다의 요소를 돌려줌 */
 export function coverWith(runs: Run[], { width, height }: PageSize, layer: HTMLElement): HTMLElement[] {
   const all = document.createDocumentFragment();
   const spans = runs.map((run) => {
@@ -50,7 +50,7 @@ export function coverWith(runs: Run[], { width, height }: PageSize, layer: HTMLE
     Object.assign(span.style, {
       left: `${(run.x / width) * 100}%`, top: `${(run.y / height) * 100}%`, fontFamily: FAMILY, lineHeight: String(run.height / run.size),
     });
-    // 덮는 글의 크기는 PDF의 단위(1/72인치)로 적게 되어 있다.
+    // 덮는 글의 크기는 PDF의 단위(1/72인치)로 적게 되어 있음
     span.style.setProperty('--font-height', `${run.size * 0.75}px`);
     if (natural > 0) span.style.setProperty('--scale-x', String(run.width / natural));
     if (run.angle) span.style.setProperty('--rotate', `${run.angle}deg`);

@@ -1,4 +1,4 @@
-//! SFTP, FTP, WebDAV 서버를 쓰는 명령. 디스크처럼 바로 읽을 수 없어서, 이 컴퓨터에 받아서 열고 고치면 다시 올린다.
+//! SFTP, FTP, WebDAV 서버를 쓰는 명령. 이 컴퓨터에 받아서 열고, 고치면 다시 올림
 
 use crate::{
     app::{emit_to, Task},
@@ -27,7 +27,7 @@ use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 /// 다른 프로그램으로 연 파일을 고쳤는지 보는 사이
 const LOOK: Duration = Duration::from_secs(2);
 
-/// 접속하는 동안 이 창에 묻는다.
+/// 접속하는 동안 이 창에 물음
 pub struct Asker<R: Runtime> {
     window: WebviewWindow<R>,
     app: Arc<App>,
@@ -52,13 +52,13 @@ impl<R: Runtime> Talk for Asker<R> {
         self.app.asks.lock().insert((self.window.label().to_string(), self.id), tell);
         let asks = ServerAsks { task: self.id, question };
         emit_to(self.window.app_handle(), self.window.label(), CoreEvent::ServerAsks(asks));
-        // 그만두면 답을 받을 길이 없어져 바로 돌아온다.
+        // 그만두면 답을 받을 길이 없어져 바로 돌아옴
         let answer = if self.cancelled() { None } else { told.recv().ok().flatten() };
         answer.ok_or_else(AppError::cancelled)
     }
 }
 
-/// `ServerAsks`에 답한다. `answer`가 없으면 접속하지 않는다.
+/// `ServerAsks`에 답함. `answer`가 없으면 접속하지 않음
 #[tauri::command]
 pub fn answer_server<R: Runtime>(window: WebviewWindow<R>, app: Shared, task: u64, answer: Option<Secret>) {
     if let Some(tell) = app.asks.lock().remove(&(window.label().to_string(), task)) {
@@ -66,7 +66,7 @@ pub fn answer_server<R: Runtime>(window: WebviewWindow<R>, app: Shared, task: u6
     }
 }
 
-/// SSH 키 파일을 고르는 창. 키는 대부분 사용자 폴더의 `.ssh`에 있다.
+/// SSH 키 파일을 고르는 창. 키는 대부분 사용자 폴더의 `.ssh`에 있음
 #[tauri::command]
 pub fn choose_key<R: Runtime>(window: WebviewWindow<R>) -> Result<Option<String>> {
     let start = paths::expand("~/.ssh");
@@ -86,7 +86,7 @@ pub fn list(app: &Arc<App>, dir: &Path, quit: &dyn Fn() -> bool) -> Result<Vec<E
     Ok(entries)
 }
 
-/// 경로 입력칸에 적은 서버의 주소. 등록하지 않은 서버면 접속하지 않고 주소라고만 알린다.
+/// 경로 입력칸에 적은 서버의 주소. 등록하지 않은 서버면 접속하지 않고 주소라고만 알림
 pub fn resolve(app: &App, path: &Path, text: &str) -> Result<Resolved> {
     if !app.connections.knows(path) {
         return Ok(Resolved::Address { address: text.trim().to_string() });
@@ -94,7 +94,7 @@ pub fn resolve(app: &App, path: &Path, text: &str) -> Result<Resolved> {
     app.connections.far_resolve(path)
 }
 
-/// 적는 동안 보여 줄 폴더. 이미 접속해 있을 때만 묻는다.
+/// 적는 동안 보여 줄 폴더. 이미 접속해 있을 때만 물음
 pub fn look(app: &App, dir: &Path, quit: &dyn Fn() -> bool) -> Option<Vec<Entry>> {
     if app.connections.peek(dir) != Peek::Now {
         return None;
@@ -121,14 +121,14 @@ pub fn search(
 
 // ── 고친 파일 ─────────────────────────────────────────────────
 
-/// 서버에서 받아 다른 프로그램으로 연 파일을 고치면, 그것을 연 창에 알린다. 그 창을 닫았으면 다른 창에 알린다.
+/// 서버에서 받아 연 파일을 고치면 그것을 연 창에 알림. 그 창을 닫았으면 다른 창에 알림
 pub fn watch<R: Runtime>(handle: AppHandle<R>) {
     let watch = move || loop {
         thread::sleep(LOOK);
         let windows = handle.webview_windows();
         let mut labels: Vec<&String> = windows.keys().filter(|label| *label != crate::windows::GHOST).collect();
         labels.sort();
-        // 창이 없으면 알릴 곳이 생길 때까지 기다린다.
+        // 창이 없으면 알릴 곳이 생길 때까지 기다림
         let Some(first) = labels.first() else { continue };
         let app = handle.state::<Arc<App>>();
         let _ = guarded(|| {
@@ -141,7 +141,7 @@ pub fn watch<R: Runtime>(handle: AppHandle<R>) {
     thread::Builder::new().name("edited".into()).spawn(watch).expect("고친 파일을 살피는 스레드를 만들지 못했습니다");
 }
 
-/// 고친 파일을 서버에 올린다. 그사이 서버의 파일도 바뀌었으면 `anyway`일 때만 올린다.
+/// 고친 파일을 서버에 올림. 그사이 서버의 파일도 바뀌었으면 `anyway`일 때만 올림
 #[tauri::command]
 pub fn send_edited<R: Runtime>(window: WebviewWindow<R>, app: Shared, id: String, anyway: bool) -> Result<()> {
     let (file, to, sent) = app.holds.send(&app.connections, &id, anyway)?;

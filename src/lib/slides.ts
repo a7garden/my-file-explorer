@@ -1,4 +1,4 @@
-/** PPT를 연다. 첫 슬라이드가 준비되면 바로 보여 주고, 나머지는 엔진이 뒤에서 이어서 읽는다. */
+/** PPT 열기. 첫 슬라이드가 준비되면 바로 보여 주고, 나머지는 엔진이 뒤에서 이어서 읽음 */
 
 import { PptxPresentation, type PptxTextRunInfo } from '@silurus/ooxml/pptx';
 import { show } from './bitmap';
@@ -32,7 +32,7 @@ class Slides extends Drawn implements Paged {
     );
     this.doc = doc;
     if (doc.layoutComplete) return this.finish(false);
-    // 몇 장인지는 처음부터 안다. 아직 읽지 않은 장을 그려 달라고 하면 엔진이 읽을 때까지 기다린다.
+    // 몇 장인지는 처음부터 알 수 있음. 아직 읽지 않은 장은 엔진이 읽을 때까지 기다림
     this.grow({ count: doc.slideCount });
     doc.waitUntilLayoutComplete().then(() => this.finish(false), () => this.finish(true));
   }

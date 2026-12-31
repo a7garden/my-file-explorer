@@ -1,6 +1,6 @@
-/** 작업자가 그린 그림을 화면에 옮긴다. */
+/** 작업자가 그린 그림을 화면에 옮김 */
 
-/** 문서에 든 그림 하나를 어디에 어떻게 놓는지. 한글 엔진이 정한 꼴이다. */
+/** 문서에 든 그림 하나를 어디에 어떻게 놓는지. 한글 엔진이 정한 꼴 */
 export interface Placement {
   width: number;
   height: number;
@@ -24,7 +24,7 @@ export function place(picture: CanvasImageSource, { width, height, left, top, ma
   return createImageBitmap(canvas, left, top, width, height);
 }
 
-/** 베끼지 않고 그대로 넘겨 화면이 멈칫하지 않는다. 그사이 그만두었으면 버린다. */
+/** 베끼지 않고 그대로 넘겨 화면이 멈칫하지 않음. 그사이 그만두었으면 버림 */
 export function show(picture: ImageBitmap, canvas: HTMLCanvasElement, signal: AbortSignal) {
   if (signal.aborted) picture.close();
   signal.throwIfAborted();

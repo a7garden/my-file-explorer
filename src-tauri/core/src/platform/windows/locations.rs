@@ -23,7 +23,7 @@ use windows::{
 
 const LINUX: &str = "wsl.localhost";
 
-/// 휴대폰과 클라우드, 네트워크, Linux 차례다.
+/// 휴대폰과 클라우드, 네트워크, Linux 차례
 pub fn locations() -> Vec<Location> {
     let mut found = synced_folders(HKEY_CURRENT_USER);
     if !found.iter().any(|location| location.kind == LocationKind::Phone) {
@@ -36,8 +36,8 @@ pub fn locations() -> Vec<Location> {
     found
 }
 
-/// 내 컴퓨터의 폴더로 이어진 휴대폰과 클라우드.
-/// OneDrive 같은 앱과 Windows의 ‘모바일 장치’는 Microsoft가 정한 자리에 이름과 폴더를 적어 둔다.
+/// 내 컴퓨터의 폴더로 이어진 휴대폰과 클라우드
+/// OneDrive 같은 앱은 Microsoft가 정한 자리에 이름과 폴더를 적어 둠
 pub(super) fn synced_folders(user: HKEY) -> Vec<Location> {
     const SHOWN: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Desktop\NameSpace";
     const CLASSES: &str = r"Software\Classes\CLSID";
@@ -45,7 +45,7 @@ pub(super) fn synced_folders(user: HKEY) -> Vec<Location> {
     let mut found: Vec<(u32, Location)> = registry::names(*shown)
         .filter_map(|id| {
             let class = registry::open(user, &format!(r"{CLASSES}\{id}"))?;
-            // 탐색기의 왼쪽 목록에서 뺀 것은 여기에도 나오지 않는다.
+            // 탐색기의 왼쪽 목록에서 뺀 것은 여기에도 나오지 않음
             if registry::number(*class, "System.IsPinnedToNameSpaceTree") != Some(1) {
                 return None;
             }
@@ -82,8 +82,8 @@ fn phone_folders() -> Vec<Location> {
         .collect()
 }
 
-/// 네트워크의 한 자리에 있는 것의 이름을 찾는 대로 알려 준다. `found`가 거짓을 돌려주면 그만둔다.
-/// `server`가 비어 있으면 컴퓨터를, 아니면 그 컴퓨터가 공유하는 폴더를 찾는다.
+/// 네트워크에 있는 것의 이름을 찾는 대로 알려 줌. `found`가 거짓을 돌려주면 그만둠
+/// `server`가 비어 있으면 컴퓨터를, 아니면 그 컴퓨터가 공유하는 폴더를 찾음
 pub fn network(server: &str, found: &mut dyn FnMut(String) -> bool) -> Result<()> {
     if server.is_empty() {
         return computers(found);
@@ -94,7 +94,7 @@ pub fn network(server: &str, found: &mut dyn FnMut(String) -> bool) -> Result<()
     Ok(())
 }
 
-/// 탐색기의 ‘네트워크’에 나오는 컴퓨터. 모두 찾는 데 몇 초가 걸린다.
+/// 탐색기의 ‘네트워크’에 나오는 컴퓨터. 모두 찾는 데 몇 초가 걸림
 fn computers(found: &mut dyn FnMut(String) -> bool) -> Result<()> {
     com(|| {
         let network: IShellItem = unsafe { SHGetKnownFolderItem(&FOLDERID_NetworkFolder, KF_FLAG_DEFAULT, None) }?;
@@ -112,7 +112,7 @@ fn computers(found: &mut dyn FnMut(String) -> bool) -> Result<()> {
                 SHCreateItemWithParent(None, &network, item.0)
                     .and_then(|item: IShellItem| item.GetDisplayName(SIGDN_DESKTOPABSOLUTEPARSING))
             };
-            // 프린터나 TV처럼 파일을 보여 주지 않는 장치의 주소는 `\\이름` 모양이 아니다.
+            // 프린터나 TV처럼 파일을 보여 주지 않는 장치의 주소는 `\\이름` 모양이 아님
             let address = PathBuf::from(address.map(take_text).unwrap_or_default());
             let name = paths::server(&address).unwrap_or_default();
             if !name.is_empty() && !found(name.to_string()) {
@@ -138,14 +138,14 @@ fn shares(server: &str) -> Result<Vec<String>> {
         .iter()
         .filter(|share| share.shi1_type.0 & STYPE_MASK.0 == STYPE_DISKTREE.0)
         .map(|share| from_wide(unsafe { share.shi1_netname.as_wide() }))
-        // `C$`처럼 관리용으로 숨겨 둔 것이다.
+        // `C$`처럼 관리용으로 숨겨 둔 것
         .filter(|name| !name.ends_with('$'))
         .collect();
     unsafe { NetApiBufferFree(Some(buffer.cast())) };
     Ok(names)
 }
 
-/// WSL에 설치한 Linux. 이름만 읽으므로 Linux를 켜지 않는다.
+/// WSL에 설치한 Linux. 이름만 읽으므로 Linux를 켜지 않음
 pub(super) fn distros(user: HKEY) -> Vec<String> {
     const INSTALLED: u32 = 1;
     let Some(list) = registry::open(user, r"Software\Microsoft\Windows\CurrentVersion\Lxss") else { return Vec::new() };

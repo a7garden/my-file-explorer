@@ -18,7 +18,7 @@ test('갈 폴더마다 모으고, 지금 이름과 바뀔 이름과 까닭을 �
   const photo = sections[1]!.rows[0]!;
   expect(photo).toMatchObject({ path: 'IMG_20251203_141530.jpg', was: 'IMG_20251203_141530.jpg', note: '찍은 때로', isDir: false });
   expect(photo.name).toMatch(/^2025-12-03/);
-  // 자리만 바뀌는 것도 두 이름을 모두 적는다.
+  // 자리만 바뀌는 것도 두 이름을 모두 적음
   expect(sections[0]!.rows).toContainEqual(expect.objectContaining({ was: '계약서.pdf', name: '계약서.pdf', from: '', note: '' }));
 });
 

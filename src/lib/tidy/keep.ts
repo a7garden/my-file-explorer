@@ -1,4 +1,4 @@
-/** 폴더마다 지난번에 쓴 정리법을 글로 적고 다시 읽는다. 손으로 고친 것은 그때의 파일에만 맞으므로 적지 않는다. */
+/** 폴더마다 지난번에 쓴 정리법을 글로 적고 다시 읽음. 손으로 고친 것은 그때뿐이라 적지 않음 */
 
 import { RULE_SAYS, SCOPE_SAYS, SHAPE_SAYS, type Ask } from './ask';
 import { FORM_SAYS, type Form } from './forms';
@@ -29,7 +29,7 @@ function askOf(value: unknown): Ask[] {
   }
 }
 
-/** 적어 둔 것. 다른 버전이 적어서 읽을 수 없는 것은 버리고, 나누는 방법조차 모르면 null */
+/** 적어 둔 것. 읽을 수 없는 것은 버리고, 나누는 방법조차 모르면 null */
 export function unpacked(text: string, first: Wish): Wish | null {
   let kept: Record<string, unknown>;
   try {
@@ -42,7 +42,8 @@ export function unpacked(text: string, first: Wish): Wish | null {
   const { shape, place, gap, inner } = (kept.style ?? {}) as Record<string, unknown>;
   const isGap = (value: unknown): value is Gap => value === ' ' || value === '_' || value === '-';
   const style: Partial<Style> = {
-    ...(isIn<Style['shape']>(SHAPE_SAYS, shape) ? { shape } : {}), ...(place === 'front' || place === 'back' ? { place } : {}), ...(isGap(gap) ? { gap } : {}), ...(isGap(inner) ? { inner } : {}),
+    ...(isIn<Style['shape']>(SHAPE_SAYS, shape) ? { shape } : {}), ...(place === 'front' || place === 'back' ? { place } : {}),
+    ...(isGap(gap) ? { gap } : {}), ...(isGap(inner) ? { inner } : {}),
   };
   return {
     ...first, split, scope, style, stamp: stamp === true, deep: deep !== false, asks: listOf(asks).flatMap(askOf),

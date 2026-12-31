@@ -1,4 +1,4 @@
-/** 시험에 쓸 한글과 오피스 문서를 그 자리에서 만든다. */
+/** 시험에 쓸 한글과 오피스 문서를 그 자리에서 만듦 */
 
 import { HwpDocument, initSync } from '@rhwp/core';
 import { readFileSync } from 'node:fs';
@@ -16,13 +16,13 @@ const safe = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&l
 
 interface Part {
   text: string | Uint8Array;
-  /** 문서에서 맡은 일. 그림처럼 확장자로 아는 것에는 없다. */
+  /** 문서에서 맡은 일. 그림처럼 확장자로 아는 것에는 없음 */
   type?: string;
   /** 이 파일이 가리키는 다른 파일. 이름과 종류와 자리 */
   links?: [id: string, kind: string, target: string][];
 }
 
-/** 오피스 문서는 여러 파일을 묶은 zip이다. 첫 파일이 본문이다. */
+/** 오피스 문서는 여러 파일을 묶은 zip. 첫 파일이 본문 */
 function office(parts: Record<string, Part>): Buffer {
   const [main] = Object.keys(parts);
   const files: Record<string, string | Uint8Array> = {};
@@ -49,12 +49,18 @@ function office(parts: Record<string, Part>): Buffer {
 
 const CELL_STYLES = ['plain', 'title', 'head', 'money', 'date', 'percent'] as const;
 type CellStyle = (typeof CELL_STYLES)[number];
-/** 날짜는 엑셀처럼 1900년부터 센 날수로 적는다. */
-type Made = string | number | null | { value: string | number; style?: CellStyle; formula?: string; /** 서식의 번호나 적어 둔 서식 */ code?: string | number };
+/** 날짜는 엑셀처럼 1900년부터 센 날수로 적음 */
+type Made = string | number | null | {
+  value: string | number;
+  style?: CellStyle;
+  formula?: string;
+  /** 서식의 번호나 적어 둔 서식 */
+  code?: string | number;
+};
 
 export interface SheetMade {
   rows: Made[][];
-  /** 열 너비. 글자 수로 센다. */
+  /** 열 너비. 글자 수로 셈 */
   widths?: number[];
   merges?: string[];
   /** 고정할 줄과 열의 수 */
@@ -66,7 +72,7 @@ export interface SheetMade {
   chart?: { names: string; values: string; from: [column: number, row: number]; to: [column: number, row: number]; color: string };
 }
 
-/** `codes`는 정해 둔 모양 뒤에 차례로 붙는다. */
+/** `codes`는 정해 둔 모양 뒤에 차례로 붙음 */
 const styles = (codes: (string | number)[]) => `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <numFmts count="${codes.length + 1}"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/>${
   codes.map((code, i) => (typeof code === 'string' ? `<numFmt numFmtId="${200 + i}" formatCode="${safe(code)}"/>` : '')).join('')}</numFmts>
@@ -128,7 +134,7 @@ export function xlsx(sheets: Record<string, SheetMade>): Buffer {
       links: [['rId1', 'chart', `../charts/chart${i + 1}.xml`]],
     };
     const whole = (range: string) => `'${name}'!${range.replace(/([A-Z]+)(\d+)/g, '$$$1$$$2')}`;
-    /** 차트에는 칸의 값이 한 번 더 적혀 있다. */
+    /** 차트에는 칸의 값이 한 번 더 적혀 있음 */
     const kept = (range: string) => {
       const [, column, from, to] = /^([A-Z])(\d+):[A-Z](\d+)$/.exec(range)!;
       const values = rows.slice(Number(from) - 1, Number(to)).map((row) => row[column!.charCodeAt(0) - 65] ?? '').map((made) => (typeof made === 'object' ? made.value : made));
@@ -154,7 +160,7 @@ const WORD = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 /** 화면의 1픽셀을 문서의 단위(EMU)로 */
 const PIXEL = 9525;
 
-/** 문단 하나, 또는 표나 그림. `lines`는 한 문단 안에서 줄을 일부러 바꾼 것이다. */
+/** 문단 하나, 또는 표나 그림. `lines`는 한 문단 안에서 줄을 일부러 바꾼 것 */
 type Block =
   | string
   | { heading: string }
@@ -233,7 +239,7 @@ export function docx(blocks: Block[], { header, footer }: { header?: string; foo
 
 const SLIDES = 'http://schemas.openxmlformats.org/presentationml/2006/main';
 
-export interface SlideMade {
+interface SlideMade {
   title: string;
   /** 문단마다 하나 */
   lines?: string[];
@@ -326,7 +332,7 @@ export function pptx(slides: SlideMade[]): Buffer {
 
 // ── 한글 ──────────────────────────────────────────────────────
 
-/** 문단 하나나 표나 그림. 문단에는 각주를 달 수 있다. */
+/** 문단 하나나 표나 그림. 문단에는 각주를 달 수 있음 */
 type HangulBlock = string | { text: string; note: string } | { rows: string[][] } | { picture: Buffer; width: number; height: number };
 /** 화면의 1픽셀을 한글의 길이 단위로 */
 const HANGUL_PIXEL = 75;
@@ -338,10 +344,10 @@ interface HangulOptions {
 }
 
 let ready = false;
-/** 엔진으로 한글 문서를 만든다. `pages`는 쪽마다 넣을 것이다. */
+/** 엔진으로 한글 문서를 만듦. `pages`는 쪽마다 넣을 것 */
 export function hangul(pages: HangulBlock[][], { as = 'hwp', header, password }: HangulOptions = {}): Buffer {
   if (!ready) {
-    // 엔진은 글자의 너비를 바깥에 물어본다. 시험에 쓸 문서에서는 어림이면 된다.
+    // 엔진은 글자의 너비를 바깥에 물어봄. 시험에 쓸 문서에서는 어림이면 됨
     Object.assign(globalThis, {
       measureTextWidth: (font: string, text: string) => Array.from(text).length * (Number(/([\d.]+)px/.exec(font)?.[1]) || 13) * 0.9,
     });
@@ -356,7 +362,7 @@ export function hangul(pages: HangulBlock[][], { as = 'hwp', header, password }:
   pages.forEach((blocks, page) => blocks.forEach((block, i) => {
     if (i) at = made(doc.splitParagraph(0, at, end)).paraIdx;
     else if (page) at = made(doc.insertPageBreak(0, at, end)).paraIdx;
-    // 표와 그림은 글자처럼 놓고, 글자 하나로 센다.
+    // 표와 그림은 글자처럼 놓고, 글자 하나로 셈
     end = 1;
     if (typeof block === 'object' && 'picture' in block) {
       const [width, height] = [block.width * HANGUL_PIXEL, block.height * HANGUL_PIXEL];
@@ -372,7 +378,7 @@ export function hangul(pages: HangulBlock[][], { as = 'hwp', header, password }:
     const { text, note } = typeof block === 'string' ? { text: block, note: null } : block;
     doc.insertText(0, at, 0, text);
     end = text.length;
-    // 각주의 번호는 본문에서도 각주에서도 글자 하나로 센다.
+    // 각주의 번호는 본문에서도 각주에서도 글자 하나로 셈
     if (note !== null) doc.insertTextInFootnote(0, at, made(doc.insertFootnote(0, at, end++)).controlIdx, 0, 1, note);
   }));
   if (header) {

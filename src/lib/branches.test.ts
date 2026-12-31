@@ -39,9 +39,9 @@ test('만들 수 없는 이름은 어느 줄인지와 까닭을 알려 준다', 
   const named = (at: number, name: string) => start.map((one, i) => (i === at ? { ...one, name } : one));
   expect(wrongBranch(start)).toBeNull();
   expect(wrongBranch(named(1, '견적:서'))).toMatchObject({ id: start[1]!.id, text: expect.stringContaining('문자는 쓸 수 없습니다') });
-  // 빈 줄은 만들지 않으면 그만이다. 안에 든 것이 있으면 이름이 있어야 한다.
+  // 빈 줄은 만들지 않으면 그만. 안에 든 것이 있으면 이름이 있어야 함
   expect(wrongBranch(named(2, ' '))).toBeNull();
   expect(wrongBranch(named(0, ''))).toEqual({ id: start[0]!.id, text: '이름을 입력해 주세요' });
-  // 한 줄에 안쪽 폴더까지 적어도 된다.
+  // 한 줄에 안쪽 폴더까지 적어도 됨
   expect(wrongBranch(named(2, '회의록/정기'))).toBeNull();
 });

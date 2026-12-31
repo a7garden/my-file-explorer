@@ -1,6 +1,5 @@
-//! Windows가 만들어 두는 검색 색인. 원래 탐색기의 찾기가 쓰는 것과 같고, 관리자 권한이 없어도 물을 수 있다.
-//!
-//! 색인이 꺼져 있거나 답하지 않으면 아무것도 모르는 것으로 본다. 그러면 직접 찾은 것만 나온다.
+//! Windows의 검색 색인. 원래 탐색기의 찾기가 쓰는 것과 같고 관리자 권한이 필요 없음
+//! 꺼져 있거나 답하지 않으면 직접 찾은 것만 나옴
 
 use super::{com, registry};
 use crate::{model::Asked, paths, search::question};
@@ -35,7 +34,7 @@ use windows::{
 const PROVIDER: &str = "Provider=Search.CollatorDSO;Extended Properties='Application=Windows';";
 /// 한 번에 받아 오는 줄 수
 const PAGE: i32 = 500;
-/// 색인이 바빠도 이만큼만 기다린다(초).
+/// 색인이 바빠도 이만큼만 기다림(초)
 const PATIENCE: i32 = 5;
 /// 파일에서 글을 꺼내는 것(IFilter)의 번호
 const FILTER: &str = "{89BCB740-6119-101A-BCB7-00DD010655AF}";
@@ -52,7 +51,7 @@ impl Object {
 
     fn invoke(&self, name: &str, how: DISPATCH_FLAGS, args: Vec<VARIANT>) -> windows::core::Result<VARIANT> {
         let name = HSTRING::from(name);
-        // 뒤에서부터 넘긴다.
+        // 뒤에서부터 넘김
         let mut args: Vec<VARIANT> = args.into_iter().rev().collect();
         let mut put = DISPID_PROPERTYPUT;
         let (mut id, mut out) = (0, VARIANT::default());
@@ -68,7 +67,7 @@ impl Object {
     }
 }
 
-/// 맞는 것을 하나씩 `found`에 넘긴다. 거짓을 돌려주면 그만둔다. 색인이 아는 것을 모두 넘겼으면 참이다.
+/// 맞는 것을 하나씩 `found`에 넘김. 거짓을 돌려주면 그만둠. 아는 것을 모두 넘겼으면 참
 pub fn ask(asked: &Asked, root: Option<&Path>, most: usize, found: &mut dyn FnMut(PathBuf) -> bool) -> bool {
     let mut count = 0;
     let done = com(|| {
@@ -77,7 +76,7 @@ pub fn ask(asked: &Asked, root: Option<&Path>, most: usize, found: &mut dyn FnMu
             found(path)
         })
     });
-    // `most`개를 채웠으면 더 있는데 잘린 것일 수 있다.
+    // `most`개를 채웠으면 더 있는데 잘린 것일 수 있음
     done.is_ok() && count < most
 }
 
@@ -88,7 +87,7 @@ fn ask_in(question: &str, found: &mut dyn FnMut(PathBuf) -> bool) -> windows::co
     let rows = connection.invoke("Execute", DISPATCH_METHOD, vec![VARIANT::from(question)])?;
     let rows = Object(IDispatch::try_from(&rows)?);
     while !bool::try_from(&rows.invoke("EOF", DISPATCH_PROPERTYGET, vec![])?)? {
-        // 줄마다 주소 하나를 적어 달라고 한다. 이름에는 줄바꿈을 쓸 수 없다.
+        // 줄마다 주소 하나를 적어 달라고 함. 이름에는 줄바꿈을 쓸 수 없음
         let how = ["\t", "\n", ""].map(VARIANT::from);
         let args = [VARIANT::from(2), VARIANT::from(PAGE)].into_iter().chain(how).collect();
         let text = BSTR::try_from(&rows.invoke("GetString", DISPATCH_METHOD, args)?)?.to_string();
@@ -102,7 +101,7 @@ fn ask_in(question: &str, found: &mut dyn FnMut(PathBuf) -> bool) -> windows::co
     Ok(())
 }
 
-/// 색인이 안의 글까지 아는 문서인지 알려 준다.
+/// 색인이 안의 글까지 아는 문서인지 알려 줌
 pub struct Covered {
     scope: Option<ISearchCrawlScopeManager>,
     filters: RefCell<HashMap<String, bool>>,
@@ -127,7 +126,7 @@ impl Covered {
     }
 }
 
-/// 색인을 다 만들어 두었을 때만 믿는다. 만드는 중이거나 멈춰 있으면 빠진 것이 있을 수 있다.
+/// 색인을 다 만들어 두었을 때만 믿음. 만드는 중이거나 멈춰 있으면 빠진 것이 있을 수 있음
 fn crawled() -> windows::core::Result<ISearchCrawlScopeManager> {
     unsafe {
         let manager: ISearchManager = CoCreateInstance(&CSearchManager, None, CLSCTX_LOCAL_SERVER)?;
@@ -153,7 +152,7 @@ fn has_filter(ext: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// 색인에 무엇이 들었는지는 컴퓨터마다 달라서, 묻고 답을 받는 길이 막히지 않는지만 본다.
+    /// 색인에 무엇이 들었는지는 컴퓨터마다 달라서, 묻고 답을 받는 길이 막히지 않는지만 봄
     #[test]
     fn the_index_answers_with_paths() {
         if crate::platform::on_wine() {
@@ -168,7 +167,7 @@ mod tests {
             true
         });
         assert!(found.len() <= 20 && !(is_whole && found.len() == 20));
-        // 물을 수 없는 말이면 다 답한 것이 아니다.
+        // 물을 수 없는 말이면 다 답한 것이 아님
         assert!(!ask(&Asked { inside: "---".into(), ..Default::default() }, None, 20, &mut |_| true));
         assert!(found.iter().all(|path| path.is_absolute()), "{found:?}");
     }

@@ -14,7 +14,7 @@ describe('이름에 맞는지', () => {
   });
 
   it('겹받침으로 묶여 들어온 초성과, 받침으로 붙은 다음 글자의 초성을 푼다', () => {
-    // ㄱ과 ㅅ을 이어서 치면 입력기가 ㄳ 하나로 묶고, ‘사’에 이어 ㅈ을 치면 ‘샂’이 된다.
+    // ㄱ과 ㅅ을 이어서 치면 입력기가 ㄳ 하나로 묶고, ‘사’에 이어 ㅈ을 치면 ‘샂’이 됨
     expect(fits('감사 인사', 'ㄳ')).toBe(true);
     expect(fits('사진 원본', '샂ㅇㅂ')).toBe(true);
     expect(fits('가위', '강')).toBe(true);
@@ -27,7 +27,7 @@ describe('이름에 맞는지', () => {
     expect(fits('홈페이지 리뉴얼', 'ㅎㅍㅇㅈㄹㄴㅇ')).toBe(true);
     expect(fits('홈페이지 리뉴얼', '홈페이지리')).toBe(true);
     expect(fits('사진 원본', 'ㅅㅈ ㅇㅂ')).toBe(true);
-    // 다른 기호는 이름의 일부다.
+    // 다른 기호는 이름의 일부
     expect([fits('C++ 강의', 'c+'), fits('C# 강의', 'c+'), fits('C# 강의', 'c#')]).toEqual([true, false, true]);
     expect(fits('사진', '- .')).toBe(false);
   });
@@ -54,7 +54,7 @@ describe('이름에 맞는지', () => {
     const start = performance.now();
     expect(fits('aaaa '.repeat(50), `${'a'.repeat(60)}b`)).toBe(false);
     expect(fits('가'.repeat(250), `${'ㄱ'.repeat(60)}ㄴ`)).toBe(false);
-    // 모든 짝을 하나씩 맞춰 보면 끝나지 않는다. 다른 일로 바쁜 컴퓨터에서도 실패하지 않게 넉넉히 잡는다.
+    // 모든 짝을 맞춰 보면 끝나지 않음. 바쁜 컴퓨터에서도 실패하지 않게 넉넉히 잡음
     expect(performance.now() - start).toBeLessThan(2000);
   });
 });
@@ -81,7 +81,7 @@ describe('차례', () => {
     const items = [
       item('원본', { over: ['사진'] }), item('원본', { over: ['영상'] }), item('사진 원본'), item('사진'), item('제주', { over: ['사진', '원본'] }),
     ];
-    // 들어 있는 곳의 이름만 맞는 ‘제주’는 고르지 않는다.
+    // 들어 있는 곳의 이름만 맞는 ‘제주’는 고르지 않음
     expect(findNamed(items, '사진 원본')).toEqual([items[2], items[0]]);
     expect(findNamed(items, 'ㅅㅈ ㅇㅂ')).toEqual([items[2], items[0]]);
     expect(findNamed(items, '원본 사진')).toEqual([items[2], items[0]]);

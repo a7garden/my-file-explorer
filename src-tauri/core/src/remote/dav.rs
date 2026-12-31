@@ -1,4 +1,4 @@
-//! WebDAV. 웹 주소로 폴더를 읽고 파일을 주고받는다.
+//! WebDAV. 웹 주소로 폴더를 읽고 파일을 주고받음
 
 use super::{
     already, digest::Digest, is_name, lost, missing, names::Names, needs_login, not_empty, patiently, split, tls,
@@ -33,7 +33,7 @@ use tokio::sync::mpsc;
 
 const LISTED: &str = "<resourcetype/><getcontentlength/><getlastmodified/>";
 const MEASURED: &str = "<quota-available-bytes/><quota-used-bytes/>";
-/// 폴더 하나의 목록이 이보다 크면 잘못된 대답으로 본다
+/// 폴더 하나의 목록이 이보다 크면 잘못된 대답으로 봄
 const LONGEST: usize = 256 << 20;
 
 /// 비밀번호를 보내는 법
@@ -49,14 +49,14 @@ struct Dav {
     root: String,
     login: Login,
     key: Mutex<Key>,
-    /// 폴더를 보는 데에는 로그인하라고 하지 않았다. 바꿀 때 하라고 하기도 한다
+    /// 폴더를 보는 데에는 로그인하라고 하지 않았음. 바꿀 때 하라고 하기도 함
     is_open: AtomicBool,
-    /// 바꿀 때 로그인하라고 하는지 물어보았다
+    /// 바꿀 때 로그인하라고 하는지 물어보았음
     was_tried: AtomicBool,
     names: Names,
     /// 고친 때를 적어 두라고 할 수 있는 서버(Nextcloud, ownCloud)
     keeps_time: bool,
-    /// 이만큼 아무 말이 없으면 끊긴 것으로 본다
+    /// 이만큼 아무 말이 없으면 끊긴 것으로 봄
     silence: Duration,
 }
 
@@ -71,7 +71,7 @@ struct Told {
     used: Option<u64>,
 }
 
-/// 여러 파일에 대한 대답(207)을 읽는다. 이름 앞에 붙는 말(`D:`)은 서버마다 다르다.
+/// 여러 파일에 대한 대답(207)을 읽음. 이름 앞에 붙는 말(`D:`)은 서버마다 다름
 fn read_answers(xml: &[u8]) -> Result<Vec<Told>> {
     let odd = || AppError::unsupported("서버가 보낸 폴더 목록을 읽지 못했습니다");
     let xml = String::from_utf8_lossy(xml);
@@ -124,7 +124,7 @@ fn read_answers(xml: &[u8]) -> Result<Vec<Told>> {
                 }
                 text.clear();
             }
-            // 중간에 끊긴 목록을 다 온 것으로 알면, 빈 폴더로 보고 안의 것까지 지울 수 있다.
+            // 중간에 끊긴 목록을 다 온 것으로 알면, 빈 폴더로 보고 안의 것까지 지울 수 있음
             Event::Eof if is_dav && depth > 0 => return Err(lost("서버가 폴더 목록을 보내다가 끊겼습니다")),
             Event::Eof => break,
             _ => {}
@@ -176,7 +176,7 @@ fn host_of(url: &str) -> Option<&str> {
 }
 
 fn from_http(error: reqwest::Error) -> AppError {
-    // 바깥 말에는 주소가 통째로 들어 있어서, 가장 안쪽 까닭을 쓴다.
+    // 바깥 말에는 주소가 통째로 들어 있어서, 가장 안쪽 까닭을 씀
     let mut inner: &dyn std::error::Error = &error;
     while let Some(next) = inner.source() {
         inner = next;
@@ -201,7 +201,7 @@ fn refused(status: StatusCode) -> AppError {
     AppError::new(code, format!("서버가 하지 못했다고 합니다: {status}"))
 }
 
-/// 보낼 내용. 읽는 스레드가 조금씩 넘겨준다.
+/// 보낼 내용. 읽는 스레드가 조금씩 넘겨줌
 struct Parcel {
     parts: mpsc::Receiver<std::io::Result<Vec<u8>>>,
     left: u64,
@@ -241,7 +241,7 @@ pub fn join(spot: &Spot, login: &Login, trust: Option<&str>, talk: &dyn Talk) ->
         match asked {
             Err(error) => trust = Some(doubt.settle(trust.as_deref(), talk, error)?),
             Ok(First::Moved(to)) => {
-                // 암호화한 주소로 보내거나 끝에 `/`를 붙이라는 서버가 많다. 다른 서버로는 따라가지 않는다.
+                // 암호화한 주소로 보내거나 끝에 `/`를 붙이라는 서버가 많음. 다른 서버로는 따라가지 않음
                 let next = Spot::read(&to).filter(|next| next.host == spot.host && next.scheme != Scheme::Http);
                 let Some(next) = next.filter(|_| moves < 5) else {
                     return Err(AppError::unsupported(format!("서버가 다른 주소로 옮겼다고 합니다: {to}")));
@@ -262,7 +262,7 @@ pub fn join(spot: &Spot, login: &Login, trust: Option<&str>, talk: &dyn Talk) ->
 enum First {
     Entered,
     Moved(String),
-    /// 암호화하지 않아도 된다고 했다. 처음부터 다시 한다
+    /// 암호화하지 않아도 된다고 했음. 처음부터 다시 함
     Plain,
 }
 
@@ -291,7 +291,7 @@ impl Dav {
         })
     }
 
-    /// 폴더가 보이는지 묻고, 로그인하라고 하면 로그인한다.
+    /// 폴더가 보이는지 묻고, 로그인하라고 하면 로그인함
     fn ask_first(&self, path: &str, trust: Option<&str>, talk: &dyn Talk) -> Result<First> {
         let url = self.url(path, true);
         let ask = |key: Option<HeaderValue>| {
@@ -307,7 +307,7 @@ impl Dav {
                 return Err(needs_login());
             }
             let key = self.key_for(answer.headers())?;
-            // 다이제스트는 비밀번호를 보내지 않지만, 주고받는 파일은 똑같이 남이 볼 수 있다.
+            // 다이제스트는 비밀번호를 보내지 않지만, 주고받는 파일은 똑같이 남이 볼 수 있음
             if is_bare {
                 talk.ask(Question::Plain { can_encrypt: false })?;
                 return Ok(First::Plain);
@@ -328,7 +328,7 @@ impl Dav {
                 read_answers(&self.whole(answer)?)?;
                 let is_open = matches!(&*self.key.lock(), Key::Open);
                 self.is_open.store(is_open, Ordering::Relaxed);
-                // 바꿀 때 로그인하라고 하면 그때는 물어볼 수 없으니, 비밀번호를 보내도 되는지 미리 묻는다.
+                // 바꿀 때 로그인하라고 하면 그때는 물어볼 수 없으니, 비밀번호를 보내도 되는지 미리 물음
                 if is_open && is_bare && self.has_login() {
                     talk.ask(Question::Plain { can_encrypt: false })?;
                     return Ok(First::Plain);
@@ -346,14 +346,14 @@ impl Dav {
         !self.login.guest && !self.login.user.is_empty()
     }
 
-    /// 볼 때는 묻지 않던 서버가 바꾸려면 로그인하라고 한다.
+    /// 볼 때는 묻지 않던 서버가 바꾸려면 로그인하라고 함
     fn introduce(&self, headers: &HeaderMap) -> bool {
         let is_new = self.has_login() && matches!(&*self.key.lock(), Key::Open);
         let key = is_new.then(|| self.key_for(headers).ok()).flatten();
         key.map(|key| *self.key.lock() = key).is_some()
     }
 
-    /// 서버가 받는다는 방법 가운데 비밀번호가 드러나지 않는 것부터 쓴다.
+    /// 서버가 받는다는 방법 가운데 비밀번호가 드러나지 않는 것부터 씀
     fn key_for(&self, headers: &HeaderMap) -> Result<Key> {
         let offers: Vec<_> =
             headers.get_all(WWW_AUTHENTICATE).iter().map(|offer| String::from_utf8_lossy(offer.as_bytes())).collect();
@@ -390,7 +390,7 @@ impl Dav {
         format!("{}{path}{end}", self.root)
     }
 
-    /// 물어보고 대답의 머리까지 받는다. 번호표(nonce)가 오래되었으면 새로 받아 한 번 더 한다.
+    /// 물어보고 대답의 머리까지 받음. 번호표(nonce)가 오래되었으면 새로 받아 한 번 더 함
     fn send(
         &self,
         method: &str,
@@ -406,7 +406,7 @@ impl Dav {
             headers.extend(self.sign(method, &url).map(|key| (AUTHORIZATION, key)));
             let kind = Method::from_bytes(method.as_bytes()).map_err(|_| AppError::other("모르는 명령입니다"))?;
             let asked = self.client.request(kind, &url).headers(headers).body(body.to_string()).send();
-            // 큰 파일을 복사하거나 폴더를 통째로 지우는 동안에는 말이 없다.
+            // 큰 파일을 복사하거나 폴더를 통째로 지우는 동안에는 말이 없음
             let limit = match method {
                 "COPY" => Duration::from_secs(6 * 60 * 60),
                 "MOVE" | "DELETE" => SILENCE * 20,
@@ -421,7 +421,7 @@ impl Dav {
             if answer.status().is_redirection() && tries < 3 {
                 let to = answer.headers().get(LOCATION).and_then(|to| to.to_str().ok()).unwrap_or_default();
                 let next = if to.starts_with('/') { format!("{}{to}", self.root) } else { to.to_string() };
-                // 비밀번호를 함께 보내므로 다른 서버로는 따라가지 않는다.
+                // 비밀번호를 함께 보내므로 다른 서버로는 따라가지 않음
                 if next != url && next.starts_with(&self.root) && host_of(&next) == host_of(&self.root) {
                     url = next;
                     continue;
@@ -431,7 +431,7 @@ impl Dav {
         }
     }
 
-    /// 다이제스트의 번호표를 새로 받는다. 비밀번호가 틀린 것이면 `false`
+    /// 다이제스트의 번호표를 새로 받음. 비밀번호가 틀린 것이면 `false`
     fn renew(&self, headers: &HeaderMap) -> bool {
         let offers: Vec<_> =
             headers.get_all(WWW_AUTHENTICATE).iter().map(|offer| String::from_utf8_lossy(offer.as_bytes())).collect();
@@ -442,11 +442,11 @@ impl Dav {
         }
     }
 
-    /// 됐다는 대답만 받는다.
+    /// 됐다는 대답만 받음
     fn must(&self, method: &str, url: &str, headers: HeaderMap, quit: &dyn Fn() -> bool) -> Result<()> {
         let answer = self.send(method, url, headers, "", quit)?;
         match answer.status() {
-            // 207은 폴더 안의 어느 하나를 하지 못했다는 말이다.
+            // 207은 폴더 안의 어느 하나를 하지 못했다는 말
             StatusCode::MULTI_STATUS => Err(refused(StatusCode::FORBIDDEN)),
             status if status.is_success() => Ok(()),
             status => Err(refused(status)),
@@ -487,7 +487,7 @@ impl Dav {
         read_answers(&self.whole(answer)?)
     }
 
-    /// `to`에 다른 것이 있으면 하지 않는다.
+    /// `to`에 다른 것이 있으면 하지 않음
     fn relocate(&self, method: &str, from: &str, to: &str, is_dir: bool, quit: &dyn Fn() -> bool) -> Result<()> {
         let to = HeaderValue::try_from(self.url(to, is_dir)).map_err(|_| AppError::other("옮길 수 없는 이름입니다"))?;
         let headers = [("destination", to), ("overwrite", HeaderValue::from_static("F"))];
@@ -528,7 +528,7 @@ impl Server for Dav {
         for told in self.told(dir, true, LISTED, "1", quit)? {
             let place = decode(path_of(&told.href));
             let place = place.strip_suffix(b"/").unwrap_or(&place);
-            // 물어본 폴더 자신도 함께 적어 준다.
+            // 물어본 폴더 자신도 함께 적어 줌
             if place == own.strip_suffix(b"/").unwrap_or(&own) {
                 continue;
             }
@@ -554,7 +554,7 @@ impl Server for Dav {
             headers.extend(HeaderValue::try_from(format!("bytes={from}-")).ok().map(|value| (RANGE, value)));
         }
         let mut answer = self.send("GET", &self.url(path, false), headers, "", &|| false)?;
-        // 이어받지 못하는 서버는 처음부터 다시 보낸다. 이미 받은 만큼은 버린다.
+        // 이어받지 못하는 서버는 처음부터 다시 보냄. 이미 받은 만큼은 버림
         let mut skip = match answer.status() {
             StatusCode::PARTIAL_CONTENT => {
                 let range = answer.headers().get(CONTENT_RANGE).and_then(|range| range.to_str().ok());
@@ -572,7 +572,7 @@ impl Server for Dav {
         while let Some(part) = self.part(&mut answer)? {
             let cut = skip.min(part.len() as u64);
             skip -= cut;
-            // 버리는 동안에도 그만두라는 말은 들어야 한다.
+            // 버리는 동안에도 그만두라는 말은 들어야 함
             sink(&part[cut as usize..])?;
         }
         Ok(())
@@ -589,7 +589,7 @@ impl Server for Dav {
             Key::Digest(_) => true,
             Key::Basic(_) => false,
         };
-        // 보내기 시작한 뒤에 로그인하라거나 번호표가 오래되었다고 하면 처음부터 다시 보내야 한다.
+        // 보내기 시작한 뒤에 로그인하라거나 번호표가 오래되었다고 하면 처음부터 다시 보내야 함
         if should_ask && is_open {
             self.send("PUT", &url, HeaderMap::new(), "", &|| false)?;
         } else if should_ask {
@@ -605,7 +605,7 @@ impl Server for Dav {
         while left > 0 {
             let mut block = vec![0; BLOCK.min(usize::try_from(left).unwrap_or(BLOCK))];
             let part = match source.read(&mut block) {
-                // 그사이 파일이 짧아졌다. 여기서 끊어야 서버가 반쪽짜리를 받아들이지 않는다.
+                // 그사이 파일이 짧아졌음. 여기서 끊어야 서버가 반쪽짜리를 받아들이지 않음
                 Ok(0) => Err(AppError::new(ErrorCode::Changed, "올리는 동안 파일이 바뀌었습니다")),
                 Ok(read) => {
                     block.truncate(read);
@@ -625,7 +625,7 @@ impl Server for Dav {
             }
             match sent {
                 Ok(Ok(())) => {}
-                // 다 받기 전에 대답부터 한 것이다. 까닭은 대답에 있다.
+                // 다 받기 전에 대답부터 한 것. 까닭은 대답에 있음
                 Ok(Err(_)) => break,
                 Err(_) => {
                     sending.abort();
@@ -644,7 +644,7 @@ impl Server for Dav {
         }
     }
 
-    /// 이어 적는 법이 정해져 있지 않다.
+    /// 이어 적는 법이 정해져 있지 않음
     fn resume_from(&self, _size: u64) -> u64 {
         0
     }
@@ -671,7 +671,7 @@ impl Server for Dav {
     }
 
     fn remove_dir(&self, path: &str) -> Result<()> {
-        // 안에 든 것까지 지우는 명령이라 비었는지 먼저 본다.
+        // 안에 든 것까지 지우는 명령이라 비었는지 먼저 봄
         if !self.list(path, &|| false)?.is_empty() {
             return Err(not_empty());
         }
@@ -720,7 +720,7 @@ mod tests {
         let href = "/dav/a%20&%20b.txt".to_string();
         assert_eq!(told[1], Told { href, size: 34, modified: 1_709_251_199_000, ..Told::default() });
         assert_eq!(told.len(), 2);
-        // 오다가 끊긴 목록을 다 온 것으로 알면, 빈 폴더로 보고 통째로 지우기도 한다.
+        // 오다가 끊긴 목록을 다 온 것으로 알면, 빈 폴더로 보고 통째로 지우기도 함
         let ends = [
             xml.len() - "</D:multistatus>".len(),
             xml.windows(13).position(|part| part == b"</D:response>").unwrap() + 13,
@@ -732,7 +732,7 @@ mod tests {
         assert_eq!(read_answers(b"<p>1 < 2").unwrap_err().code, ErrorCode::Unsupported);
     }
 
-    /// 오다가 멈춘 것은 다 온 것이 아니다. 끊긴 것으로 알려야 받던 데서 이어 받는다.
+    /// 오다가 멈춘 것은 다 온 것이 아님. 끊긴 것으로 알려야 받던 데서 이어 받음
     #[test]
     fn a_server_that_stops_midway_has_not_sent_everything() {
         use super::super::samples::{login, Host, Kind};

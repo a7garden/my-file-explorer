@@ -37,7 +37,7 @@ pub fn start(ways: Arc<Ways>, is_safe: bool, is_digest: bool) -> u16 {
                 }
             }
         }
-        // 보낸 것을 읽지 않고 닫으면 대답까지 버려진다. 진짜 서버처럼 잠깐 더 받아 준다.
+        // 보낸 것을 읽지 않고 닫으면 대답까지 버려짐. 진짜 서버처럼 잠깐 더 받아 줌
         let _ = raw.shutdown(Shutdown::Write);
         let _ = raw.set_read_timeout(Some(Duration::from_millis(300)));
         while (&raw).read(&mut [0; 16 << 10]).is_ok_and(|size| size > 0) {}
@@ -141,7 +141,7 @@ fn answer(wire: &mut impl Read, ways: &Ways, is_digest: bool, asked: &Asked) -> 
         };
         return Some(("401 Unauthorized", format!("WWW-Authenticate: {offer}\r\n"), Vec::new()));
     }
-    // Nextcloud는 자기가 쓰는 이름이라며 받지 않는다.
+    // Nextcloud는 자기가 쓰는 이름이라며 받지 않음
     if asked.method == "PUT" && asked.url.ends_with(".part") {
         std::io::copy(&mut wire.take(size), &mut std::io::sink()).ok()?;
         return Some(("400 Bad Request", String::new(), Vec::new()));

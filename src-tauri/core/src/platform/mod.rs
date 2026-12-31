@@ -1,6 +1,5 @@
-//! 운영체제마다 다른 부분. Windows용과 그 밖의 운영체제용이 같은 함수들을 갖는다.
-//!
-//! 첫 버전은 Windows용이다. `other`는 다른 운영체제에서 개발하고 테스트할 때 쓴다.
+//! 운영체제마다 다른 부분. Windows용과 그 밖의 것이 같은 함수들을 가짐
+//! `other`는 다른 운영체제에서 개발하고 시험할 때 씀
 
 #[cfg(not(windows))]
 mod other;
@@ -23,7 +22,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// 점이나 빈칸으로 끝나는 이름처럼, 파일은 있어도 Windows의 셸이 제대로 찾지 못하는 이름에 붙이는 말
+/// 점이나 빈칸으로 끝나는 이름처럼 Windows의 셸이 찾지 못하는 이름에 붙이는 말
 const ODD_NAME: &str = "Windows가 다룰 수 없는 이름입니다";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -33,7 +32,7 @@ pub struct Flags {
     pub read_only: bool,
 }
 
-/// 관리자 권한이 필요해서 Windows의 확인 창을 거치는 일. 짝은 (지금 경로, 새 경로)다.
+/// 관리자 권한이 필요해 Windows의 확인 창을 거치는 일. 짝은 (지금 경로, 새 경로)
 #[derive(Debug, Clone)]
 pub enum Elevated {
     Copy(Vec<(PathBuf, PathBuf)>),
@@ -58,7 +57,7 @@ pub enum Login {
 /// 앱을 만드는 도구가 흔히 깔리는 자리
 #[derive(Debug, Clone, Default)]
 pub struct UsualPlaces {
-    /// 자바(JDK) 하나가 든 폴더. 앞에 있는 것부터 쓴다
+    /// 자바(JDK) 하나가 든 폴더. 앞에 있는 것부터 씀
     pub jdks: Vec<PathBuf>,
     /// 자바가 버전마다 하나씩 들어 있는 폴더
     pub jdk_folders: Vec<PathBuf>,
@@ -68,9 +67,9 @@ pub struct UsualPlaces {
 /// 폴더 정리를 하지 않는 자리
 #[derive(Debug, Clone, Default)]
 pub struct OffLimits {
-    /// Windows와 프로그램이 쓰는 폴더. 그 안쪽도 모두 하지 않는다
+    /// Windows와 프로그램이 쓰는 폴더. 그 안쪽도 모두 하지 않음
     pub closed: Vec<PathBuf>,
-    /// 디스크의 맨 위와 사용자 폴더처럼, 정해진 폴더들이 놓인 자리. 그 안쪽 폴더에서는 해도 된다
+    /// 디스크의 맨 위와 사용자 폴더처럼, 정해진 폴더들이 놓인 자리. 그 안쪽 폴더에서는 해도 됨
     pub bare: Vec<PathBuf>,
 }
 
@@ -96,14 +95,14 @@ pub struct Modifiers {
     pub right_button: bool,
 }
 
-/// 시험이 진짜 휴지통을 건드리지 않게 한다. 시험에서 쓰는 휴지통이 있는 폴더를 돌려준다.
+/// 시험이 진짜 휴지통을 건드리지 않게 함. 시험에서 쓰는 휴지통이 있는 폴더를 돌려줌
 #[cfg(test)]
 pub fn private_trash() -> &'static Path {
     static ONCE: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
     let dir = ONCE.get_or_init(|| {
         let dir = tempfile::tempdir().unwrap();
         if cfg!(not(windows)) {
-            // 이 프로세스의 다른 스레드가 환경 변수를 읽기 전에 한 번만 바꾼다.
+            // 이 프로세스의 다른 스레드가 환경 변수를 읽기 전에 한 번만 바꿈
             unsafe { std::env::set_var("XDG_DATA_HOME", dir.path()) };
         }
         dir
@@ -115,7 +114,7 @@ pub fn trash_items() -> Result<Vec<trash::TrashItem>> {
     trash::os_limited::list().map_err(trash_error)
 }
 
-/// 휴지통에서 꺼내 원래 자리에 놓는다. 그 자리는 비어 있어야 한다.
+/// 휴지통에서 꺼내 원래 자리에 놓음. 그 자리는 비어 있어야 함
 pub fn restore(item: trash::TrashItem) -> Result<()> {
     let kept = trash_place(&item);
     if !take_out(&item) {
@@ -132,7 +131,7 @@ pub fn purge(items: Vec<trash::TrashItem>) -> Result<()> {
     done
 }
 
-/// 휴지통에 있는 것. 최근에 버린 것부터.
+/// 휴지통에 있는 것. 최근에 버린 것부터
 pub fn trash_entries() -> Result<Vec<TrashEntry>> {
     let mut entries: Vec<TrashEntry> = trash_items()?
         .into_iter()
@@ -152,13 +151,13 @@ pub fn trash_entries() -> Result<Vec<TrashEntry>> {
     Ok(entries)
 }
 
-/// 휴지통에 있는 것 가운데 `root` 디스크에 있는 것. 디스크마다 휴지통이 따로 있다.
+/// 휴지통에 있는 것 가운데 `root` 디스크에 있는 것. 디스크마다 휴지통이 따로 있음
 pub fn trash_on(root: &Path) -> Vec<trash::TrashItem> {
     let items = trash_items().unwrap_or_default();
     items.into_iter().filter(|item| paths::is_inside(&trash_place(item), root)).collect()
 }
 
-/// 휴지통에 있는 것 가운데 고른 것만 완전히 지운다.
+/// 휴지통에 있는 것 가운데 고른 것만 완전히 지움
 pub fn purge_ids(ids: &[String]) -> Result<()> {
     let ids: HashSet<&str> = ids.iter().map(String::as_str).collect();
     purge(trash_items()?.into_iter().filter(|item| ids.contains(&*item.id.to_string_lossy())).collect())
@@ -174,7 +173,7 @@ fn trash_error(err: trash::Error) -> AppError {
     AppError::new(code, if code == ErrorCode::InvalidName { ODD_NAME.to_string() } else { err.to_string() })
 }
 
-/// 버튼에 적을 프로그램 이름. ‘Microsoft Excel’보다 평소에 부르는 ‘엑셀’로 적는다.
+/// 버튼에 적을 프로그램 이름. ‘Microsoft Excel’보다 평소에 부르는 ‘엑셀’로 적음
 pub fn program_name(exe: &str, shown: &str) -> String {
     let file = exe.rsplit(['\\', '/']).next().unwrap_or(exe).to_ascii_lowercase();
     let known = match file.as_str() {
@@ -194,7 +193,7 @@ pub fn program_name(exe: &str, shown: &str) -> String {
     known.to_string()
 }
 
-/// Windows용 테스트를 리눅스의 Wine에서 돌리는 중인지. Wine에는 휴지통과 복사 진행률이 없어 그 테스트만 건너뛴다.
+/// 리눅스의 Wine에서 시험하는 중인지. 휴지통과 복사 진행률이 없어 그 시험만 건너뜀
 #[cfg(test)]
 pub fn on_wine() -> bool {
     #[cfg(windows)]
@@ -232,7 +231,7 @@ mod tests {
         assert_eq!(denied(&tmp.path().join("없음")), Some(std::io::ErrorKind::NotFound));
         #[cfg(windows)]
         if !on_wine() {
-            // 모두에게서 파일을 만드는 권한만 뺀다.
+            // 모두에게서 파일을 만드는 권한만 뺌
             let deny = ["/deny", "*S-1-1-0:(WD)"];
             assert!(std::process::Command::new("icacls").arg(tmp.path()).args(deny).output().unwrap().status.success());
             assert_eq!(denied(tmp.path()), Some(std::io::ErrorKind::PermissionDenied));

@@ -6,7 +6,7 @@ interface PicksProps<T extends string> {
   onChange: (value: T) => void;
 }
 
-/** 하나만 고르는 목록. 한 줄에 하나씩 놓고, 골랐을 때의 결과가 있으면 오른쪽에 적는다. */
+/** 하나만 고르는 목록. 한 줄에 하나씩 놓고, 골랐을 때의 결과가 있으면 오른쪽에 적음 */
 export function Picks<T extends string>({ label, value, options, onChange }: PicksProps<T>) {
   return (
     <div role="radiogroup" aria-label={label} className="tidy-picks">

@@ -1,4 +1,4 @@
-//! 앱을 만들 때 쓰는 도구를 이 컴퓨터에서 찾는다. 자바(JDK), Android SDK, Flutter
+//! 앱을 만들 때 쓰는 도구 찾기. 자바(JDK), Android SDK, Flutter
 
 use super::{properties, text};
 use crate::{
@@ -13,7 +13,7 @@ use std::{
 const JAVAC: &str = if cfg!(windows) { "javac.exe" } else { "javac" };
 const FLUTTER: &str = if cfg!(windows) { "flutter.bat" } else { "flutter" };
 
-/// (자바, 그 자바로 돌아가는 첫 Gradle). Gradle 문서의 호환표에서 옮겼다.
+/// (자바, 그 자바로 돌아가는 첫 Gradle). Gradle 문서의 호환표에서 옮겼음
 const FIRST_GRADLE: [(u32, (u32, u32)); 19] = [
     (9, (4, 3)),
     (10, (4, 7)),
@@ -40,12 +40,12 @@ const FIRST_GRADLE: [(u32, (u32, u32)); 19] = [
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JavaRange {
     pub from: u32,
-    /// 없으면 더 새로운 것도 된다
+    /// 없으면 더 새로운 것도 됨
     pub to: Option<u32>,
 }
 
 impl JavaRange {
-    /// 프로젝트가 쓰는 Gradle의 버전에 맞춘다. Android용 도구는 Gradle 7부터 자바 11, 8부터 자바 17이 있어야 한다.
+    /// 프로젝트가 쓰는 Gradle의 버전에 맞춤. Android용 도구는 Gradle 7부터 자바 11, 8부터 자바 17
     pub fn of(gradle: Option<(u32, u32)>) -> Self {
         let Some(gradle) = gradle else { return Self { from: 17, to: None } };
         let from = match gradle.0 {
@@ -55,7 +55,7 @@ impl JavaRange {
         };
         let newest = FIRST_GRADLE.iter().rposition(|(_, first)| *first <= gradle);
         let to = match newest {
-            // 표보다 새로운 Gradle은 더 새로운 자바에서도 돌아갈 수 있다.
+            // 표보다 새로운 Gradle은 더 새로운 자바에서도 돌아갈 수 있음
             Some(at) if at + 1 == FIRST_GRADLE.len() => None,
             Some(at) => Some(FIRST_GRADLE[at].0),
             None => Some(8),
@@ -83,7 +83,7 @@ pub struct Places {
     /// 도구의 자리를 적어 두는 환경 변수
     vars: HashMap<&'static str, String>,
     usual: UsualPlaces,
-    /// 앱을 켠 다음에 설치한 프로그램까지 찾을 수 있는 PATH. 앱이 받은 것과 같으면 비어 있다
+    /// 앱을 켠 다음에 설치한 프로그램까지 찾을 수 있는 PATH. 앱이 받은 것과 같으면 비어 있음
     pub path: Option<String>,
 }
 
@@ -104,7 +104,7 @@ impl Places {
         Self { vars: vars.iter().map(|(name, path)| (*name, paths::display(path))).collect(), usual, path: None }
     }
 
-    /// 환경 변수에 적힌 폴더. 따옴표째 적어 둔 사람도 있다.
+    /// 환경 변수에 적힌 폴더. 따옴표째 적어 둔 사람도 있음
     fn folder(&self, name: &str) -> Option<PathBuf> {
         let dir = PathBuf::from(self.vars.get(name)?.trim().trim_matches('"'));
         (dir.is_absolute() && dir.is_dir()).then_some(dir)
@@ -116,8 +116,8 @@ impl Places {
         std::env::split_paths(list).filter(|dir| dir.is_absolute() && dir.join(program).is_file()).collect()
     }
 
-    /// 범위에 맞는 자바. 없으면 이 컴퓨터에 있는 버전을 모두 알려 준다.
-    /// 터미널에서 쓰던 것이 먼저고, 그다음이 Android 스튜디오에 든 것, 그다음이 새로운 것이다.
+    /// 범위에 맞는 자바. 없으면 이 컴퓨터에 있는 버전을 모두 알려 줌
+    /// 터미널에서 쓰던 것, Android 스튜디오에 든 것, 새로운 것 차례
     pub fn java(&self, range: JavaRange) -> Result<PathBuf, Vec<u32>> {
         let mine = self.folder("JAVA_HOME").into_iter();
         let mine = mine.chain(self.on_path(JAVAC).into_iter().filter_map(|bin| bin.parent().map(Path::to_path_buf)));
@@ -135,7 +135,7 @@ impl Places {
         Err(versions)
     }
 
-    /// Android SDK를 찾는다. 프로젝트의 설정에 적힌 것이 먼저다. 다른 컴퓨터에서 가져온 프로젝트에는 없는 자리가 적혀 있기도 하다.
+    /// Android SDK 찾기. 프로젝트의 설정이 먼저. 다른 컴퓨터에서 가져왔으면 없는 자리가 적혀 있기도 함
     pub fn android_sdk(&self, gradle: &Path) -> Option<PathBuf> {
         let written = properties(&text(&gradle.join("local.properties"))).remove("sdk.dir").map(PathBuf::from);
         let written = written.filter(|dir| dir.is_dir());
@@ -145,8 +145,8 @@ impl Places {
             .or_else(|| self.usual.android_sdks.iter().find(|dir| dir.is_dir()).cloned())
     }
 
-    /// 이 프로젝트를 마지막으로 돌린 Flutter, 없으면 터미널에서 쓰는 Flutter.
-    /// 프로젝트 안이나 다른 컴퓨터에 있는 것을 가리키면 쓰지 않는다. 받은 프로젝트가 엉뚱한 프로그램을 가리킬 수 있다.
+    /// 이 프로젝트를 마지막으로 돌린 Flutter, 없으면 터미널의 Flutter
+    /// 받은 프로젝트가 엉뚱한 프로그램을 가리킬 수 있어, 프로젝트 안이나 다른 컴퓨터의 것은 쓰지 않음
     pub fn flutter(&self, project: &Path) -> Option<PathBuf> {
         let last = properties(&text(&project.join("android/local.properties"))).remove("flutter.sdk");
         let homes = last.map(PathBuf::from).into_iter().chain(self.folder("FLUTTER_ROOT"));
@@ -163,7 +163,7 @@ impl Places {
     }
 }
 
-/// `mine`에 없는 폴더가 `now`에 있으면 뒤에 덧붙인 PATH를 돌려준다.
+/// `mine`에 없는 폴더가 `now`에 있으면 뒤에 덧붙인 PATH를 돌려줌
 fn longer_path(mine: &str, now: &str) -> Option<String> {
     let known: Vec<PathBuf> = std::env::split_paths(mine).collect();
     let added =
@@ -175,7 +175,7 @@ fn longer_path(mine: &str, now: &str) -> Option<String> {
     std::env::join_paths(known.iter().chain(&added)).ok()?.into_string().ok()
 }
 
-/// 컴파일러까지 든 자바인지 보고 버전을 읽는다. 실행만 하는 자바로는 빌드할 수 없다.
+/// 컴파일러까지 든 자바인지 보고 버전을 읽음. 실행만 하는 자바로는 빌드할 수 없음
 fn jdk(home: PathBuf) -> Option<(u32, PathBuf)> {
     if !home.join("bin").join(JAVAC).is_file() {
         return None;
@@ -183,7 +183,7 @@ fn jdk(home: PathBuf) -> Option<(u32, PathBuf)> {
     let release = text(&home.join("release"));
     let version = release.lines().find_map(|line| line.trim().strip_prefix("JAVA_VERSION="))?.trim_matches('"');
     let mut numbers = version.split(['.', '_', '-', '+']).map(|number| number.parse::<u32>().ok());
-    // 8까지는 1.8.0처럼 적었다.
+    // 8까지는 1.8.0처럼 적었음
     let major = match (numbers.next()??, numbers.next().flatten()) {
         (1, Some(minor)) => minor,
         (major, _) => major,

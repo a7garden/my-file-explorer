@@ -6,7 +6,7 @@ import { threeD } from '@silurus/ooxml/three-d';
 import { tiff } from '@silurus/ooxml/tiff';
 import { LockedError } from './paged';
 
-/** 푸는 일과 그리는 일은 엔진이 띄운 작업자에서 일어난다. 글꼴은 이 컴퓨터에 있는 것만 쓰고 내려받지 않는다. */
+/** 푸는 일과 그리는 일은 엔진의 작업자에서 일어남. 글꼴은 이 컴퓨터의 것만 쓰고 내려받지 않음 */
 const SHARED = { mode: 'worker', cjkFallback: 'kr', regionalFormat: 'ko-KR', math, threeD, chartEx, tiff } as const;
 
 const codeOf = (error: unknown) => (typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '');
@@ -18,8 +18,8 @@ interface Loaded {
 }
 
 /**
- * 문서를 연다. 확장자는 틀릴 수 있어, 옛 형식인지는 파일을 보고 정하고 그때 옛 형식을 푸는 `legacy`를 읽어 온다.
- * 엔진은 여는 도중에 그만두는 길을 열어 두지 않아서, 그사이 다른 파일로 넘어갔으면 열리는 대로 덮는다.
+ * 문서 열기. 옛 형식인지는 확장자가 아니라 파일을 보고 정하고, 그때 `legacy`를 읽어 옴
+ * 엔진은 여는 도중에 그만둘 수 없어, 그사이 다른 파일로 넘어갔으면 열리는 대로 덮음
  */
 export async function load<T extends Loaded, L>(
   open: (options: typeof SHARED & Partial<L>) => Promise<T>, legacy: () => Promise<L>, signal: AbortSignal,
@@ -33,7 +33,7 @@ export async function load<T extends Loaded, L>(
     signal.throwIfAborted();
     return open({ ...SHARED, ...old }).catch(locked);
   });
-  // 작업자를 쓰지 못하는 문서는 화면을 멈추게 하므로 열지 않는다.
+  // 작업자를 쓰지 못하는 문서는 화면을 멈추게 하므로 열지 않음
   if (!signal.aborted && doc.mode === 'worker') return doc;
   doc.destroy();
   signal.throwIfAborted();
@@ -41,8 +41,8 @@ export async function load<T extends Loaded, L>(
 }
 
 /**
- * 엔진이 적어 준 `normal 700 24px "맑은 고딕", …`에서 문서에 정해 둔 글꼴. 뒤의 것은 엔진이 붙인 대신할 글꼴이다.
- * 이 컴퓨터에서 찾아 쓴 글꼴에는 엔진이 따로 이름을 지어 붙인다. 이미 있는 것이라 알아볼 것이 없다.
+ * 엔진이 적어 준 `normal 700 24px "맑은 고딕", …`에서 문서에 정해 둔 글꼴. 뒤의 것은 대신할 글꼴
+ * 이 컴퓨터에서 찾아 쓴 글꼴에는 엔진이 따로 이름을 붙이므로 알아볼 것이 없음
  */
 export const familyOf = (font: string) =>
   /px\s+(?:"([^"]+)"|([^",]+))/.exec(font)?.slice(1).find((name) => name && !name.startsWith('__ooxml_local_'))?.trim();

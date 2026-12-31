@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, type App } from './app';
 
-/** 진짜 빌드 도구는 몇 분씩 걸려서, 프로젝트에 든 `gradlew`를 정해 둔 대로 적고 만드는 것으로 바꿔 둔다. */
+/** 진짜 빌드는 몇 분씩 걸려 `gradlew`를 정해 둔 대로 답하는 것으로 바꿈 */
 function plant(app: App, dir: string, script: string, sdk = true) {
   app.files({
     [`${dir}/settings.gradle`]: "include ':app'\n",
@@ -12,9 +12,9 @@ function plant(app: App, dir: string, script: string, sdk = true) {
   });
   chmodSync(app.path(dir, 'gradlew'), 0o755);
 }
-/** 시험용 APK를 만들고 끝낸다. */
+/** 시험용 APK를 만들고 끝냄 */
 const MAKE = 'mkdir -p app/build/outputs/apk/debug\necho apk > app/build/outputs/apk/debug/app-debug.apk\necho "BUILD SUCCESSFUL in 1s"';
-/** 폴더에 `go`가 생길 때까지 기다린다. */
+/** 폴더에 `go`가 생길 때까지 기다림 */
 const WAIT = 'while [ ! -e go ]; do sleep 0.05; done';
 
 const button = (app: App) => app.page.getByRole('button', { name: '프로젝트', exact: true });
@@ -58,7 +58,7 @@ test('앱 프로젝트에서는 버튼 하나로 만들고, 실행할 명령은 
   await expect.poll(() => app.selected()).toEqual(['app-debug.apk']);
   await expect(here(app)).toHaveText('debug');
   await expect(line(app)).toContainText('‘app-debug.apk’를 만들었습니다');
-  // 만든 파일을 보고 있으니 알림은 조금 뒤에 스스로 물러난다.
+  // 만든 파일을 보고 있으니 알림은 조금 뒤에 스스로 물러남
   await expect(line(app)).toHaveCount(0, { timeout: 9_000 });
 
   await app.go(app.path('dev/budget'));
@@ -67,7 +67,7 @@ test('앱 프로젝트에서는 버튼 하나로 만들고, 실행할 명령은 
   await expect(dialog).toHaveCount(0);
   expect(app.read('dev/budget/runs')).toBe('ran\nran\n');
 
-  // 다른 것을 만드는 명령은 새로 묻는다.
+  // 다른 것을 만드는 명령은 새로 물음
   await app.go(app.path('dev/budget'));
   await press(app, '배포용 APK 만들기');
   await expect(dialog.locator('.command')).toContainText('assembleRelease');
@@ -92,7 +92,7 @@ test('만드는 동안 무엇을 하고 있는지 보여 주고, 그만두면 �
   await expect(line(app)).toContainText('시험용 APK를 만드는 중');
   await expect(line(app)).toContainText('> Task :app:step3');
 
-  // 만들고 있는 동안에는 새로 시키는 대신 진행을 본다.
+  // 만들고 있는 동안에는 새로 시키는 대신 진행을 봄
   await button(app).click();
   expect(await items(app)).toEqual(['빌드 진행 보기', '빌드 그만두기', '보내기용으로 묶기']);
   await app.menu('빌드 진행 보기').click();
@@ -121,7 +121,7 @@ test('진행을 보고 있는 창은 다 되면 만든 파일을 보여 준다',
   await expect(dialog).toContainText('시험용 APK를 만들었습니다');
   await expect(dialog.locator('.made')).toHaveText('app-debug.apk');
   await expect(dialog.getByRole('log')).toContainText('BUILD SUCCESSFUL');
-  // 읽던 창이 있으면 폴더를 바꾸지 않는다.
+  // 읽던 창이 있으면 폴더를 바꾸지 않음
   await expect(here(app)).toHaveText('budget');
   await dialog.getByRole('button', { name: '폴더에서 보기' }).click();
   await expect.poll(() => app.selected()).toEqual(['app-debug.apk']);
@@ -195,7 +195,7 @@ const SHOP = {
   'dev/shop/package.json': '{"name": "shop"}', 'dev/shop/package-lock.json': '{}', 'dev/shop/src/main.js': 'const a = 1;', 'dev/shop/.env': 'KEY=1',
   'dev/shop/node_modules/a/index.js': 'x'.repeat(5000), 'dev/shop/dist/main.js': 'y', 'dev/shop/.git/HEAD': 'ref', 'dev/shop/.git/config': 'c', 'dev/shop/.gitignore': 'dist\n',
 };
-/** zip에 든 파일. 이름은 압축하지 않고 적혀 있다. */
+/** zip에 든 파일. 이름은 압축하지 않고 적혀 있음 */
 const inside = (app: App, zip: string) => {
   const bytes = readFileSync(app.path(zip)).toString('latin1');
   return ['shop/src/main.js', 'shop/package-lock.json', 'shop/.gitignore', 'shop/.env', 'shop/.git/HEAD', 'shop/node_modules', 'shop/dist'].filter((name) => bytes.includes(name));
@@ -219,7 +219,7 @@ test('보내기용으로 묶으면 다시 생기는 것과 비밀 파일을 빼�
   await expect(app.toast()).toContainText('‘shop.zip’으로 묶었습니다');
   expect(inside(app, 'dev/shop.zip')).toEqual(['shop/src/main.js', 'shop/package-lock.json', 'shop/.gitignore']);
 
-  // 프로젝트 폴더의 바깥에 생겼으니 거기로 데려다준다.
+  // 프로젝트 폴더의 바깥에 생겼으니 거기로 데려다줌
   await app.toast().getByRole('button', { name: '폴더에서 보기' }).click();
   await expect.poll(() => app.selected()).toEqual(['shop.zip']);
   await page.keyboard.press('Control+z');
@@ -240,7 +240,7 @@ test('묶을 때 더 넣을 것과 저장할 곳을 고른다', async ({ app }) 
   await dialog.getByRole('button', { name: '바꾸기' }).click();
   await dialog.getByLabel('폴더', { exact: true }).fill(app.path('Documents'));
   await dialog.getByRole('button', { name: '선택' }).click();
-  // 다녀와도 골라 둔 것이 그대로다.
+  // 다녀와도 골라 둔 것이 그대로
   await expect(dialog.getByRole('checkbox', { name: 'Git 기록' })).toBeChecked();
   await expect(dialog.locator('.place [data-tip]')).toHaveAttribute('data-tip', app.path('Documents/shop.zip'));
   await dialog.getByRole('checkbox', { name: '비밀번호나 열쇠' }).click();
@@ -268,7 +268,7 @@ test('프로젝트 버튼은 표시 파일이 생기면 나오고, 다시 누르
     await opener.click();
     await expect(page.locator('.menu')).toHaveCount(0);
     await expect(opener).toHaveAttribute('aria-expanded', 'false');
-    // 한 번 더 누르면 다시 열린다.
+    // 한 번 더 누르면 다시 열림
     await opener.click();
     await expect(page.locator('.menu')).toBeVisible();
     await page.keyboard.press('Escape');

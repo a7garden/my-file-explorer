@@ -20,7 +20,7 @@ const THEMES: { value: Theme; label: string }[] = [
   { value: 'system', label: '시스템' }, { value: 'light', label: '밝게' }, { value: 'dark', label: '어둡게' },
 ];
 
-/** 한 갈래가 몇 줄을 넘지 않아, 굴리지 않고 다 보인다. */
+/** 한 갈래가 몇 줄을 넘지 않아, 굴리지 않고 다 보임 */
 const TABS: { id: SettingsTab; name: string; icon: LucideIcon }[] = [
   { id: 'view', name: '보기', icon: Eye },
   { id: 'open', name: '열기', icon: FolderOpen },
@@ -37,7 +37,7 @@ export function SettingsDialog({ start = 'view' }: { start?: SettingsTab }) {
   const page = useRef<HTMLDivElement>(null);
   const mark = useMark(list, '[data-state="active"]', [tab], true);
   useSoftChange(page, tab);
-  /** 폴더를 고르거나 다시 묻고 나면 보던 갈래로 돌아온다. */
+  /** 폴더를 고르거나 다시 묻고 나면 보던 갈래로 돌아옴 */
   const back = () => openDialog({ kind: 'settings', tab });
   const [excluded, setExcluded] = useState<string[]>([]);
   const [allowed, setAllowed] = useState(0);
@@ -52,7 +52,7 @@ export function SettingsDialog({ start = 'view' }: { start?: SettingsTab }) {
   }, []);
   const makeDefault = (on: boolean) => {
     setDefault(on);
-    // 바꾸지 못했으면 스위치도 있던 대로 돌아간다.
+    // 바꾸지 못했으면 스위치도 있던 대로 돌아감
     host.setDefaultExplorer(on).catch(report).finally(askDefault);
   };
 

@@ -1,4 +1,4 @@
-//! Windows 기능. 원래 탐색기가 쓰는 것과 같은 Windows 기능을 부른다.
+//! Windows 기능. 원래 탐색기가 쓰는 것과 같은 Windows 기능을 부름
 
 mod caption;
 mod clipboard;
@@ -93,13 +93,13 @@ pub fn flags(_name: &str, meta: &Metadata) -> Flags {
     let hidden = has(FILE_ATTRIBUTE_HIDDEN.0);
     Flags {
         hidden,
-        // 탐색기의 ‘보호된 운영 체제 파일’은 숨김과 시스템이 함께 붙은 것이다.
+        // 탐색기의 ‘보호된 운영 체제 파일’은 숨김과 시스템이 함께 붙은 것
         system: hidden && has(FILE_ATTRIBUTE_SYSTEM.0),
         read_only: has(FILE_ATTRIBUTE_READONLY.0),
     }
 }
 
-/// 앱을 켤 때 한 번 부른다. 빈 카드 리더를 읽어도 Windows가 ‘디스크를 넣으세요’ 창을 띄우지 않게 한다.
+/// 앱을 켤 때 한 번 부름. 빈 카드 리더를 읽어도 ‘디스크를 넣으세요’ 창이 뜨지 않게 함
 pub fn quiet() {
     unsafe { SetErrorMode(SEM_FAILCRITICALERRORS) };
 }
@@ -136,23 +136,23 @@ pub fn window_at(x: i32, y: i32) -> Option<isize> {
     (!window.is_invalid()).then_some(window.0 as isize)
 }
 
-/// 포커스를 옮기지 않고 창을 보이거나 감춘다.
+/// 포커스를 옮기지 않고 창을 보이거나 감춤
 pub fn show_window(window: isize, visible: bool) {
     let _ = unsafe { ShowWindow(HWND(window as *mut _), if visible { SW_SHOWNA } else { SW_HIDE }) };
 }
 
-/// 창의 자리와 크기를 한 번에 바꾼다. 창을 만든 스레드가 바빠도 기다리지 않는다.
+/// 창의 자리와 크기를 한 번에 바꿈. 창을 만든 스레드가 바빠도 기다리지 않음
 pub fn place_window(window: isize, x: i32, y: i32, width: i32, height: i32) {
     let flags = SWP_NOACTIVATE | SWP_NOZORDER | SWP_ASYNCWINDOWPOS;
     let _ = unsafe { SetWindowPos(HWND(window as *mut _), None, x, y, width, height, flags) };
 }
 
-/// 창과 작업 표시줄에 앱의 아이콘을 넣는다. 실행 파일에는 크기마다 따로 그린 것이 들어 있고, 그 가운데 모니터의 배율에
-/// 맞는 것을 고른다. 맡겨 두면 가장 큰 그림 하나를 그 자리에서 줄여 쓰느라 줄과 색이 뭉개진다.
+/// 창과 작업 표시줄에 앱의 아이콘을 넣음. 실행 파일에 든 것 가운데 배율에 맞는 크기를 고름
+/// 맡겨 두면 가장 큰 그림을 줄여 써서 줄과 색이 뭉개짐
 pub fn set_app_icon(window: isize) {
     /// `tauri-build`가 아이콘을 넣어 두는 번호
     const APP_ICON: usize = 32512;
-    /// 크기마다 한 번만 꺼내고 앱이 끝날 때까지 쓴다.
+    /// 크기마다 한 번만 꺼내고 앱이 끝날 때까지 씀
     static ICONS: LazyLock<Mutex<HashMap<i32, isize>>> = LazyLock::new(Mutex::default);
     let window = HWND(window as *mut _);
     for (kind, width) in [(ICON_SMALL, SM_CXSMICON), (ICON_BIG, SM_CXICON)] {
@@ -170,7 +170,7 @@ pub fn set_app_icon(window: isize) {
     }
 }
 
-/// 입력한 글자를 경로로 바꾼다. `%APPDATA%` 같은 변수를 풀고 `C:`는 `C:\`로 본다.
+/// 입력한 글자를 경로로 바꿈. `%APPDATA%` 같은 변수를 풀고 `C:`는 `C:\`로 봄
 pub fn expand(text: &str) -> PathBuf {
     let text = text.trim().trim_matches('"').trim();
     let source = HSTRING::from(text);
@@ -181,7 +181,7 @@ pub fn expand(text: &str) -> PathBuf {
         from_wide(&buffer)
     };
     let expanded = expanded.replace('/', r"\");
-    // `\\서버`는 Rust가 전체 경로로 보지 않아서, 정리하면 앞의 `\`가 하나 사라진다.
+    // `\\서버`는 Rust가 전체 경로로 보지 않아서, 정리하면 앞의 `\`가 하나 사라짐
     if let Some(server) = paths::server(Path::new(&expanded)) {
         return PathBuf::from(format!(r"\\{server}"));
     }
@@ -214,7 +214,7 @@ pub fn off_limits() -> OffLimits {
     let above = |dir: PathBuf| dir.parent().map(Path::to_path_buf);
     let windows = known_folder(&FOLDERID_Windows);
     let programs = [FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, FOLDERID_ProgramData];
-    // `AppData`에는 앱마다의 설정과 기록이 들어 있다.
+    // `AppData`에는 앱마다의 설정과 기록이 들어 있음
     let data = known_folder(&FOLDERID_LocalAppData).and_then(above);
     let people = [FOLDERID_UserProfiles, FOLDERID_Profile, FOLDERID_Public];
     OffLimits {
@@ -226,7 +226,7 @@ pub fn off_limits() -> OffLimits {
 pub fn data_places() -> Option<DataPlaces> {
     use windows::Win32::UI::Shell::{FOLDERID_LocalAppData, FOLDERID_Profile, FOLDERID_RoamingAppData};
     Some(DataPlaces {
-        // 짧은 이름(`MINJI~1`)으로 적혀 있기도 하다. 다른 경로와 견주려면 온전한 이름이어야 한다.
+        // 짧은 이름(`MINJI~1`)으로 적혀 있기도 함. 다른 경로와 견주려면 온전한 이름이어야 함
         temp: std::fs::canonicalize(std::env::temp_dir()).map(|dir| paths::display(&dir).into()).ok()?,
         local: known_folder(&FOLDERID_LocalAppData)?,
         roaming: known_folder(&FOLDERID_RoamingAppData)?,
@@ -270,7 +270,7 @@ fn error_code(code: HRESULT) -> ErrorCode {
     }
 }
 
-/// `0x8007....`이면 Windows 오류 번호를 꺼낸다.
+/// `0x8007....`이면 Windows 오류 번호를 꺼냄
 fn win32(code: HRESULT) -> Option<i32> {
     ((code.0 as u32) >> 16 == 0x8007).then_some(code.0 & 0xFFFF)
 }
@@ -288,7 +288,7 @@ fn io_error(err: windows::core::Error) -> io::Error {
     }
 }
 
-/// 이 스레드에서 셸 기능을 쓸 수 있게 한 뒤 부른다.
+/// 이 스레드에서 셸 기능을 쓸 수 있게 한 뒤 부름
 fn com<T>(op: impl FnOnce() -> T) -> T {
     struct Apartment(bool);
     impl Drop for Apartment {
@@ -307,13 +307,13 @@ fn com<T>(op: impl FnOnce() -> T) -> T {
     op()
 }
 
-/// 셸이 아는 모양의 경로. 셸 기능은 `\\?\`가 붙은 경로를 받지 않는다.
+/// 셸이 아는 모양의 경로. 셸 기능은 `\\?\`가 붙은 경로를 받지 않음
 fn shell_path(path: &Path) -> HSTRING {
     HSTRING::from(paths::display(path))
 }
 
-/// 셸이 반드시 이 파일로 알아듣는 경로. 셸은 이름 끝의 점과 빈칸을 떼고 찾아서 다른 파일을 건드릴 수 있다.
-/// 그런 이름은 다른 운영체제에서 만들어 가져온 파일에만 있다.
+/// 셸이 반드시 이 파일로 알아듣는 경로
+/// 셸은 이름 끝의 점과 빈칸을 떼고 찾아서 다른 파일을 건드릴 수 있음
 fn shell_item_path(path: &Path) -> Result<HSTRING> {
     let is_odd = |part| matches!(part, Component::Normal(name) if name.to_string_lossy().ends_with(['.', ' ']));
     if path.components().any(is_odd) {
@@ -328,7 +328,7 @@ fn from_wide(buffer: &[u16]) -> String {
     OsString::from_wide(&buffer[..end]).to_string_lossy().into_owned()
 }
 
-/// Windows가 만들어 준 글자를 가져오고 메모리를 돌려준다.
+/// Windows가 만들어 준 글자를 가져오고 메모리를 돌려줌
 fn take_text(text: PWSTR) -> String {
     if text.is_null() {
         return String::new();

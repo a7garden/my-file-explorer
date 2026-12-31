@@ -1,8 +1,7 @@
 /**
- * 우클릭 메뉴. 누른 곳에 맞는 항목을 고른다.
- *
- * 한눈에 보이게 첫 단계는 열 줄 안팎으로 한다. 가장 자주 쓰는 일은 맨 위 한 줄에 나란히 놓고(`handy`),
- * 가끔 쓰는 일은 비슷한 것끼리 서랍(`drawer`)에 모은다. 그래도 단축키와 이름으로 가기(Ctrl+K)로는 곧바로 부를 수 있다.
+ * 우클릭 메뉴. 누른 곳에 맞는 항목을 고름. 첫 단계는 열 줄 안팎
+ * 자주 쓰는 일은 맨 위 한 줄(`handy`)에, 가끔 쓰는 일은 비슷한 것끼리 서랍(`drawer`)에 모음
+ * 서랍에 든 것도 단축키와 이름으로 가기(Ctrl+K)로 곧바로 부를 수 있음
  */
 
 import {
@@ -44,14 +43,14 @@ import { aimTidy, canTidy, lookAgain } from './state/tidy';
 import { confirm, openDialog, openMenu, openMenuWith, report, useUi, type At } from './state/ui';
 import { askPack, chooseWhereToUnpack, unpack } from './zip';
 
-/** 서버에 있는 것인지. Windows가 모르는 곳이라 이 앱이 할 수 있는 일만 낸다. */
+/** 서버에 있는 것인지. Windows가 모르는 곳이라 이 앱이 할 수 있는 일만 냄 */
 const isFar = (paths: string[]) => paths.some(onServer);
 
 const ELLIPSIS: MenuItem = { label: 'Windows 메뉴', icon: Ellipsis, keys: 'Shift+우클릭' };
 
 /**
- * 다른 프로그램이 넣은 항목은 무엇이든 바꿀 수 있어, 보기 전용으로 연결한 곳과 압축 파일 안에서는 내지 않는다.
- * 이름으로 부른 것이면 Windows의 메뉴를 띄울 자리(`at`)가 없다.
+ * 다른 프로그램의 항목은 무엇이든 바꿀 수 있어, 보기 전용인 곳과 압축 파일 안에서는 내지 않음
+ * 이름으로 부른 것이면 Windows의 메뉴를 띄울 자리(`at`)가 없음
  */
 const windowsMenu = (pane: Pane, at: At | null): MenuItem | false =>
   at !== null && core().onWindows && !act.isSealed(tabs.pathOf(pane) ?? '') && !onServer(tabs.pathOf(pane) ?? '') && { ...ELLIPSIS, run: () => act.windowsMenu(pane, at.x, at.y) };
@@ -64,7 +63,7 @@ const terminal = (dir: string): MenuItem | false =>
 
 const openOtherwise = (...entries: Maybe<MenuEntry>[]) => drawer('다른 방법으로 열기', SquareArrowOutUpRight, ...entries);
 
-/** 폴더나 디스크를 여는 길. 새 탭은 자주 쓰므로 바로 보이고, 나머지는 한데 모은다. */
+/** 폴더나 디스크를 여는 길. 새 탭은 자주 쓰므로 바로 보이고, 나머지는 한데 모음 */
 const openElsewhere = (place: Place, ...more: Maybe<MenuEntry>[]): Maybe<MenuItem>[] => [
   { label: '새 탭에서 열기', icon: Plus, run: () => void tabs.openTab(place, { activate: false }) },
   openOtherwise(
@@ -79,24 +78,24 @@ const favoriteItem = (path: string): MenuItem | false =>
     ? { label: '즐겨찾기 해제', icon: StarOff, run: () => act.toggleFavorite(path) }
     : archiveAt(path) === null && { label: '즐겨찾기 등록', icon: Star, run: () => act.toggleFavorite(path) };
 
-/** 안에 든 것을 모두 세어, 자리를 많이 차지하는 것부터 보여 준다. */
+/** 안에 든 것을 모두 세어, 자리를 많이 차지하는 것부터 보여 줌 */
 const surveyItem = (path: string): MenuItem | false =>
   canSurvey(path) && { label: '용량 살펴보기', icon: ChartBarDecreasing, run: () => tabs.openSurvey(tabs.activePane().id, path) };
 
-/** 파일 이름과 폴더를 어떻게 정리할지 그려 보이고, 고친 다음 한 번에 바꾼다. */
+/** 파일 이름과 폴더를 어떻게 정리할지 그려 보이고, 고친 다음 한 번에 바꿈 */
 const tidyItem = (path: string): MenuItem | false =>
   canTidy(path) && {
     label: '폴더 정리', icon: WandSparkles, also: ['이름 정리', '파일 정리', '정리 추천', '이름 추천', '이름 맞추기'],
     run: () => openTidying(path, null),
   };
 
-/** `chosen`이 있으면 그것만 정리한다. */
+/** `chosen`이 있으면 그것만 정리함 */
 function openTidying(path: string, chosen: Entry[] | null) {
   aimTidy(path, chosen && chosen.map(({ name }) => name), chosen?.some(({ isDir }) => isDir));
   tabs.openTidy(tabs.activePane().id, path);
 }
 
-/** 한 폴더에서 고른 것만 골라서 정리한다. */
+/** 한 폴더에서 고른 것만 골라서 정리함 */
 const tidyChosen = (pane: Pane, entries: Entry[]): MenuItem | false => {
   const dir = tabs.folderOf(pane);
   return dir !== null && canTidy(dir) && entries.every(({ path }) => samePath(parentOf(path) ?? '', dir)) && {
@@ -106,14 +105,14 @@ const tidyChosen = (pane: Pane, entries: Entry[]): MenuItem | false => {
 
 const tidying = (...items: (MenuItem | false)[]) => drawer('정리와 용량', WandSparkles, ...items);
 
-/** 지워도 되는 것을 찾아 보여 주고, 고른 것만 비운다. 디스크를 통째로 본다. */
+/** 지워도 되는 것을 찾아 보여 주고, 고른 것만 비움. 디스크를 통째로 봄 */
 const cleanItem = (path: string): MenuItem | false =>
   canClean(path) && {
     label: '디스크 정리', icon: BrushCleaning, also: ['용량 늘리기', '공간 확보', '임시 파일 지우기', '캐시 지우기', '불필요한 파일', '디스크 최적화', '저장 공간'],
     run: () => tabs.openClean(tabs.activePane().id, path),
   };
 
-/** 보기 전용으로 연결한 곳이나 압축 파일 안의 것인지. 그러면 바꾸는 일은 메뉴에 내지 않는다. */
+/** 보기 전용으로 연결한 곳이나 압축 파일 안의 것인지. 그러면 바꾸는 일은 메뉴에 내지 않음 */
 const locked = (paths: string[]) => paths.some((path) => act.isLocked(path));
 
 const cutAndCopy = (paths: string[]): (MenuItem | false)[] => [
@@ -128,18 +127,18 @@ export const copyPath = (paths: string[]): MenuItem => ({
   label: paths.every(act.isAddress) ? '주소 복사' : '경로 복사', icon: Link, keys: 'Ctrl+Shift+C', run: () => void act.copyPath(paths),
 });
 
-/** 네트워크에서 찾은 컴퓨터나 공유 폴더를 사이드바에 등록한다. */
+/** 네트워크에서 찾은 컴퓨터나 공유 폴더를 사이드바에 등록함 */
 const register = (path: string): MenuItem | false => {
   const server = serverOf(path);
   return server !== '' && !isLinux(server ?? '') && !core().connections.some((item) => samePath(item.path, path)) && act.isAddress(path)
     && { label: '주소 연결', icon: Network, run: () => void act.connectTo(path) };
 };
 
-/** 네트워크에서 되지 않는 일은 원래 탐색기에서 한다. */
+/** 네트워크에서 되지 않는 일은 원래 탐색기에서 함 */
 const inExplorer = (path: string): MenuItem | false =>
   core().onWindows && archiveAt(path) === null && !onServer(path) && { label: '기본 탐색기로 열기', icon: ExternalLink, run: () => void host.openInExplorer(path).catch(report) };
 
-/** 프로젝트에서 할 수 있는 일. 만들고 있는 동안에는 새로 시키는 대신 그것을 보거나 그만둔다. */
+/** 프로젝트에서 할 수 있는 일. 만들고 있는 동안에는 새로 시키는 대신 그것을 보거나 그만둠 */
 function projectChoices(project: Project): MenuEntry[] {
   const { path, name, kind, goals: [first, ...others], unbuildable } = project;
   const running = buildingIn(path);
@@ -154,7 +153,7 @@ function projectChoices(project: Project): MenuEntry[] {
         label: `${GOALS[goal].name} 만들기`, icon: goal === 'storeBundle' ? Store : Smartphone,
         keys: goal === 'storeBundle' ? GOALS[goal].tag : undefined, run: () => void build(path, goal),
       })),
-      // 왜 안 되는지와 어떻게 하면 되는지는 눌렀을 때 알려 준다.
+      // 왜 안 되는지와 어떻게 하면 되는지는 눌렀을 때 알려 줌
       unbuildable && { label: 'APK 만들기', icon: Smartphone, run: () => void build(path, null) },
     ]),
     '-',
@@ -172,14 +171,14 @@ const unpackItem = (paths: string[]): MenuItem | false => paths.every(isArchive)
   label: '압축 풀기', icon: PackageOpen, also: ['압축 해제', 'unzip'], run: () => void unpack(paths),
 };
 
-/** 압축 파일 안을 보고 있을 때, 그 압축 파일을 통째로 푼다. */
+/** 압축 파일 안을 보고 있을 때 그 압축 파일을 통째로 풀기 */
 const unpackAll = (dir: string): MenuItem | false => archiveAt(dir) !== null && unpackItem([archiveAt(dir)!]);
 
 const packItem = (paths: string[]): MenuItem | false => !isPackedIn(paths) && !isFar(paths) && {
   label: '압축하기', icon: FolderArchive, also: ['압축 파일 만들기', 'zip'], run: () => void askPack(paths),
 };
 
-/** 고른 것이 사진이나 PDF뿐일 때 나온다. 섞어 골랐으면 PDF 하나로 묶는 것만 할 수 있다. */
+/** 고른 것이 사진이나 PDF뿐일 때 나옴. 섞어 골랐으면 PDF 하나로 묶는 것만 할 수 있음 */
 function remakeItems(entries: Entry[]): MenuItem[] {
   const paths = entries.map(({ path }) => path);
   const photos = entries.filter(({ name, isDir }) => !isDir && isPhoto(name)).length;
@@ -199,7 +198,10 @@ function remakeItems(entries: Entry[]): MenuItem[] {
   }, bundle];
 }
 
-/** 즐겨찾기와 최근에 옮긴 폴더가 먼저 나온다. 압축 파일 안의 것은 꺼내기만 하고, 그때는 압축 파일이 있는 폴더가 맨 먼저다. */
+/**
+ * 즐겨찾기와 최근에 옮긴 폴더가 먼저 나옴
+ * 압축 파일 안의 것은 꺼내기만 하고, 그때는 압축 파일이 있는 폴더가 맨 먼저
+ */
 export async function elsewhere(paths: string[]): Promise<MenuItem | false> {
   const packed = isPackedIn(paths);
   if (!packed && locked(paths)) return false;
@@ -264,7 +266,7 @@ const wrapItem = (paths: string[]): MenuItem | false => !locked(paths) && {
   label: '고른 것으로 새 폴더', icon: FolderInput, keys: 'Ctrl+G', run: () => void act.newFolderWith(paths),
 };
 
-/** 안에 든 폴더들만 똑같이 만든다. 옆에 만들므로, 그 자리에 만들 수 있을 때만 나온다. */
+/** 안에 든 폴더들만 똑같이 만듦. 옆에 만들므로, 그 자리에 만들 수 있을 때만 나옴 */
 const likeItem = ({ path, name }: Entry): MenuItem | false => {
   const dir = parentOf(path);
   return dir !== null && !act.isSealed(dir) && !isFar([path]) && {
@@ -281,7 +283,7 @@ const basics = (pane: Pane, paths: string[]) => handy(...cutAndCopy(paths), rena
 
 // ── 목록 ──────────────────────────────────────────────────────
 
-/** 이 파일을 열 수 있는 프로그램. 기본으로 여는 것이 맨 위다. */
+/** 이 파일을 열 수 있는 프로그램. 기본으로 여는 것이 맨 위 */
 export function programChoices(path: string, found: Programs): MenuEntry[] {
   const pick = (program: string | null) => () => act.openWith(path, program);
   return menu(
@@ -296,9 +298,9 @@ export function programChoices(path: string, found: Programs): MenuEntry[] {
   );
 }
 
-/** `here`이면 여는 것이 곧 이 앱에서 폴더처럼 여는 것이다. */
+/** `here`이면 여는 것이 곧 이 앱에서 폴더처럼 여는 것 */
 async function programItems(path: string): Promise<{ open: string; here: boolean; others: MenuItem }> {
-  // 처음 여는 종류라 오래 걸리면 이름 없이 먼저 보여 준다.
+  // 처음 여는 종류라 오래 걸리면 이름 없이 먼저 보여 줌
   const late = new Promise<Programs>((resolve) => setTimeout(resolve, 150, { default: null, others: [] }));
   const found = await Promise.race([programsOf(path), late]);
   const here = isOwnArchive(path, found.default) && !onServer(path);
@@ -308,7 +310,7 @@ async function programItems(path: string): Promise<{ open: string; here: boolean
   };
 }
 
-/** 다른 압축 프로그램을 정해 두었어도 이 앱에서 폴더처럼 열어 볼 수 있다. */
+/** 다른 압축 프로그램을 정해 두었어도 이 앱에서 폴더처럼 열어 볼 수 있음 */
 const lookInItem = (paneId: string, { name, path }: Pick<Entry, 'name' | 'path'>): MenuItem | false =>
   isArchive(name) && !onServer(path) && { label: '폴더처럼 열기', icon: FolderOpen, run: () => tabs.go(paneId, tabs.folder(path), [], true) };
 
@@ -342,9 +344,9 @@ async function fileMenu(pane: Pane, entry: Entry, at: At | null) {
 async function folderMenu(pane: Pane, entry: Entry, at: At | null) {
   const paths = [entry.path];
   const place = tabs.folder(entry.path);
-  // 디스크의 휴지통이다. 옮기거나 이름을 바꿀 수 없다.
+  // 디스크의 휴지통. 옮기거나 이름을 바꿀 수 없음
   if (place.kind === 'trash') return placeMenu(place);
-  // 트리에서는 그 안을 바로 보고 있으므로 거기에 새로 만들 수도 있다.
+  // 트리에서는 그 안을 바로 보고 있으므로 거기에 새로 만들 수도 있음
   const node = shownList(pane.id)?.nodes?.get(entry.path);
   const [project, send] = await Promise.all([findProject(entry.path), sendItems(paths, wrapItem(paths), likeItem(entry))]);
   const { top, rest } = basics(pane, paths);
@@ -363,7 +365,7 @@ async function folderMenu(pane: Pane, entry: Entry, at: At | null) {
     tabs.isScattered(pane) && { label: '들어 있는 폴더 열기', icon: FolderOpen, run: () => act.revealIn(pane.id, entry.path) },
     '-',
     node && (await newItems(entry.path)),
-    // 붙여넣을 것이 있을 때만 나온다. 목록에서 단축키는 이 폴더가 아니라 보고 있는 폴더에 넣는다.
+    // 붙여넣을 것이 있을 때만 나옴. 목록에서 단축키는 이 폴더가 아니라 보고 있는 폴더에 넣음
     !locked(paths) && act.canPaste() && {
       label: '이 폴더에 붙여넣기', icon: ClipboardPaste, keys: act.pasteTo(pane) === entry.path ? 'Ctrl+V' : undefined,
       run: () => void act.pasteInto(entry.path),
@@ -386,7 +388,7 @@ async function manyMenu(pane: Pane, entries: Entry[], at: At | null) {
     { label: '모두 열기', icon: ExternalLink, keys: 'Enter', run: () => void act.openEntries(pane.id, entries) },
     entries.every((entry) => !entry.isDir) && unpackItem(paths),
     '-',
-    // 여러 개를 골랐을 때 가장 쓸모 있는 일이라 서랍에 넣지 않는다.
+    // 여러 개를 골랐을 때 가장 쓸모 있는 일이라 서랍에 넣지 않음
     wrapItem(paths), tidyChosen(pane, entries),
     download(paths), ...rest, await sendItems(paths), ...remakeItems(entries), packItem(paths),
     '-',
@@ -445,7 +447,7 @@ const viewItems = (pane: Pane, path: string, view: FolderView): MenuItem => ({
     },
     shownItems(),
     '-',
-    // 용량을 살펴보거나 한꺼번에 볼 때의 모양은 그때만 쓰는 것이다.
+    // 용량을 살펴보거나 한꺼번에 볼 때의 모양은 그때만 쓰는 것
     { label: '모든 폴더에 이 보기 쓰기', run: () => void viewEverywhere(tabs.paneView(core(), pane)).catch(report) },
   ),
 });
@@ -475,9 +477,9 @@ const groupItems = (pane: Pane, view: FolderView): MenuItem => ({
 let templates: Promise<NewTemplate[]> | null = null;
 const newTemplates = () => (templates ??= host.newTemplates().catch(() => []));
 
-/** 메뉴에 적을 것 가운데 Windows에 물어봐야 하는 것은 미리 물어 둔다. 처음에는 오래 걸린다. */
+/** 메뉴에 적을 것 가운데 Windows에 물어봐야 하는 것은 오래 걸려 미리 물어 둠 */
 export const askAhead = () => void newTemplates();
-/** 오른쪽 버튼을 누르고 떼는 사이에, 그 파일의 메뉴에 적을 것을 물어 둔다. */
+/** 오른쪽 버튼을 누르고 떼는 사이에, 그 파일의 메뉴에 적을 것을 물어 둠 */
 export const askAbout = (entry: Entry) => entry.isDir || isShortcut(entry.name) || isProgram(entry.name) || void programsOf(entry.path);
 
 const newFolderItem = (dir: string): MenuItem | false =>
@@ -503,12 +505,12 @@ async function newItems(dir: string): Promise<MenuItem | false> {
 const pasteItem = (dir: string): MenuItem | false =>
   !act.isSealed(dir) && { label: '붙여넣기', icon: ClipboardPaste, keys: 'Ctrl+V', disabled: !act.canPaste(), run: () => void act.pasteInto(dir) };
 
-/** 복사한 것을 그대로 말고 다르게 붙이는 길. 그럴 수 있는 것을 복사했을 때만 있다. */
+/** 복사한 것을 그대로 말고 다르게 붙이는 길. 그럴 수 있는 것을 복사했을 때만 있음 */
 function pasteAs(dir: string): MenuItem | false {
   if (act.isSealed(dir)) return false;
   const { paths, text, picture } = core().clipboard;
   if (paths.length) return !isFar([dir, ...paths]) && { label: '바로 가기로 붙여넣기', icon: FileSymlink, run: () => void act.pasteLinks(dir) };
-  // 표를 복사하면 글자와 그림이 함께 온다. 그냥 붙여넣으면 글자가 들어간다.
+  // 표를 복사하면 글자와 그림이 함께 옴. 그냥 붙여넣으면 글자가 들어감
   return text && picture && { label: '그림으로 붙여넣기', icon: Image, run: () => void act.pasteInto(dir, true) };
 }
 
@@ -540,7 +542,7 @@ async function blankMenu(pane: Pane, dir: string, at: At | null) {
   );
 }
 
-/** 네트워크의 컴퓨터나 공유 폴더. 여는 것 말고 할 수 있는 일이 거의 없다. */
+/** 네트워크의 컴퓨터나 공유 폴더. 여는 것 말고 할 수 있는 일이 거의 없음 */
 function networkMenu(pane: Pane, path: string, entries: Entry[]) {
   const [first] = entries;
   if (!first) {
@@ -563,7 +565,7 @@ function networkMenu(pane: Pane, path: string, entries: Entry[]) {
   );
 }
 
-/** 목록에서 고른 것의 메뉴. 고른 것이 없으면 빈 곳의 메뉴다. */
+/** 목록에서 고른 것의 메뉴. 고른 것이 없으면 빈 곳의 메뉴 */
 async function listMenu(pane: Pane, entries: Entry[], at: At | null): Promise<MenuEntry[]> {
   const [first] = entries;
   const dir = tabs.folderOf(pane);
@@ -579,11 +581,11 @@ export async function openListMenu(paneId: string, at: At) {
   const entries = act.selectedEntries(pane);
   const [place, kind] = [tabs.placeOf(pane), tabs.listKind(pane)];
   if (kind === 'network' && 'path' in place) return openMenu(at, networkMenu(pane, place.path, entries));
-  // 컴퓨터 전체에서 찾은 것의 빈 곳은 어느 폴더도 아니라서 할 일이 없다.
+  // 컴퓨터 전체에서 찾은 것의 빈 곳은 어느 폴더도 아니라서 할 일이 없음
   if (kind === 'folder' && (entries.length || tabs.folderOf(pane) !== null)) await openMenuWith(at, listMenu(pane, entries, at));
 }
 
-/** 위쪽 막대의 더보기. 보기와 프로젝트는 바로 옆에 버튼이 있어서 넣지 않는다. */
+/** 위쪽 막대의 더보기. 보기와 프로젝트는 바로 옆에 버튼이 있어서 넣지 않음 */
 export async function openMoreMenu(paneId: string, at: At) {
   const jump = { label: '이름으로 가기', icon: Compass, keys: 'Ctrl+K', run: () => useUi.setState({ jumping: true }) };
   await openMenuWith(at, moreItems(tabs.useTabs.getState().panes[paneId]!, jump));
@@ -630,7 +632,7 @@ async function moreItems(pane: Pane, jump?: MenuItem): Promise<MenuEntry[]> {
   );
 }
 
-/** 이름으로 부를 수 있는 일. `on`은 그 일을 할 것의 이름이고, 고른 것이 없어도 되는 일이면 비어 있다. */
+/** 이름으로 부를 수 있는 일. `on`은 그 일을 할 것의 이름. 고른 것이 없어도 되면 비어 있음 */
 export async function commands(): Promise<{ on: string; entries: MenuEntry[] }[]> {
   const pane = tabs.activePane();
   const dir = tabs.folderOf(pane);
@@ -655,7 +657,7 @@ export async function commands(): Promise<{ on: string; entries: MenuEntry[] }[]
       shelf.length > 0 && {
         label: '모아 둔 것', icon: Inbox, items: menu(...send('copy', '복사'), ...send('move', '옮기기'), { label: '모두 비우기', run: () => void act.clearShelf() }),
       },
-      // 디스크 안의 폴더를 보고 있어도 부를 수 있게 한다. 메뉴에는 디스크를 볼 때만 둔다.
+      // 디스크 안의 폴더를 보고 있어도 부를 수 있게 함. 메뉴에는 디스크를 볼 때만 둠
       cleanItem(volumeOf(dir ?? core().home)),
       { label: '폴더 등록', icon: Star, run: () => openDialog({ kind: 'addFavorite', path: null }) },
       { label: '주소 연결', icon: Network, run: () => void act.connectTo(null) },
@@ -664,7 +666,7 @@ export async function commands(): Promise<{ on: string; entries: MenuEntry[] }[]
   ];
 }
 
-/** 크게 미리 보는 중의 더보기와 우클릭 메뉴. 우클릭이면 `target`은 누른 것이다. */
+/** 크게 미리 보는 중의 더보기와 우클릭 메뉴. 우클릭이면 `target`은 누른 것 */
 export function openPreviewMenu(at: At, target?: Element) {
   const pane = tabs.activePane();
   const path = pane.cursor;
@@ -697,7 +699,7 @@ export function openPreviewMenu(at: At, target?: Element) {
   ));
 }
 
-/** 보고 있는 곳을 다시 읽는다. 트리에서 펼친 폴더와 크게 미리 보던 파일도 다시 연다. */
+/** 보고 있는 곳을 다시 읽음. 트리에서 펼친 폴더와 크게 미리 보던 파일도 다시 열기 */
 export function refresh(place: Place) {
   useViewer.setState(({ reloads }) => ({ reloads: reloads + 1 }));
   for (const path of tabs.alongside(tabs.activePane())) void readDir(path);
@@ -715,7 +717,7 @@ export function selectAll(paneId: string) {
   if (list) tabs.setSelection(paneId, list.entries.map((entry) => entry.path));
 }
 
-export function invertSelection(paneId: string) {
+function invertSelection(paneId: string) {
   const list = shownList(paneId);
   const selected = tabs.useTabs.getState().panes[paneId]?.selected;
   if (list && selected) tabs.setSelection(paneId, list.entries.map((entry) => entry.path).filter((path) => !selected.has(path)));
@@ -727,7 +729,7 @@ const openHere = (place: Place): MenuItem => ({
   label: '열기', icon: FolderOpen, run: () => tabs.go(tabs.activePane().id, place),
 });
 
-/** 왼쪽 목록에서 한 칸 위나 아래로. 끌어서 옮겨도 된다. */
+/** 왼쪽 목록에서 한 칸 위나 아래로. 끌어서 옮겨도 됨 */
 const shiftItem = (index: number, count: number, move: (to: number) => () => void) => drawer(
   '자리 옮기기', ArrowUpDown,
   { label: '위로 이동', icon: ArrowUp, disabled: index <= 0, run: move(index - 1) },
@@ -741,10 +743,10 @@ const placeMenu = (place: Place): MenuEntry[] =>
 
 export const openPlaceMenu = (place: Place, at: At) => openMenu(at, placeMenu(place));
 
-/** 뒤로와 앞으로의 목록에 한 번에 나오는 수. 더 먼 곳은 목록에서 하나를 고른 다음 다시 연다. */
+/** 뒤로와 앞으로의 목록에 한 번에 나오는 수. 더 먼 곳은 하나를 고른 다음 다시 열기 */
 const MOST_VISITS = 10;
 
-/** 뒤로(-1)나 앞으로(1) 가면 나올 곳들. 가까운 곳부터 나온다. */
+/** 뒤로(-1)나 앞으로(1) 가면 나올 곳들. 가까운 곳부터 나옴 */
 export function openVisitsMenu(paneId: string, by: -1 | 1, at: At) {
   const pane = tabs.useTabs.getState().panes[paneId];
   if (!pane) return;
@@ -755,7 +757,7 @@ export function openVisitsMenu(paneId: string, by: -1 | 1, at: At) {
   const some = near.slice(0, MOST_VISITS);
   const names = some.map(({ title }) => title.name);
   openMenu(at, some.map(({ place, to, title: { name, icon }, work }) => {
-    // 이름이 같은 폴더가 또 있으면 어느 폴더에 든 것인지 함께 적는다.
+    // 이름이 같은 폴더가 또 있으면 어느 폴더에 든 것인지 함께 적음
     const parent = 'path' in place && names.filter((other) => other === name).length > 1 ? parentOf(place.path) : null;
     return { label: name, icon, keys: work || (parent === null ? undefined : placeName(core(), parent)), run: () => tabs.stepTo(paneId, to) };
   }));
@@ -805,14 +807,14 @@ export function openSavedSearchMenu(saved: SavedSearch, at: At) {
 
 const CONDITIONS = [['kind', '종류', Shapes], ['size', '크기', Ruler], ['date', '날짜', CalendarDays]] as const;
 
-/** 찾기 칸의 조건. 고른 것은 찾기 칸에 글로 적힌다. */
+/** 찾기 칸의 조건. 고른 것은 찾기 칸에 글로 적힘 */
 export function openAskMenu(paneId: string, at: At) {
   const pane = tabs.useTabs.getState().panes[paneId]!;
   const { query, found } = pane;
   const { kind } = tabs.placeOf(pane);
   const reading = read(query);
   const asking = isAsking(reading.asked);
-  /** 이미 찾은 것을 보고 있었으면 바꾼 조건으로 다시 찾는다. */
+  /** 이미 찾은 것을 보고 있었으면 바꾼 조건으로 다시 찾음 */
   const apply = (text: string) => {
     tabs.setQuery(paneId, text);
     if (found?.text) tabs.searchDeep(paneId, found.everywhere);
@@ -857,7 +859,8 @@ export function openConnectionMenu(connection: Connection, at: At) {
     {
       label: '표시 이름 변경', icon: Pencil,
       run: () => openDialog({
-        kind: 'label', name: connection.name, body: '연결한 폴더의 이름은 그대로입니다', hint: onServer(connection.path) ? '비워 두면 주소의 이름을 씁니다' : '비워 두면 공유 폴더의 이름을 씁니다',
+        kind: 'label', name: connection.name, body: '연결한 폴더의 이름은 그대로입니다',
+        hint: onServer(connection.path) ? '비워 두면 주소의 이름을 씁니다' : '비워 두면 공유 폴더의 이름을 씁니다',
         done: (label) => host.renameConnection(connection.id, label),
       }),
     },
@@ -959,7 +962,7 @@ export function openTrashMenu(entries: TrashEntry[], total: number, at: At) {
 
 // ── 탭 ────────────────────────────────────────────────────────
 
-/** `beside`는 나란히 보는 항목. 더보기에도 있는 것이라, 함께 늘어놓을 때는 뺀다. */
+/** `beside`는 나란히 보는 항목. 더보기에도 있는 것이라, 함께 늘어놓을 때는 뺌 */
 function tabItems(tab: Tab, beside: MenuItem | false = false): MenuEntry[] {
   const { tabs: all, closed } = tabs.useTabs.getState();
   const last = all.length === 1;

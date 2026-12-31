@@ -35,7 +35,7 @@ test('뒤로 버튼을 길게 누르거나 우클릭하면 다녀온 곳이 나�
   const back = page.getByRole('button', { name: '뒤로' });
   const lines = async () => (await page.locator('.menu-item').allInnerTexts()).map((line) => line.replace(/\s+/g, ' ').trim());
   await back.click({ button: 'right' });
-  // 가까운 곳부터 나오고, 이름이 같으면 어느 폴더에 든 것인지 함께 적힌다.
+  // 가까운 곳부터 나오고, 이름이 같으면 어느 폴더에 든 것인지 함께 적힘
   await expect.poll(lines).toEqual(['안 B', 'B', '안 A', 'A', '홈']);
   await page.locator('.menu-item').nth(3).click();
   await expect(app.row('안')).toBeVisible();
@@ -47,7 +47,7 @@ test('뒤로 버튼을 길게 누르거나 우클릭하면 다녀온 곳이 나�
   await page.mouse.down();
   await expect(page.locator('.menu')).toBeVisible();
   await page.mouse.up();
-  // 손을 떼도 한 칸 가지 않고 목록이 남아 있다.
+  // 손을 떼도 한 칸 가지 않고 목록이 남아 있음
   await expect.poll(lines).toEqual(['안 A', 'B', '안 B', '더 안']);
   await pick(page, '더 안');
   await expect(forward).toBeDisabled();
@@ -70,7 +70,7 @@ test('찾기는 치는 즉시 거르고, Enter를 누르면 하위 폴더까지 
   await expect.poll(() => app.names()).toEqual(['한글 문서.txt']);
   await input.fill('보고');
   await expect.poll(() => app.names()).toEqual(['보고서.txt']);
-  // 아래로 가면 첫 결과가 골라지고, 다시 와서 이어 찾을 수 있다.
+  // 아래로 가면 첫 결과가 골라지고, 다시 와서 이어 찾을 수 있음
   await input.press('ArrowDown');
   expect(await app.selected()).toEqual(['보고서.txt']);
   await expect(input).not.toBeFocused();
@@ -98,7 +98,7 @@ test('종류와 크기, 날짜로 거르고, 고른 조건은 찾기 칸에 글�
   await app.pick('종류', '사진');
   await expect(input).toHaveValue('바다 종류:사진');
   await expect.poll(() => app.names()).toEqual(['바다.jpg']);
-  // 하위 폴더까지 찾은 뒤에 조건을 더하면 바로 다시 찾는다.
+  // 하위 폴더까지 찾은 뒤에 조건을 더하면 바로 다시 찾음
   await page.keyboard.press('Control+f');
   await input.press('Enter');
   await expect.poll(async () => (await app.names()).sort()).toEqual(['바다 원본.jpg', '바다.jpg']);
@@ -109,7 +109,7 @@ test('종류와 크기, 날짜로 거르고, 고른 조건은 찾기 칸에 글�
   await page.getByRole('button', { name: '찾기 조건' }).click();
   await app.pick('종류', '모든 종류');
   await expect(input).toHaveValue('바다 크기:>1MB');
-  // 원래 탐색기에서 쓰던 말도 통하고, 모르는 조건은 거르지 않고 알린다.
+  // 원래 탐색기에서 쓰던 말도 통하고, 모르는 조건은 거르지 않고 알림
   await input.fill('kind:document datemodified:today');
   await expect.poll(() => app.names()).toEqual(['바다 메모.txt']);
   await input.fill('크기:많이');
@@ -131,7 +131,7 @@ test('문서 안의 글자로 찾는다', async ({ app }) => {
   await app.menu('문서 안의 글자로 찾기').click();
   await expect(input).toHaveValue('내용:"계약 조건"');
   await expect.poll(async () => (await app.names()).sort()).toEqual(['기록.md', '메모.txt']);
-  // 적기 전이면 이어 적을 자리를 마련한다.
+  // 적기 전이면 이어 적을 자리를 마련함
   await page.getByRole('button', { name: '검색 지우기' }).click();
   await page.getByRole('button', { name: '찾기 조건' }).click();
   await app.menu('문서 안의 글자로 찾기').click();
@@ -196,7 +196,7 @@ test('보기, 정렬, 묶기, 열은 폴더마다 기억한다', async ({ app })
   await app.start();
   const { page } = app;
   await app.go(app.path('A'));
-  // 크기와 날짜는 처음 누르면 큰 것과 최근 것이 먼저다. 폴더도 앞에 세우지 않고, 크기를 세지 않았으므로 가장 작은 것으로 친다.
+  // 크기와 날짜는 큰 것, 최근 것부터. 크기를 세지 않은 폴더는 가장 작은 것으로 침
   await page.locator('.columns').getByRole('button', { name: '크기' }).click();
   await expect.poll(() => app.names()).toEqual(['큰.txt', '중간.png', '작은.txt', '폴더']);
   await page.locator('.columns').getByRole('button', { name: '크기' }).click();
@@ -234,7 +234,7 @@ test('같은 폴더도 탭마다 다르게 정렬해 보고, 다시 켜도 그�
   await app.page.keyboard.press('Control+2');
   await expect.poll(() => app.names()).toEqual(['나.txt', '가.txt']);
 
-  // 새로 열면 마지막에 정한 순서다. 모든 폴더에 같은 보기를 쓰면 탭에 적어 둔 것도 바뀐다.
+  // 새로 열면 마지막에 정한 순서. 모든 폴더에 같은 보기를 쓰면 탭에 적어 둔 것도 바뀜
   await app.page.keyboard.press('Control+t');
   await app.go(app.path('A'));
   await expect.poll(() => app.names()).toEqual(['나.txt', '가.txt']);
@@ -262,7 +262,7 @@ test('열 사이의 경계를 끌면 포인터를 따라가고, 놓아도 되돌
     await page.mouse.up();
     await expect.poll(all, '놓은 자리 그대로다').toEqual(during);
   };
-  // 왼쪽 열이 바뀌고, 오른쪽 열은 너비 그대로 따라온다.
+  // 왼쪽 열이 바뀌고, 오른쪽 열은 너비 그대로 따라옴
   await pull(kind, -60);
   expect(await all()).toEqual([day, kind - 60, size - 60]);
   await pull(day, 100);
@@ -270,7 +270,7 @@ test('열 사이의 경계를 끌면 포인터를 따라가고, 놓아도 되돌
   await app.go(app.path('B'));
   await app.go(app.path('A'));
   await expect.poll(all, '이 폴더에 다시 와도 그대로다').toEqual([day + 100, kind + 40, size + 40]);
-  // 두 번 누르면 처음 너비로 돌아간다.
+  // 두 번 누르면 처음 너비로 돌아감
   await page.mouse.dblclick(day + 96, y);
   await expect.poll(all).toEqual([day, kind - 60, size - 60]);
   await page.mouse.dblclick(kind - 64, y);
@@ -307,12 +307,12 @@ test('이름 바로 옆에 날짜가 붙고, 긴 이름이 있는 만큼만 벌�
     return Math.round(day.x - text.x - text.width);
   };
   expect(await gap('짧은 이름', '가.txt')).toBeLessThan(300);
-  // 가장 긴 이름까지 다 보이고, 그 옆에 바로 날짜가 온다.
+  // 가장 긴 이름까지 다 보이고, 그 옆에 바로 날짜가 옴
   const beside = await gap('긴 이름', long);
   expect(beside).toBeGreaterThanOrEqual(12);
   expect(beside).toBeLessThan(100);
   expect(await app.row(long).locator('.name-head').evaluate((head) => head.scrollWidth - head.clientWidth)).toBeLessThanOrEqual(1);
-  // 유난히 긴 이름 하나 때문에 다른 줄까지 벌어지지는 않는다.
+  // 유난히 긴 이름 하나 때문에 다른 줄까지 벌어지지는 않음
   expect(await gap('아주 긴 이름', '가.txt')).toBeLessThan(620);
 });
 
@@ -329,7 +329,7 @@ test('숨긴 항목과 확장자, 확인란을 켜고 끈다', async ({ app }) =
   await dialog.getByRole('checkbox', { name: '파일 확장자 보기' }).click();
   await expect.poll(async () => (await app.names()).slice(-2)).toEqual(['가', '나']);
   await dialog.getByRole('checkbox', { name: '선택 확인란' }).click();
-  // 갈래는 화살표로도 옮긴다.
+  // 갈래는 화살표로도 옮김
   await dialog.getByRole('tab', { name: '보기' }).press('ArrowDown');
   await expect(dialog.getByRole('tab', { name: '열기' })).toBeFocused();
   await dialog.getByRole('checkbox', { name: '한 번 눌러 열기' }).click();
@@ -342,7 +342,7 @@ test('숨긴 항목과 확장자, 확인란을 켜고 끈다', async ({ app }) =
   await dialog.getByRole('button', { name: '기본값으로 되돌리기' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '되돌리기', exact: true }).click();
   await expect.poll(() => app.names()).toEqual(['가.txt', '나.txt']);
-  // 묻고 나면 보던 갈래로 돌아온다.
+  // 묻고 나면 보던 갈래로 돌아옴
   await expect(dialog.getByRole('checkbox', { name: '한 번 눌러 열기' })).not.toBeChecked();
 });
 
@@ -374,7 +374,7 @@ test('오른쪽 패널은 고른 것이 있을 때만 나오고, 저장 공간�
   await app.row('가.txt').click();
   await expect(open).toHaveCount(1);
   await expect(shown).toHaveText('가.txt');
-  // 여러 개를 고르는 동안에는 자리를 지킨다.
+  // 여러 개를 고르는 동안에는 자리를 지킴
   await app.row('나.txt').click({ modifiers: ['Control'] });
   await expect(shown).toHaveText('나.txt');
   await page.keyboard.press('Escape');
@@ -388,7 +388,7 @@ test('오른쪽 패널은 고른 것이 있을 때만 나오고, 저장 공간�
   await page.keyboard.press('Escape');
   await expect(open).toHaveCount(0);
 
-  // 고른 채로 접으면 다음에 고를 때도 나오지 않는다. 다시 켜도 그렇다.
+  // 고른 채로 접으면 다음에 고를 때도 나오지 않음. 다시 켜도 그러함
   await app.row('가.txt').click();
   await expect(open).toHaveCount(1);
   await button.click();
@@ -427,7 +427,7 @@ test('옆 메뉴를 옮겨 다녀도 비는 틈이 없고, 메뉴가 떠 있는 
   const seen = await page.evaluate(() => (window as unknown as { __menus: number[] }).__menus);
   expect(Math.min(...seen), '옆 메뉴가 없는 장면이 없어야 한다').toBe(2);
 
-  // 옆 메뉴의 아래쪽으로 비스듬히 가는 동안에는 다른 항목을 지나도 바뀌지 않고, 가다가 멈추면 멈춘 데의 것이 나온다.
+  // 옆 메뉴로 비스듬히 가는 동안은 그대로, 멈추면 멈춘 항목의 메뉴가 나옴
   const at = async (name: string) => (await app.menu(name).boundingBox())!;
   const [start, over, end] = [await at('보기'), await at('정렬'), await at('모든 폴더에 이 보기 쓰기')];
   const from = { x: start.x + start.width - 60, y: start.y + start.height - 4 };
@@ -440,7 +440,7 @@ test('옆 메뉴를 옮겨 다녀도 비는 틈이 없고, 메뉴가 떠 있는 
   await slide(1);
   await page.waitForTimeout(400);
   await expect(menus.last()).toContainText('간단히 보기');
-  // `정렬` 위에서 멈춘다.
+  // `정렬` 위에서 멈춤
   await slide((over.y + over.height / 2 - from.y) / (to.y - from.y));
   await expect(menus.last()).toContainText('가나다 거꾸로');
   await page.keyboard.press('Escape');

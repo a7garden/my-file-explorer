@@ -1,4 +1,4 @@
-//! 진짜 Windows 기능을 부르는 테스트.
+//! 진짜 Windows 기능을 부르는 테스트
 
 use super::{caption, takeover::Takeover, *};
 use crate::{
@@ -38,7 +38,7 @@ use windows::Win32::{
     },
 };
 
-/// 클립보드는 하나뿐이라 차례로 쓴다.
+/// 클립보드는 하나뿐이라 차례로 씀
 static CLIPBOARD: Mutex<()> = Mutex::new(());
 
 fn lab() -> (tempfile::TempDir, PathBuf) {
@@ -72,7 +72,7 @@ fn passwords_are_kept_by_windows_and_forgotten_on_request() {
     assert!(saved_password(&format!("{key}2")).is_none());
     forget_password(&key);
     assert!(saved_password(&key).is_none());
-    // 이미 지웠어도 괜찮다.
+    // 이미 지웠어도 괜찮음
     forget_password(&key);
 }
 
@@ -102,7 +102,7 @@ fn copying_reports_progress_and_never_overwrites() {
     assert_eq!(fs::read(&to).unwrap(), fs::read(&from).unwrap());
     let again = copy_file(&from, &to, &mut |_| true).unwrap_err();
     assert_eq!(AppError::from(again).code, ErrorCode::AlreadyExists);
-    // 읽기 전용으로 복사된 파일도 저장을 확인하고 지울 수 있다.
+    // 읽기 전용으로 복사된 파일도 저장을 확인하고 지울 수 있음
     flush(&to).unwrap();
     assert!(fs::metadata(&to).unwrap().permissions().readonly());
     remove_file(&to).unwrap();
@@ -174,7 +174,7 @@ fn renaming_never_replaces() {
 #[test]
 fn paths_longer_than_260_letters_work() {
     let (_tmp, root) = lab();
-    let mut dir = root.clone();
+    let mut dir = root;
     while dir.as_os_str().len() < 400 {
         dir.push("아주 긴 이름의 폴더입니다 정말로 깁니다");
     }
@@ -190,7 +190,7 @@ fn paths_longer_than_260_letters_work() {
     assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
 }
 
-/// WSL이나 맥, NAS에서 온 파일에는 Windows가 만들지 못하는 이름이 있다.
+/// WSL이나 맥, NAS에서 온 파일에는 Windows가 만들지 못하는 이름이 있음
 #[test]
 fn a_name_ending_with_a_dot_never_reaches_another_file() {
     let (_tmp, root) = lab();
@@ -293,7 +293,7 @@ fn copied_text_and_pictures_can_become_files() {
     copy(CF_UNICODETEXT.0.into(), &wide(""));
     assert_eq!(clipboard_text(), None);
 
-    // 아래 줄부터 적은 두 줄짜리 그림. 위는 빨강과 초록, 아래는 파랑과 흰색이고 투명도 자리에는 뜻 없는 값이 있다.
+    // 아래 줄부터 적은 두 줄짜리 그림. 위는 빨강과 초록, 아래는 파랑과 흰색. 투명도 자리에는 뜻 없는 값
     let head = [40u32, 2, 2, 32 << 16 | 1, 0, 0, 0, 0, 0, 0].map(u32::to_le_bytes).concat();
     let points = [[255, 0, 0, 9], [255, 255, 255, 0], [0, 0, 255, 0], [0, 255, 0, 200u8]].concat();
     copy(CF_DIB.0.into(), &[head, points].concat());
@@ -305,7 +305,7 @@ fn copied_text_and_pictures_can_become_files() {
     assert_eq!((info.width, info.height, info.color_type), (2, 2, png::ColorType::Rgb));
     assert_eq!(pixels, [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255u8]].concat());
 
-    // 그림 파일째로 들어 있으면 그대로 쓴다. 뒤에 붙은 빈자리는 뗀다.
+    // 그림 파일째로 들어 있으면 그대로 씀. 뒤에 붙은 빈자리는 뗌
     copy(unsafe { RegisterClipboardFormatW(w!("PNG")) }, &[&file[..], &[0; 40]].concat());
     assert_eq!((clipboard().picture, clipboard_picture()), (true, Some(file)));
     clear_clipboard();
@@ -348,13 +348,13 @@ fn the_shell_thread_answers() {
     assert_eq!(sta::shell_thread().run(|_| Ok(1)).unwrap(), 1);
 }
 
-/// 휴지통에는 버린 것(`$R…`)과, 그것이 어디서 왔는지 적은 것(`$I…`)이 나란히 있다. 꺼내면 둘 다 없어져야 한다.
+/// 휴지통에는 버린 것(`$R…`)과 어디서 왔는지 적은 것(`$I…`)이 있음. 꺼내면 둘 다 없어져야 함
 #[test]
 fn what_is_taken_out_leaves_nothing_in_the_bin() {
     if crate::platform::on_wine() {
         return;
     }
-    // 꺼내면 Windows가 권한을 폴더에서 다시 물려받게 한다. 물려받았다는 표시 `(I)`는 빼고 견준다.
+    // 꺼내면 권한을 폴더에서 다시 물려받음. 물려받았다는 표시 `(I)`는 빼고 견줌
     let rights = |path: &Path| {
         let told = std::process::Command::new("icacls").arg(path).output().unwrap();
         assert!(told.status.success());
@@ -378,7 +378,7 @@ fn what_is_taken_out_leaves_nothing_in_the_bin() {
         let note = kept.with_file_name(kept.file_name().unwrap().to_string_lossy().replacen("$R", "$I", 1));
         assert!(paths::exists(&kept) && paths::exists(&note), "{kept:?}");
 
-        // 그사이에 같은 이름이 생겼으면 건드리지 않는다.
+        // 그사이에 같은 이름이 생겼으면 건드리지 않음
         fs::write(&path, "새것").unwrap();
         assert!(!take_out(&item) && paths::exists(&kept));
         assert_eq!(fs::read_to_string(&path).unwrap(), "새것");
@@ -388,12 +388,12 @@ fn what_is_taken_out_leaves_nothing_in_the_bin() {
         assert_eq!(fs::read_to_string(&file).unwrap(), name);
         assert_eq!((rights(&path), rights(&file)), before);
         assert!(!paths::exists(&kept));
-        // 쪽지는 파일이 나간 다음에만 치운다.
+        // 쪽지는 파일이 나간 다음에만 치움
         forget_trashed(&kept);
         assert!(!paths::exists(&note), "{note:?}");
         assert!(crate::platform::trash_items().unwrap().iter().all(|other| *other.id != *id));
 
-        // 아주 지워도 쪽지가 남지 않는다.
+        // 아주 지워도 쪽지가 남지 않음
         let id = trash(&path, false).unwrap().unwrap();
         let item = trash::TrashItem { id: id.into(), ..item };
         let kept = trash_place(&item);
@@ -421,7 +421,7 @@ fn computers_and_their_shared_folders_can_be_typed() {
     assert_eq!(expand("//nas/자료"), Path::new(r"\\nas\자료"));
     assert_eq!(expand(r"\\"), Path::new(r"\\"));
     for place in [r"\\nas", r"\\", r"\\wsl.localhost"] {
-        // 볼 수는 있지만 파일을 넣거나 지울 수는 없다.
+        // 볼 수는 있지만 파일을 넣거나 지울 수는 없음
         assert_eq!(listing::to_place(place).unwrap(), Path::new(place));
         assert!(listing::to_path(place).is_err());
         let typed = listing::resolve(place, Some(Path::new(r"C:\Windows")));
@@ -431,7 +431,7 @@ fn computers_and_their_shared_folders_can_be_typed() {
     assert!(listing::to_place("이름만").is_err());
 }
 
-/// 시험에 쓰고 지우는 레지스트리. 진짜 설정은 건드리지 않는다.
+/// 시험에 쓰고 지우는 레지스트리. 진짜 설정은 건드리지 않음
 struct Lab(HKEY, String);
 
 impl Lab {
@@ -463,7 +463,7 @@ impl Lab {
 }
 
 impl Lab {
-    /// 그 안에 적힌 것을 모두 한 줄씩. 바뀌기 전과 뒤를 견준다.
+    /// 그 안에 적힌 것을 모두 한 줄씩. 바뀌기 전과 뒤를 견줌
     fn all(&self, key: &str) -> Vec<String> {
         let Some(open) = registry::open(self.0, key) else { return Vec::new() };
         let mut lines = vec![key.to_string()];
@@ -516,7 +516,7 @@ fn only_what_is_on_this_disk_takes_up_room() {
         size_on_disk(|| item.path(), &item.metadata().unwrap())
     };
     assert_eq!(size(), 4 << 20);
-    // 압축하면 보이는 크기보다 적게 차지한다.
+    // 압축하면 보이는 크기보다 적게 차지함
     assert!(std::process::Command::new("compact").arg("/c").arg(&file).output().unwrap().status.success());
     assert!((1..1 << 20).contains(&size()), "{}", size());
     unsafe { SetFileAttributesW(&HSTRING::from(file.as_path()), FILE_ATTRIBUTE_OFFLINE) }.unwrap();
@@ -618,7 +618,7 @@ fn phones_and_clouds_in_the_explorer_list_are_found() {
     };
     add("{11111111-1111-1111-1111-111111111111}", "OneDrive - 개인", 66, 1, &paths::display(&cloud));
     add("{22222222-2222-2222-2222-222222222222}", "민지의 S24", 50, 1, &paths::display(&phone));
-    // 탐색기에서 숨긴 것, 폴더가 사라진 것, 같은 폴더를 거듭 가리키는 것은 나오지 않는다.
+    // 탐색기에서 숨긴 것, 폴더가 사라진 것, 같은 폴더를 거듭 가리키는 것은 나오지 않음
     add("{33333333-3333-3333-3333-333333333333}", "숨긴 것", 1, 0, r"%SystemRoot%");
     add("{44444444-4444-4444-4444-444444444444}", "사라진 것", 1, 1, &paths::display(&root.join("없는 폴더")));
     add("{55555555-5555-5555-5555-555555555555}", "또 OneDrive", 67, 1, &paths::display(&cloud));
@@ -672,12 +672,12 @@ fn installed_linux_is_found_by_name() {
 #[test]
 fn the_network_is_always_there_and_can_be_read() {
     let network = locations().into_iter().find(|location| location.kind == LocationKind::Network).unwrap();
-    // 컴퓨터가 하나도 없어도 오류는 아니다. 찾은 것은 모두 컴퓨터다.
+    // 컴퓨터가 하나도 없어도 오류는 아님. 찾은 것은 모두 컴퓨터
     let found = listing::list(Path::new(&network.path), &|| false, &mut |_| {}).unwrap();
     assert!(found
         .iter()
         .all(|entry| entry.is_dir && paths::server(Path::new(&entry.path)) == Some(entry.name.as_str())));
-    // 없는 컴퓨터는 어디를 열다가 생긴 일인지 알려 준다.
+    // 없는 컴퓨터는 어디를 열다가 생긴 일인지 알려 줌
     let missing = listing::list(Path::new(r"\\no-such-computer-8c1f"), &|| false, &mut |_| {}).unwrap_err();
     assert_eq!(missing.path.as_deref(), Some(r"\\no-such-computer-8c1f"));
 }
@@ -688,20 +688,20 @@ fn pictures_are_turned_the_way_they_were_taken() {
         return;
     }
     let (_tmp, root) = lab();
-    // 왼쪽은 빨강, 오른쪽은 파랑인 가로 24, 세로 16 사진. 오른쪽으로 돌려 보라고 적혀 있다.
+    // 왼쪽은 빨강, 오른쪽은 파랑인 24 × 16 사진. 오른쪽으로 돌려 보라고 적혀 있음
     let path = root.join("옆으로 찍은 사진.jpg");
     fs::write(&path, include_bytes!("turned.jpg")).unwrap();
     let file = decode_picture(&path).unwrap();
     let int = |at: usize| i32::from_le_bytes(file[at..at + 4].try_into().unwrap());
     assert_eq!((int(18), int(22)), (16, -24));
-    // 돌리고 나면 위가 빨강, 아래가 파랑이다. 파일에는 파랑, 초록, 빨강 차례로 적는다.
+    // 돌리고 나면 위가 빨강, 아래가 파랑. 파일에는 파랑, 초록, 빨강 차례로 적음
     let pixel = |x: usize, y: usize| &file[54 + (y * 16 + x) * 3..][..3];
     for x in [1, 14] {
         assert!(pixel(x, 3)[2] > 200 && pixel(x, 3)[0] < 60, "{:?}", pixel(x, 3));
         assert!(pixel(x, 20)[0] > 200 && pixel(x, 20)[2] < 60, "{:?}", pixel(x, 20));
     }
 
-    // 다른 컴퓨터에 있는 사진의 축소판도 이렇게 직접 만든다. 여기서는 PNG에 담는다.
+    // 다른 컴퓨터에 있는 사진의 축소판도 이렇게 직접 만듦. 여기서는 PNG에 담음
     let small = small_picture(&path, 12).unwrap();
     let size = |at: usize| u32::from_be_bytes(small[at..at + 4].try_into().unwrap());
     assert_eq!((size(16), size(20)), (8, 12));
@@ -741,7 +741,7 @@ fn plain_window(parent: Option<HWND>, style: WINDOW_STYLE, width: i32, height: i
 #[test]
 fn the_menu_key_alone_does_not_lead_into_an_empty_menu() {
     thread_local!(static ASKED: RefCell<Vec<(u32, isize)>> = const { RefCell::new(Vec::new()) });
-    /// 창이 할 일을 적어 두기만 한다. 정말 메뉴로 들어가면 무엇을 고를 때까지 돌아오지 않는다.
+    /// 창이 할 일을 적어 두기만 함. 정말 메뉴로 들어가면 무엇을 고를 때까지 돌아오지 않음
     unsafe extern "system" fn note(
         window: HWND,
         message: u32,
@@ -765,7 +765,7 @@ fn the_menu_key_alone_does_not_lead_into_an_empty_menu() {
     };
     say(SC_KEYMENU, '\0');
     assert_eq!(ASKED.take(), []);
-    // Alt+스페이스바로 여는 창 메뉴와, 창을 내리는 것은 그대로다.
+    // Alt+스페이스바로 여는 창 메뉴와, 창을 내리는 것은 그대로
     say(SC_KEYMENU, ' ');
     say(SC_MINIMIZE, '\0');
     assert_eq!(ASKED.take(), [(SC_KEYMENU, 32), (SC_MINIMIZE, 0)]);
@@ -801,7 +801,7 @@ fn windows_is_told_where_the_maximize_button_is() {
         let seen = place(button);
         assert_eq!((corner.x - seen.right, seen.top - corner.y), (real(area.right), real(area.top)));
         assert_eq!((seen.right - seen.left, seen.bottom - seen.top), (real(area.width), real(area.height)));
-        // 웹뷰보다 위에 있어야 마우스를 받는다.
+        // 웹뷰보다 위에 있어야 마우스를 받음
         assert_eq!(unsafe { GetWindow(owner, GW_CHILD) }.unwrap(), button);
     };
     follows(area);
@@ -817,10 +817,10 @@ fn windows_is_told_where_the_maximize_button_is() {
     };
     let (x, y) = middle(button);
     assert_eq!(ask(WM_NCHITTEST, x, y).0, HTMAXBUTTON as isize);
-    // 맨 위의 가장자리는 창의 크기를 바꾸는 데 남긴다.
+    // 맨 위의 가장자리는 창의 크기를 바꾸는 데 남김
     assert_eq!(ask(WM_NCHITTEST, x, place(owner).top + 1).0, HTTRANSPARENT as isize);
 
-    // 다른 데서 누른 채 와서 떼면 누른 것이 아니다.
+    // 다른 데서 누른 채 와서 떼면 누른 것이 아님
     ask(WM_NCMOUSEMOVE, x, y);
     ask(WM_NCMOUSEMOVE, x + 1, y);
     ask(WM_NCLBUTTONUP, x, y);
@@ -830,16 +830,16 @@ fn windows_is_told_where_the_maximize_button_is() {
     ask(WM_NCLBUTTONUP, x, y);
     ask(WM_NCMOUSELEAVE, x, y);
     assert_eq!(heard(), [MaxButton::Down, MaxButton::Click, MaxButton::Away]);
-    // 누른 채 밖으로 나갔다 오면 없던 일이 된다.
+    // 누른 채 밖으로 나갔다 오면 없던 일이 됨
     ask(WM_NCLBUTTONDOWN, x, y);
     ask(WM_NCMOUSELEAVE, x, y);
     ask(WM_NCMOUSEMOVE, x, y);
     ask(WM_NCLBUTTONUP, x, y);
     assert_eq!(heard(), [MaxButton::Over, MaxButton::Down, MaxButton::Away, MaxButton::Over]);
-    // 옛 모양의 버튼을 그리거나 창을 스스로 키우지 않는다.
+    // 옛 모양의 버튼을 그리거나 창을 스스로 키우지 않음
     assert!(!unsafe { IsZoomed(owner) }.as_bool());
 
-    // 창이 커지면 따라가고, 글자가 커져 버튼이 커지면 그만큼 덮는다. 덮는 창은 하나뿐이다.
+    // 창이 커지면 따라가고, 글자가 커져 버튼이 커지면 그만큼 덮음. 덮는 창은 하나뿐
     unsafe { SetWindowPos(owner, None, 40, 60, 900, 500, SWP_NOZORDER | SWP_NOACTIVATE) }.unwrap();
     follow_maximize(owner.0 as isize);
     follows(area);
@@ -848,7 +848,7 @@ fn windows_is_told_where_the_maximize_button_is() {
     assert_eq!(caption::cover_of(owner), Some(button));
     follows(taller);
 
-    // 화면을 꽉 채운 창은 맨 위 끝까지 버튼이다.
+    // 화면을 꽉 채운 창은 맨 위 끝까지 버튼
     let _ = unsafe { ShowWindow(owner, SW_MAXIMIZE) };
     follow_maximize(owner.0 as isize);
     if unsafe { IsZoomed(owner) }.as_bool() {
@@ -856,7 +856,7 @@ fn windows_is_told_where_the_maximize_button_is() {
         assert_eq!(ask(WM_NCHITTEST, x, place(button).top).0, HTMAXBUTTON as isize);
     }
 
-    // 창이 사라지면 들고 있던 것도 놓는다.
+    // 창이 사라지면 들고 있던 것도 놓음
     assert_eq!(Rc::strong_count(&told), 2);
     unsafe { DestroyWindow(owner) }.unwrap();
     assert_eq!(Rc::strong_count(&told), 1);

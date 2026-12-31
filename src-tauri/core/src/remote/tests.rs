@@ -189,12 +189,12 @@ fn guests_are_let_in_only_where_they_are_welcome() {
         host.ways.takes_guests.store(true, Ordering::Relaxed);
         let talk = Yes::default();
         assert!(join(&spot, &guest, None, &talk).is_ok(), "{kind:?}");
-        // 보낼 비밀번호가 없으면 암호화하지 않는다고 묻지 않는다.
+        // 보낼 비밀번호가 없으면 암호화하지 않는다고 묻지 않음
         assert!(!talk.asked.lock().iter().any(|asked| matches!(asked, Question::Plain { .. })), "{kind:?}");
     }
 }
 
-/// 처음에는 묻고, 믿기로 한 뒤에는 묻지 않고, 서버가 달라지면 다시 묻는다.
+/// 처음에는 묻고, 믿기로 한 뒤에는 묻지 않고, 서버가 달라지면 다시 물음
 #[test]
 fn servers_are_trusted_once() {
     for kind in [Kind::Sftp, Kind::Ftps, Kind::Davs] {
@@ -219,7 +219,7 @@ fn servers_are_trusted_once() {
         let refused = join(&spot, &login(), joined.trust.as_deref(), &talk).err().unwrap();
         assert_eq!(refused.code, ErrorCode::Cancelled, "{kind:?}");
         assert!(matches!(talk.asked.lock().as_slice(), [Question::ChangedServer { .. }]), "{kind:?}");
-        // 묻지 않고 접속할 때는 들어가지 않는다.
+        // 묻지 않고 접속할 때는 들어가지 않음
         assert_eq!(join(&spot, &login(), None, &Silent).err().unwrap().code, ErrorCode::LoginNeeded, "{kind:?}");
         assert_eq!(other.ways.joined.load(Ordering::Relaxed), 0, "{kind:?}");
     }
@@ -238,7 +238,7 @@ fn passwords_are_not_sent_in_the_open_without_asking() {
     }
 }
 
-/// 보는 데에는 비밀번호를 묻지 않는 서버도 있다. 바꿀 때 묻는데 알려 주지 않으면 올릴 길이 없다.
+/// 볼 때는 비밀번호를 묻지 않다가 바꿀 때 묻는 서버도 있음. 알려 주지 않으면 올릴 길이 없음
 #[test]
 fn a_password_is_given_when_only_changing_things_needs_one() {
     for kind in [Kind::Dav, Kind::DavDigest, Kind::Davs] {
@@ -253,10 +253,10 @@ fn a_password_is_given_when_only_changing_things_needs_one() {
         server.make_dir("/새 폴더").unwrap();
         server.rename("/올린 것.txt", "/새 폴더/옮긴 것.txt").unwrap();
 
-        // 바꾸는 것이 먼저여도 된다.
+        // 바꾸는 것이 먼저여도 됨
         let (joined, _) = enter(&host);
         joined.server.remove_file("/새 폴더/옮긴 것.txt").unwrap();
-        // 적은 로그인이 없으면 필요하다고 한다.
+        // 적은 로그인이 없으면 필요하다고 함
         let guest = Login { guest: true, ..Login::default() };
         let spot = Spot::read(&host.address).unwrap();
         let guest = join(&spot, &guest, None, &Yes::default()).unwrap();
@@ -289,7 +289,7 @@ fn a_second_code_is_asked_for() {
     assert_eq!(talk.asked.lock().last(), Some(&code));
 }
 
-/// 비밀번호가 틀렸다고 적어 두면 사용자가 다시 로그인할 때까지 접속하지 않는다. 끊긴 것과 헷갈리면 안 된다.
+/// 비밀번호가 틀렸다고 적어 두면 다시 로그인할 때까지 접속하지 않음. 끊긴 것과 헷갈리면 안 됨
 #[test]
 fn a_line_that_drops_while_logging_in_is_not_a_wrong_password() {
     let host = Host::new(Kind::Sftp);
@@ -358,11 +358,11 @@ fn a_cut_line_is_noticed() {
             got += part.len();
             Ok(())
         });
-        // 말없이 끊긴 것을 다 받은 줄로 알 수도 있어서, 크기는 받는 쪽에서 한 번 더 본다.
+        // 말없이 끊긴 것을 다 받은 줄로 알 수도 있어서, 크기는 받는 쪽에서 한 번 더 봄
         assert!(cut.is_err_and(|error| error.code == ErrorCode::Disconnected) || got < big.len(), "{kind:?}");
         assert!(got < big.len(), "{kind:?}");
         drop(talk);
-        // 다시 접속하면 이어서 받을 수 있다.
+        // 다시 접속하면 이어서 받을 수 있음
         let (joined, _) = enter(&host);
         assert_eq!(take(joined.server.as_ref(), "/큰 것.bin", got as u64).unwrap().len(), big.len() - got, "{kind:?}");
     }
@@ -387,7 +387,7 @@ fn many_can_work_at_once() {
     }
 }
 
-/// 점으로 시작하는 이름은 목록에 적어 주지 않는 서버가 많다. 거기 있는데 없는 줄 알고 덮어쓰면 잃는다.
+/// 점으로 시작하는 이름은 목록에서 빼는 서버가 많음. 없는 줄 알고 덮어쓰면 안 됨
 #[test]
 fn what_an_old_server_leaves_out_of_its_list_is_still_there() {
     for knows_little in [false, true] {

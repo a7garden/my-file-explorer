@@ -1,4 +1,4 @@
-/** 움직이는 동안 되돌아가거나 옆으로 밀리는 장면이 없다. 한 장면만 어긋나도 버벅이는 것으로 보이는데, 다 움직인 모양만 보아서는 모른다. */
+/** 움직이는 동안 되돌아가거나 옆으로 밀리는 장면이 없는지 봄 */
 
 import type { JSHandle, Page } from '@playwright/test';
 import { expect, look, shown, test } from './app';
@@ -9,7 +9,7 @@ import { job } from './scenes';
 import { connect, settled } from './shim';
 import { row } from './windows';
 
-/** 본보기 자료로 이 폴더나 홈을 연다. 시계를 멈추면 한 장면만 번쩍이는 것을 놓치므로 그대로 둔다. */
+/** 본보기 자료로 폴더나 홈 열기. 한 장면만 번쩍이는 것도 보려고 시계는 멈추지 않음 */
 async function open(page: Page, folder?: string, answers: Parameters<typeof sample>[1] = {}) {
   const core = sample(folder === undefined ? {} : { tabs: { folder } }, answers);
   await connect(page, core);
@@ -26,10 +26,10 @@ async function calm(page: Page) {
   } while (await page.evaluate(() => document.getAnimations().some(({ playState, effect }) => playState === 'running' && effect!.getComputedTiming().endTime !== Infinity)));
 }
 
-/** 움직임만 이만큼 느리게 한다. 함께 도는 시험 때문에 장면이 빠져도, 부드럽게 가는 것과 한 번에 뛰는 것이 갈린다. */
+/** 움직임만 이만큼 느리게 함. 장면이 빠져도 부드러운 것과 뛰는 것이 구분됨 */
 const SLOW = 3;
 async function slowly(page: Page) {
-  // 움직이는 중에 바꾸면 그 움직임은 시작한 때가 어긋나 한참 서 있는다.
+  // 움직이는 중에 바꾸면 그 움직임은 시작한 때가 어긋나 한참 서 있음
   await calm(page);
   const devtools = await page.context().newCDPSession(page);
   await devtools.send('Animation.enable');
@@ -37,11 +37,11 @@ async function slowly(page: Page) {
 }
 
 interface Frame<T> {
-  /** 움직임이 쓰는 시계로 잰 때(밀리초). 장면이 늦게 그려져도 그만큼 나아가 있다. */
+  /** 움직임이 쓰는 시계로 잰 때(밀리초). 장면이 늦게 그려져도 그만큼 나아가 있음 */
   t: number;
   seen: T;
 }
-/** `act`를 하기 전부터 다 움직일 때까지, 그려지는 장면마다 `eye`가 화면에서 본 것을 적는다. */
+/** `act` 전부터 다 움직일 때까지, 장면마다 `eye`가 본 것을 적음 */
 async function film<T>(page: Page, eye: () => T, act: () => Promise<unknown>): Promise<Frame<T>[]> {
   const reel = await page.evaluateHandle((eye) => {
     const reel = { on: true, frames: [] as Frame<T>[] };
@@ -62,7 +62,7 @@ async function film<T>(page: Page, eye: () => T, act: () => Promise<unknown>): P
 
 /** 무엇이 어디에 있는지. 보이지 않으면 null */
 type Spot = { what: string; x: number; y: number } | null;
-/** 한 장면에 6px 넘게 뛴 곳. 떠 있는 것은 1밀리초에 1.2px(`fastest`)보다 빨리 미끄러지지 않으므로, 장면이 빠졌으면 그만큼은 뺀다. */
+/** 한 장면에 6px 넘게 뛴 곳. 떠 있는 것은 빠진 장면만큼(1ms에 `fastest` px) 봐줌 */
 const jumps = (frames: Frame<Spot[]>[], fastest = 1.2) => frames.flatMap(({ t, seen }, i) => seen.flatMap((now) => {
   const [before, gap] = [frames[i - 1]?.seen.find((one) => one && one.what === now?.what), t - (frames[i - 1]?.t ?? 0)];
   if (!before || !now) return [];
@@ -70,7 +70,7 @@ const jumps = (frames: Frame<Spot[]>[], fastest = 1.2) => frames.flatMap(({ t, s
   return Math.max(Math.abs(x), Math.abs(y)) > 6 + gap * fastest ? [`${now.what}: ${Math.round(gap)}ms 사이에 옆으로 ${x}, 아래로 ${y}`] : [];
 }));
 
-/** 안에 든 것이 `over`만큼 넘쳐서 막대가 생기도록 창의 높이를 맞춘다. 음수면 그만큼 남는다. */
+/** 내용이 `over`만큼 넘쳐 막대가 생기도록 창 높이를 맞춤. 음수면 그만큼 남음 */
 async function fit(page: Page, scroller: string, width: number, over: number) {
   await page.setViewportSize({ width, height: 420 });
   const { rest, all } = await page.locator(scroller).evaluate((one) => ({ rest: innerHeight - one.clientHeight, all: one.scrollHeight }));
@@ -135,13 +135,13 @@ test('목록이 길어져 막대가 생기거나 짧아져 없어져도 날짜�
 
 test('큰 미리보기를 여닫는 동안, 떠 있는 진행 막대와 알림은 한 번에 뛰지 않는다', async ({ page }) => {
   const core = await open(page, LONGS);
-  // 넓은 창에서는 고른 것의 패널이 나온다. 크게 열면 패널이 들어가고 닫으면 다시 나와서, 아래에 뜬 것도 함께 옮겨 간다.
+  // 크게 열고 닫으면 오른쪽 패널이 드나들어, 아래에 뜬 것도 함께 옮겨 감
   await row(page, `${LONG}.pdf`).click();
   const [enter, back] = [async () => {
     await page.keyboard.press('Space');
     await expect(page.getByRole('toolbar', { name: '쪽과 배율' })).toBeVisible({ timeout: 15_000 });
   }, () => page.keyboard.press('Escape')];
-  // 문서를 그리는 엔진을 처음 켤 때는 장면이 많이 빠진다.
+  // 문서를 그리는 엔진을 처음 켤 때는 장면이 많이 빠짐
   await enter();
   await expect(shown(page)).toBeVisible();
   await back();
@@ -198,7 +198,7 @@ test('다른 작업이 접혀 있어도 공간이 부족하다는 말은 잘리�
   core.emit({ type: 'jobs', data: [job({ phase: 'diskFull' }), job({ id: 2, phase: 'waiting' })] });
   const what = page.locator('.job-text > .cut').last();
   await expect(what).toHaveText('공간이 부족해 멈췄습니다');
-  // 글꼴이 늦게 오거나 막대가 아직 넓어지는 중이면 너비가 다르다.
+  // 글꼴이 늦게 오거나 막대가 아직 넓어지는 중이면 너비가 다름
   await page.evaluate(() => document.fonts.ready.then(() => {}));
   await calm(page);
   expect(await what.evaluate((one) => one.scrollWidth - one.clientWidth), '가려진 글자의 너비').toBeLessThanOrEqual(0);
@@ -257,7 +257,7 @@ test('다음 워드 문서로 넘길 때, 아직 그리지 않은 빈 종이가 
   expect(seen.filter(({ seen }) => seen), '빈 종이가 보인 장면').toHaveLength(0);
 });
 
-/** 더보기에서 디스크 정리나 폴더 정리를 연다. */
+/** 더보기에서 디스크 정리나 폴더 정리 열기 */
 async function arrange(page: Page, what: '디스크 정리' | '폴더 정리') {
   await page.getByRole('button', { name: '더보기' }).first().click();
   await pick(page, '정리와 용량', what);
@@ -282,7 +282,7 @@ test('디스크 정리에서 고르고 빼도 남은 자리와 목록이 밀리�
   const check = page.getByRole('treeitem', { name: '똑같은 파일', exact: true }).locator('[data-check]');
   const own = page.locator('.clean-legend').getByText('휴지통으로 옮길 자리');
   const places = () => Promise.all([page.locator('.clean-legend > :last-child'), check].map((one) => one.boundingBox()));
-  // 좁으면 까닭이 아랫줄로 간다.
+  // 좁으면 까닭이 아랫줄로 감
   for (const width of [1280, 720]) {
     await page.setViewportSize({ width, height: 800 });
     await check.scrollIntoViewIfNeeded();
@@ -297,11 +297,11 @@ test('디스크 정리에서 고르고 빼도 남은 자리와 목록이 밀리�
   }
 });
 
-/** 고르면 오른쪽 패널이 나오고, 풀면 들어간다. 그동안 화면에 보이는 `parts`가 한 번에 뛴 곳을 모은다. 패널의 너비만큼 옮겨 가는 것은 1밀리초에 2.4px까지 간다. */
+/** 고르고 푸는 동안 `parts`가 한 번에 뛴 곳. 패널 너비만큼의 이동은 1ms에 2.4px까지 허용 */
 async function hops(page: Page, parts: string, choose: () => Promise<unknown>, free = () => page.keyboard.press('Escape')) {
   await slowly(page);
   const panel = page.locator('.shell[data-panel]');
-  // 목록이 짧아지면 덜 그리므로, 몇 번째인지가 아니라 어느 줄의 몇 번째 칸인지로 알아본다.
+  // 목록이 짧아지면 덜 그리므로, 몇 번째인지가 아니라 어느 줄의 몇 번째 칸인지로 알아봄
   const eye = `() => [...document.querySelectorAll('${parts}')].map((one) => {
     const { x, y, bottom } = one.getBoundingClientRect();
     const line = one.parentElement;
@@ -334,7 +334,7 @@ test('디스크 정리에서 내 파일을 고르고 푸는 동안, 이름 옆�
 });
 
 test('디스크 정리에서 누르자마자 없는 갈래를 치우느라 줄이 올라오지 않는다', async ({ page }) => {
-  // 하나만 없으면 그대로 두므로 둘을 비운다.
+  // 하나만 없으면 그대로 두므로 둘을 비움
   await open(page, 'C:\\', { clean_look: ({ since }: { since: number }) => cleanOf(since, since ? {} : { items: cleanOf().items.filter(({ kind }) => kind !== 'app') }) });
   await clean(page);
   const none = page.getByRole('treeitem', { name: '오류 보고', exact: true });
@@ -344,7 +344,7 @@ test('디스크 정리에서 누르자마자 없는 갈래를 치우느라 줄�
   });
   await page.mouse.move(x, y);
   await expect(none).toBeVisible();
-  // 줄 위에서 가만히 있은 지 2.5초가 되면 치운다. 그 바로 앞에 누르면 그때부터 다시 기다린다.
+  // 줄 위에 머문 지 2.5초면 치움. 그 직전에 누르면 다시 기다림
   await page.waitForTimeout(2200);
   await page.mouse.down();
   await page.mouse.up();

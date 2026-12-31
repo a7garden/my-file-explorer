@@ -1,4 +1,4 @@
-/** 읽은 폴더를 기억해 두었다가 다시 열 때 바로 보여 주고, 뒤에서 새로 읽어 바뀐 것만 고친다. */
+/** 읽은 폴더를 기억해 두었다가 바로 보여 주고, 뒤에서 새로 읽어 바뀐 것만 고침 */
 
 import { create } from 'zustand';
 import type { AppError, Entry, ListingPart } from '../bindings/core';
@@ -9,7 +9,7 @@ import { askArchive, noteEntries } from './archives';
 export interface Dir {
   path: string;
   entries: Entry[];
-  /** 읽기가 한 번은 끝났는지. 열지 못한 것도 끝난 것이다. */
+  /** 읽기가 한 번은 끝났는지. 열지 못한 것도 끝난 것 */
   ready: boolean;
   /** 목록을 끝까지 읽은 적이 있는지 */
   listed: boolean;
@@ -31,7 +31,7 @@ interface Reading {
 const reading = new Map<string, Reading>();
 /** 오래 안 쓴 것부터 */
 const recency = new Set<string>();
-/** 지금 화면에 있는 폴더. 이것들은 기억에서 지우지 않는다. */
+/** 지금 화면에 있는 폴더. 이것들은 기억에서 지우지 않음 */
 let shown = new Set<string>();
 /** 그 가운데 안의 폴더를 펼쳐 보거나 하위 폴더까지 한꺼번에 보고 있는 것 */
 let deep = '';
@@ -59,7 +59,7 @@ function forget(keys: string[]) {
 
 const SAME: (keyof Entry)[] = ['path', 'size', 'modified', 'created', 'isDir', 'hidden', 'system', 'readOnly', 'isLink'];
 
-/** 바뀌지 않은 항목은 예전 것을 그대로 쓴다. 그 줄은 다시 그리지 않는다. */
+/** 바뀌지 않은 항목은 예전 것을 그대로 씀. 그 줄은 다시 그리지 않음 */
 export function reconcile(before: Entry[], after: Entry[]): Entry[] {
   const known = new Map(before.map((entry) => [entry.path, entry]));
   const merged = after.map((entry) => {
@@ -69,13 +69,13 @@ export function reconcile(before: Entry[], after: Entry[]): Entry[] {
   return merged.length === before.length && merged.every((entry, i) => entry === before[i]) ? before : merged;
 }
 
-/** `visit`은 사용자가 이 폴더로 들어올 때 참이다. `quiet`이면 새로 접속하거나 로그인을 묻지 않는다. */
+/** `visit`은 사용자가 이 폴더로 들어올 때 참. `quiet`이면 새로 접속하거나 로그인을 묻지 않음 */
 export function readDir(path: string, visit = false, quiet = !visit): Promise<void> {
   const key = pathKey(path);
   touch(key);
   const running = reading.get(key);
   if (running?.quiet && !quiet) {
-    // 뒤에서 읽다가 접속하지 않은 곳이라 그만두었으면, 이번에는 접속해서 읽는다.
+    // 뒤에서 읽다가 접속하지 않은 곳이라 그만두었으면, 이번에는 접속해서 읽음
     return running.done.then(() => (useDirs.getState()[key]?.error ? readDir(path, visit, quiet) : undefined));
   }
   if (running) {
@@ -92,7 +92,7 @@ export function readDir(path: string, visit = false, quiet = !visit): Promise<vo
     },
     (error) => {
       const problem = toAppError(error);
-      // 오래 쓰지 않아 끊어 둔 곳이면 보던 목록을 그대로 둔다. 다음에 누를 때 저절로 이어진다.
+      // 오래 쓰지 않아 끊어 둔 곳이면 보던 목록을 그대로 둠. 다음에 누를 때 저절로 이어짐
       const kept = (dir: Dir) => problem.code === 'cancelled' || (problem.code === 'notConnected' && dir.listed);
       finish(key, id, (dir) => (kept(dir) ? dir : { ...dir, ready: true, error: problem }));
     },
@@ -101,7 +101,7 @@ export function readDir(path: string, visit = false, quiet = !visit): Promise<vo
   return done;
 }
 
-/** 다시 이어진 곳처럼, 보고 있는 폴더 가운데 `wanted`인 것을 새로 읽는다. */
+/** 다시 이어진 곳처럼, 보고 있는 폴더 가운데 `wanted`인 것을 새로 읽음 */
 export function readAgain(wanted: (path: string) => boolean) {
   for (const key of shown) {
     const dir = useDirs.getState()[key];
@@ -109,7 +109,7 @@ export function readAgain(wanted: (path: string) => boolean) {
   }
 }
 
-/** 열지 못했던 곳을 처음부터 다시 연다. */
+/** 열지 못했던 곳을 처음부터 다시 열기 */
 export function retryDir(path: string) {
   const key = pathKey(path);
   if (!reading.has(key)) forget([key]);
@@ -129,7 +129,7 @@ function finish(key: string, id: number, change: (dir: Dir) => Dir) {
   forget(extra);
 }
 
-/** 읽는 데 오래 걸리는 폴더는 앞부분이 먼저 온다. */
+/** 읽는 데 오래 걸리는 폴더는 앞부분이 먼저 옴 */
 export function onListingPart({ id, entries }: ListingPart) {
   for (const [key, run] of reading) {
     const dir = useDirs.getState()[key];
@@ -138,8 +138,8 @@ export function onListingPart({ id, entries }: ListingPart) {
 }
 
 /**
- * 이 창에서 보는 폴더가 달라졌다. 안 보게 된 폴더를 아직 읽는 중이면 그만둔다. 그 가운데 `trees`는 안의 폴더를 펼쳐 보고 있는 것이고,
- * `whole`은 하위 폴더까지 한꺼번에 보고 있는 것이다. 이제 막 보기 시작한 폴더를 돌려준다.
+ * 이 창에서 보는 폴더가 달라졌음. 안 보게 된 폴더를 읽는 중이면 그만둠. 새로 보는 폴더를 돌려줌
+ * `trees`는 안의 폴더를 펼쳐 보는 것, `whole`은 하위 폴더까지 한꺼번에 보는 것
  */
 export function setShown(paths: string[], trees: string[], whole: string[]): string[] {
   const next = new Map(paths.map((path) => [pathKey(path), path]));
@@ -160,7 +160,7 @@ export function setShown(paths: string[], trees: string[], whole: string[]): str
   return fresh;
 }
 
-/** 폴더 안이 바뀌었다. 보고 있으면 새로 읽고, 아니면 잊는다. */
+/** 폴더 안이 바뀌었음. 보고 있으면 새로 읽고, 아니면 잊음 */
 export function onDirsChanged(paths: string[]) {
   for (const path of paths) {
     const key = pathKey(path);
@@ -170,14 +170,14 @@ export function onDirsChanged(paths: string[]) {
   }
 }
 
-/** 이름을 바꾼 것을 목록에 바로 적는다. 큰 폴더를 다시 읽는 동안 옛 이름이 도로 보이지 않게 한다. */
+/** 이름을 바꾼 것을 목록에 바로 적음. 큰 폴더를 다시 읽는 동안 옛 이름이 보이지 않음 */
 export function onRenamed(from: string, to: string) {
   const key = pathKey(parentOf(from) ?? '');
   const dir = useDirs.getState()[key];
   if (dir) put(key, { ...dir, entries: dir.entries.map((entry) => (entry.path === from ? { ...entry, path: to, name: nameOf(to) } : entry)) });
 }
 
-/** 폴더가 통째로 옮겨졌다. 예전 자리에서 읽은 것은 모두 잊는다. */
+/** 폴더가 통째로 옮겨졌음. 예전 자리에서 읽은 것은 모두 잊음 */
 export function onMoved(moved: [string, string][]) {
   const follow = follower(moved);
   forget(Object.keys(useDirs.getState()).filter((key) => follow(key) !== key));

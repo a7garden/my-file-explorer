@@ -1,12 +1,11 @@
-//! 한글 이름을 찾는 방법. 화면에서 목록을 거를 때(`src/lib/hangul.ts`)와 똑같이 찾는다.
-//!
-//! 쓰는 중인 글자(`호`, `홈`)도 앞에서부터 맞춰 보고, `ㄷㅇㄹㄷ`처럼 초성만 쳐도 찾는다.
+//! 한글 이름 찾기. 화면에서 거를 때(`src/lib/hangul.ts`)와 똑같이 찾음
+//! 쓰는 중인 글자(`호`, `홈`)도 앞에서부터 맞춰 보고, `ㄷㅇㄹㄷ`처럼 초성만으로도 찾음
 
 use crate::listing::fold;
 
 const LEAD: [char; 19] =
     ['ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
-/// 겹친 모음과 받침은 치는 순서대로 푼다.
+/// 겹친 모음과 받침은 치는 순서대로 나눔
 const VOWEL: [&str; 21] = [
     "ㅏ", "ㅐ", "ㅑ", "ㅒ", "ㅓ", "ㅔ", "ㅕ", "ㅖ", "ㅗ", "ㅗㅏ", "ㅗㅐ", "ㅗㅣ", "ㅛ", "ㅜ", "ㅜㅓ", "ㅜㅔ", "ㅜㅣ",
     "ㅠ", "ㅡ", "ㅡㅣ", "ㅣ",
@@ -16,7 +15,7 @@ const TAIL: [&str; 28] = [
     "ㅁ", "ㅂ", "ㅂㅅ", "ㅅ", "ㅆ", "ㅇ", "ㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ",
 ];
 
-/// 이름의 한 글자. 한글이면 첫소리부터 받침까지 푼 것이다.
+/// 이름의 한 글자. 한글이면 첫소리부터 받침까지 푼 것
 #[derive(Clone, Copy, PartialEq)]
 struct Letter {
     parts: [char; 5],
@@ -44,13 +43,13 @@ impl Letter {
         letter
     }
 
-    /// 낱말 사이에 넣는 것. 초성만 칠 때는 치지 않아도 된다.
+    /// 낱말 사이에 넣는 것. 초성만 칠 때는 치지 않아도 됨
     fn is_gap(&self) -> bool {
         self.count == 1 && (self.parts[0].is_whitespace() || "_.,()[]-".contains(self.parts[0]))
     }
 }
 
-/// `ㄱㅅ`을 이어 치면 `ㄳ`으로 묶이기도 한다. 홀로 적힌 겹친 글자를 푼다.
+/// 홀로 적힌 겹친 글자 나누기. `ㄱㅅ`을 이어 치면 `ㄳ`으로 묶이기도 함
 fn split(c: char) -> impl Iterator<Item = char> {
     let whole = VOWEL.iter().chain(&TAIL).find(|parts| parts.chars().count() == 2 && joined(parts) == Some(c));
     let parts = whole.map_or([c, '\0'], |parts| {
@@ -100,12 +99,12 @@ pub struct Wanted {
 
 #[derive(Default)]
 enum How {
-    /// 한글이 없으면 적은 그대로 들었는지만 본다
+    /// 한글이 없으면 적은 그대로 들었는지만 봄
     #[default]
     Plain,
     /// 자음과 모음으로 푼 것
     Spelled(Vec<char>),
-    /// 초성만 친 글자가 섞여 있다
+    /// 초성만 친 글자가 섞여 있음
     Initials(Vec<Letter>),
 }
 
@@ -160,12 +159,12 @@ fn spelled(text: &str) -> Vec<char> {
     text.chars().flat_map(|c| Letter::of(c).parts().to_vec()).collect()
 }
 
-/// `name`이 `wanted`로 시작하는지. `after`는 바로 앞에 초성만 친 글자가 있었는지다.
+/// `name`이 `wanted`로 시작하는지. `after`는 바로 앞에 초성만 친 글자가 있었는지
 fn begins(name: &[Letter], wanted: &[Letter], after: bool) -> bool {
     let Some((first, rest)) = wanted.split_first() else { return true };
     let initial = |letter: &Letter| letter.count == 1 && is_consonant(letter.parts[0]);
     let is_initial = initial(first);
-    // 사이의 빈칸은 치지 않아도 된다. 쳤으면 친 대로 맞춘다.
+    // 사이의 빈칸은 치지 않아도 됨. 쳤으면 친 대로 맞춤
     if (is_initial || after) && name.first().is_some_and(Letter::is_gap) && begins(&name[1..], wanted, after) {
         return true;
     }
@@ -179,7 +178,7 @@ fn begins(name: &[Letter], wanted: &[Letter], after: bool) -> bool {
     if whole && begins(left, rest, false) {
         return true;
     }
-    // ‘다ㅇ’을 이어 치면 ‘당’이 된다. 받침은 다음 글자의 초성일 수도 있다.
+    // ‘다ㅇ’을 이어 치면 ‘당’이 됨. 받침은 다음 글자의 초성일 수도 있음
     let Some((tail, body)) = first.parts().split_last().filter(|(tail, body)| body.len() > 1 && is_consonant(**tail))
     else {
         return false;
@@ -224,7 +223,7 @@ mod tests {
         assert!(finds("감사 인사.hwp", "ㄳㅇㅅ"));
         assert!(finds("ㅋㅋㅋ.jpg", "ㅋㅋ"));
         assert!(finds(&"다운로드".nfd().collect::<String>(), "ㄷㅇㄹㄷ"));
-        // 받침은 초성이 아니고, 다 친 글자는 적은 그대로 맞아야 한다.
+        // 받침은 초성이 아니고, 다 친 글자는 적은 그대로 맞아야 함
         for (name, text) in [("목록.txt", "ㄱ"), ("달력.txt", "다ㄹ"), ("가을남자.txt", "강남")] {
             assert!(!finds(name, text), "{text}");
         }

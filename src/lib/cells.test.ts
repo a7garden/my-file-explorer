@@ -3,7 +3,7 @@ import { blockAt, copyOf, countOf, endOf, moved, spotsOf, totalOf, writtenIn, ty
 import { forms } from './search';
 
 type Value = string | number | null;
-/** 줄마다 칸의 값을 적어 시트를 만든다. `null`은 서식만 있는 빈칸이다. */
+/** 줄마다 칸의 값을 적어 시트를 만듦. `null`은 서식만 있는 빈칸 */
 function sheet(values: Value[][], more: Partial<Sheet> = {}, hidden: number[] = []): Sheet {
   return {
     mergeCells: [], ...more,

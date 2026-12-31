@@ -1,4 +1,4 @@
-/** 진짜 Windows에서 사람 대신 키와 마우스를 누르고, 화면에 무엇이 떠 있는지 본다. 설치해서 켜 보는 시험만 쓴다. */
+/** 진짜 Windows에서 키와 마우스를 누르고 화면을 살핌. 설치본 시험 전용 */
 
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
@@ -9,10 +9,10 @@ export const SHOTS = join(import.meta.dirname, '../node_modules/.installed');
 const WIN_E = 'CLSID\\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}';
 
 const encode = (script: string) => Buffer.from(script, 'utf16le').toString('base64');
-/** 시험을 PowerShell 7에서 돌리면 거기 딸린 모듈의 자리까지 물려받는다. Windows의 PowerShell은 그 모듈을 쓰지 못한다. */
+/** PowerShell 7의 모듈 경로를 물려받으면 Windows PowerShell이 그 모듈을 쓰지 못함 */
 const ENV = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toLowerCase() !== 'psmodulepath'));
 
-/** 안 되면 까닭을 알리고 멈춘다. 찾은 것이 없는 것은 안 된 것이 아니므로, 끝까지 왔으면 `exit 0`으로 알린다. */
+/** 실패하면 까닭을 알리고 멈춤. 찾은 것이 없는 것은 실패가 아니라서 끝에 `exit 0`을 붙임 */
 export function powershell(script: string): string {
   const all = `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
     [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -24,14 +24,14 @@ export function powershell(script: string): string {
 }
 const lines = (text: string) => text.split(/\r?\n/).filter(Boolean);
 
-/** 날짜까지 그대로 베낀다. node의 `cpSync`는 영어 Windows에서 한글 경로를 만나면 시험하던 프로그램째 죽거나, 깨진 이름으로 베낀다. */
+/** 날짜까지 그대로 복사. node의 `cpSync`는 영어 Windows에서 한글 경로를 망가뜨림 */
 function copyAll(from: string, to: string) {
   if (!statSync(from).isDirectory()) return copyFileSync(from, to);
   mkdirSync(to, { recursive: true });
   for (const name of readdirSync(from)) copyAll(join(from, name), join(to, name));
 }
 
-/** 원래 탐색기는 그 Windows의 글자로 적을 수 없는 이름을 압축하지 않는다. GitHub의 Windows는 영어라서, 경로까지 모두 영어인 폴더를 빌려 쓴다. */
+/** 원래 탐색기는 적을 수 없는 이름을 압축하지 않음. 영어 Windows라서 영어 경로를 빌려 씀 */
 function inPlainFolder(work: (dir: string) => void) {
   const dir = mkdtempSync('C:\\zip-');
   try {
@@ -41,10 +41,7 @@ function inPlainFolder(work: (dir: string) => void) {
   }
 }
 
-/**
- * 원래 탐색기의 ‘압축(ZIP) 폴더’로 만든다. 탐색기는 시키면 바로 대답하고 뒤에서 하므로, 하나씩 다 들어갈 때까지 기다린다.
- * 못 하는 것이 있어도 알리지 않으므로 들어간 수를 센다. 못 했으면 `false`
- */
+/** 원래 탐색기의 ‘압축(ZIP) 폴더’로 만듦. 들어간 수를 세어 모자라면 `false` */
 export function zipByExplorer(from: string[], zip: string): boolean {
   let done = false;
   inPlainFolder((dir) => {
@@ -68,7 +65,7 @@ export function zipByExplorer(from: string[], zip: string): boolean {
   return done;
 }
 
-/** 원래 탐색기로 푼다. `names`가 모두 나올 때까지 기다리고, 그 이름대로 나오지 않으면 `false` */
+/** 원래 탐색기로 풀고 `names`가 모두 나올 때까지 기다림. 이름이 다르면 `false` */
 export function unzipByExplorer(zip: string, to: string, names: string[]): boolean {
   inPlainFolder((dir) => {
     const [box, out] = [join(dir, 'box.zip'), join(dir, 'out')];
@@ -84,7 +81,7 @@ export function unzipByExplorer(zip: string, to: string, names: string[]): boole
   return names.every((name) => existsSync(join(to, name)));
 }
 
-/** 바탕화면째로 찍는다. 화면이 없는 컴퓨터에서는 찍지 못한다. */
+/** 바탕화면째로 찍음. 화면이 없는 컴퓨터에서는 찍지 못함 */
 export function shootDesktop(name: string): boolean {
   mkdirSync(SHOTS, { recursive: true });
   try {
@@ -100,7 +97,7 @@ export function shootDesktop(name: string): boolean {
   }
 }
 
-/** Windows의 ‘애니메이션 효과’를 켜고 끈다. 원격으로 쓰거나 느린 컴퓨터에서는 꺼져 있기도 하다. */
+/** Windows의 ‘애니메이션 효과’ 켜고 끄기. 원격이나 느린 컴퓨터에서는 꺼져 있기도 함 */
 export function effects(on: boolean) {
   const SPI_SETCLIENTAREAANIMATION = 0x1043;
   powershell(`
@@ -122,7 +119,7 @@ Add-Type -Namespace Win -Name Hand -UsingNamespace System.Threading -MemberDefin
     Thread.Sleep(50);
     for (int i = keys.Length; i-- > 0;) keybd_event(keys[i], 0, 2, IntPtr.Zero);
   }
-  // 입력기는 자판의 자리까지 본다. 화살표와 Home은 숫자판에도 같은 자리가 있어 따로 알린다.
+  // 입력기는 자판의 자리까지 봄. 화살표와 Home은 숫자판에도 같은 자리가 있어 따로 알림
   static void Stroke(byte key, uint how) {
     keybd_event(key, (byte)MapVirtualKey(key, 0), how | (key >= 0x21 && key <= 0x2E ? 1u : 0u), IntPtr.Zero); Thread.Sleep(15);
   }
@@ -136,7 +133,7 @@ Add-Type -Namespace Win -Name Hand -UsingNamespace System.Threading -MemberDefin
   public static void DoubleClick() { Click(); Click(); }
   public static void Wheel(int by) { mouse_event(0x0800, 0, 0, by, IntPtr.Zero); }
   public static int Front() { int process; GetWindowThreadProcessId(GetForegroundWindow(), out process); return process; }
-  // Alt를 누르고 있으면 Windows가 다른 프로그램의 창도 앞으로 가져오게 해 준다.
+  // Alt를 누르고 있으면 Windows가 다른 프로그램의 창도 앞으로 가져오게 해 줌
   public static void Raise(IntPtr window) {
     keybd_event(0x12, 0, 0, IntPtr.Zero); SetForegroundWindow(window); keybd_event(0x12, 0, 2, IntPtr.Zero);
     Thread.Sleep(500);
@@ -207,17 +204,17 @@ $window = Wait-For '앱의 창이 없습니다' { $seen = $frame::Seen('Tauri Wi
 
 /** 최대화 버튼에 진짜 마우스를 올린 다음 Windows에 물어본 것 */
 export interface MaximizeButton {
-  /** Windows의 빌드 번호. 11은 22000부터다. */
+  /** Windows의 빌드 번호. 11은 22000부터 */
   build: number;
   /** 마우스 아래에 있는 창 */
   under: string;
-  /** 그 창이 무엇이라고 답하는지. 최대화 버튼은 9다. */
+  /** 그 창이 무엇이라고 답하는지. 최대화 버튼은 9 */
   answer: number;
   /** 화면에서 버튼의 그림으로 보이는 점의 수 */
   drawn: number;
 }
 
-/** 창의 오른쪽 위에서 가운데에 있는 버튼에 마우스를 올린다. `press`면 누르기까지 한다. */
+/** 창의 오른쪽 위에서 가운데에 있는 버튼에 마우스를 올림. `press`면 누르기까지 함 */
 export const overMaximize = (press = false): MaximizeButton => JSON.parse(powershell(`${FRAME}
   $hand::Raise($window)
   $at = $frame::Corner($window)
@@ -233,7 +230,7 @@ export const overMaximize = (press = false): MaximizeButton => JSON.parse(powers
   if (${press ? '$true' : '$false'}) { $hand::Click() }
   $seen | ConvertTo-Json -Compress`)) as MaximizeButton;
 
-/** Alt+스페이스바로 연 창 메뉴를 최대화 버튼을 눌러 닫고, 마우스를 치운다. 메뉴가 떠 있는 동안에는 마우스가 어디에 있는지 창이 듣지 못한다. 메뉴가 보였는지 알려 준다. */
+/** Alt+스페이스바 메뉴를 최대화 버튼으로 닫고 마우스를 치움. 메뉴가 보였는지 돌려줌 */
 export const closeMenuOnMaximize = () => powershell(`${FRAME}
   $hand::Raise($window)
   $at = $frame::Corner($window)
@@ -246,23 +243,23 @@ export const closeMenuOnMaximize = () => powershell(`${FRAME}
   Start-Sleep -Milliseconds 300
   $hand::Point($at.X - 400, $at.Y + 300)`) === 'True';
 
-/** 내려 둔 창을 다시 올린다. */
+/** 내려 둔 창을 다시 올림 */
 export const raiseWindow = () => powershell(`${FRAME} [void]$frame::ShowWindow($window, 9); $hand::Raise($window)`);
 
 /** 화면을 그리는 WebView2가 모두 합해 차지한 메모리(MB) */
 export const memoryOfPages = () => Math.round(Number(powershell(`((Get-Process msedgewebview2 | Measure-Object WorkingSet64 -Sum).Sum / 1MB).ToString([Globalization.CultureInfo]::InvariantCulture)`)));
 
-/** 화면 한가운데에서 마우스 휠을 세 칸 내린다. */
+/** 화면 한가운데에서 마우스 휠을 세 칸 내림 */
 export const wheel = () => powershell(`${HAND}
   Add-Type -AssemblyName System.Windows.Forms
   $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
   $hand::Point($screen.Width / 2, $screen.Height / 2)
   $hand::Wheel(-360)`);
 
-/** 맨 앞의 창을 Alt+PrintScreen으로 찍는다. 찍은 것은 복사된다. */
+/** 맨 앞의 창을 Alt+PrintScreen으로 찍음. 찍은 것은 복사됨 */
 export const captureWindow = () => powershell(`${HAND} $hand::Press(0x12, 0x2C); Start-Sleep -Milliseconds 500`);
 
-/** 진짜 Chrome을 창 없이 켜고 캐시가 생길 때까지 기다린다. 이 컴퓨터에 없으면 켜지 않는다. */
+/** 진짜 Chrome을 창 없이 켜고 캐시가 생길 때까지 기다림. 없으면 켜지 않음 */
 export const openChrome = (cache: string) => powershell(`
   $chrome = "$env:ProgramFiles\\Google\\Chrome\\Application\\chrome.exe"
   if (Test-Path $chrome) {
@@ -276,11 +273,11 @@ export const closeChrome = () => powershell(`
   for ($i = 0; $i -lt 50 -and (Get-Process chrome -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 200 }`);
 
 export const KEY = { enter: 0x0D, shift: 0x10, ctrl: 0x11, alt: 0x12, hangul: 0x15, space: 0x20, home: 0x24, up: 0x26, down: 0x28, f2: 0x71, f10: 0x79 };
-/** 맨 앞의 창에서 키를 차례로 눌렀다 뗀다. 배열로 준 것은 앞의 키를 누른 채 뒤의 키를 누른다. */
+/** 맨 앞 창에 키를 차례로 누름. 배열이면 앞의 키를 누른 채 뒤의 키를 누름 */
 export const typeKeys = (...keys: (number | number[])[]) =>
   powershell(`${HAND} ${keys.map((key) => `$hand::Type(${[key].flat().join(', ')})`).join('; ')}`);
 
-/** 한글 입력기를 넣거나 뺀다. GitHub의 Windows에는 영어 자판만 있다. */
+/** 한글 입력기를 넣거나 뺌. GitHub의 Windows에는 영어 자판만 있음 */
 export const useKorean = (on: boolean) => powershell(`
   Set-WinUserLanguageList (New-WinUserLanguageList ${on ? 'ko-KR' : 'en-US'}) -Force
   if (-not (Get-Process ctfmon -ErrorAction SilentlyContinue)) { Start-Process ctfmon }
@@ -306,7 +303,7 @@ export const iconInStartMenu = (name: string) => powershell(`${inStartMenu(name)
 export const chooseIconInStartMenu = (name: string, file: string, at: number) => powershell(`${inStartMenu(name)}
   $link.SetIconLocation('${file}', ${at}); $link.Save()`);
 
-/** 바탕화면을 보면서 거기에 있는 것을 연다. */
+/** 바탕화면에 있는 것 열기 */
 export const openOnDesktop = (name: string) => powershell(`${HAND}
   $shell.ToggleDesktop(); Start-Sleep 1
   $window = 0
@@ -316,10 +313,10 @@ export const openOnDesktop = (name: string) => powershell(`${HAND}
   Start-Sleep -Milliseconds 300
   $hand::Press(0x0D)`);
 
-/** 다른 프로그램이 폴더나 디스크를 열어 달라고 할 때처럼 연다. */
+/** 다른 프로그램이 폴더나 디스크를 여는 것처럼 열기 */
 export const openFromProgram = (path: string) => powershell(`Start-Process -Verb open -FilePath '${path}'`);
 
-/** 원래 탐색기로 `dir`를 열고 그 창 안의 폴더 `name`을 두 번 누른다. 그런 다음 탐색기의 창마다 보고 있는 폴더 */
+/** 원래 탐색기로 `dir`를 열고 `name`을 두 번 누름. 탐색기 창마다 보고 있는 폴더를 돌려줌 */
 export const openInExplorer = (dir: string, name: string) => lines(powershell(`${HAND}
   Start-Process explorer.exe '"${dir}"'
   $window = Wait-For '탐색기가 열리지 않습니다' { @($shell.Windows()) | ? { $_.Document.Folder.Self.Path -eq '${dir}' } | select -First 1 }
@@ -327,7 +324,7 @@ export const openInExplorer = (dir: string, name: string) => lines(powershell(`$
   Start-Sleep 2
   Folders`));
 
-/** 다른 프로그램의 ‘열기’ 창에서, `dir`에 하나뿐인 폴더 `name`을 두 번 누른다. 그런 다음 그 창에 보이는 이름들 */
+/** 다른 프로그램의 ‘열기’ 창에서 `name` 폴더를 두 번 누름. 창에 보이는 이름들을 돌려줌 */
 export const openInDialog = (dir: string, name: string, isOldStyle: boolean) => lines(powershell(`${HAND}
   $program = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-Sta', '-EncodedCommand', '${encode(`
     Add-Type -AssemblyName System.Windows.Forms

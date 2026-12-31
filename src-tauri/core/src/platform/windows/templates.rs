@@ -1,4 +1,4 @@
-//! ‘새로 만들기’. 설치된 프로그램이 Windows에 등록해 둔 문서 종류를 쓴다.
+//! ‘새로 만들기’. 설치된 프로그램이 Windows에 등록해 둔 문서 종류를 씀
 
 use super::{known_folder, registry, shell::associated};
 use crate::{
@@ -27,11 +27,11 @@ const TEXT: &str = ".txt";
 enum Source {
     Empty,
     Bytes(Vec<u8>),
-    /// 이 파일을 복사한다
+    /// 이 파일을 복사함
     File(PathBuf),
 }
 
-/// 텍스트 문서가 맨 앞이고 나머지는 이름순이다.
+/// 텍스트 문서가 맨 앞이고 나머지는 이름순
 pub fn new_templates() -> Vec<NewTemplate> {
     registered().iter().map(|(template, _)| template.clone()).collect()
 }
@@ -71,11 +71,11 @@ pub fn create_from_template(ext: &str, to: &Path) -> Result<()> {
     }
 }
 
-/// Windows의 ‘바로 가기 만들기’ 창을 연다. 빈 바로 가기를 먼저 두면 그 창이 채운다.
+/// Windows의 ‘바로 가기 만들기’ 창 열기. 빈 바로 가기를 먼저 두면 그 창이 채움
 pub fn new_shortcut(dir: &Path) -> Result<()> {
     let link = paths::free_name(dir, "새 바로 가기.lnk", false, &|_| false);
     fs::File::create_new(&link).at(&link)?;
-    // Windows에 등록된 명령처럼 경로를 따옴표 없이 넘긴다.
+    // Windows에 등록된 명령처럼 경로를 따옴표 없이 넘김
     let command = format!("appwiz.cpl,NewLinkHere {}", paths::display(&link));
     let started = Command::new("rundll32.exe").raw_arg(command).spawn();
     if started.is_err() {

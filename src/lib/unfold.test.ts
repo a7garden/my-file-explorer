@@ -65,7 +65,7 @@ describe('폴더를 그 자리에 펼친 목록', () => {
     });
     expect(found.groups).toHaveLength(1);
     expect(found.groups[0]!.entries.map((entry) => entry.path)).toEqual(['가', '가/일.txt']);
-    // 제목에 적는 수는 바깥의 것만 센다.
+    // 제목에 적는 수는 바깥의 것만 셈
     expect(found.groups[0]!.size).toBe(1);
   });
 });

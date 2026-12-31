@@ -1,9 +1,9 @@
-//! Windows의 검색 색인에 묻는 말. 색인은 문서마다 이름, 크기, 바뀐 때, 안의 글을 적어 둔 표처럼 물을 수 있다.
+//! Windows의 검색 색인에 묻는 말. 문서마다 이름, 크기, 바뀐 때, 안의 글을 적은 표처럼 물음
 
 use crate::{model::Asked, paths};
 use std::path::Path;
 
-/// `most`개까지 주소(`file:C:/…`)를 묻는다. `root`가 없으면 색인이 아는 곳 전체다.
+/// `most`개까지 주소(`file:C:/…`)를 물음. `root`가 없으면 색인이 아는 곳 전체
 pub fn question(asked: &Asked, root: Option<&Path>, most: usize) -> String {
     let place = root.map(|root| paths::display(root).trim_end_matches('\\').replace('\\', "/")).unwrap_or_default();
     let mut all = vec![format!("scope='file:{}'", quoted(&place))];
@@ -38,7 +38,7 @@ fn quoted(text: &str) -> String {
     text.replace('\'', "''")
 }
 
-/// `LIKE`에서 다른 뜻으로 쓰는 글자를 그 글자 그대로 찾게 한다.
+/// `LIKE`에서 다른 뜻으로 쓰는 글자를 그 글자 그대로 찾게 함
 fn literal(text: &str) -> String {
     text.chars().fold(String::new(), |mut out, c| {
         match c {
@@ -53,7 +53,7 @@ fn literal(text: &str) -> String {
 fn moment(ms: i64) -> String {
     let seconds = ms.div_euclid(1000);
     let (days, clock) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
-    // 3월 1일에서 시작하는 해로 세면 윤년의 하루가 늘 맨 끝에 온다.
+    // 3월 1일에서 시작하는 해로 세면 윤년의 하루가 늘 맨 끝에 옴
     let days = days + 719_468;
     let era = days.div_euclid(146_097);
     let day = days.rem_euclid(146_097);

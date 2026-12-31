@@ -33,23 +33,18 @@ interface Place {
   delimiter: Delimiter;
   header: boolean;
   sort: Sort | null;
-  /** 직접 바꾼 열 너비. 글자 크기 100%일 때의 값이다. */
+  /** 직접 바꾼 열 너비. 글자 크기 100%일 때의 값 */
   widths: number[] | null;
   row: number;
   left: number;
 }
 
-/** CSV와 TSV. 적힌 값을 바꾸지 않고 표로 보여 준다. */
+/** CSV와 TSV. 적힌 값을 바꾸지 않고 표로 보여 줌 */
 export default function Table({ entry, ...rest }: ViewerProps) {
   const [place] = useState(() => placeIn<Place>(entry.path));
-  const [view, setView] = useState(place.raw ? 'raw' : 'table');
   return (
     <TwoViews
-      {...rest} value={view}
-      onChange={(next) => {
-        place.raw = next === 'raw';
-        setView(next);
-      }}
+      {...rest} place={place}
       views={[
         { value: 'table', label: '표', show: (props) => <Grid entry={entry} {...props} /> },
         { value: 'raw', label: '원문', show: (props) => <Source entry={entry} {...props} /> },
@@ -60,15 +55,15 @@ export default function Table({ entry, ...rest }: ViewerProps) {
 
 const DELIMITERS: Record<Delimiter, string> = { comma: '쉼표로 구분', tab: '탭으로 구분', semicolon: '세미콜론으로 구분' };
 
-/** 펼친 표. 읽는 방법을 바꾸면 새로 펼친다. */
+/** 펼친 표. 읽는 방법을 바꾸면 새로 펼침 */
 interface Opened {
   id: number;
   info: TableInfo;
-  /** 처음 보일 줄들. 빈 표가 먼저 보이지 않게 미리 읽어 둔다. */
+  /** 처음 보일 줄들. 빈 표가 먼저 보이지 않게 미리 읽어 둠 */
   rows: Map<number, TableRow[]>;
 }
 
-/** 한 번에 읽는 줄 수. 열이 많으면 줄인다. */
+/** 한 번에 읽는 줄 수. 열이 많으면 줄임 */
 const blockSize = (info: TableInfo) => Math.min(Math.max(Math.floor(20_000 / Math.max(info.columns.length, 1)), 20), 200);
 
 interface GridProps extends ViewerProps {
@@ -108,7 +103,7 @@ export function Grid({ entry, sheet, on, onReady, onTrouble }: GridProps) {
     if (opened) onReady();
   }, [opened !== null]);
 
-  /** 읽는 방법을 바꾼다. 한 번 정한 것은 스스로 알아낸 것으로 돌아가지 않는다. */
+  /** 읽는 방법을 바꿈. 한 번 정한 것은 스스로 알아낸 것으로 돌아가지 않음 */
   const change = (next: Partial<typeof options>) => {
     const { encoding, delimiter, header } = opened!.info;
     const wanted = { encoding, delimiter, header, ...next };
@@ -140,7 +135,7 @@ export function Grid({ entry, sheet, on, onReady, onTrouble }: GridProps) {
 
 // ── 고른 칸 ───────────────────────────────────────────────────
 
-/** 누른 칸에서 끈 칸까지. 줄 번호나 제목으로 고르면 줄이나 열이 통째로 들어간다. */
+/** 누른 칸에서 끈 칸까지. 줄 번호나 제목으로 고르면 줄이나 열이 통째로 들어감 */
 interface Chosen {
   whole: 'rows' | 'columns' | 'all' | null;
   from: TableCell;
@@ -160,14 +155,14 @@ function blockOf({ whole, from, to }: Chosen, rows: number, columns: number): Ta
 const NARROWEST = 40;
 /** 다른 열이 밀려나지 않게, 자리가 모자랄 때 긴 글에 주는 너비 */
 const WIDEST = 320;
-/** 화면 밖으로 이만큼 더 그려 두어, 스크롤해도 빈 줄이 보이지 않는다. */
+/** 화면 밖으로 이만큼 더 그려 두어, 스크롤해도 빈 줄이 보이지 않음 */
 const SPARE = 8;
 /** 아래에 뜬 도구막대에 마지막 줄이 가리지 않게 두는 자리 */
 const UNDER = 72;
 
 /** 글꼴마다, 글을 재는 붓과 숫자 하나의 너비 */
 const pens = new Map<string, { pen: CanvasRenderingContext2D; digit: number }>();
-/** 글자가 차지하는 너비. 화면의 숫자는 모두 같은 너비인데 캔버스는 그렇게 잴 수 없어서, 숫자의 너비는 화면에서 재어 둔다. */
+/** 글자가 차지하는 너비. 화면의 숫자는 너비가 모두 같은데 캔버스는 다르게 재서, 화면에서 재어 둠 */
 function widthOf(text: string, weight = 400): number {
   const { fontSize, fontFamily } = getComputedStyle(document.body);
   const font = `${weight} ${fontSize} ${fontFamily}`;
@@ -192,7 +187,7 @@ interface SheetProps extends Opened {
   name: string;
   place: Partial<Place>;
   on: boolean;
-  /** 엑셀 파일이면, 시트를 넘기는 단축키일 때 넘기고 참을 돌려준다. */
+  /** 엑셀 파일이면, 시트를 넘기는 단축키일 때 넘기고 참을 돌려줌 */
   turn?: (key: string) => boolean;
   onTrouble: (error: unknown) => void;
 }
@@ -225,7 +220,7 @@ function Sheet({ id, info, rows: ready, name, place, on, turn, onTrouble }: Shee
         redraw();
       }, trouble);
     }
-    // 멀리 지나온 것은 놓아 준다.
+    // 멀리 지나온 것은 놓아 줌
     if (kept.size > 80) {
       const middle = (first + last) / 2 / size;
       const far = [...kept.keys()].sort((a, b) => Math.abs(b - middle) - Math.abs(a - middle));
@@ -264,7 +259,7 @@ function Sheet({ id, info, rows: ready, name, place, on, turn, onTrouble }: Shee
   // ── 스크롤
   const high = Math.max(0, room.height - height);
   const { tall, topOf, scrollOf } = useMemo(() => track(rows * height + UNDER, high), [rows, height, high]);
-  /** 실제 자리에서 스크롤한 자리를 뺀 것. 아주 긴 표가 아니면 늘 0이다. */
+  /** 실제 자리에서 스크롤한 자리를 뺀 것. 아주 긴 표가 아니면 늘 0 */
   const shift = useRef(0);
   const passed = useRef(0);
   const resting = useRef(0);
@@ -283,7 +278,7 @@ function Sheet({ id, info, rows: ready, name, place, on, turn, onTrouble }: Shee
     const next = look();
     setSeen((old) => (Object.entries(next).every(([key, value]) => old[key as keyof typeof old] === value) ? old : next));
   };
-  /** 스크롤 막대를 실제 자리에 맞추어 놓는다. 보이는 것은 그대로다. */
+  /** 스크롤 막대를 실제 자리에 맞추어 놓음. 보이는 것은 그대로 */
   const settle = (top: number) => {
     const scroller = box.current!;
     scroller.scrollTop = scrollOf(top);
@@ -327,7 +322,7 @@ function Sheet({ id, info, rows: ready, name, place, on, turn, onTrouble }: Shee
   });
   useEffect(() => load(seen.first - 40, seen.last + 40), [seen.first, seen.last]);
 
-  /** 칸이 보이게 스크롤한다. 이미 보이면 그대로 둔다. */
+  /** 칸이 보이게 스크롤함. 이미 보이면 그대로 둠 */
   const reveal = ({ row, column }: TableCell, middle = false) => {
     const scroller = box.current!;
     const top = scroller.scrollTop + shift.current;
@@ -360,7 +355,7 @@ function Sheet({ id, info, rows: ready, name, place, on, turn, onTrouble }: Shee
     const at = cellAt(event.clientX, event.clientY);
     const whole = cell.matches('.sheet-number') ? 'rows' : null;
     if (event.button === 2) {
-      // 고른 것 위에서 누른 오른쪽 버튼은 고른 것을 그대로 두고 메뉴만 연다.
+      // 고른 것 위에서 누른 오른쪽 버튼은 고른 것을 그대로 두고 메뉴만 열기
       const within = block && at.row >= block.top && at.row <= block.bottom && (whole || (at.column >= block.left && at.column <= block.right));
       if (!within) setChosen({ whole, from: at, to: at });
       return;
@@ -372,7 +367,7 @@ function Sheet({ id, info, rows: ready, name, place, on, turn, onTrouble }: Shee
     const now = { x: event.clientX, y: event.clientY };
     let frame = 0;
     const drive = drift();
-    // 끝을 넘어 끌면 그쪽으로 스크롤하며 이어서 고른다.
+    // 끝을 넘어 끌면 그쪽으로 스크롤하며 이어서 고름
     const follow = (time: number) => {
       const { left, right, top, bottom } = scroller.getBoundingClientRect();
       const over = (value: number, low: number, end: number) => (value < low ? value - low : value > end ? value - end : 0);
@@ -395,7 +390,7 @@ function Sheet({ id, info, rows: ready, name, place, on, turn, onTrouble }: Shee
     scroller.addEventListener('lostpointercapture', stop);
   };
 
-  /** 칸을 고른 다음에는 화살표로 칸을 옮긴다. Shift를 누르면 이어서 고른다. */
+  /** 칸을 고른 다음에는 화살표로 칸을 옮김. Shift를 누르면 이어서 고름 */
   const key = (pressed: string, event: KeyboardEvent): boolean => {
     if (turn?.(pressed)) return true;
     if (!chosen) return false;
@@ -425,7 +420,7 @@ function Sheet({ id, info, rows: ready, name, place, on, turn, onTrouble }: Shee
     if (!block || cells < 2) return setSum(null);
     const task = nextId();
     let live = true;
-    // 끌어서 고르는 동안 줄마다 새로 세지 않는다.
+    // 끌어서 고르는 동안 줄마다 새로 세지 않음
     const timer = setTimeout(() => void host.sumTable(id, task, block).then((found) => live && setSum(found), trouble), 60);
     return () => {
       live = false;
@@ -456,7 +451,7 @@ function Sheet({ id, info, rows: ready, name, place, on, turn, onTrouble }: Shee
     setSort(next);
     try {
       await host.sortTable(id, task, next?.column ?? null, next?.descending ?? false);
-      // 보이는 줄을 먼저 읽고 한 번에 바꾸어, 빈 표가 스치지 않는다.
+      // 보이는 줄을 먼저 읽고 한 번에 바꾸어, 빈 표가 스치지 않음
       const fresh = new Map<number, TableRow[] | null>();
       for (let at = Math.floor(seen.first / size); at * size <= seen.last; at++) fresh.set(at, await host.tableRows(id, at * size, size));
       if (ordering.current !== task) return;
@@ -541,7 +536,10 @@ function Sheet({ id, info, rows: ready, name, place, on, turn, onTrouble }: Shee
         style={{ '--numbers': `${numbers}px` } as CSSProperties} onPointerDown={press}
       >
         <div className="sheet-head" role="row" style={{ width: wide + numbers }}>
-          <button type="button" className="sheet-corner" aria-label="모두 고르기" tabIndex={-1} onClick={() => setChosen({ whole: 'all', from: { row: 0, column: 0 }, to: { row: rows - 1, column: 0 } })} />
+          <button
+            type="button" className="sheet-corner" aria-label="모두 고르기" tabIndex={-1}
+            onClick={() => setChosen({ whole: 'all', from: { row: 0, column: 0 }, to: { row: rows - 1, column: 0 } })}
+          />
           {shownColumns.map((column) => (
             <Title
               key={column} column={column} text={titles[column]!} left={lefts[column]!} width={widths[column]!} numeric={columns[column]!.numeric}
@@ -595,7 +593,7 @@ interface TitleProps {
   onFit: () => void;
 }
 
-/** 열의 제목. 누르면 정렬하고, 오른쪽 끝을 끌면 너비를 바꾼다. */
+/** 열의 제목. 누르면 정렬하고, 오른쪽 끝을 끌면 너비를 바꿈 */
 function Title({ column, text, left, width, numeric, sort, onSort, onResize, onFit }: TitleProps) {
   const Arrow = sort === 'descending' ? ArrowDown : ArrowUp;
   const drag = (event: PointerEvent<HTMLElement>) => {
@@ -665,7 +663,7 @@ const Row = memo(function Row({ index, data, y, from, to, lefts, widths, columns
   );
 });
 
-/** 찾은 글자에 칠을 한다. */
+/** 찾은 글자에 칠을 함 */
 function Marked({ text, words }: { text: string; words: string[] }): ReactNode {
   const folded = fold(text);
   const [word, at] = words.map((one) => [one, folded.indexOf(one)] as const).find(([, found]) => found >= 0) ?? ['', -1];

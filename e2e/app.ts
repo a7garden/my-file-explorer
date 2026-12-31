@@ -1,4 +1,4 @@
-/** 시험마다 빈 집 폴더와 새 설정으로 앱을 띄운다. 파일은 진짜로 만들고 옮긴다. */
+/** 시험마다 빈 집 폴더와 새 설정으로 앱을 띄움. 파일은 진짜로 만들고 옮김 */
 
 import { expect, test as base, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline';
 import { item, pick } from './menus';
 import { connect, Raw, settled, type Core, type Reply } from './shim';
 
-/** 속도를 잴 때는 `E2E_BUILD=release`로 배포용 빌드를 쓴다. */
+/** 속도를 잴 때는 `E2E_BUILD=release`로 배포용 빌드를 씀 */
 const HOST = join(import.meta.dirname, '../src-tauri/target', process.env.E2E_BUILD ?? 'debug', 'examples/e2e');
 
 type Listener = (event: string, payload: unknown) => void;
@@ -21,7 +21,7 @@ class Host implements Core {
   private next = 1;
   readonly windows: string[] = [];
   errors = '';
-  /** 마지막에 주고받은 것. 시험이 실패했을 때 무슨 일이 있었는지 보려고 적어 둔다. */
+  /** 마지막에 주고받은 것. 시험이 실패했을 때 무슨 일이 있었는지 보려고 적어 둠 */
   readonly talk: string[] = [];
 
   constructor(home: string, env: Record<string, string>) {
@@ -33,7 +33,7 @@ class Host implements Core {
     });
     this.process.stderr.on('data', (text) => void (this.errors += text));
     createInterface({ input: this.process.stdout }).on('line', (line) => {
-      // 끝내라고 한 다음에 오는 말은 적다가 만 것일 수 있다.
+      // 끝내라고 한 다음에 오는 말은 적다가 만 것일 수 있음
       if (this.process.stdin.writableEnded) return;
       this.note(`← ${line}`);
       const said = JSON.parse(line) as {
@@ -67,7 +67,7 @@ class Host implements Core {
   }
 
   invoke = (window: string, cmd: string, args: Record<string, unknown> = {}) => this.ask({ window, cmd, args });
-  /** 미리보기를 달라고 했을 때 이름이 바뀌었거나 지워져서 없던 파일의 주소. 곧바로 되돌리면 다시 생기므로 그때 적어 둔다. */
+  /** 요청했을 때 이미 없던 미리보기 주소. 되돌리면 다시 생기므로 그때 적음 */
   readonly gone = new Set<string>();
   file = async (path: string, range: string | null) => {
     const isThere = () => existsSync(decodeURIComponent(path.slice(1)));
@@ -88,7 +88,7 @@ class Host implements Core {
     return this.windows[count - 1]!;
   }
 
-  /** 앱이 끝날 때까지 기다린다. */
+  /** 앱이 끝날 때까지 기다림 */
   over(): Promise<void> {
     return this.process.exitCode === null ? new Promise((done) => void this.process.once('exit', () => done())) : Promise.resolve();
   }
@@ -108,7 +108,7 @@ export class App {
 
   path = (...parts: string[]) => join(this.home, ...parts);
 
-  /** `{ '문서/가.txt': '내용', '빈 폴더/': '' }`처럼 한꺼번에 만든다. 수를 적으면 그만큼의 빈 파일이다. */
+  /** `{ '문서/가.txt': '내용', '빈 폴더/': '' }`처럼 한꺼번에 만듦. 숫자면 그만큼의 빈 파일 */
   files(tree: Record<string, string | number | Uint8Array>) {
     for (const [name, content] of Object.entries(tree)) {
       const path = this.path(name);
@@ -121,7 +121,7 @@ export class App {
   }
 
   has = (name: string) => existsSync(this.path(name));
-  /** 없으면 null. 바꾸는 동안에는 옛 파일이 휴지통으로 가고 새 파일이 들어온다. */
+  /** 없으면 null. 바꾸는 동안에는 옛 파일이 휴지통으로 가고 새 파일이 들어옴 */
   read = (name: string) => (this.has(name) ? readFileSync(this.path(name), 'utf8') : null);
 
   /** `env`는 앱에 넘기는 환경 변수 */
@@ -133,10 +133,10 @@ export class App {
   /** 화면과 핵심이 주고받은 말과, 핵심이 남긴 오류 */
   log = () => `${this.host?.talk.join('\n')}\n\n${this.host?.errors}`;
 
-  /** 앱이 스스로 끝날 때까지 기다린다. */
+  /** 앱이 스스로 끝날 때까지 기다림 */
   over = () => this.host.over();
 
-  /** 앱을 끄고 다시 켠다. */
+  /** 앱을 끄고 다시 켬 */
   async restart(env: Record<string, string> = {}) {
     await this.page.waitForTimeout(700);
     await this.stop();
@@ -160,7 +160,7 @@ export class App {
     return page;
   }
 
-  /** 미리보기를 읽으려는 사이에 이름이 바뀌거나 지워진 파일. 읽지 못하는 것이 맞고, 화면에는 아이콘이 나온다. */
+  /** 미리보기를 읽는 사이에 사라진 파일. 실패가 정상이고 화면에는 아이콘이 나옴 */
   private isGone(url: string) {
     const { hostname, pathname } = new URL(url || 'about:blank');
     return hostname === 'preview.localhost' && this.host.gone.has(pathname);
@@ -168,7 +168,7 @@ export class App {
 
   invoke = (cmd: string, args: Record<string, unknown> = {}, window = 'w1') => this.host.invoke(window, cmd, args);
 
-  /** 바탕화면이나 다른 프로그램에서 폴더를 연 것처럼, 켜 둔 앱을 다시 실행한다. 폴더를 적지 않으면 Win+E를 누른 것과 같다. */
+  /** 다른 프로그램에서 폴더를 연 것처럼 앱을 다시 실행. 폴더가 없으면 Win+E */
   runAgain = (folder = '') => this.host.runAgain(folder);
 
   /** 핵심이 이 종류의 소식을 다음에 알릴 때 그 내용 */
@@ -177,7 +177,7 @@ export class App {
     if (said?.type === type) done(said.data);
   }));
 
-  /** 경로를 직접 입력해 연다. */
+  /** 경로를 직접 입력해 이동 */
   async go(path: string, page = this.page) {
     await page.keyboard.press('Control+l');
     const input = page.getByLabel('경로 입력');
@@ -186,7 +186,7 @@ export class App {
     await input.waitFor({ state: 'detached' });
   }
 
-  /** 목록이 나온 다음에 모두 고른다. */
+  /** 목록이 나온 다음에 모두 고름 */
   async all(page = this.page) {
     await page.locator('.row').first().waitFor();
     await page.keyboard.press('Control+a');
@@ -198,9 +198,9 @@ export class App {
   /** 사이드바에서 갈 수 있는 곳 */
   sides = (page = this.page) => page.locator('.side-item:not([data-jump]) .cut').allTextContents();
   menu = (label: string, page = this.page) => item(page, label);
-  /** 메뉴에서 고른다. 하위 메뉴에 든 것이면 그 하위 메뉴의 이름부터 차례로 적는다. */
+  /** 메뉴에서 고름. 하위 메뉴에 든 것이면 그 하위 메뉴의 이름부터 차례로 적음 */
   pick = (...labels: string[]) => pick(this.page, ...labels);
-  /** 설정의 한 갈래를 연다. 업데이트하는 시험은 갈래가 없던 앞 버전에서 시작하기도 한다. */
+  /** 설정의 한 갈래 열기. 업데이트 시험은 갈래가 없던 앞 버전에서 시작하기도 함 */
   settings = async (tab = '보기') => {
     await this.page.getByRole('button', { name: '더보기' }).first().click();
     await this.menu('설정').click();
@@ -213,10 +213,10 @@ export class App {
 
   settled = (page = this.page) => settled(page);
 
-  /** 끌어 놓기. 놓기 전에 `before`를 부른다. */
+  /** 끌어 놓기. 놓기 전에 `before`를 부름 */
   async drag(from: Locator, to: Locator | { x: number; y: number }, options: { keys?: string[]; button?: 'left' | 'right'; hold?: number; before?: () => Promise<void> } = {}) {
     const { page } = this;
-    // 움직이는 중이면 멈출 때까지 기다린다.
+    // 움직이는 중이면 멈출 때까지 기다림
     await from.hover({ position: { x: 24, y: 10 } });
     await settled(page);
     const start = (await from.boundingBox())!;
@@ -233,19 +233,19 @@ export class App {
   }
 }
 
-/** 크게 미리 보는 것. 사라지는 중인 앞의 것은 빼고 본다. */
+/** 크게 미리 보는 것. 사라지는 중인 앞의 것은 빼고 봄 */
 export const shown = (page: Page) => page.locator('.preview .stage-view').first().locator('> .take[data-on]:not([data-wait])');
 
-/** 목록에서 골라 스페이스바로 크게 연다. 다 열릴 때까지 기다린다. */
+/** 목록에서 골라 스페이스바로 크게 열고, 다 열릴 때까지 기다림 */
 export async function look(app: App, name: string) {
   await app.row(name).click();
   await app.page.keyboard.press('Space');
   await expect(app.page.locator('.preview .crumbs h1')).toHaveText(name);
-  // 문서를 그리는 엔진은 처음 켤 때 오래 걸리고, 여럿이 한꺼번에 켜면 더 걸린다.
+  // 문서를 그리는 엔진은 처음 켤 때 오래 걸리고, 여럿이 한꺼번에 켜면 더 걸림
   await expect(shown(app.page)).toBeVisible({ timeout: 15_000 });
 }
 
-/** 보기 버튼을 누르고 네 갈래 가운데 하나를 고른다. */
+/** 보기 버튼을 누르고 네 갈래 가운데 하나를 고름 */
 export async function showAs(page: Page, kind: '목록' | '트리' | '단' | '아이콘') {
   await page.getByRole('button', { name: '보기 설정' }).click();
   const sheet = page.getByRole('dialog', { name: '보기 설정' });
@@ -254,7 +254,7 @@ export async function showAs(page: Page, kind: '목록' | '트리' | '단' | '�
   await expect(sheet).toHaveCount(0);
 }
 
-/** 찾는 칸을 열고 글자를 친다. 앞에 친 것은 지운다. */
+/** 찾는 칸을 열고 글자를 침. 앞에 친 것은 지움 */
 export async function search(page: Page, text: string) {
   await page.keyboard.press('Control+f');
   await page.keyboard.press('Control+a');
@@ -264,7 +264,7 @@ export async function search(page: Page, text: string) {
 /** 찾은 것이 몇 개 가운데 몇 번째인지 적은 글 */
 export const found = (page: Page) => page.locator('.found small');
 
-/** 고른 것을 복사하고, 복사된 글을 돌려준다. */
+/** 고른 것을 복사하고, 복사된 글을 돌려줌 */
 export async function copied(page: Page, keys = ['Control+c']) {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.evaluate(() => navigator.clipboard.writeText(''));

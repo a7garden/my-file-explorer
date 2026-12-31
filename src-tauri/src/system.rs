@@ -1,4 +1,4 @@
-//! 디스크, 클립보드, 글자 크기처럼 다른 프로그램이나 Windows가 바꾸는 것을 지켜본다.
+//! 디스크, 클립보드, 글자 크기처럼 다른 프로그램이나 Windows가 바꾸는 것을 지켜봄
 
 use crate::{app::emit, windows, App};
 use explorer_core::{
@@ -15,9 +15,9 @@ use std::{
 use tauri::{AppHandle, Manager, Runtime};
 
 const TICK: Duration = Duration::from_secs(2);
-/// 파일을 많이 옮길 때 알림마다 다시 읽지 않게 모은다.
+/// 파일을 많이 옮길 때 알림마다 다시 읽지 않게 모음
 const GATHER: Duration = Duration::from_millis(400);
-/// 아무 일이 없어도 이만큼 지나면 남은 용량을 다시 읽는다.
+/// 아무 일이 없어도 이만큼 지나면 남은 용량을 다시 읽음
 const DISKS_AT_LEAST: Duration = Duration::from_secs(30);
 /// 오래 쓰지 않은 연결이 있는지 보는 간격
 const TIDY: Duration = Duration::from_secs(30);
@@ -46,7 +46,7 @@ impl System {
         *self.text_scale.lock().get_or_insert_with(platform::text_scale)
     }
 
-    /// 창으로 돌아왔거나 파일을 옮겼을 때 곧바로 다시 읽게 한다.
+    /// 창으로 돌아왔거나 파일을 옮겼을 때 곧바로 다시 읽게 함
     pub fn refresh(&self) {
         *self.asked.lock() = true;
         self.wake.notify_all();
@@ -66,7 +66,7 @@ impl System {
     }
 }
 
-/// 오래 쓰지 않은 연결을 끊는다. 서버가 답하지 않으면 오래 걸리므로 다른 일과 섞지 않는다.
+/// 오래 쓰지 않은 연결을 끊음. 서버가 답하지 않으면 오래 걸리므로 다른 일과 섞지 않음
 pub fn tidy<R: Runtime>(handle: AppHandle<R>) {
     let tidy = move || loop {
         thread::sleep(TIDY);
@@ -115,7 +115,7 @@ pub fn watch<R: Runtime>(handle: AppHandle<R>) {
             windows::rest(&handle);
         };
         loop {
-            // 장치 하나가 이상하게 답했다고 그만두면, 그 뒤로는 디스크를 꽂아도 창을 옮겨도 모른다.
+            // 장치 하나가 이상하게 답했다고 그만두면, 그 뒤로는 디스크를 꽂아도 창을 옮겨도 모름
             if guarded(&mut look).is_err() {
                 thread::sleep(AFTER_TROUBLE);
             }

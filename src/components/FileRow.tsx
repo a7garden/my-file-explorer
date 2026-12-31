@@ -53,7 +53,7 @@ interface Props {
   shelved: boolean;
   renaming: boolean;
   checkbox: boolean;
-  /** 트리에서의 자리. 트리가 아니거나 맨 바깥의 파일이면 없다. */
+  /** 트리에서의 자리. 트리가 아니거나 맨 바깥의 파일이면 없음 */
   node?: Node;
   /** 단으로 볼 때, 오른쪽 단이 이 폴더의 안인지 */
   passed?: boolean;
@@ -66,7 +66,7 @@ const whyClosed = (path: string) => {
   return error ? explainFolder(error, path) : undefined;
 };
 
-/** 줄에 아무것도 달라지지 않았으면 다시 그리지 않는다. 폴더를 펼치면 자리(`node`)는 모두 새로 적는다. */
+/** 달라진 것이 없으면 다시 그리지 않음. 폴더를 펼치면 자리(`node`)는 모두 새로 적음 */
 function sameRow(before: Props, after: Props): boolean {
   const { node: one, ...rest } = before;
   const { node: other, ...now } = after;
@@ -170,16 +170,16 @@ export const FileRow = memo(function FileRow(props: Props) {
   );
 }, sameRow);
 
-/** 아주 작은 것도 있다는 것은 보이게 한다. */
+/** 아주 작은 것도 있다는 것은 보이게 함 */
 const Share = ({ value }: { value: number }) => <i className="share"><b style={{ transform: `scaleX(${value && Math.max(value, 0.02)})` }} /></i>;
 
-/** 폴더를 그 자리에 펼치는 화살표. 파일이면 자리만 비워 이름의 줄을 맞춘다. */
+/** 폴더를 그 자리에 펼치는 화살표. 파일이면 자리만 비워 이름의 줄을 맞춤 */
 function Twist({ open }: { open: boolean | undefined }) {
   if (open === undefined) return <i className="twist" />;
   return <i className="twist" data-twist data-open={open || undefined}><ChevronRight size={16} strokeWidth={1.5} /></i>;
 }
 
-/** 두 줄에 들어가도록 줄인 이름. 파일은 가운데를, 폴더는 끝을 줄인다. */
+/** 두 줄에 들어가도록 줄인 이름. 파일은 가운데를, 폴더는 끝을 줄임 */
 function shorten(text: string, isDir: boolean, room: number, font: string): string {
   if (widthOf(text, font) <= room) return text;
   const chars = [...text];
@@ -204,14 +204,14 @@ function GridName({ entry, label: { room, font } }: { entry: Entry; label: Label
 
 const stop = (event: { stopPropagation: () => void }) => event.stopPropagation();
 
-/** 이만큼 기다려도 이름이 바뀌지 않으면 다음 일부터 하게 한다. 꺼진 컴퓨터에 있는 파일은 몇십 초가 걸리기도 한다. */
+/** 이만큼 기다려도 이름이 바뀌지 않으면 다음 일부터 함. 꺼진 컴퓨터의 파일은 몇십 초가 걸리기도 함 */
 const PATIENCE = 400;
 
-/** 이름을 그 자리에서 고친다. 확장자는 빼고 골라 둔다. */
+/** 이름을 그 자리에서 고침. 확장자는 빼고 골라 둠 */
 function RenameField({ entry, pane, index }: { entry: Entry; pane: string; index: number }) {
   const showExtensions = useCore((state) => state.settings.showExtensions);
   const [stem, ext] = splitName(entry.name, entry.isDir);
-  // 화면에 확장자가 없으면 고치는 칸에도 없고, 원래 것을 그대로 붙인다.
+  // 화면에 확장자가 없으면 고치는 칸에도 없고, 원래 것을 그대로 붙임
   const hidden = shownName(entry, showExtensions) === stem.normalize('NFC') ? ext : '';
   const [text, setText] = useState(() => (hidden ? stem : entry.name).normalize('NFC'));
   const [problem, setProblem] = useState<string | null>(null);
@@ -226,7 +226,7 @@ function RenameField({ entry, pane, index }: { entry: Entry; pane: string; index
 
   const close = () => {
     done.current = true;
-    // 기다리는 동안 다른 것의 이름을 고치기 시작했을 수 있다.
+    // 기다리는 동안 다른 것의 이름을 고치기 시작했을 수 있음
     if (useUi.getState().renaming?.path === entry.path) useUi.setState({ renaming: null });
   };
   const commit = async (then?: () => void) => {
@@ -251,7 +251,7 @@ function RenameField({ entry, pane, index }: { entry: Entry; pane: string; index
       const failed = toAppError(error);
       if (failed.code === 'cancelled') return close();
       done.current = false;
-      // 다른 곳을 누르고 떠났으면 원래 이름으로 두고 알림만 띄운다.
+      // 다른 곳을 누르고 떠났으면 원래 이름으로 두고 알림만 띄움
       if (document.activeElement === input.current) return setProblem(explain(failed));
       close();
       notify(explain(failed));

@@ -1,9 +1,9 @@
-//! 창마다 열어 둔 것. 다른 창에서는 볼 수 없고, 창을 닫으면 함께 버린다.
+//! 창마다 열어 둔 것. 다른 창에서는 볼 수 없고, 창을 닫으면 함께 버림
 
 use parking_lot::Mutex;
 use std::{collections::BTreeMap, sync::Arc};
 
-/// (창, 번호)로 찾는다. 번호는 화면이 붙이고, 나중 것이 크다.
+/// (창, 번호)로 찾음. 번호는 화면이 붙이고, 나중 것이 큼
 pub struct PerWindow<T> {
     all: Mutex<BTreeMap<(String, u64), Arc<T>>>,
     /// 창 하나가 함께 열어 둘 수 있는 수
@@ -15,7 +15,7 @@ impl<T> PerWindow<T> {
         Self { all: Mutex::default(), most }
     }
 
-    /// 많이 열어 두면 메모리를 많이 쓰므로, 창마다 먼저 연 것부터 버린다.
+    /// 많이 열어 두면 메모리를 많이 쓰므로, 창마다 먼저 연 것부터 버림
     pub fn open(&self, window: &str, id: u64, value: T) {
         let mut all = self.all.lock();
         let mine: Vec<_> = all.keys().filter(|key| key.0 == window).cloned().collect();

@@ -1,4 +1,4 @@
-/** 한 폴더에 모일 파일들의 이름을 짓는다. 고를 것이 없는 이름은 그대로 둔다. */
+/** 한 폴더에 모일 파일들의 이름을 지음. 고를 것이 없는 이름은 그대로 둠 */
 
 import { compareNames } from '../sort';
 import type { TidyDetail } from '../../bindings/core';
@@ -19,32 +19,32 @@ export const NAMING: readonly Rule[] = ['date', 'gap', 'version', 'copy', 'camer
 /** 이름은 그대로 두기로 했는지 */
 export const isStill = (off: readonly Rule[]) => NAMING.every((rule) => off.includes(rule));
 
-/** 이름을 바꾸는 까닭. 규칙이 아닌 것은 끌 것이 없다. */
+/** 이름을 바꾸는 까닭. 규칙이 아닌 것은 끌 것이 없음 */
 export type Why = Rule | Form | 'twin' | 'swap' | 'hand';
 
 const OTHERS = new Set<Why>(['kind', 'pad', 'serial', 'lead', 'twin', 'swap', 'hand']);
 export const isRule = (why: Why): why is Rule => !OTHERS.has(why);
 
-/** ‘회의’를 ‘미팅’으로. `to`가 비었으면 그 말을 뺀다. */
-export interface Swap {
+/** ‘회의’를 ‘미팅’으로. `to`가 비었으면 그 말을 뺌 */
+interface Swap {
   from: string;
   to: string;
 }
 
-export interface Naming {
+interface Naming {
   style: Style;
   on: (rule: Rule) => boolean;
   /** 날짜가 없는 이름에도 고친 날짜를 붙일지 */
   stamp: boolean;
   swaps: Swap[];
   detailOf: (item: Item) => TidyDetail | undefined;
-  /** 손으로 고친 이름. 확장자까지 적혀 있다. */
+  /** 손으로 고친 이름. 확장자까지 적혀 있음 */
   handOf: (item: Item) => string | undefined;
-  /** 띄어 쓰기도 하고 붙여 쓰기도 한 말을 한 가지로 적는다. */
+  /** 띄어 쓰기도 하고 붙여 쓰기도 한 말을 한 가지로 적음 */
   spell: Spell;
-  /** 카메라가 지은 이름 대신 적을 말. 있으면 뒤에 번호를 붙인다. */
+  /** 카메라가 지은 이름 대신 적을 말. 있으면 뒤에 번호를 붙임 */
   album: string | null;
-  /** 이름의 맨 앞에 적은 프로젝트 이름. 그 뒤는 낱말 사이가 아니라 날짜의 곁처럼 잇는다. */
+  /** 이름의 맨 앞에 적은 프로젝트 이름. 그 뒤는 낱말 사이가 아니라 날짜의 곁처럼 이음 */
   lead: string | null;
 }
 
@@ -53,12 +53,12 @@ export interface Named {
   why: Why[];
 }
 
-/** 이보다 길면 다른 프로그램이 열지 못하기도 한다. */
+/** 이보다 길면 다른 프로그램이 열지 못하기도 함 */
 const LONGEST = 200;
 
 type When = Day & { time?: string; turn?: number };
 
-/** 찍은 때. 사진과 영상에만 있다. */
+/** 찍은 때. 사진과 영상에만 있음 */
 export function shotAt(detail: TidyDetail | undefined): (Required<Day> & { time: string }) | null {
   if (detail?.taken) return dayIn(detail.taken);
   return detail?.filmed ? dayOf(detail.filmed) : null;
@@ -86,7 +86,7 @@ function whenOf({ name, file }: Item, detail: TidyDetail | undefined, orModified
   return shot ?? (orModified ? modified : null);
 }
 
-/** 확장자만 다른 것들. 이름을 함께 바꾼다. */
+/** 확장자만 다른 것들. 이름을 함께 바꿈 */
 interface Unit {
   items: Item[];
   head: Item;
@@ -96,17 +96,20 @@ interface Unit {
   modified: number;
   /** 복사본 표시를 떼었는지 */
   cut: boolean;
-  /** 제목의 뒤에 번호를 덧붙일 때 쓸 것. 그 이름에 쓰던 것을 따른다. */
+  /** 제목의 뒤에 번호를 덧붙일 때 쓸 것. 그 이름에 쓰던 것을 따름 */
   own: Gap;
 }
 
 const HANGUL = /[가-힣]/;
-/** 이름의 앞에 붙인 차례. 날짜를 그 앞에 끼워 넣으면 차례가 흐트러진다. */
+/** 이름의 앞에 붙인 차례. 날짜를 그 앞에 끼워 넣으면 차례가 흐트러짐 */
 const ORDER = /^\d{1,3}[._)\-\s]+(?=\D)/;
 const MEDIA: Partial<Record<string, string>> = { image: '그림', video: '동영상', music: '녹음' };
 const PHOTO = /^\.(jpe?g|hei[cf])$/i;
 
-/** 띄어쓰기를 가리지 않고 그 말이 적힌 자리를 모두 찾는다. 영어와 숫자는 낱말이 통째로 같아야 한다. `daily`에 ‘AI’가 든 것은 아니다. */
+/**
+ * 그 말이 적힌 자리를 띄어쓰기 상관없이 모두 찾음
+ * 영어와 숫자는 낱말이 통째로 같아야 함. `daily`에 ‘AI’가 든 것은 아님
+ */
 function spansOf(said: string, text: string): { from: number; to: number }[] {
   const plain = said.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '[\\s_]*');
   const re = new RegExp(`${/^[a-z\d]/i.test(said) ? '(?<![a-z\\d])' : ''}${plain}${/[a-z\d]$/i.test(said) ? '(?![a-z\\d])' : ''}`, 'gi');
@@ -116,7 +119,7 @@ function spansOf(said: string, text: string): { from: number; to: number }[] {
 export function swapped(text: string, swaps: Swap[]): string {
   let out = text;
   for (const { from, to } of swaps) {
-    // ‘견적’을 ‘견적서’로 바꿀 때, 이미 ‘견적서’라고 적힌 것은 그대로 둔다.
+    // ‘견적’을 ‘견적서’로 바꿀 때, 이미 ‘견적서’라고 적힌 것은 그대로 둠
     const done = to ? spansOf(to, out) : [];
     const spans = spansOf(from, out).filter((span) => !done.some((one) => one.from <= span.from && span.to <= one.to));
     out = to ? spans.reduceRight((now, span) => now.slice(0, span.from) + to + now.slice(span.to), out) : without(out, spans, null);
@@ -124,18 +127,21 @@ export function swapped(text: string, swaps: Swap[]): string {
   return out || text;
 }
 
-/** 폴더 이름과 띄어쓰기만 다르게 적힌 말을 폴더 이름대로 적는다. ‘카페하루’를 ‘카페 하루’ 폴더에 넣으면 이름도 그렇게 적는다. */
+/** 폴더 이름과 띄어쓰기만 다른 말을 폴더 이름대로 적음. ‘카페하루’를 ‘카페 하루’로 */
 export function spelled(title: string, folder: string): string {
   const parts = folder.split(/[\s_]+/).filter(Boolean);
   if (parts.length < 2 || !parts.every((part) => /^[\p{L}\p{N}]+$/u.test(part)) || !HANGUL.test(folder)) return title;
   return title.replace(new RegExp(parts.join('[\\s_-]*'), 'giu'), parts.join(' '));
 }
 
-/** 판의 번호를 제목에 잇는 글자. 날짜 옆과 낱말 사이가 같은 폴더면 그것으로 맞추고, 아니면 번호를 붙여 온 그대로 둔다. */
+/** 버전을 제목에 잇는 글자. 날짜 옆과 낱말 사이가 같은 폴더면 맞추고, 아니면 붙여 온 그대로 둠 */
 const jointIn = (names: Item['name'][], own: Gap, { gap, inner }: Style): Gap =>
   (gap === inner ? gap : mostly(names.map(besideVersion), own) ?? own);
 
-/** 이름 하나를 규칙대로 짓는다. 판의 번호와 겹치는 이름은 모아 놓고 본 다음에 정한다. `tailed`는 이름의 끝에 붙은 것이 번호인지 복사본 표시인지다. */
+/**
+ * 이름 하나를 규칙대로 지음. 버전과 겹치는 이름은 모아 놓고 본 다음에 정함
+ * `tailed`는 이름의 끝에 붙은 것이 번호인지 복사본 표시인지
+ */
 function makingOf(head: Item, tailed: 'series' | 'copy' | null, inFamily: boolean, naming: Naming): Pick<Unit, 'making' | 'why' | 'cut' | 'own'> {
   const { style, on, stamp, swaps, detailOf, spell, lead } = naming;
   const { name, group } = head;
@@ -158,11 +164,14 @@ function makingOf(head: Item, tailed: 'series' | 'copy' | null, inFamily: boolea
   if (made || (blank && !head.titled)) return { making: { title: text }, why, cut: false, own };
 
   const cuts = [];
-  // ‘여행 (1)’부터 ‘여행 (30)’까지에 저마다 다른 날짜를 붙이면 번호로 나눈 것인지 다시 알아볼 수 없다. ‘여행 1’로 적는다.
+  // ‘여행 (1)’부터 ‘여행 (30)’까지는 ‘여행 1’로 적음. 다른 날짜를 붙이면 번호로 나눈 것인지 알 수 없음
   const numbers = tailed === 'series' && stamp && !day && tail !== null;
   if (numbers) cuts.push(tail);
   const cut = tail !== null && on('copy') && tailed === 'copy';
-  if (cut) why.add('copy') && cuts.push(tail);
+  if (cut) {
+    why.add('copy');
+    cuts.push(tail);
+  }
   if (isGiven(head)) return { making: { title: without(text, cuts, ' ') }, why, cut, own };
 
   if (head.titled) why.add('title');
@@ -173,7 +182,7 @@ function makingOf(head: Item, tailed: 'series' | 'copy' | null, inFamily: boolea
     const { from, to, shape: _, ...found } = day;
     written = `${writeDay(day, on('date') ? style.shape : (day.shape ?? style.shape))}${day.time ? `${style.gap}${day.time}${day.turn ? `-${day.turn}` : ''}` : ''}`;
     if (!on('date')) written = text.slice(from, to);
-    // 차례를 매긴 이름이면 날짜의 자리는 두고 모양만 맞춘다.
+    // 차례를 매긴 이름이면 날짜의 자리는 두고 모양만 맞춤
     if (on('date') && !ORDER.test(text)) {
       days = found;
       cuts.push(day);
@@ -192,9 +201,9 @@ function makingOf(head: Item, tailed: 'series' | 'copy' | null, inFamily: boolea
       number = `v${last.number}`;
     }
   }
-  // 옮기지 않는 날짜는 띄어쓰기를 맞추는 동안 자리만 지킨다.
+  // 옮기지 않는 날짜는 띄어쓰기를 맞추는 동안 자리만 지킴
   const held = written ? `${text.slice(0, day!.from)}\u0001${text.slice(day!.to)}` : text;
-  // ‘10월14일최종’처럼 붙여 썼으면 띄운다.
+  // ‘10월14일최종’처럼 붙여 썼으면 띄움
   if (written && on('gap') && /[\p{L}\p{N}]/u.test(text[day!.to] ?? '')) written += style.inner ?? style.gap;
   const moved = (span: { from: number; to: number }) => {
     const shift = written && span.from >= day!.to ? held.length - text.length : 0;
@@ -204,10 +213,10 @@ function makingOf(head: Item, tailed: 'series' | 'copy' | null, inFamily: boolea
   const asked = swapped(bare, swaps);
   if (asked !== bare) why.add('swap');
   const spelt = on('gap') ? spell(asked) : asked;
-  // 밑줄로 이어 온 폴더에서 ‘AI_카페하루’를 띄우면 ‘AI_카페_하루’다.
+  // 밑줄로 이어 온 폴더에서 ‘AI_카페하루’를 띄우면 ‘AI_카페_하루’
   const evened = spaces(spelt !== asked && (used === '_' || used === '-') && used === style.gap ? spelt.replaceAll(' ', used) : spelt);
   const joint = jointIn([name], own, style);
-  // `v1.2`는 제자리에 두므로, 낱말 사이를 맞추는 동안 그 앞까지 바뀌지 않게 한다.
+  // `v1.2`는 제자리에 두므로, 낱말 사이를 맞추는 동안 그 앞까지 바뀌지 않게 함
   const fine = version && on('gap') && !cuts.includes(version) ? evened.indexOf(text.slice(version.from, version.to)) : -1;
   const title = fine > 0 && /[ _-]/.test(evened[fine - 1]!) ? `${evened.slice(0, fine - 1)}${joint}${evened.slice(fine)}` : evened;
   if (title !== asked) why.add('gap');
@@ -217,12 +226,12 @@ function makingOf(head: Item, tailed: 'series' | 'copy' | null, inFamily: boolea
   };
 }
 
-/** 확장자만 바꿔 쓴 것도 같은 이름으로 본다. */
+/** 확장자만 바꿔 쓴 것도 같은 이름으로 봄 */
 const lower = (name: string) => name.normalize('NFC').toLowerCase();
 
 const earliest = (items: Item[]) => Math.min(...items.map(({ file }) => file.modified));
 
-/** 같은 문서를 고쳐 가며 저장한 것끼리. 셋 가운데 하나라도 판을 뜻하는 말이 있어야 한다. */
+/** 같은 문서를 고쳐 가며 저장한 것끼리. 셋 가운데 하나라도 판을 뜻하는 말이 있어야 함 */
 function familiesOf(units: Item[][], stamped: ((item: Item) => Day) | null): Map<Item[], string> {
   const found = new Map<Item[], string>();
   for (const [key, members] of papersOf(units, stamped)) {
@@ -234,7 +243,7 @@ function familiesOf(units: Item[][], stamped: ((item: Item) => Day) | null): Map
   return found;
 }
 
-/** 고친 때의 차례대로 번호를 매긴다. 이미 번호가 있으면 그 번호를 지킨다. */
+/** 고친 때의 차례대로 번호를 매김. 이미 번호가 있으면 그 번호를 지킴 */
 function numberVersions(members: Unit[], style: Style) {
   const rank = ({ head: { name } }: Unit) => Math.max(name.version ? 1 : 0, ...name.marks.map((mark) => mark.rank), name.marks.length ? 0 : 1);
   const own = ({ head: { name } }: Unit) => (name.version && !name.marks.length && !name.tail ? name.version.number : null);
@@ -251,7 +260,7 @@ function numberVersions(members: Unit[], style: Style) {
     last = Math.max(last, number);
     unit.making.version = `v${number}`;
   }
-  // 띄어쓰기만 다르면 가장 많이 쓴 대로 맞춘다. 수가 같으면 띄어 쓴 쪽이다.
+  // 띄어쓰기만 다르면 가장 많이 쓴 대로 맞춤. 수가 같으면 띄어 쓴 쪽
   const votes = new Map<string, number>();
   for (const { making } of members) votes.set(making.title, (votes.get(making.title) ?? 0) + 1);
   const [title] = [...votes].reduce((a, b) => (b[1] > a[1] || (b[1] === a[1] && b[0].length > a[0].length) ? b : a));
@@ -264,14 +273,15 @@ function numberVersions(members: Unit[], style: Style) {
   }
 }
 
-/** 카메라가 지은 이름의 사진에, 찍은 차례대로 폴더 이름과 번호를 붙인다. 이미 붙인 번호는 두고 그다음부터 센다. */
+/** 카메라가 지은 이름의 사진에 찍은 차례대로 폴더 이름과 번호를 붙임. 이미 붙인 번호는 둠 */
 function numberShots(units: Unit[], taken: readonly string[], { album, style, on, swaps, spell, detailOf }: Naming) {
   if (!album || !on('camera')) return;
   const asked = swapped(album, swaps);
   const title = spaced(on('gap') ? spell(asked) : asked, style.inner);
   const shots = units.filter(({ head }) => isNumbered(head)).map((unit) => ({ unit, when: (whenOf(unit.head, detailOf(unit.head), true) ?? lastly(unit.head)) as Shot }));
   let last = Math.max(0, ...[...taken, ...units.map(({ head }) => head.file.name)].map((name) => numberIn(name, title)));
-  for (const { unit, when: { year, month, day } } of shots.sort((a, b) => inTurn(a.when, b.when) || a.unit.modified - b.unit.modified || compareNames(a.unit.head.file.name, b.unit.head.file.name))) {
+  shots.sort((a, b) => inTurn(a.when, b.when) || a.unit.modified - b.unit.modified || compareNames(a.unit.head.file.name, b.unit.head.file.name));
+  for (const { unit, when: { year, month, day } } of shots) {
     last += 1;
     unit.making = { title: `${title}${style.inner ?? style.gap}${String(last).padStart(3, '0')}`, day: { year, month, ...(day ? { day } : {}) } };
     unit.why = new Set(['serial']);
@@ -283,15 +293,15 @@ function numberShots(units: Unit[], taken: readonly string[], { album, style, on
 const partsOf = ({ file, name }: Item) => ({ stem: file.name.slice(0, file.name.length - name.ext.length), ext: name.ext });
 
 /**
- * `items`가 한 폴더에 모일 때의 이름. `taken`은 그 폴더에 그대로 남는 것들의 이름이라 피해야 한다.
- * 그대로 두는 이름도 담아 돌려준다. 바뀐 것인지는 원래 이름과 견주어 안다.
+ * `items`가 한 폴더에 모일 때의 이름. `taken`은 그대로 남는 것들의 이름이라 피해야 함
+ * 그대로 두는 이름도 담아 돌려줌. 바뀐 것인지는 원래 이름과 견줌
  */
 export function rename(items: Item[], taken: readonly string[], naming: Naming): Map<Item, Named> {
   const { style, on, handOf } = naming;
   const out = new Map<Item, Named>();
   const names = new Set(taken.map(lower));
   const stemOf = (name: string) => splitExt(name)[0];
-  // 확장자만 다르면 같은 때에 찍은 한 장으로 보인다. 때로 지은 이름은 확장자가 달라도 겹치지 않게 한다.
+  // 확장자만 다르면 한 장으로 보이므로, 때로 지은 이름은 확장자가 달라도 겹치지 않게 함
   const stems = new Set([...names].map(stemOf));
   const free = [];
   for (const item of items) {
@@ -300,7 +310,7 @@ export function rename(items: Item[], taken: readonly string[], naming: Naming):
       free.push(item);
       continue;
     }
-    // 같은 이름을 두 번 적었거나 갈 폴더에 이미 있으면 번호를 붙인다. 덮어쓰는 일은 없다.
+    // 같은 이름을 두 번 적었거나 갈 폴더에 이미 있으면 번호를 붙임. 덮어쓰는 일은 없음
     const [stem, ext] = splitExt(hand);
     let name = hand;
     for (let turn = 2; names.has(lower(name)); turn += 1) name = `${stem}${style.gap}${turn}${ext}`;
@@ -310,10 +320,10 @@ export function rename(items: Item[], taken: readonly string[], naming: Naming):
 
   const groups = new Map<string, Item[]>();
   for (const item of free) gather(groups, item.unit, item);
-  // 앞장서는 파일이 맨 앞에 온다. 때와 제목은 그 파일에서 읽는다.
+  // 앞장서는 파일이 맨 앞에 옴. 때와 제목은 그 파일에서 읽음
   const lists = [...groups.values()].map((list) => [...list].sort((a, b) => Number(a.lead !== null) - Number(b.lead !== null)));
 
-  // ‘여행 (1)’부터 ‘여행 (30)’까지처럼 번호로만 나눈 것이면 복사본 표시가 아니다. 번호가 겹치면 나눈 것이 아니다.
+  // 번호로만 나눈 것이면 복사본 표시가 아님. 번호가 겹치면 나눈 것이 아님
   const bodies = new Map<string, { plain: boolean; numbers: Set<number>; count: number }>();
   const bodyOf = ({ name }: Item) => lower(`${name.tail?.from ? name.text.slice(0, name.tail.from) : name.text}${name.ext}`);
   for (const [head] of lists) {
@@ -346,7 +356,7 @@ export function rename(items: Item[], taken: readonly string[], naming: Naming):
   };
   units.forEach(write);
 
-  // 표시를 떼고 보니 이름이 같은 것들. 찍거나 고친 날이 다르면 번호보다 날짜가 알아보기 쉽다.
+  // 표시를 떼고 보니 이름이 같은 것들. 찍거나 고친 날이 다르면 번호보다 날짜가 알아보기 쉬움
   const madeAt = ({ head, modified }: Unit) => shotAt(naming.detailOf(head)) ?? dayOf(modified);
   const twins = new Map<string, Unit[]>();
   for (const unit of units) gather(twins, lower(unit.stem), unit);
@@ -359,7 +369,7 @@ export function rename(items: Item[], taken: readonly string[], naming: Naming):
     for (const unit of list) {
       const { time, ...day } = madeAt(unit);
       const { made } = unit.head.name;
-      // 카메라가 지은 이름에는 때가 적힌다. 날짜만 붙이면 다음에 정리할 때 또 바뀐다.
+      // 카메라가 지은 이름에는 때가 적힘. 날짜만 붙이면 다음에 정리할 때 또 바뀜
       if (made && on('camera')) unit.making = { title: spaced(made.label, style.inner), day: { ...day, time } };
       else unit.making.day = day;
       unit.why.add('twin');
@@ -369,9 +379,9 @@ export function rename(items: Item[], taken: readonly string[], naming: Naming):
 
   const nameIn = (stem: string, item: Item) => {
     const { stem: was, ext } = partsOf(item);
-    // 글자를 바로잡지 않기로 했으면, 보기에 같은 이름은 적힌 그대로 둔다.
+    // 글자를 바로잡지 않기로 했으면, 보기에 같은 이름은 적힌 그대로 둠
     if (stem === was || (!on('mend') && lower(stem) === lower(item.name.text))) return item.file.name;
-    // 확장자는 다른 것을 고칠 때만 함께 소문자로 바꾼다.
+    // 확장자는 다른 것을 고칠 때만 함께 소문자로 바꿈
     return `${stem}${ext.toLowerCase()}`;
   };
   const isFree = (unit: Unit, stem: string) =>
@@ -380,7 +390,7 @@ export function rename(items: Item[], taken: readonly string[], naming: Naming):
   const order = (a: Unit, b: Unit) =>
     Number(keeps(b)) - Number(keeps(a)) || a.modified - b.modified || compareNames(a.head.file.name, b.head.file.name);
   for (const unit of [...units].sort(order)) {
-    // `AUX (1)`에서 표시를 떼면 Windows가 쓰는 이름이 된다. 쓸 수 없는 이름이 되면 고치지 않는다.
+    // `AUX (1)`에서 표시를 떼면 Windows가 쓰는 이름이 됨. 쓸 수 없는 이름이 되면 고치지 않음
     const isWrong = unit.items.some((item) => nameIn(unit.stem, item) !== item.file.name && problemIn(nameIn(unit.stem, item)) !== null);
     if (unit.stem.length > LONGEST || !unit.stem.trim() || isWrong) unit.stem = partsOf(unit.head).stem;
     const { title, day } = unit.making;
@@ -393,7 +403,7 @@ export function rename(items: Item[], taken: readonly string[], naming: Naming):
       names.add(lower(name));
       const why = [...unit.why];
       if (item.name.mended && on('mend') && name !== item.file.name) why.unshift('mend');
-      // 날짜의 모양은 그대로인데 자리나 사이의 칸만 달라졌다.
+      // 날짜의 모양은 그대로인데 자리나 사이의 칸만 달라졌음
       if (!why.length && name !== item.file.name) why.push(on('gap') && keyOf(name) === keyOf(item.file.name) ? 'gap' : 'date');
       out.set(item, { name, why });
     }

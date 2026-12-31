@@ -9,7 +9,7 @@ const RIGHT = '오른쪽 패널의 너비';
 const line = (page: Page, name: string) => page.getByRole('separator', { name });
 const widthOf = (page: Page, part: '.sidebar' | '.slab') => page.locator(part).evaluate((element) => Math.round(element.getBoundingClientRect().width));
 
-/** 선을 잡아 오른쪽으로 `by`만큼 끈다. 놓기 전에 `before`를 부른다. */
+/** 선을 잡아 오른쪽으로 `by`만큼 끔. 놓기 전에 `before`를 부름 */
 async function pull(page: Page, name: string, by: number, before?: () => Promise<void>) {
   const box = (await line(page, name).boundingBox())!;
   const [x, y] = [box.x + box.width / 2, box.y + 300];
@@ -39,7 +39,7 @@ test('양옆 패널의 선을 끌면 너비가 따라오고, 다른 창과 다�
   await pull(page, RIGHT, -80);
   expect(await widthOf(page, '.slab')).toBe(400);
   expect(await list(), '목록은 그만큼 좁아진다').toBe(before - 80);
-  // 선을 끌고 나서도 키보드는 목록에 있다.
+  // 선을 끌고 나서도 키보드는 목록에 있음
   await page.keyboard.press('ArrowDown');
   expect(await app.selected()).toEqual(['03 회의록.txt']);
 
@@ -65,7 +65,7 @@ test('패널의 선은 정한 데까지만 가고, 두 번 누르거나 Enter를
   await pull(page, LEFT, 700);
   expect(await widthOf(page, '.sidebar')).toBe(480);
 
-  // 왼쪽을 넓혀 두었으면 오른쪽은 목록의 자리를 남기고 넓어진다.
+  // 왼쪽을 넓혀 두었으면 오른쪽은 목록의 자리를 남기고 넓어짐
   await app.row('02 회의록.txt').click();
   await expect(page.locator('.shell[data-panel]')).toHaveCount(1);
   await app.settled();
@@ -103,7 +103,7 @@ test('오른쪽 패널을 넓히면 작은 미리보기도 커지고, 다 넓히
 
 interface Seen { widths: number[]; spots: number[]; moved: string[] }
 
-/** 지금부터 장면마다 목록이 놓인 모양을 적고, 무엇을 움직이는지 모은다. */
+/** 지금부터 장면마다 목록이 놓인 모양을 적고, 무엇을 움직이는지 모음 */
 const watch = (page: Page) => page.evaluate(() => {
   const seen = { widths: new Set<number>(), spots: new Set<number>(), moved: new Set<string>() };
   (window as unknown as { seen: typeof seen }).seen = seen;
@@ -126,7 +126,7 @@ const seen = (page: Page): Promise<Seen> => page.evaluate(() => {
 });
 
 test('오른쪽 패널이 오가는 동안 목록은 한 번만 다시 놓이고, 나머지는 그려 둔 것을 옮기기만 한다', async ({ app }) => {
-  // 이름이 길어서 패널이 나오면 이름 칸을 줄여야 한다.
+  // 이름이 길어서 패널이 나오면 이름 칸을 줄여야 함
   app.files({ ...FILES, [`A/31 ${'거래처와 나눈 이야기를 적은 '.repeat(3)}회의록.txt`]: '' });
   await app.start();
   const { page } = app;
@@ -224,7 +224,7 @@ test('하나씩 지우는 동안 오른쪽 패널은 그 자리에 있고, 손�
   await app.row('02 회의록.txt').click();
   await expect(panel).toHaveCount(1);
   await kept('02 회의록.txt');
-  // 지운 것의 정보는 흐리고, 버튼도 눌리지 않는다.
+  // 지운 것의 정보는 흐리고, 버튼도 눌리지 않음
   await expect(page.locator('.panel')).toHaveAttribute('inert');
   await app.row('03 회의록.txt').click();
   await expect(page.locator('.panel h3')).toHaveText('03 회의록.txt');
@@ -234,10 +234,10 @@ test('하나씩 지우는 동안 오른쪽 패널은 그 자리에 있고, 손�
   expect(await app.selected()).toEqual(['04 회의록.txt']);
   await expect(page.locator('.panel h3')).toHaveText('04 회의록.txt');
   await kept('04 회의록.txt');
-  // 손을 멈추면 목록이 그 자리까지 넓어진다.
+  // 손을 멈추면 목록이 그 자리까지 넓어짐
   await expect(panel).toHaveCount(0);
 
-  // 고른 것을 직접 풀면 기다리지 않는다.
+  // 고른 것을 직접 풀면 기다리지 않음
   await app.row('05 회의록.txt').click();
   await expect(panel).toHaveCount(1);
   await page.keyboard.press('Escape');

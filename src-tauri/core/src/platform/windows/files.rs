@@ -1,4 +1,4 @@
-//! 파일 하나하나를 다루는 Windows 기능.
+//! 파일 하나하나를 다루는 Windows 기능
 
 use super::{from_wide, io_error};
 use crate::listing::millis;
@@ -29,7 +29,7 @@ use windows::{
     },
 };
 
-/// 이보다 큰 파일은 Windows의 임시 저장을 거치지 않는다. 진행률이 실제로 쓴 양과 같아진다.
+/// 이보다 큰 파일은 Windows의 임시 저장을 거치지 않음. 진행률이 실제로 쓴 양과 같아짐
 const UNBUFFERED_FROM: u64 = 64 << 20;
 
 /// 길이와 상관없이, 빈칸이나 점으로 끝나는 이름까지 그대로 통하는 경로
@@ -41,7 +41,7 @@ fn exact(path: &Path) -> HSTRING {
     }
     let mut out = OsString::from(if shown.starts_with(r"\\") { r"\\?\UNC" } else { r"\\?\" });
     match shown.strip_prefix(r"\") {
-        // `\\서버\공유`에서 앞의 `\` 하나를 뗀다.
+        // `\\서버\공유`에서 앞의 `\` 하나를 뗌
         Some(_) => out.push(wide_skip(path, 1)),
         None => out.push(text),
     }
@@ -75,7 +75,7 @@ unsafe extern "system" fn on_progress(
     }
 }
 
-/// 이미 있는 파일에는 쓰지 않는다. 날짜, 속성, 숨은 정보(대체 스트림)까지 함께 복사한다.
+/// 이미 있는 파일에는 쓰지 않음. 날짜, 속성, 숨은 정보(대체 스트림)까지 함께 복사함
 pub fn copy_file(from: &Path, to: &Path, progress: &mut dyn FnMut(u64) -> bool) -> io::Result<()> {
     let mut flags = COPY_FILE_FAIL_IF_EXISTS;
     if fs::metadata(exact(from).to_os_string())?.len() >= UNBUFFERED_FROM {
@@ -88,17 +88,17 @@ pub fn copy_file(from: &Path, to: &Path, progress: &mut dyn FnMut(u64) -> bool) 
     .map_err(io_error)
 }
 
-/// 어느 디스크의 몇 번째 파일인지. 경로가 달라도 이것이 같으면 한 파일이다.
+/// 어느 디스크의 몇 번째 파일인지. 경로가 달라도 이것이 같으면 한 파일
 pub fn file_number(path: &Path) -> Option<(u64, u64)> {
     let file = OpenOptions::new().access_mode(0).open(exact(path).to_os_string()).ok()?;
     let mut about = BY_HANDLE_FILE_INFORMATION::default();
     unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut about) }.ok()?;
     let number = u64::from(about.nFileIndexHigh) << 32 | u64::from(about.nFileIndexLow);
-    // 번호를 매기지 않는 디스크도 있다.
+    // 번호를 매기지 않는 디스크도 있음
     (![0, u64::MAX].contains(&number)).then_some((u64::from(about.dwVolumeSerialNumber), number))
 }
 
-/// 심볼릭 링크와 정션을 가리키는 곳이 아니라 링크 그대로 복사한다.
+/// 심볼릭 링크와 정션을 가리키는 곳이 아니라 링크 그대로 복사함
 pub fn copy_link(from: &Path, to: &Path) -> io::Result<()> {
     const MAX: usize = 16 * 1024;
     let is_dir = attributes(from)? & FILE_ATTRIBUTE_DIRECTORY.0 != 0;
@@ -151,7 +151,7 @@ pub fn copy_link(from: &Path, to: &Path) -> io::Result<()> {
     made
 }
 
-/// 내용이 인터넷에만 있는지. OneDrive처럼 이름만 이 컴퓨터에 두고 열 때 내려받는 것이 그렇다.
+/// 내용이 인터넷에만 있는지. OneDrive처럼 이름만 두고 열 때 내려받는 것
 pub fn is_online(meta: &Metadata) -> bool {
     const ONLINE: FILE_FLAGS_AND_ATTRIBUTES = FILE_FLAGS_AND_ATTRIBUTES(
         FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS.0 | FILE_ATTRIBUTE_RECALL_ON_OPEN.0 | FILE_ATTRIBUTE_OFFLINE.0,
@@ -165,7 +165,7 @@ pub fn size_on_disk(path: impl FnOnce() -> PathBuf, meta: &Metadata) -> u64 {
     if is_online(meta) {
         return 0;
     }
-    // 압축했거나 군데군데 비워 둔 파일만 따로 묻는다. 파일마다 물으면 몇 배는 오래 걸린다.
+    // 압축했거나 군데군데 비워 둔 파일만 따로 물음. 파일마다 물으면 몇 배는 오래 걸림
     if meta.file_attributes() & LESS != 0 {
         let mut high = 0;
         let low = unsafe { GetCompressedFileSizeW(&exact(&path()), Some(&mut high)) };
@@ -176,12 +176,12 @@ pub fn size_on_disk(path: impl FnOnce() -> PathBuf, meta: &Metadata) -> u64 {
     meta.len()
 }
 
-/// 이 컴퓨터에 생겼거나 마지막으로 바뀐 때. 압축을 풀거나 설치하면서 생긴 파일에는 만든 곳의 날짜가 적혀 있다.
+/// 이 컴퓨터에 생겼거나 마지막으로 바뀐 때. 압축을 풀거나 설치한 파일에는 만든 곳의 날짜가 적혀 있음
 pub fn arrived(meta: &Metadata) -> i64 {
     millis(meta.modified()).max(millis(meta.created()))
 }
 
-/// 마지막으로 쓴 때. 연 때를 적지 않는 디스크도 있어서, 그때는 [`arrived`]와 같다.
+/// 마지막으로 쓴 때. 연 때를 적지 않는 디스크에서는 [`arrived`]와 같음
 pub fn last_used(meta: &Metadata) -> i64 {
     arrived(meta).max(millis(meta.accessed()))
 }
@@ -193,7 +193,7 @@ fn attributes(path: &Path) -> io::Result<u32> {
     }
 }
 
-/// 읽기 전용이면 잠시 풀고 한다. 실패하면 원래대로 돌린다.
+/// 읽기 전용이면 잠시 풀고 함. 실패하면 원래대로 돌림
 fn unlocked<T>(path: &Path, op: impl FnOnce() -> io::Result<T>) -> (bool, io::Result<T>) {
     let before = attributes(path).unwrap_or(0);
     let locked = before & FILE_ATTRIBUTE_READONLY.0 != 0;
@@ -208,7 +208,7 @@ fn unlocked<T>(path: &Path, op: impl FnOnce() -> io::Result<T>) -> (bool, io::Re
     (locked, result)
 }
 
-/// 지금까지 쓴 것이 전원이 꺼져도 남아 있게 한다.
+/// 지금까지 쓴 것이 전원이 꺼져도 남아 있게 함
 pub fn flush(path: &Path) -> io::Result<()> {
     let (was_locked, result) =
         unlocked(path, || OpenOptions::new().write(true).open(exact(path).to_os_string())?.sync_all());
@@ -219,13 +219,13 @@ pub fn flush(path: &Path) -> io::Result<()> {
     result
 }
 
-/// Windows가 기억해 둔 내용이 아니라 저장 장치에 적힌 내용을 읽는다.
+/// Windows가 기억해 둔 내용이 아니라 저장 장치에 적힌 내용을 읽음
 pub struct UncachedReader {
     file: fs::File,
     buffer: Vec<u8>,
     /// 디스크가 요구하는 자리에 맞춘 시작점
     start: usize,
-    /// 아직 읽지 않은 양. 파일의 끝은 디스크가 요구하는 자리가 아니라서, 거기서 다시 읽으면 실패할 수 있다.
+    /// 아직 읽지 않은 양. 파일의 끝은 디스크가 요구하는 자리가 아니라 다시 읽으면 실패할 수 있음
     left: u64,
 }
 
@@ -239,7 +239,7 @@ impl UncachedReader {
             .read(true)
             .custom_flags(FILE_FLAG_NO_BUFFERING.0 | FILE_FLAG_SEQUENTIAL_SCAN.0)
             .open(&path)
-            // 이 방식을 모르는 디스크는 보통 방법으로 읽는다.
+            // 이 방식을 모르는 디스크는 보통 방법으로 읽음
             .or_else(|_| fs::File::open(&path))?;
         let buffer = vec![0; Self::BLOCK + Self::ALIGN];
         let start = buffer.as_ptr().align_offset(Self::ALIGN);
@@ -247,7 +247,7 @@ impl UncachedReader {
         Ok(Self { file, buffer, start, left })
     }
 
-    /// 다음 조각. 끝이면 비어 있다.
+    /// 다음 조각. 끝이면 비어 있음
     pub fn next_block(&mut self) -> io::Result<&[u8]> {
         use std::io::Read;
         if self.left == 0 {
@@ -260,12 +260,12 @@ impl UncachedReader {
     }
 }
 
-/// 같은 이름이 있으면 실패한다.
+/// 같은 이름이 있으면 실패함
 pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
     unsafe { MoveFileExW(&exact(from), &exact(to), MOVE_FILE_FLAGS(0)) }.map_err(io_error)
 }
 
-/// 읽기 전용 파일도 지운다. 폴더를 가리키는 링크면 링크만 지운다.
+/// 읽기 전용 파일도 지움. 폴더를 가리키는 링크면 링크만 지움
 pub fn remove_file(path: &Path) -> io::Result<()> {
     let is_dir = attributes(path)? & FILE_ATTRIBUTE_DIRECTORY.0 != 0;
     let remove =
@@ -273,12 +273,12 @@ pub fn remove_file(path: &Path) -> io::Result<()> {
     unlocked(path, remove).1
 }
 
-/// 비어 있는 폴더만 지운다.
+/// 비어 있는 폴더만 지움
 pub fn remove_dir(path: &Path) -> io::Result<()> {
     unlocked(path, || unsafe { RemoveDirectoryW(&exact(path)) }.map_err(io_error)).1
 }
 
-/// 폴더의 속성까지 따라 만든다. 아이콘을 바꾼 폴더는 속성이 있어야 그 모양으로 보인다.
+/// 폴더의 속성까지 따라 만듦. 아이콘을 바꾼 폴더는 속성이 있어야 그 모양으로 보임
 pub fn create_dir_like(from: &Path, to: &Path) -> io::Result<()> {
     match unsafe { CreateDirectoryExW(&exact(from), &exact(to), None) }.map_err(io_error) {
         Err(e) if e.kind() != io::ErrorKind::AlreadyExists => fs::create_dir(exact(to).to_os_string()),
@@ -286,7 +286,7 @@ pub fn create_dir_like(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
-/// 만든 날짜와 수정한 날짜를 옮겨 적는다.
+/// 만든 날짜와 수정한 날짜를 옮겨 적음
 pub fn copy_times(from: &Path, to: &Path) -> io::Result<()> {
     let meta = fs::metadata(exact(from).to_os_string())?;
     let times = FileTimes::new().set_modified(meta.modified()?).set_created(meta.created()?);
@@ -299,7 +299,7 @@ pub fn copy_times(from: &Path, to: &Path) -> io::Result<()> {
     result
 }
 
-/// 수정한 날짜를 적는다. 폴더도 된다.
+/// 수정한 날짜를 적음. 폴더도 됨
 pub fn set_modified(path: &Path, at: SystemTime) -> io::Result<()> {
     set_times(path, FileTimes::new().set_modified(at))
 }
@@ -310,7 +310,7 @@ fn set_times(path: &Path, times: FileTimes) -> io::Result<()> {
     open.open(exact(path).to_os_string())?.set_times(times)
 }
 
-/// 이 폴더에 파일을 만들 수 있는지. 만들어 보지 않고 권한만 묻는다.
+/// 이 폴더에 파일을 만들 수 있는지. 만들어 보지 않고 권한만 물음
 pub fn can_add(dir: &Path) -> io::Result<()> {
     let mut open = OpenOptions::new();
     open.access_mode(FILE_ADD_FILE.0).custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0);

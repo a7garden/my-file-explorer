@@ -1,7 +1,5 @@
-//! 사진을 PDF의 쪽으로 만든다.
-//!
-//! 종이는 A4이고 인쇄해서 보일 만큼만 남긴다. 이미 그만한 JPG는 다시 누르지 않고 그대로 넣는다. 서류는 남에게 보내는
-//! 것이라, 찍은 곳처럼 사진에 따라오는 기록은 넣지 않는다.
+//! 사진을 PDF의 쪽으로 만듦. 종이는 A4, 인쇄해서 보일 만큼만 남김
+//! 이미 그만한 JPG는 그대로 넣고, 찍은 곳처럼 따라오는 기록은 뺌
 
 use super::picture::{on_white, reason, same, Pixels};
 use crate::{
@@ -25,11 +23,11 @@ use std::{
     time::Duration,
 };
 
-/// 세운 A4의 가로와 세로. 72가 1인치다
+/// 세운 A4의 가로와 세로. 72가 1인치
 const PAPER: (f32, f32) = (595.28, 841.89);
 /// 한 쪽에 여러 장을 놓을 때 사진 사이와 가장자리에 띄우는 너비
 const GAP: f32 = 20.0;
-/// 1인치에 남기는 점의 수. 300으로 스캔한 A4를 몇 점 때문에 줄이지 않도록 조금 넉넉하게 둔다
+/// 1인치에 남기는 점의 수. 300으로 스캔한 A4를 줄이지 않도록 조금 넉넉하게 둠
 const DOTS: f32 = 310.0;
 /// 사진을 다시 누를 때의 화질
 const QUALITY: u8 = 85;
@@ -56,7 +54,7 @@ impl Photo {
         Self { about, data, profile: None, size: (width, height), turn }
     }
 
-    /// 눌러 놓은 크기. PDF에도 이만큼 들어간다
+    /// 눌러 놓은 크기. PDF에도 이만큼 들어감
     pub fn weight(&self) -> u64 {
         self.data.len() as u64
     }
@@ -72,7 +70,7 @@ impl Photo {
     }
 }
 
-/// 한 쪽에 `per`장씩 놓을 때 칸을 나누는 수. 가로와 세로다
+/// 한 쪽에 `per`장씩 놓을 때 칸을 나누는 수. 가로와 세로
 fn grid(per: usize, is_wide: bool) -> (usize, usize) {
     match (per, is_wide) {
         (0 | 1, _) => (1, 1),
@@ -85,13 +83,13 @@ fn grid(per: usize, is_wide: bool) -> (usize, usize) {
 /// 칸 하나의 크기와 사이
 fn cell(paper: (f32, f32), per: usize) -> ((f32, f32), f32) {
     let (columns, rows) = grid(per, paper.0 > paper.1);
-    // 한 장이면 종이에 꽉 차게 놓는다.
+    // 한 장이면 종이에 꽉 차게 놓음
     let gap = if per > 1 { GAP } else { 0.0 };
     let each = |length: f32, count: usize| (length - gap * (count + 1) as f32) / count as f32;
     ((each(paper.0, columns), each(paper.1, rows)), gap)
 }
 
-/// 칸에 들어가는 크기. 점 하나를 1/72인치보다 키우지 않는다. 더 키우면 흐려지기만 한다.
+/// 칸에 들어가는 크기. 점 하나를 1/72인치보다 키우지 않음. 더 키우면 흐려지기만 함
 fn fit((width, height): (f32, f32), room: (f32, f32)) -> (f32, f32) {
     let scale = (room.0 / width).min(room.1 / height).min(1.0);
     (width * scale, height * scale)
@@ -103,14 +101,14 @@ pub fn longest(per: usize) -> u32 {
     (width.max(height) / 72.0 * DOTS) as u32
 }
 
-/// 사진들을 놓은 한 쪽짜리 문서. `photos`는 `per`장까지다.
+/// 사진들을 놓은 한 쪽짜리 문서. `photos`는 `per`장까지
 pub fn page(photos: Vec<Photo>, per: usize) -> Document {
     let wide = (PAPER.1, PAPER.0);
     let shown = |paper| -> f32 {
         let (room, _) = cell(paper, per);
         photos.iter().map(|photo| fit(photo.upright(), room)).map(|(width, height)| width * height).sum()
     };
-    // 비슷하면 세운다.
+    // 비슷하면 세움
     let paper = if shown(wide) > shown(PAPER) * 1.01 { wide } else { PAPER };
     let (room, gap) = cell(paper, per);
     let columns = grid(per, paper.0 > paper.1).0;
@@ -120,7 +118,7 @@ pub fn page(photos: Vec<Photo>, per: usize) -> Document {
     for (at, photo) in photos.into_iter().enumerate() {
         let (width, height) = fit(photo.upright(), room);
         let (column, row) = ((at % columns) as f32, (at / columns) as f32);
-        // PDF는 왼쪽 아래에서부터 잰다.
+        // PDF는 왼쪽 아래에서부터 잼
         let x = gap + column * (room.0 + gap) + (room.0 - width) / 2.0;
         let y = paper.1 - (row + 1.0) * (room.1 + gap) + (room.1 - height) / 2.0;
         let place = match photo.turn % 4 {
@@ -155,7 +153,7 @@ pub fn page(photos: Vec<Photo>, per: usize) -> Document {
     document
 }
 
-/// 파일 여러 개를 함께 읽는다. 하나에 여러 장이 들어 있기도 하다. `go`가 멈추라고 하면 읽던 것도 그만둔다.
+/// 파일 여러 개를 함께 읽음. 하나에 여러 장이 들기도 함. `go`가 멈추라고 하면 그만둠
 pub fn read_all(files: &[(&Path, u8)], longest: u32, go: &mut dyn FnMut() -> bool) -> Vec<Result<Vec<Photo>>> {
     let is_stopped = AtomicBool::new(false);
     thread::scope(|scope| {
@@ -183,18 +181,18 @@ pub fn read_all(files: &[(&Path, u8)], longest: u32, go: &mut dyn FnMut() -> boo
     })
 }
 
-/// 사진을 읽어 `turn`번 오른쪽으로 돌린다.
+/// 사진을 읽어 `turn`번 오른쪽으로 돌림
 fn read(path: &Path, turn: u8, longest: u32, is_stopped: &AtomicBool) -> Result<Vec<Photo>> {
     let bytes = fs::read(path)?;
     let jpeg = plain(&bytes);
-    // Windows는 있는 데까지만 그려 주어서, 아래쪽이 빈 서류를 모르고 보내게 된다.
+    // Windows는 있는 데까지만 그려 주어서, 아래쪽이 빈 서류를 모르고 보내게 됨
     if matches!(jpeg, Err(Odd::Cut)) || is_cut_png(&bytes) {
         return Err(AppError::unsupported("끝까지 들어 있지 않은 사진이라 읽을 수 없습니다"));
     }
     if let Some(photo) = jpeg.ok().and_then(|jpeg| as_it_is(&bytes, jpeg, turn, longest)) {
         return Ok(vec![photo]);
     }
-    // 이미 색을 뭉갠 사진은 그대로 눌러 봐야 커지기만 한다.
+    // 이미 색을 뭉갠 사진은 그대로 눌러 봐야 커지기만 함
     let is_soft = same(&bytes, PictureFormat::Jpeg) || bytes.get(4..8) == Some(b"ftyp");
     let mut photos = Vec::new();
     let mut take = |mut pixels: Pixels| {
@@ -209,7 +207,7 @@ fn read(path: &Path, turn: u8, longest: u32, is_stopped: &AtomicBool) -> Result<
     Ok(photos)
 }
 
-/// 푼 사진을 다시 누른다. 흑백으로 스캔한 것과 화면을 찍은 것은 JPG로 만들면 글자가 번지고 크기도 커진다.
+/// 푼 사진을 다시 누름. 흑백 스캔과 화면 사진은 JPG로 만들면 글자가 번지고 커짐
 fn squeeze(pixels: &Pixels, turn: u8, is_soft: bool) -> Result<Photo> {
     let sharp = if is_soft { None } else { sharp(pixels, turn) };
     if let Some((photo, BitDepth::One)) = sharp {
@@ -222,13 +220,13 @@ fn squeeze(pixels: &Pixels, turn: u8, is_soft: bool) -> Result<Photo> {
     }
 }
 
-/// 한 점도 바꾸지 않고 누른다. PNG가 줄마다 쓰는 방법을 PDF도 그대로 읽는다.
+/// 한 점도 바꾸지 않고 누름. PNG가 줄마다 쓰는 방법을 PDF도 그대로 읽음
 fn sharp((pixels, width, height): &Pixels, turn: u8) -> Option<(Photo, BitDepth)> {
     let dots = || pixels.chunks_exact(4);
     let is_gray = dots().all(|dot| dot[0] == dot[1] && dot[1] == dot[2]);
     let is_two = is_gray && dots().all(|dot| matches!(dot[0], 0 | 255));
     let (color, bits, data): (_, _, Vec<u8>) = if is_two {
-        // 여덟 점을 한 바이트에 담고, 줄이 바뀌면 새 바이트에서 시작한다.
+        // 여덟 점을 한 바이트에 담고, 줄이 바뀌면 새 바이트에서 시작함
         let pack = |dots: &[u8]| (0..8).fold(0, |byte, at| byte << 1 | dots.get(at * 4).map_or(0, |dot| dot & 1));
         let rows = pixels.chunks_exact(*width as usize * 4);
         (ColorType::Grayscale, BitDepth::One, rows.flat_map(|row| row.chunks(32).map(pack)).collect())
@@ -258,7 +256,7 @@ fn sharp((pixels, width, height): &Pixels, turn: u8) -> Option<(Photo, BitDepth)
     Some((photo, bits))
 }
 
-/// PNG를 이루는 조각의 이름과 내용. 끝까지 들어 있지 않은 조각에서 멈춘다.
+/// PNG를 이루는 조각의 이름과 내용. 끝까지 들어 있지 않은 조각에서 멈춤
 fn chunks(png: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
     let mut at = 8;
     std::iter::from_fn(move || {
@@ -274,7 +272,7 @@ fn is_cut_png(bytes: &[u8]) -> bool {
     same(bytes, PictureFormat::Png) && !chunks(bytes).any(|(kind, _)| kind == b"IEND")
 }
 
-/// JPG를 다시 누르지 않고 넣는다. 너무 크거나 뒤집힌 것은 넣지 않는다.
+/// JPG를 다시 누르지 않고 넣음. 너무 크거나 뒤집힌 것은 넣지 않음
 fn as_it_is(bytes: &[u8], jpeg: Plain, turn: u8, longest: u32) -> Option<Photo> {
     if jpeg.size.0.max(jpeg.size.1) > longest {
         return None;
@@ -285,7 +283,7 @@ fn as_it_is(bytes: &[u8], jpeg: Plain, turn: u8, longest: u32) -> Option<Photo> 
         Some(6) => 1,
         Some(3) => 2,
         Some(8) => 3,
-        // 거울에 비친 것처럼 뒤집힌 사진은 풀어서 바로잡는다.
+        // 거울에 비친 것처럼 뒤집힌 사진은 풀어서 바로잡음
         Some(2 | 4 | 5 | 7) => return None,
         _ => 0,
     };
@@ -305,13 +303,13 @@ struct Plain {
 /// JPG를 그대로 넣을 수 없는 까닭
 #[derive(Debug, PartialEq)]
 enum Odd {
-    /// 끝까지 들어 있지 않다
+    /// 끝까지 들어 있지 않음
     Cut,
-    /// PDF에서 다르게 보이거나 보이지 않을 수 있다
+    /// PDF에서 다르게 보이거나 보이지 않을 수 있음
     Rare,
 }
 
-/// JPG에서 그림이 아닌 것을 뺀다. 찍은 곳과 때, 작은 사진, 끝에 덧붙인 동영상 같은 것이다.
+/// JPG에서 그림이 아닌 것을 뺌. 찍은 곳과 때, 작은 사진, 끝에 덧붙인 동영상 같은 것
 fn plain(jpeg: &[u8]) -> std::result::Result<Plain, Odd> {
     const PROFILE: &[u8] = b"ICC_PROFILE\0";
     if !same(jpeg, PictureFormat::Jpeg) {
@@ -322,7 +320,7 @@ fn plain(jpeg: &[u8]) -> std::result::Result<Plain, Odd> {
     let mut at = 2;
     loop {
         let kind = match jpeg.get(at..at + 2).ok_or(Odd::Cut)? {
-            // 표시 앞에는 FF를 몇 개든 채울 수 있다.
+            // 표시 앞에는 FF를 몇 개든 채울 수 있음
             [0xFF, 0xFF] => {
                 at += 1;
                 continue;
@@ -340,7 +338,7 @@ fn plain(jpeg: &[u8]) -> std::result::Result<Plain, Odd> {
             0xC0..=0xC2 => {
                 let [8, a, b, c, d, count, parts @ ..] = body else { return Err(Odd::Rare) };
                 let names: Vec<u8> = parts.chunks(3).map(|part| part[0]).collect();
-                // 인쇄용 네 가지 색과, 이름으로만 빨강, 초록, 파랑이라고 적은 것은 보는 프로그램마다 다르게 읽는다.
+                // 인쇄용 네 가지 색과 이름만 RGB인 것은 보는 프로그램마다 다르게 읽음
                 if !matches!(count, 1 | 3) || names == b"RGB" {
                     return Err(Odd::Rare);
                 }
@@ -349,12 +347,12 @@ fn plain(jpeg: &[u8]) -> std::result::Result<Plain, Odd> {
                 true
             }
             0xDA => {
-                // 점은 다음 표시가 나올 때까지 이어진다. 점의 값이 FF면 뒤에 0을 붙여 표시와 가린다.
+                // 점은 다음 표시가 나올 때까지 이어짐. 점의 값이 FF면 뒤에 0을 붙여 표시와 가림
                 let is_mark = |pair: &[u8]| pair[0] == 0xFF && !matches!(pair[1], 0 | 0xFF | 0xD0..=0xD7);
                 end += jpeg.get(end..).ok_or(Odd::Cut)?.windows(2).position(is_mark).ok_or(Odd::Cut)?;
                 true
             }
-            // 색을 어떻게 적었는지는 그림을 그리는 데 쓰인다.
+            // 색을 어떻게 적었는지는 그림을 그리는 데 쓰임
             0xC4 | 0xDB | 0xDD | 0xEE => true,
             0xE0..=0xEF | 0xFE => {
                 if let (0xE2, Some([turn, _, part @ ..])) = (kind, body.strip_prefix(PROFILE)) {
@@ -372,7 +370,7 @@ fn plain(jpeg: &[u8]) -> std::result::Result<Plain, Odd> {
     data.extend(b"\xFF\xD9");
     let (size, is_gray) = shape.filter(|((width, height), _)| *width > 0 && *height > 0).ok_or(Odd::Rare)?;
     let profile = profile.into_values().collect::<Vec<_>>().concat();
-    // 색의 수가 맞지 않는 것을 적으면 사진이 아예 보이지 않는다.
+    // 색의 수가 맞지 않는 것을 적으면 사진이 아예 보이지 않음
     let own: &[u8] = if is_gray { b"GRAY" } else { b"RGB " };
     let is_right = profile.get(16..20) == Some(own) && profile.get(36..40) == Some(b"acsp");
     Ok(Plain { data, size, is_gray, profile: is_right.then_some(profile) })
@@ -402,7 +400,7 @@ pub mod tests {
         )
     }
 
-    /// 돌려서 보라는 것과 찍은 곳을 적은 JPG. 끝에는 동영상을 덧붙였다.
+    /// 돌려서 보라는 것과 찍은 곳을 적은 JPG. 끝에는 동영상을 덧붙였음
     pub fn taken(width: u32, height: u32, lies: u16) -> Vec<u8> {
         let jpeg = platform::jpeg(&painted(width, height, |x, _| [(x % 256) as u8, 80, 20]), 90).unwrap();
         let field = |tag, value| Field { tag, ifd_num: In::PRIMARY, value };
@@ -434,11 +432,11 @@ pub mod tests {
         let photo = go(tmp.path(), &bytes, 0, 100).unwrap();
         assert!(!holds(&photo.data, b"secret") && !holds(&photo.data, b"Exif"));
         assert!(photo.data.starts_with(b"\xFF\xD8") && photo.data.ends_with(b"\xFF\xD9"));
-        // 그림을 그리는 조각은 하나도 바뀌지 않았다.
+        // 그림을 그리는 조각은 하나도 바뀌지 않았음
         let scan = bytes.windows(2).position(|pair| pair == b"\xFF\xDA").unwrap();
         assert!(holds(&photo.data, &bytes[scan..bytes.len() - b"secret film".len()]));
         assert_eq!((photo.size, photo.turn, photo.upright()), ((80, 40), 1, (40.0, 80.0)));
-        // 누운 것을 바로 세운 다음에 더 돌린다.
+        // 누운 것을 바로 세운 다음에 더 돌림
         assert_eq!(go(tmp.path(), &bytes, 3, 100).unwrap().turn, 0);
     }
 
@@ -475,18 +473,18 @@ pub mod tests {
 
     #[test]
     fn writing_stays_sharp_and_photos_get_small() {
-        // 흑백 스캔은 한 점을 1비트로 적는다. 1이 흰색이다.
+        // 흑백 스캔은 한 점을 1비트로 적음. 1이 흰색
         let scan = painted(10, 2, |x, y| if (x + y) % 3 == 0 { [0; 3] } else { [255; 3] });
         let photo = squeeze(&scan, 0, false).unwrap();
         assert_eq!(photo.about.get(b"BitsPerComponent").unwrap().as_i64().unwrap(), 1);
         assert_eq!(unpacked(&photo), [0b0110_1101, 0b1000_0000, 0b1101_1011, 0b0100_0000]);
-        // 화면을 찍은 것은 한 점도 바뀌지 않는다.
+        // 화면을 찍은 것은 한 점도 바뀌지 않음
         let screen = painted(200, 100, |x, _| if x < 100 { [250, 240, 230] } else { [10, 20, 30] });
         let photo = squeeze(&screen, 0, false).unwrap();
         assert_eq!(photo.about.get(b"Filter").unwrap().as_name().unwrap(), b"FlateDecode");
         assert_eq!(unpacked(&photo)[..3], [250, 240, 230]);
         assert_eq!(unpacked(&photo).len(), 200 * 100 * 3);
-        // 색이 끝없이 바뀌는 사진은 JPG가 훨씬 작다.
+        // 색이 끝없이 바뀌는 사진은 JPG가 훨씬 작음
         let noise = |x: u32, y: u32| [7, 11, 13].map(|by: u32| ((x * y * by) ^ (x * by) ^ (y * 31)) as u8);
         let photo = squeeze(&painted(200, 100, noise), 0, false).unwrap();
         assert_eq!(photo.about.get(b"Filter").unwrap().as_name().unwrap(), b"DCTDecode");
@@ -495,7 +493,7 @@ pub mod tests {
     #[test]
     fn only_as_many_dots_as_the_paper_shows_are_left() {
         let tmp = tempfile::tempdir().unwrap();
-        // 300으로 스캔한 A4는 줄이지 않는다.
+        // 300으로 스캔한 A4는 줄이지 않음
         assert!(longest(1) > 3510 && longest(1) < 3700);
         assert!(longest(2) < longest(1) && longest(4) < longest(2));
         assert_eq!(go(tmp.path(), &sample(80, 40), 0, 80).unwrap().size, (80, 40));
@@ -509,7 +507,7 @@ pub mod tests {
         let made = page(photos, per);
         let own = made.get_dictionary(made.page_iter().next().unwrap()).unwrap();
         let paper = own.get(b"MediaBox").unwrap().as_array().unwrap();
-        let number = |object: &Object| object.as_float().unwrap() as f32;
+        let number = |object: &Object| object.as_float().unwrap();
         let text = made.get_object(own.get(b"Contents").unwrap().as_reference().unwrap()).unwrap();
         let text = String::from_utf8(text.as_stream().unwrap().content.clone()).unwrap();
         let places = text.lines().map(|line| {
@@ -523,12 +521,12 @@ pub mod tests {
     #[test]
     fn photos_sit_inside_the_paper_without_touching() {
         let photo = |width: u32, height: u32, turn: u8| Photo::new((width, height), false, 8, Vec::new(), turn);
-        // 크게 보이는 쪽으로 종이를 세우거나 눕힌다.
+        // 크게 보이는 쪽으로 종이를 세우거나 눕힘
         assert!(placed(vec![photo(4000, 3000, 0)], 1).0 .0 > 800.0);
         assert!(placed(vec![photo(4000, 3000, 1)], 1).0 .0 < 600.0);
         let (_, places) = placed(vec![photo(3000, 4000, 0)], 1);
         assert!((places[0].0 .2 - places[0].0 .0 - 595.28).abs() < 0.1, "종이의 너비에 꽉 찬다");
-        // 작은 사진은 키우지 않고 가운데에 둔다.
+        // 작은 사진은 키우지 않고 가운데에 둠
         let (paper, places) = placed(vec![photo(100, 50, 0)], 1);
         let (left, bottom, right, top) = places[0].0;
         assert!((right - left - 100.0).abs() < 0.1 && (top - bottom - 50.0).abs() < 0.1);
@@ -541,7 +539,7 @@ pub mod tests {
                     assert_eq!(places.len(), count);
                     for (at, &((left, bottom, right, top), up)) in places.iter().enumerate() {
                         assert!(left > -0.1 && bottom > -0.1 && right < paper.0 + 0.1 && top < paper.1 + 0.1);
-                        // 오른쪽으로 돌릴 때마다 사진의 위쪽이 위, 오른쪽, 아래, 왼쪽을 본다.
+                        // 오른쪽으로 돌릴 때마다 사진의 위쪽이 위, 오른쪽, 아래, 왼쪽을 봄
                         assert_eq!(up.0 * if at % 2 == 1 { 1.0 } else { 0.0 }, [0.0, 1.0, 0.0, -1.0][at % 4]);
                         assert_eq!(up.1 * if at % 2 == 0 { 1.0 } else { 0.0 }, [1.0, 0.0, -1.0, 0.0][at % 4]);
                         for &((l, b, r, t), _) in &places[..at] {
@@ -551,7 +549,7 @@ pub mod tests {
                 }
             }
         }
-        // 첫 장이 왼쪽 위에 오고, 그 오른쪽과 아래로 이어진다.
+        // 첫 장이 왼쪽 위에 오고, 그 오른쪽과 아래로 이어짐
         let (_, places) = placed((0..4).map(|_| photo(300, 400, 0)).collect(), 4);
         assert!(places[0].0 .0 < places[1].0 .0 && places[0].0 .1 > places[2].0 .1 && places[2].0 .0 < places[3].0 .0);
     }

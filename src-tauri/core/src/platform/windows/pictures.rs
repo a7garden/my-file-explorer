@@ -1,4 +1,4 @@
-//! 화면(웹뷰)이 스스로 풀지 못하는 사진을 Windows의 기능으로 푼다.
+//! 화면(웹뷰)이 풀지 못하는 사진을 Windows의 기능으로 풀기
 
 use crate::{
     convert::picture::{same, Pixels},
@@ -18,29 +18,29 @@ use windows::{
     Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED},
 };
 
-/// 화면에 내보내는 사진의 가장 긴 변. 더 크면 줄인다.
+/// 화면에 내보내는 사진의 가장 긴 변. 더 크면 줄임
 const LONGEST: u32 = 4096;
 
-/// 찍은 방향대로 돌리고 색을 맞춘 BMP를 만든다. 아이폰 사진(HEIC)은 Windows에 HEIF와 HEVC 확장이 있어야 풀린다.
+/// 찍은 방향대로 돌리고 색을 맞춘 BMP. 아이폰 사진(HEIC)은 Windows에 HEIF와 HEVC 확장이 있어야 풀림
 pub fn decode_picture(path: &Path) -> Result<Vec<u8>> {
     let bytes = fs::read(path)?;
     let (pixels, width, height) = apart(|| decode(&open(&bytes)?, LONGEST, BitmapAlphaMode::Ignore))?;
     bmp(&pixels, width, height).ok_or_else(unreadable)
 }
 
-/// 사진을 직접 읽어서 작게 줄인다(PNG).
+/// 사진을 직접 읽어서 작게 줄임(PNG)
 pub fn small_picture(path: &Path, side: u32) -> Result<Vec<u8>> {
     let bytes = fs::read(path)?;
     let (pixels, width, height) = apart(|| decode(&open(&bytes)?, side, BitmapAlphaMode::Straight))?;
     png(pixels, width, height).ok_or_else(unreadable)
 }
 
-/// 바꿀 사진을 푼다. 이미 `format`이고 줄일 것도 없으면 풀지 않고 `None`을 돌려준다.
+/// 바꿀 사진 풀기. 이미 `format`이고 줄일 것도 없으면 `None`
 pub fn pixels(bytes: &[u8], format: PictureFormat, longest: Option<u32>) -> Result<Option<Pixels>> {
     apart(|| {
         let picture = open(bytes)?;
         let codec = picture.DecoderInformation()?.CodecId()?;
-        // 아이폰 사진은 작은 사진을 함께 담고 있어도 한 장이다.
+        // 아이폰 사진은 작은 사진을 함께 담고 있어도 한 장
         let is_album = codec == BitmapDecoder::TiffDecoderId()?
             || codec == BitmapDecoder::GifDecoderId()?
             || codec == BitmapDecoder::WebpDecoderId()?;
@@ -55,7 +55,7 @@ pub fn pixels(bytes: &[u8], format: PictureFormat, longest: Option<u32>) -> Resu
     })
 }
 
-/// 든 사진을 긴 쪽이 `most`를 넘지 않게 풀어 `take`에 넘긴다. 여러 쪽을 스캔한 TIF면 한 장씩 모두 넘긴다.
+/// 든 사진을 긴 쪽이 `most`를 넘지 않게 풀어 `take`에 넘김. 여러 쪽을 스캔한 TIF면 모두 넘김
 pub fn pages(bytes: &[u8], most: u32, take: &mut (dyn FnMut(Pixels) -> Result<()> + Send)) -> Result<()> {
     apart(|| {
         let picture = open(bytes)?;
@@ -75,7 +75,7 @@ pub fn pages(bytes: &[u8], most: u32, take: &mut (dyn FnMut(Pixels) -> Result<()
     })
 }
 
-/// JPG로 적는다. `pixels`는 위에서부터 적은 BGRA이고, `quality`는 100이 가장 좋다.
+/// JPG로 적음. `pixels`는 위에서부터 적은 BGRA, `quality`는 100이 가장 좋음
 pub fn jpeg(pixels: &Pixels, quality: u8) -> Result<Vec<u8>> {
     encode(BitmapEncoder::JpegEncoderId, &[pixels], quality)
 }
@@ -88,7 +88,7 @@ fn encode(
     apart(|| {
         let kind = kind()?;
         let options = BitmapPropertySet::new()?;
-        // TIFF에는 화질이 없다.
+        // TIFF에는 화질이 없음
         if kind != BitmapEncoder::TiffEncoderId()? {
             let quality = PropertyValue::CreateSingle(f32::from(quality) / 100.0)?;
             let quality = BitmapTypedValue::Create(&quality, PropertyType::Single)?;
@@ -117,7 +117,7 @@ fn unreadable() -> AppError {
     AppError::other("사진을 풀지 못했습니다")
 }
 
-/// 기다리는 동안 다른 창의 일을 막지 않도록 따로 띄운 스레드에서 한다.
+/// 기다리는 동안 다른 창의 일을 막지 않도록 따로 띄운 스레드에서 함
 fn apart<T: Send>(work: impl FnOnce() -> Result<T> + Send) -> Result<T> {
     let run = || {
         let ready = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
@@ -140,7 +140,7 @@ fn open(bytes: &[u8]) -> Result<BitmapDecoder> {
     Ok(BitmapDecoder::CreateAsync(&stream)?.join()?)
 }
 
-/// `picture`는 파일이거나 그 안의 한 장이다.
+/// `picture`는 파일이거나 그 안의 한 장
 fn decode(picture: &impl Interface, most: u32, alpha: BitmapAlphaMode) -> Result<Pixels> {
     let picture: IBitmapFrame = picture.cast()?;
     let (width, height) = (picture.PixelWidth()?, picture.PixelHeight()?);
@@ -166,7 +166,7 @@ fn decode(picture: &impl Interface, most: u32, alpha: BitmapAlphaMode) -> Result
         )?
         .join()?
         .DetachPixelData()?;
-    // 옆으로 돌린 사진은 가로와 세로가 바뀐다.
+    // 옆으로 돌린 사진은 가로와 세로가 바뀜
     let turned = picture.OrientedPixelWidth()? != width;
     let (width, height) = if turned { (shrink(height), shrink(width)) } else { (shrink(width), shrink(height)) };
     Ok((pixels.to_vec(), width, height))
@@ -200,7 +200,7 @@ mod tests {
     fn an_iphone_picture_becomes_a_jpg_and_shrinks() {
         let tmp = tempfile::tempdir().unwrap();
         let source = pixels(&sample(640, 320), PictureFormat::Jpeg, None).unwrap().unwrap();
-        // HEVC 확장이 없는 컴퓨터에서는 만들어 볼 수 없다.
+        // HEVC 확장이 없는 컴퓨터에서는 만들어 볼 수 없음
         let Ok(heic) = encode(BitmapEncoder::HeifEncoderId, &[&source], 92) else {
             eprintln!("HEIC를 적을 수 없는 컴퓨터라 건너뜀");
             return;
@@ -243,19 +243,19 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let made = convert_sideways(tmp.path(), Order { longest: Some(40), ..JPG });
         let made = pixels(&made, PictureFormat::Png, None).unwrap().unwrap();
-        // 옆으로 누운 80 × 40을 오른쪽으로 돌려 세웠다. 왼쪽 위에 있던 빨강이 오른쪽 위로 간다.
+        // 옆으로 누운 80 × 40을 오른쪽으로 돌려 세움. 왼쪽 위의 빨강이 오른쪽 위로 감
         assert_eq!((made.1, made.2), (20, 40));
         assert!(is_near(color_at(&made, 16, 4), [0, 0, 255]) && is_near(color_at(&made, 4, 4), [0, 255, 0]));
-        // 줄이지 않으면 다시 누르지 않고 그대로 둔다.
+        // 줄이지 않으면 다시 누르지 않고 그대로 둠
         let whole = convert_sideways(tmp.path(), JPG);
         assert_eq!(whole, fs::read(tmp.path().join("누운 사진.jpg")).unwrap());
     }
 
-    /// 돌려서 보라고 적은 JPG를 바꾼다.
+    /// 돌려서 보라고 적은 JPG를 바꿈
     fn convert_sideways(dir: &Path, order: Order) -> Vec<u8> {
         let page = pixels(&sample(80, 40), PictureFormat::Jpeg, None).unwrap().unwrap();
         let jpeg = jpeg(&page, 92).unwrap();
-        // 항목 하나짜리 기록. 방향(0x0112)은 6이다.
+        // 항목 하나짜리 기록. 방향(0x0112)은 6
         let turn = b"\xFF\xE1\x00\x22Exif\0\0MM\0\x2A\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
         let path = dir.join("누운 사진.jpg");
         fs::write(&path, [&jpeg[..2], turn, &jpeg[2..]].concat()).unwrap();
@@ -284,10 +284,10 @@ mod tests {
         let decoded = |bytes: &[u8]| pixels(bytes, PictureFormat::Png, None).unwrap().unwrap();
         let (upright, lying, mirrored) = (taken(200, 100, 1), taken(200, 100, 6), taken(200, 100, 2));
         let made = bound(tmp.path(), &[("a.jpg", upright.clone()), ("b.jpg", lying), ("c.jpg", mirrored.clone())]);
-        // 돌리는 것은 PDF가 하므로, 누운 사진도 점은 하나도 바뀌지 않는다.
+        // 돌리는 것은 PDF가 하므로, 누운 사진도 점은 하나도 바뀌지 않음
         assert!(decoded(&made[0]) == decoded(&upright) && made[0] == made[1] && made[0].len() < upright.len());
         assert!(!made.iter().any(|bytes| bytes.windows(6).any(|part| part == b"secret")));
-        // 뒤집힌 것은 풀어서 바로잡는다. 원래는 오른쪽으로 갈수록 붉다.
+        // 뒤집힌 것은 풀어서 바로잡음. 원래는 오른쪽으로 갈수록 붉음
         let (made, before) = (decoded(&made[2]), decoded(&mirrored));
         assert!(color_at(&made, 10, 50)[2] > color_at(&made, 190, 50)[2] + 100, "{:?}", color_at(&made, 10, 50));
         assert!(is_near(color_at(&made, 10, 50), color_at(&before, 10, 50)));
@@ -306,7 +306,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let made = bound(tmp.path(), &[("큰 사진.jpg", taken(4000, 3000, 6))]);
         let (_, width, height) = pixels(&made[0], PictureFormat::Png, None).unwrap().unwrap();
-        // 풀면서 바로 세운다.
+        // 풀면서 바로 세움
         assert!((3500..3700).contains(&height) && width * 4 / 3 <= height + 2 && width < height, "{width} × {height}");
     }
 }

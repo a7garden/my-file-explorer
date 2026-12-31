@@ -1,4 +1,4 @@
-/** 겹치거나 말줄임표 없이 잘린 글자, 창을 벗어나거나 찌그러진 버튼을 찾는다. 페이지 안에서 돈다. */
+/** 겹치거나 잘린 글자, 벗어나거나 찌그러진 버튼을 찾음. 페이지 안에서 실행 */
 
 export function findProblems(): string[] {
   type Box = { left: number; top: number; right: number; bottom: number };
@@ -18,7 +18,7 @@ export function findProblems(): string[] {
   /** 옆으로도 스크롤하는 것이 정상인 곳 */
   const SIDEWAYS = '.tabs, .steps, [data-mode="list"] .scroller, .preview :is(.sheet, .cm-scroller, .picture, .paper-room, .doc-table, pre, .book-tabs, .cells *)';
   const window_: Box = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
-  /** 입력 칸은 글자가 놓이는 안쪽만 본다. 비워 둔 왼쪽에는 돋보기 같은 그림이 들어간다. */
+  /** 입력 칸은 글자가 놓이는 안쪽만 봄. 비워 둔 왼쪽에는 돋보기 같은 그림이 들어감 */
   const boxOf = (element: Element): Box => {
     const { left, top, right, bottom } = element.getBoundingClientRect();
     if (!element.matches('input')) return { left, top, right, bottom };
@@ -30,14 +30,14 @@ export function findProblems(): string[] {
     };
   };
 
-  /** 트리에서 스크롤하는 동안 위에 붙어 있는 폴더의 줄. 바탕이 있어서, 밑으로 지나가는 줄을 가린다. */
+  /** 트리를 스크롤할 때 위에 붙는 폴더 줄. 바탕이 있어 밑의 줄을 가림 */
   const pins = [...document.querySelectorAll('.strip[data-pin]')].filter((strip) => {
     const clear = /, 0\)$|transparent/.test(getComputedStyle(strip).backgroundColor);
     return !clear && strip.getBoundingClientRect().top > strip.parentElement!.getBoundingClientRect().top + 0.5;
   });
   const heightOf = (strip: Element) => Number(getComputedStyle(strip).zIndex) || 0;
 
-  /** 조상이 잘라 낸 다음에 실제로 보이는 부분. 가로로 말없이 잘렸으면 알린다. */
+  /** 조상이 잘라 낸 다음에 실제로 보이는 부분. 가로로 말없이 잘렸으면 알림 */
   const visible = (element: Element, box: Box, report: boolean): Box | null => {
     let shown = cut(box, window_);
     for (let at: Element | null = element; at && at !== document.body; at = at.parentElement) {
@@ -48,14 +48,14 @@ export function findProblems(): string[] {
       const inner = { left: outer.left + at.clientLeft, top: outer.top + at.clientTop, right: outer.left + at.clientLeft + at.clientWidth, bottom: outer.top + at.clientTop + at.clientHeight };
       const scrolls = style.overflowX === 'auto' || style.overflowX === 'scroll';
       const dots = style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none';
-      // 다 들어가지 않아 아랫줄로 내려가 가려진 설명은 잘린 것이 아니다.
+      // 다 들어가지 않아 아랫줄로 내려가 가려진 설명은 잘린 것이 아님
       const below = box.top > inner.bottom - 1.5;
       if (report && !scrolls && !dots && !below && box.right - 1.5 > inner.right && shown.right > inner.right && at.clientWidth > 0) {
         problems.push(`말없이 잘림: ${nameOf(element)} · ${Math.round(box.right - inner.right)}px`);
         report = false;
       }
       if (dots) {
-        // 말줄임표가 있으면 그 안쪽까지만 보인다.
+        // 말줄임표가 있으면 그 안쪽까지만 보임
         box = cut(box, inner);
         report = false;
       }
@@ -71,14 +71,14 @@ export function findProblems(): string[] {
     return shown;
   };
 
-  /** 테두리나 바탕이 있는 카드와 버튼 밖으로 나간 글자. 스크롤 영역 안이라 잘리지 않은 것도 찾는다. */
+  /** 카드와 버튼 밖으로 나간 글자. 스크롤 영역 안의 것도 찾음 */
   const spills = (element: Element, box: Box) => {
     for (let at: Element | null = element; at && at !== document.body; at = at.parentElement) {
       if (at.matches(SIDEWAYS)) return;
       const style = getComputedStyle(at);
       const outer = at.getBoundingClientRect();
       if (style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none') box = cut(box, outer);
-      // 위아래로 스크롤하는 곳에서는 아래로 넘친 것이 당연하다.
+      // 위아래로 스크롤하는 곳에서는 아래로 넘친 것이 당연함
       const bottom = /auto|scroll/.test(style.overflowY) ? Infinity : outer.bottom;
       const edged = Number.parseFloat(style.borderTopWidth) > 0 || !/, 0\)$|transparent/.test(style.backgroundColor);
       if (edged && Number.parseFloat(style.borderTopLeftRadius) > 0 && (box.right > outer.right + 1 || box.left < outer.left - 1 || box.bottom > bottom + 1.5)) {
@@ -94,15 +94,15 @@ export function findProblems(): string[] {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const element = node.parentElement!;
-    // PDF의 글은 그림 위에 투명하게 덮여 있고, 작은 미리보기는 글이 아니라 모양을 보는 그림이다.
+    // PDF의 글은 투명하게 덮인 것, 작은 미리보기는 모양만 보는 그림이라 제외
     if (!node.textContent!.trim() || element.closest('script, style, [aria-hidden="true"], .skeleton, .textLayer, .shot')) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     const { fontSize, whiteSpace, display } = getComputedStyle(element);
-    // 줄 끝에 걸린 빈칸은 칸 밖에 놓이지만 보이지 않는다.
+    // 줄 끝에 걸린 빈칸은 칸 밖에 놓이지만 보이지 않음
     const end = whiteSpace === 'pre-wrap' && display === 'block' ? element.getBoundingClientRect().right : Infinity;
     for (const rect of range.getClientRects()) {
-      // 줄 사이의 빈 곳은 빼고 글자가 있는 높이만 본다.
+      // 줄 사이의 빈 곳은 빼고 글자가 있는 높이만 봄
       const trim = Math.max(0, (rect.height - Number.parseFloat(fontSize)) / 2);
       const letters = { left: rect.left, right: Math.min(rect.right, end), top: rect.top + trim, bottom: rect.bottom - trim };
       const box = visible(element, letters, true);
@@ -118,12 +118,12 @@ export function findProblems(): string[] {
     }
   }
   for (const icon of document.querySelectorAll('svg, img, input, .bar, .check')) {
-    // 시트에서 고른 칸의 테두리는 시트를 다 덮는 그림이다.
+    // 시트에서 고른 칸의 테두리는 시트를 다 덮는 그림
     if (icon.closest('[aria-hidden="true"].skeleton, .cells')) continue;
     const box = visible(icon, boxOf(icon), false);
     if (box && !icon.matches('.typed')) items.push({ element: icon, box, layer: layerOf(icon) });
     const { width, height } = icon.getBoundingClientRect();
-    // 작은 미리보기의 그림은 일부러 줄인 것이라 가로와 세로가 같은지만 본다.
+    // 작은 미리보기의 그림은 일부러 줄인 것이라 가로와 세로가 같은지만 봄
     const wanted = icon.closest('.shot') ? [width, width] : [Number(icon.getAttribute('width')), Number(icon.getAttribute('height'))];
     if (box && icon.matches('svg') && (Math.abs(width - wanted[0]!) > 0.5 || Math.abs(height - wanted[1]!) > 0.5)) {
       problems.push(`찌그러진 아이콘: ${nameOf(icon.closest('button') ?? icon.parentElement!)} ${width.toFixed(1)}×${height.toFixed(1)}`);
@@ -133,7 +133,7 @@ export function findProblems(): string[] {
     const box = button.getBoundingClientRect();
     if (!box.width || button.closest('.sidebar, .scroller, .dialog-body, .tabs, .home, .menu, .picker-list, .sheet, .thumbs-list, .book-tabs')) continue;
     if (!visible(button, box, false)) continue;
-    // 오른쪽 패널은 다 들어가지 않으면 위아래로 스크롤한다.
+    // 오른쪽 패널은 다 들어가지 않으면 위아래로 스크롤함
     const bottom = button.closest('.panel') ? 0 : box.bottom;
     if (box.right > innerWidth + 0.5 || box.left < -0.5 || bottom > innerHeight + 0.5) problems.push(`창을 벗어남: ${nameOf(button)}`);
   }
@@ -146,24 +146,21 @@ export function findProblems(): string[] {
       if (a.layer !== b.layer || a.element === b.element || a.element.contains(b.element) || b.element.contains(a.element)) continue;
       const both = cut(a.box, b.box);
       if (both.right - both.left <= 1 || both.bottom - both.top <= 1) continue;
-      // 펼치기 화살표는 마우스를 올렸을 때만 아이콘 자리에 나온다. 축소판은 종류 아이콘이 있던 자리에 나오고, 그 귀퉁이에 작은 아이콘이 붙는다.
+      // 펼치기 화살표는 마우스를 올렸을 때만 아이콘 자리에 나오고, 축소판 귀퉁이에는 아이콘이 붙음
       const shared = a.element.closest('.side-icon, .pic');
       if (shared && shared === b.element.closest('.side-icon, .pic')) continue;
       problems.push(`겹침: ${nameOf(a.element)} ↔ ${nameOf(b.element)} · ${Math.round(both.right - both.left)}×${Math.round(both.bottom - both.top)}px`);
     }
   }
-  // 창 버튼과 탭 줄처럼 옆으로 나란한 버튼끼리도 겹치지 않는지 본다.
+  // 창 버튼과 탭 줄처럼 옆으로 나란한 버튼끼리도 겹치지 않는지 봄
   if (document.documentElement.scrollWidth > innerWidth) problems.push('창에 가로 스크롤이 생김');
   return [...new Set(problems)];
 }
 
-/**
- * 한 줄에 다 나오지 않는 설명을 찾는다. 두 줄이 되거나 끝이 잘릴 설명은 줄이거나 빼는 것이 이 앱의 규칙이다.
- * 사용자가 지은 이름과 경로, 문서 안의 글, 빌드 기록은 앱이 줄일 수 없으므로 보지 않는다. 페이지 안에서 돈다.
- */
+/** 한 줄에 다 나오지 않는 설명을 찾음. 이름, 경로, 문서의 글, 빌드 기록은 제외. 페이지 안에서 실행 */
 export function findLongTexts(): string[] {
   const THEIRS = '.label, .name, .card h3, dd, pre, code, .log, .preview h3, .notes > p, .doc, .source, .table-room, .cells, .paper, .small-take';
-  /** 이름이 섞이지 않은, 앱이 지은 말. 말줄임표로 끝나서도 안 된다. */
+  /** 이름이 섞이지 않은, 앱이 지은 말. 말줄임표로 끝나서도 안 됨 */
   const OURS = '.tidy-note, .tidy-to > .cut:only-child, .job-text > .cut:only-child, .whole > span';
   const shown = (element: Element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const nameOf = (element: Element) => `<${element.tagName.toLowerCase()}.${element.className}> “${element.textContent!.trim().slice(0, 60)}”`;
@@ -188,7 +185,7 @@ export function findLongTexts(): string[] {
   }
   for (const element of document.querySelectorAll(OURS)) {
     const [inner, outer] = [element.getBoundingClientRect(), element.parentElement!.getBoundingClientRect()];
-    // 자리가 모자라 아랫줄로 내려간 것은 보이지 않는다.
+    // 자리가 모자라 아랫줄로 내려간 것은 보이지 않음
     if (inner.top > outer.top + outer.height / 2 || !shown(element)) continue;
     if (element.scrollWidth > element.clientWidth + 1 || inner.right > outer.right + 1) problems.push(`잘림: ${nameOf(element)}`);
   }
@@ -196,7 +193,7 @@ export function findLongTexts(): string[] {
   for (const input of document.querySelectorAll<HTMLInputElement>('input[placeholder]:placeholder-shown')) {
     const style = getComputedStyle(input);
     pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    // 입력 칸의 clientWidth에서 안쪽 여백을 빼고 알려 주는 브라우저도 있다.
+    // 입력 칸의 clientWidth에서 안쪽 여백을 빼고 알려 주는 브라우저도 있음
     const around = [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth].map(Number.parseFloat);
     const room = around.reduce((room, one) => room - one, input.offsetWidth);
     if (shown(input) && pen.measureText(input.placeholder).width > room + 1) problems.push(`잘림: 빈칸의 “${input.placeholder}”`);
@@ -204,15 +201,12 @@ export function findLongTexts(): string[] {
   return problems;
 }
 
-/**
- * 한 줄에 들어갈 것이 두 줄로 나뉘었거나, 입력 창 안이 비어 붕 떠 보이는 곳을 찾는다.
- * 좁은 창과 큰 글자에서는 줄을 바꾸는 것이 맞으므로 넓은 창에서만 본다. 페이지 안에서 돈다.
- */
+/** 두 줄로 나뉜 것과 붕 떠 보이는 입력 창을 찾음. 넓은 창에서만 봄. 페이지 안에서 실행 */
 export function findLoose(): string[] {
   const LINES = '.dialog > footer, .place, .checks, .clash-all, .setting > div, .dialog-body h3, .home-head, .home-start, .clean-sum, .disk-left';
-  /** 높이를 정해 둔 상자. 안이 덜 차 있어도 빈 자리로 보지 않는다. */
+  /** 높이를 정해 둔 상자. 안이 덜 차 있어도 빈 자리로 보지 않음 */
   const FIXED = '.picker-list, .renames, .order, .log, .notices, .settings';
-  /** 이보다 큰 틈은 줄 사이의 여백으로 보이지 않는다. */
+  /** 이보다 큰 틈은 줄 사이의 여백으로 보이지 않음 */
   const GAP = 36;
   const problems: string[] = [];
   const shown = (element: Element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
@@ -225,13 +219,13 @@ export function findLoose(): string[] {
     return range.getBoundingClientRect();
   };
   for (const line of document.querySelectorAll(LINES)) {
-    // 앱이 지은 말이 아니라 사용자의 파일 이름을 늘어놓은 것은 길면 아래로 내려간다.
+    // 앱이 지은 말이 아니라 사용자의 파일 이름을 늘어놓은 것은 길면 아래로 내려감
     if (line.matches('.setting > div') && !/[가-힣]{2}/.test(line.querySelector('small')?.textContent ?? '')) continue;
     const boxes = [...line.childNodes].map(boxOf).filter((box) => box !== null && box.width > 0 && box.height > 0);
     if (boxes.some((box) => box!.top > boxes[0]!.bottom - 1)) problems.push(`두 줄로 나뉨: ${nameOf(line)}`);
   }
   for (const pair of document.querySelectorAll('.entry-pair')) {
-    // 나란히 놓인 칸은 이름표와 입력칸의 높이까지 같다.
+    // 나란히 놓인 칸은 이름표와 입력칸의 높이까지 같음
     const fields = [...pair.children].map((entry) => ({ entry: entry.getBoundingClientRect().top, field: entry.querySelector('input')!.getBoundingClientRect().top }));
     if (fields.some(({ entry, field }) => fields.some((other) => other.entry === entry && Math.abs(other.field - field) > 1))) problems.push(`나란한 칸이 어긋남: ${nameOf(pair)}`);
   }

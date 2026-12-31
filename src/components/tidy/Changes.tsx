@@ -1,4 +1,4 @@
-/** 바뀌는 것의 목록. 한 줄이 파일 하나다. 왼쪽에 지금 이름을, 오른쪽에 정리한 뒤에 들어갈 폴더와 그 안에서의 이름을 놓는다. */
+/** 바뀌는 것의 목록. 한 줄이 파일 하나. 왼쪽은 지금 이름, 오른쪽은 들어갈 폴더와 새 이름 */
 
 import { ArrowRight, ChevronRight, CircleMinus, CirclePlus, Ellipsis, Pencil, Trash2 } from 'lucide-react';
 import { memo, useImperativeHandle, useLayoutEffect, useMemo, useRef, type MouseEvent, type PointerEvent, type Ref } from 'react';
@@ -12,7 +12,7 @@ import { clashIn } from '../../lib/tidy/hand';
 import type { Place } from '../../lib/tidy/plan';
 import type { Row, Section } from '../../lib/tidy/rows';
 import { grow, useScale } from '../../state/scale';
-import { focusPane, setSelection, useTabs, type Pane } from '../../state/tabs';
+import { focusPane, selectRow, setSelection, useTabs, type Pane } from '../../state/tabs';
 import { lookTidy, type Tidying } from '../../state/tidy';
 import { under } from '../../state/ui';
 import { clashAt, editRow, isShut, leaveRows, namePlace, nameRow, openPlaceMenu, openRowMenu, turnSection, type Sheet } from '../../tidy';
@@ -23,7 +23,7 @@ import { useSize } from '../useSize';
 import { NameField } from './NameField';
 import { useFlow } from './useFlow';
 
-/** 단축키가 줄을 찾아갈 때 쓴다. */
+/** 단축키가 줄을 찾아갈 때 씀 */
 export interface ChangeList {
   page(): number;
   reveal(index: number): void;
@@ -66,7 +66,7 @@ export function Changes({ ref, pane, tidying, sheet, stacked, noted }: Props) {
   const [title, line] = [grow(16, 20, scale), stacked ? grow(12, 36, scale) : grow(10, 20, scale)];
   const below = Math.max(useDockRoom(), BOTTOM);
 
-  /** 줄마다 시작하는 자리. 상자의 제목도 한 줄이다. */
+  /** 줄마다 시작하는 자리. 상자의 제목도 한 줄 */
   const { starts, blocks, lineOf, flow } = useMemo(() => {
     const [starts, blocks, lineOf, spots] = [[0], [] as Block[], [] as number[], new Map<string, { top: number; height: number }>()];
     for (const section of sections) {
@@ -92,7 +92,7 @@ export function Changes({ ref, pane, tidying, sheet, stacked, noted }: Props) {
   const long: Long = { starts, lead: 0, room: height, most: Math.max(starts.at(-1)! + below - height, 0) };
   const [[from, to], look] = useInView(long);
   useFlow(list, scroller, flow);
-  // 처음 나올 때는 정리한 뒤의 모습이 지금 이름 쪽에서 미끄러져 나온다.
+  // 처음 나올 때는 정리한 뒤의 모습이 지금 이름 쪽에서 미끄러져 나옴
   const came = useRef(false);
   useLayoutEffect(() => {
     if (came.current || !height) return;
@@ -102,7 +102,7 @@ export function Changes({ ref, pane, tidying, sheet, stacked, noted }: Props) {
     }
   }, [height]);
 
-  /** 위에 붙어 있는 제목에 가리지 않게 보여 준다. */
+  /** 위에 붙어 있는 제목에 가리지 않게 보여 줌 */
   const reveal = (at: number) => {
     const view = scroller.current!;
     const block = blocks.find((one) => at < one.to);
@@ -122,7 +122,7 @@ export function Changes({ ref, pane, tidying, sheet, stacked, noted }: Props) {
 
   const editingPath = editing && 'path' in editing ? editing.path : null;
   const editingKey = editing && 'key' in editing ? editing.key : null;
-  // 파일을 새 폴더로 보내면 그 폴더가 화면 밖에 생길 수도 있다. 이름을 짓는 칸이 보이는 데로 간다.
+  // 파일을 보낸 새 폴더가 화면 밖에 생길 수도 있어, 이름을 짓는 칸이 보이는 데로 감
   useLayoutEffect(() => {
     const block = editingKey !== null && blocks.find(({ section }) => section.key === editingKey);
     if (block) reveal(block.from);
@@ -134,19 +134,6 @@ export function Changes({ ref, pane, tidying, sheet, stacked, noted }: Props) {
   const again = useRef(false);
   const indexAt = (event: { target: EventTarget }) => Number((event.target as Element).closest('[data-i]')?.getAttribute('data-i') ?? -1);
 
-  const pick = (index: number, { ctrlKey, shiftKey }: { ctrlKey: boolean; shiftKey: boolean }) => {
-    const { path } = entries[index]!;
-    const { selected, anchor } = now();
-    if (shiftKey) {
-      const from = Math.max(entries.findIndex((entry) => entry.path === anchor), 0);
-      const range = entries.slice(Math.min(from, index), Math.max(from, index) + 1).map((entry) => entry.path);
-      setSelection(pane.id, ctrlKey ? [...selected, ...range] : range, path, anchor ?? entries[0]!.path);
-    } else if (ctrlKey) {
-      const next = new Set(selected);
-      if (!next.delete(path)) next.add(path);
-      setSelection(pane.id, next, path);
-    } else setSelection(pane.id, [path], path);
-  };
   const down = (event: PointerEvent) => {
     if ((event.target as Element).closest('button, input')) return;
     focusPane(pane.id);
@@ -156,9 +143,9 @@ export function Changes({ ref, pane, tidying, sheet, stacked, noted }: Props) {
     again.current = false;
     if (!entry) return void (event.ctrlKey || event.shiftKey || setSelection(pane.id, []));
     const isSelected = now().selected.has(entry.path);
-    if (event.button === 2) return void (isSelected || pick(index, { ctrlKey: false, shiftKey: false }));
+    if (event.button === 2) return void (isSelected || setSelection(pane.id, [entry.path], entry.path));
     if (event.button !== 0) return;
-    if (!isSelected || event.shiftKey || event.ctrlKey) pick(index, event);
+    if (!isSelected || event.shiftKey || event.ctrlKey) selectRow(pane.id, entries, index, event);
     else again.current = true;
     watchDrag(event, () => {
       const paths = rows.flatMap((row, i) => (row.at !== null && now().selected.has(entries[i]!.path) ? [row.path] : []));
@@ -166,10 +153,10 @@ export function Changes({ ref, pane, tidying, sheet, stacked, noted }: Props) {
       return first ? { kind: 'tidy', root, paths, name: first.name.normalize('NFC'), icon: kindOf(first).icon } : null;
     });
   };
-  /** 골라 둔 것을 누른 것이면 손을 뗄 때 하나만 고른다. 그 사이에 끌 수도 있기 때문이다. */
+  /** 골라 둔 것을 누른 것이면 손을 뗄 때 하나만 고름. 그 사이에 끌 수도 있기 때문 */
   const click = (event: MouseEvent) => {
     const index = indexAt(event);
-    if (again.current && !wasDrag() && entries[index]) pick(index, event);
+    if (again.current && !wasDrag()) selectRow(pane.id, entries, index, event);
   };
   const menu = (event: MouseEvent) => {
     event.preventDefault();
@@ -190,7 +177,8 @@ export function Changes({ ref, pane, tidying, sheet, stacked, noted }: Props) {
   };
   return (
     <div
-      ref={scroller} className="scroller tidy-list" data-scroll data-stacked={stacked || undefined} data-noted={noted || undefined} tabIndex={0} role="listbox" aria-multiselectable aria-label="바뀌는 이름"
+      ref={scroller} className="scroller tidy-list" data-scroll data-stacked={stacked || undefined} data-noted={noted || undefined}
+      tabIndex={0} role="listbox" aria-multiselectable aria-label="바뀌는 이름"
       aria-activedescendant={pane.cursor && entries.some(({ path }) => path === pane.cursor) ? `${pane.id} ${pane.cursor}`.replace(/\s/g, '-') : undefined}
       onScroll={({ currentTarget }) => look(currentTarget.scrollTop)} onPointerDown={down} onClick={click} onContextMenu={menu}
       onDoubleClick={(event) => {
@@ -237,12 +225,12 @@ interface TitleProps {
   height: number;
   root: string;
   shut: boolean;
-  /** 접거나 편다. 찾는 동안에는 접을 수 없다. */
+  /** 접거나 폄. 찾는 동안에는 접을 수 없음 */
   onTurn: (() => void) | null;
   editing: boolean;
 }
 
-/** 상자의 제목. 왼쪽에는 왜 모았는지나 폴더의 지금 이름이, 오른쪽에는 정리한 뒤의 폴더가 놓인다. */
+/** 상자의 제목. 왼쪽은 모은 까닭이나 폴더의 지금 이름, 오른쪽은 정리한 뒤의 폴더 */
 function Title({ pane, section, places, height, root, shut, onTurn, editing }: TitleProps) {
   const { key, place, title, was, note, rows } = section;
   const Icon = key === '#bin' ? Trash2 : key === '#left' ? null : FolderIcon;
@@ -293,7 +281,7 @@ interface RowProps {
 
 const RowView = memo(function RowView({ row, entry, index, top, height, pane, root, sheet, stays, selected, cursor, editing, onClose }: RowProps) {
   const { name, was, from, note, isDir, out } = row;
-  /** 이 줄의 버튼은 골라 둔 것과 상관없이 이 줄에만 쓴다. */
+  /** 이 줄의 버튼은 골라 둔 것과 상관없이 이 줄에만 씀 */
   const alone = (run: () => void) => () => {
     setSelection(pane, [entry.path], entry.path);
     run();

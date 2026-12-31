@@ -22,7 +22,7 @@ const NOTES: Record<Address['kind'], string> = {
   website: 'WebDAV 주소면 폴더로 엽니다',
 };
 
-/** 아이디를 비워 두면 어떻게 들어가는지. SFTP는 비워 둘 수 없다. */
+/** 아이디를 비워 두면 어떻게 들어가는지. SFTP는 비워 둘 수 없음 */
 const BLANK: Partial<Record<Address['kind'], string>> = {
   share: '비우면 Windows 계정', ftp: '비우면 손님으로', dav: '비우면 손님으로', website: '비우면 손님으로',
 };
@@ -39,7 +39,7 @@ interface Props {
   connection?: Connection;
 }
 
-/** 주소 연결과 주소 편집. 실제로 연결해 보고 되면 저장한다. */
+/** 주소 연결과 주소 편집. 실제로 연결해 보고 되면 저장함 */
 export function ConnectDialog({ address, pane, connection }: Props) {
   const [typed, setTyped] = useState(false);
   const [text, setText] = useState(connection?.path ?? address?.path ?? '');
@@ -53,7 +53,7 @@ export function ConnectDialog({ address, pane, connection }: Props) {
   const { busy, run } = useAttempt();
   const fields = { address: useRef<HTMLInputElement>(null), user: useRef<HTMLInputElement>(null), password: useRef<HTMLInputElement>(null), key: useRef<HTMLInputElement>(null) };
 
-  // 적는 대로 어떤 주소인지 알아본다. 접속하지는 않는다.
+  // 적는 대로 어떤 주소인지 알아봄. 접속하지는 않음
   useEffect(() => {
     let live = true;
     const timer = setTimeout(async () => {
@@ -68,7 +68,7 @@ export function ConnectDialog({ address, pane, connection }: Props) {
     };
   }, [text]);
 
-  // 인터넷 주소는 모두 웹사이트로 읽히는데, 등록해 둔 것이면 WebDAV다.
+  // 인터넷 주소는 모두 웹사이트로 읽히는데, 등록해 둔 것이면 WebDAV
   const kind = found?.kind === 'website' && connection ? 'dav' : found?.kind;
   const isSftp = kind === 'sftp';
   const key = isSftp && login.key !== null ? login.key.trim() : null;
@@ -94,7 +94,7 @@ export function ConnectDialog({ address, pane, connection }: Props) {
       if (!connection) go(pane ?? activePane().id, folder(made.path));
     } catch (failed) {
       const error = toAppError(failed);
-      // 서버가 묻는 것에 답하지 않고 그만두었다.
+      // 서버가 묻는 것에 답하지 않고 그만두었음
       if (error.code === 'cancelled') return;
       const about = isAboutLogin(error) ? 'login' : 'address';
       setProblem({ about, text: explainConnect(error, now.path) });

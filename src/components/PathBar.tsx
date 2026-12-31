@@ -24,7 +24,7 @@ interface Fit {
   dots: boolean;
 }
 
-/** 들어가는 만큼만 뒤에서부터 보여 준다. 지금 폴더의 이름은 늘 남고, 그마저 모자라면 점 세 개도 뺀다. */
+/** 들어가는 만큼만 뒤에서부터 보여 줌. 지금 폴더의 이름은 늘 남고, 모자라면 점 세 개도 뺌 */
 function fit(names: string[], room: number, scale: number): Fit {
   const family = getComputedStyle(document.body).fontFamily;
   const width = (name: string, current: boolean) => {
@@ -76,7 +76,7 @@ function Crumbs({ pane, path }: { pane: Pane; path: string }) {
   useEffect(() => void document.fonts.ready.then(() => setFonts(1)), []);
   useLayoutEffect(() => {
     if (!width) return;
-    // 좁은 창에는 별이 없어 그 자리까지 쓴다.
+    // 좁은 창에는 별이 없어 그 자리까지 씀
     const next = fit(all.map((crumb) => crumb.name), width - (star.current?.offsetWidth ?? 0), scale);
     setFit((before) => (before.count === next.count && before.dots === next.dots ? before : next));
   }, [all, width, scale, fonts]);
@@ -129,7 +129,7 @@ function Crumbs({ pane, path }: { pane: Pane; path: string }) {
   );
 }
 
-/** 경로를 직접 적는 칸. 적는 대로 아래에 이어질 폴더가 나온다. */
+/** 경로를 직접 적는 칸. 적는 대로 아래에 이어질 폴더가 나옴 */
 function PathField({ pane, start }: { pane: Pane; start: string }) {
   const [text, setText] = useState(start);
   const [problem, setProblem] = useState<TypedProblem | null>(null);
@@ -150,17 +150,17 @@ function PathField({ pane, start }: { pane: Pane; start: string }) {
   const close = () => {
     live.current = false;
     useUi.setState({ typingPath: null });
-    // 주소를 연결하는 창이 떴으면 포커스는 그 창의 것이다.
+    // 주소를 연결하는 창이 떴으면 포커스는 그 창의 것
     if (!useUi.getState().dialog) focusList();
   };
   const leave = () => {
-    // 로그인을 묻는 창이 잠깐 가져간 것이면 하던 일을 이어서 한다.
+    // 로그인을 묻는 창이 잠깐 가져간 것이면 하던 일을 이어서 함
     if (useUi.getState().question) return;
     live.current = false;
     useUi.setState({ typingPath: null });
     setTimeout(returnFocus);
   };
-  // 눌러도 포커스를 가져가지 않는 곳이 있다.
+  // 눌러도 포커스를 가져가지 않는 곳이 있음
   useOutside(input, leave, '.suggest');
 
   const change = (value: string) => {

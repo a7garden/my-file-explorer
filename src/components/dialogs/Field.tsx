@@ -9,9 +9,9 @@ interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' |
   label: string;
   value: string;
   onChange: (value: string) => void;
-  /** 안 되는 까닭. 바로 아래에 적는다. */
+  /** 안 되는 까닭. 바로 아래에 적음 */
   problem?: string | null;
-  /** 이름 줄의 오른쪽 끝에 적는 말이나 버튼. 이름을 적고 Tab을 누르면 버튼이 아니라 다음 칸으로 가게, 버튼은 칸의 뒤에 둔다. */
+  /** 이름 줄의 오른쪽 끝에 적는 말이나 버튼. Tab이 다음 칸으로 가게 버튼은 칸의 뒤에 둠 */
   aside?: ReactNode;
   /** 바로 위에 이름이 있어 따로 적지 않을 때 */
   bare?: boolean;
@@ -56,10 +56,10 @@ export function Field({ label, value, onChange, problem = null, aside, bare, sec
   );
 }
 
-/** 접속하는 일이 끝났으면, 그 일이 묻던 것도 거둔다. */
+/** 접속하는 일이 끝났으면, 그 일이 묻던 것도 거둠 */
 const forgetAsked = (task: number) => useUi.setState((state) => (state.serverAsks?.task === task ? { serverAsks: null } : state));
 
-/** 주소에 접속해 보는 일. 답이 없는 서버는 오래 걸리므로 기다리다가 그만둘 수 있다. 창을 닫아도 그만둔 것이다. */
+/** 주소에 접속해 보는 일. 오래 걸리는 서버도 있어 그만둘 수 있음. 창을 닫아도 그만둔 것 */
 export function useAttempt() {
   const [busy, setBusy] = useState(false);
   const task = useRef(0);

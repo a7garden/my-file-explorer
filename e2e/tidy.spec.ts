@@ -7,10 +7,10 @@ import { HOME, NOW, untidyOf } from './sample';
 import { settled } from './shim';
 import { at, calls, open, row as fileRow } from './windows';
 
-// 바뀌는 이름이 스크롤하지 않고도 다 보이게 한다.
+// 바뀌는 이름이 스크롤하지 않고도 다 보이게 함
 test.use({ viewport: { width: 1280, height: 1100 } });
 
-/** 어질러진 폴더. 이름은 모두 지어낸 것이다. */
+/** 어질러진 폴더. 이름은 모두 지어낸 것 */
 const MESS: Record<string, string | number | Uint8Array> = {
   '카페 하루 메뉴판.hwp': 3100, '카페하루_견적서 20261103.xlsx': 3200, '카페 하루 계약서 - 복사본.pdf': 3300, '카페 하루 로고.png': 'logo', '카페 하루 로고 (1).png': 'logo',
   '회의록 최종.docx': 3400, '회의록 진짜최종.docx': 3500, '2026.11.10 회의록.docx': 3600,
@@ -19,7 +19,7 @@ const MESS: Record<string, string | number | Uint8Array> = {
   '새 폴더 (2)/': '', '제주도/항공권.pdf': 4000, '제주도/숙소 예약.pdf': 4100, '바로 가기.lnk': 10,
 };
 
-/** 고친 날은 적은 차례대로 이틀씩 늦다. */
+/** 고친 날은 적은 차례대로 이틀씩 늦음 */
 function mess(app: App, dir = '다운로드', files = MESS) {
   app.files(Object.fromEntries(Object.entries(files).map(([name, content]) => [`${dir}/${name}`, content])));
   Object.keys(files).filter((name) => !name.endsWith('/')).forEach((name, i) => {
@@ -31,14 +31,14 @@ function mess(app: App, dir = '다운로드', files = MESS) {
 /** 폴더 안의 모든 것 */
 const inside = (app: App, dir = '다운로드') => (readdirSync(app.path(dir), { recursive: true }) as string[]).sort();
 
-/** 폴더를 열고 메뉴에서 정리를 고른다. */
+/** 폴더를 열고 메뉴에서 정리를 고름 */
 async function choose(app: App, dir: string) {
   await app.go(app.path(dir));
   await app.page.getByRole('button', { name: '더보기' }).click();
   await app.pick('정리와 용량', '폴더 정리');
 }
 
-/** 정리를 고르고, 파일을 다 읽을 때까지 기다린다. */
+/** 정리를 고르고, 파일을 다 읽을 때까지 기다림 */
 async function tidy(app: App, dir = '다운로드') {
   await choose(app, dir);
   await expect(app.page.locator('.tidy-foot button')).toBeEnabled();
@@ -55,7 +55,7 @@ function lookOf(names: string[], folders: string[] = []) {
   return untidyOf({ folders: all.map((path, i) => ({ path, kept: null, items: files.filter(({ folder }) => folder === i).length + (i ? 0 : folders.length) })), files });
 }
 
-/** 핵심 없이 ‘다운로드’의 정리를 연다. */
+/** 핵심 없이 ‘다운로드’의 정리 열기 */
 async function tidyOf(page: Page, answers: Record<string, unknown>) {
   const opened = await open(page, at(DOWNLOADS), answers);
   await openTidy(page);
@@ -73,7 +73,7 @@ const row = (page: Page, name: string) => page.locator('.tidy-row').filter({ has
 const rowNow = (page: Page, name: string) => page.locator('.tidy-row').filter({ has: page.locator(`.tidy-from > .name[data-tip="${name}"]`) });
 /** 한 폴더에 들어갈 것들 */
 const section = (page: Page, title: string) => page.locator('.tidy-list section').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
-/** 묶음마다, 지금 이름과 정리한 뒤의 이름. 접혀 있으면 비어 있다. */
+/** 묶음마다, 지금 이름과 정리한 뒤의 이름. 접혀 있으면 비어 있음 */
 const shown = (page: Page) => page.locator('.tidy-list section').evaluateAll((sections) => Object.fromEntries(sections.map((one) => [
   one.querySelector('h4')!.textContent, [...one.querySelectorAll('.tidy-row')].map((line) => {
     const name = (side: string) => line.querySelector(`${side} > :is(.name, .cut:not(small))`)!.getAttribute('data-tip');
@@ -108,7 +108,7 @@ test('어떤 파일이 어느 폴더로 가서 무슨 이름이 되는지 보여
   const before = inside(app);
   await tidy(app);
 
-  // 새로 생길 폴더부터 나오고, 폴더마다 까닭과 개수가 적혀 있다.
+  // 새로 생길 폴더부터 나오고, 폴더마다 까닭과 개수가 적혀 있음
   const plan = await shown(page);
   expect(plan).toEqual(PLAN);
   expect(Object.keys(plan)).toEqual(Object.keys(PLAN));
@@ -120,7 +120,7 @@ test('어떤 파일이 어느 폴더로 가서 무슨 이름이 되는지 보여
   await page.getByRole('button', { name: '그대로 두는 것', exact: true }).click();
   await expect(rowNow(page, 'ChromeSetup.exe').locator('.tidy-to')).toHaveText('이미 가지런함');
   expect((await shown(page))['그대로 두는 것']).toEqual(['바로 가기.lnk → 바로 가기', 'ChromeSetup.exe → 이미 가지런함']);
-  // 보는 동안에는 아무것도 바뀌지 않는다.
+  // 보는 동안에는 아무것도 바뀌지 않음
   expect(inside(app)).toEqual(before);
 
   await page.getByRole('button', { name: '이대로 정리하기' }).click();
@@ -128,7 +128,7 @@ test('어떤 파일이 어느 폴더로 가서 무슨 이름이 되는지 보여
   await expect(app.row('카페 하루')).toBeVisible();
   expect(inside(app)).toEqual(TIDIED);
 
-  // 다시 열면 할 일이 없다.
+  // 다시 열면 할 일이 없음
   await tidy(app);
   await expect(page.locator('.tidy-foot p')).toHaveText('이미 가지런합니다');
   await page.locator('.tidy-foot').getByRole('button', { name: '목록으로' }).click();
@@ -153,7 +153,7 @@ test('말로 적으면 알아들은 뜻을 보여 주고, Enter를 누르면 바
   const [undo, redo] = [page.getByRole('button', { name: '고친 것 되돌리기' }), page.getByRole('button', { name: '되돌린 것 다시 하기' })];
   await expect(undo).toBeDisabled();
 
-  // 무엇을 적을지 모르면 예를 고른다.
+  // 무엇을 적을지 모르면 예를 고름
   await say.click();
   await expect(heard).toContainText('이렇게 적어 보세요');
   await heard.getByRole('button', { name: '회의를 미팅으로 바꿔 줘' }).click();
@@ -166,7 +166,7 @@ test('말로 적으면 알아들은 뜻을 보여 주고, Enter를 누르면 바
   await expect(page.getByRole('button', { name: '정리법, 월별' })).toBeVisible();
   await expect(section(page, '2026-10')).toBeVisible();
 
-  // 알아듣지 못하면 바꾸지 않고, 적은 것도 지우지 않는다.
+  // 알아듣지 못하면 바꾸지 않고, 적은 것도 지우지 않음
   await say.fill('오늘 날씨 어때');
   await expect(heard).toContainText('알아듣지 못했습니다');
   await say.press('Enter');
@@ -178,7 +178,7 @@ test('말로 적으면 알아들은 뜻을 보여 주고, Enter를 누르면 바
   await expect.poll(() => names(page, '장부')).toEqual(['카페 하루 계약서.pdf']);
   await expect(row(page, '미팅록 v2.docx')).toBeVisible();
 
-  // 부탁한 것은 줄로 남아 하나씩 거둘 수 있고, 고친 것은 차례로 되돌아간다.
+  // 부탁한 것은 줄로 남아 하나씩 거둘 수 있고, 고친 것은 차례로 되돌아감
   const asks = page.getByRole('group', { name: '부탁한 것' }).getByRole('button');
   await expect(asks).toHaveText(['‘계약서’는 ‘장부’ 폴더로', '‘회의’를 ‘미팅’으로']);
   await page.getByRole('button', { name: /‘미팅’으로.*거두기$/ }).click();
@@ -205,7 +205,7 @@ test('펼친 이름 규칙과 말로 고치는 칸의 보기는 다른 곳을 �
   const rules = page.getByRole('dialog', { name: '이름 규칙' });
   const heard = page.locator('.tidy-heard');
   const edge = (await page.locator('.edge[data-side="left"]').boundingBox())!;
-  // 경계선은 누름을 혼자 쓰고, 상자는 끌려고 듣고, 탭 줄은 아무것도 하지 않는다.
+  // 경계선은 누름을 혼자 쓰고, 상자는 끌려고 듣고, 탭 줄은 아무것도 하지 않음
   const spots = [{ x: edge.x + 4, y: edge.y + 700 }, { x: 1100, y: 640 }, { x: 700, y: 20 }];
   for (const spot of spots) {
     await page.getByRole('button', { name: '이름 규칙' }).click();
@@ -224,7 +224,7 @@ test('이름 규칙과 정리법은 한 줄에 하나씩 놓이고, 고르면 �
   await app.start();
   const { page } = app;
   await tidy(app);
-  /** 고를 것이 두 줄로 접히면 그 줄만 높아진다. */
+  /** 고를 것이 두 줄로 접히면 그 줄만 높아짐 */
   const heights = (picks: Locator) => picks.evaluateAll((all) => all.map((one) => (one as HTMLElement).offsetHeight));
   const rule = page.getByRole('button', { name: /^이름 규칙, / });
   const rules = page.getByRole('dialog', { name: '이름 규칙' });
@@ -245,7 +245,7 @@ test('이름 규칙과 정리법은 한 줄에 하나씩 놓이고, 고르면 �
   await expect(rules).toHaveCount(0);
   await expect(rule).toHaveText('이름 규칙제목_20261203');
 
-  // 세세한 것은 말로 부탁하고, 부탁한 것은 하나씩 거둔다.
+  // 세세한 것은 말로 부탁하고, 부탁한 것은 하나씩 거둠
   for (const text of ['낱말 사이는 밑줄로', '최종을 v1로 바꾸지 마']) {
     await page.getByLabel('말로 고치기').fill(text);
     await page.keyboard.press('Enter');
@@ -268,7 +268,7 @@ test('이름 규칙과 정리법은 한 줄에 하나씩 놓이고, 고르면 �
   await ways.getByRole('radio', { name: /^파일 형식별/ }).click();
   await page.keyboard.press('Escape');
   await expect(way).toHaveText('정리법파일 형식별');
-  // 하위 폴더에 든 것까지 꺼내서 나눈다.
+  // 하위 폴더에 든 것까지 꺼내서 나눔
   await page.getByRole('button', { name: /^어디까지 정리할지/ }).click();
   await app.menu('하위 폴더에 든 것도 꺼내서 다시 나누기').click();
   await expect.poll(() => names(page, 'PDF')).toContain('항공권.pdf');
@@ -280,7 +280,7 @@ test('이름 규칙과 정리법은 한 줄에 하나씩 놓이고, 고르면 �
 
 test('어떤 폴더가 생길지 셈하는 동안 정리법을 열면, 다 셈했을 때 그 자리에서 알려 준다', async ({ page }) => {
   await open(page, at(`${HOME}\\Downloads`));
-  // 바쁜 컴퓨터에서는 쉬는 틈이 한참 뒤에 난다. 놓아줄 때까지 쉬는 틈이 없는 것처럼 한다.
+  // 바쁜 컴퓨터에서는 쉬는 틈이 한참 뒤에 남. 놓아줄 때까지 쉬는 틈이 없는 것처럼 함
   await page.evaluate(() => {
     const [idle, cancel] = [window.requestIdleCallback.bind(window), window.cancelIdleCallback.bind(window)];
     const held = new Map<number, IdleRequestCallback>();
@@ -332,7 +332,7 @@ test('짝이 있는 파일은 하나만 고치거나 빼거나 옮겨도 함께 
 test('고른 것만 정리하다가 되돌려도, 고르지 않은 것까지 정리하지 않는다', async ({ page }) => {
   const names = ['강의 1편.mp4', '강의 2편.mp4', '글꼴 모음.zip', '매장 정면.jpg', '작업대.jpg', '진열장.jpg', '설치 안내.pdf'];
   await tidyOf(page, { tidy_look: () => lookOf([...names, '옛 사진/IMG_20261103_101010.jpg'], ['옛 사진']) });
-  // 폴더를 통째로 정리하면서 하나를 빼 본다.
+  // 폴더를 통째로 정리하면서 하나를 빼 봄
   await rowNow(page, '작업대.jpg').click();
   await page.keyboard.press('Delete');
   const undo = page.getByRole('button', { name: '고친 것 되돌리기' });
@@ -390,7 +390,7 @@ test('느린 컴퓨터에서도, 읽는 동안 다시 그리느라 화면이 멈
   });
   await openTidy(page);
   const drawn = (await page.evaluate(() => [...(window as never as { seen: Set<string> }).seen])).filter((text) => text.startsWith('읽는 중'));
-  // 읽어 온 것이 있을 때마다 그리면 열 번을 넘는다.
+  // 읽어 온 것이 있을 때마다 그리면 열 번을 넘음
   expect(drawn.length, drawn.join(', ')).toBeLessThan(6);
 });
 
@@ -411,7 +411,7 @@ test('바뀔 이름을 손으로 고치고, 뺄 것은 빼고, 마음이 바뀌�
   await tidy(app);
   const field = page.getByLabel('바뀔 이름', { exact: true }).and(page.locator('input'));
 
-  // F2로 고치고, Tab으로 다음 이름으로 넘어간다. 확장자를 빼고 적어도 남는다.
+  // F2로 고치고, Tab으로 다음 이름으로 넘어감. 확장자를 빼고 적어도 남음
   await row(page, '2026-11-10 회의록.docx').click();
   await page.keyboard.press('F2');
   await expect(field).toHaveValue('2026-11-10 회의록.docx');
@@ -425,12 +425,12 @@ test('바뀔 이름을 손으로 고치고, 뺄 것은 빼고, 마음이 바뀌�
   await page.keyboard.press('Escape');
   await expect(field).toHaveCount(0);
 
-  // 쓸 수 없는 이름은 까닭을 알려 주고, 고치기 시작하면 그 글은 사라진다.
+  // 쓸 수 없는 이름은 까닭을 알려 주고, 고치기 시작하면 그 글은 사라짐
   await row(page, '회의록 v2.docx').dblclick();
   await field.fill('회의: 결론.docx');
   await page.keyboard.press('Enter');
   await expect(page.locator('.tidy-field').getByRole('alert')).toContainText('문자는 쓸 수 없습니다');
-  // 안내는 아랫줄에 가리지 않는다.
+  // 안내는 아랫줄에 가리지 않음
   await field.dblclick();
   const says = (await page.locator('.tidy-field').getByRole('alert').boundingBox())!;
   expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.getAttribute('role'), [says.x + says.width / 2, says.y + says.height / 2])).toBe('alert');
@@ -441,7 +441,7 @@ test('바뀔 이름을 손으로 고치고, 뺄 것은 빼고, 마음이 바뀌�
   await page.keyboard.press('Escape');
   await expect(row(page, '회의록 v2.docx')).toBeVisible();
 
-  // 겹치면 번호가 붙고, 지우고 Enter를 누르면 처음 제안으로 돌아간다.
+  // 겹치면 번호가 붙고, 지우고 Enter를 누르면 처음 제안으로 돌아감
   await row(page, '회의록 v2.docx').dblclick();
   await field.fill('첫 회의');
   await page.keyboard.press('Enter');
@@ -454,7 +454,7 @@ test('바뀔 이름을 손으로 고치고, 뺄 것은 빼고, 마음이 바뀌�
   await app.menu('처음 제안으로').click();
   await expect(row(page, '2026-11-10 회의록.docx')).toBeVisible();
 
-  // 여러 개를 골라 원래 이름으로 두거나 정리에서 뺀다. 뺀 것은 ‘그대로 두는 것’에서 다시 넣는다.
+  // 여러 개를 골라 원래 이름으로 두거나 빼고, ‘그대로 두는 것’에서 다시 넣음
   await row(page, '회의록 v1.docx').click();
   await row(page, '회의록 v2.docx').click({ modifiers: ['Control'] });
   await row(page, '회의록 v2.docx').click({ button: 'right' });
@@ -482,7 +482,7 @@ test('끌거나 메뉴로 다른 폴더에 보내고, 새 폴더의 이름을 �
   await expect(section(page, '회의록')).toBeVisible();
   await app.settled();
 
-  // 폴더 상자의 어디에 놓아도 된다.
+  // 폴더 상자의 어디에 놓아도 됨
   await app.drag(row(page, '신메뉴 시장 조사.docx'), row(page, '회의록 v1.docx'), { before: () => expect(section(page, '회의록')).toHaveAttribute('data-over', '') });
   await expect.poll(() => names(page, '회의록')).toContain('신메뉴 시장 조사.docx');
   await app.settled();
@@ -491,7 +491,7 @@ test('끌거나 메뉴로 다른 폴더에 보내고, 새 폴더의 이름을 �
   await page.keyboard.press('Control+z');
   await expect.poll(() => names(page, '카페 하루')).toContain('카페 하루 메뉴판.hwp');
 
-  // 새 폴더로 보내면 바로 이름을 짓는다.
+  // 새 폴더로 보내면 바로 이름을 지음
   const field = page.getByRole('textbox', { name: '폴더 이름' });
   await row(page, '카페 하루 계약서.pdf').click();
   await row(page, '2026-11-03 카페 하루 견적서.xlsx').click({ modifiers: ['Shift'] });
@@ -524,7 +524,7 @@ test('끌거나 메뉴로 다른 폴더에 보내고, 새 폴더의 이름을 �
   await app.menu('이 폴더 만들지 않기').click();
   await expect(section(page, '돈 관계')).toHaveCount(0);
 
-  // 있던 폴더끼리는 이름이 같을 수 없다. 이름을 바꿀 수 있는 것은 그대로 바뀐다.
+  // 있던 폴더끼리는 이름이 같을 수 없음. 이름을 바꿀 수 있는 것은 그대로 바뀜
   await page.getByRole('button', { name: '이대로 정리하기' }).click();
   await expect(app.toast()).toContainText('정리했습니다');
   expect(inside(app)).toEqual(expect.arrayContaining(['우리 사진/2026-10-18 142233.jpg', '카페 하루/회의록 v2.docx', '카페 하루/신메뉴 시장 조사.docx', '카페 하루 계약서.pdf']));
@@ -601,7 +601,7 @@ test('찾고, 키보드로 고르고, 크게 미리 보고, 폴더에 든 것을
   await page.keyboard.press('Escape');
   await expect.poll(chosen).toEqual([]);
 
-  // 옛 이름으로도, 새 이름으로도 찾는다.
+  // 옛 이름으로도, 새 이름으로도 찾음
   await search(page, 'kakao');
   await expect.poll(() => page.locator('.tidy-row').count()).toBe(1);
   await search(page, '카톡');
@@ -611,7 +611,7 @@ test('찾고, 키보드로 고르고, 크게 미리 보고, 폴더에 든 것을
   await page.locator('.tidy').getByRole('button', { name: '검색 지우기' }).click();
   await expect.poll(() => shown(page)).toEqual(PLAN);
 
-  // 폴더의 메뉴에서 든 것을 모두 고른다.
+  // 폴더의 메뉴에서 든 것을 모두 고름
   await section(page, '회의록').locator('.tidy-title').click({ button: 'right', position: { x: 500, y: 12 } });
   await app.menu('바뀌는 3개 모두 고르기').click();
   await expect.poll(chosen).toEqual(['2026.11.10 회의록.docx', '회의록 최종.docx', '회의록 진짜최종.docx']);
@@ -661,7 +661,7 @@ test('정리법을 바꾸면 파일이 있던 자리에서 새 자리로 흘러�
   await page.getByRole('button', { name: /^정리법, / }).click();
   await expect(page.getByRole('radio', { name: /^연도별/ })).toBeVisible();
   await app.settled();
-  // 바뀐 바로 그 장면에서는 아직 있던 자리에 있다.
+  // 바뀐 바로 그 장면에서는 아직 있던 자리에 있음
   const first = await page.evaluate(() => new Promise<number>((done) => {
     const line = () => [...document.querySelectorAll('.tidy-row')].find((one) => one.querySelector('.tidy-from [data-tip="문서1.docx"]'))!;
     new MutationObserver((_, watcher) => {
@@ -693,7 +693,7 @@ test('프로젝트별로 나누면 폴더와 이름을 한꺼번에 맞추고, �
   await way.click();
   const ways = page.getByRole('dialog', { name: '정리법' });
   await expect(ways.getByRole('radio', { name: /^알아서/ })).toBeChecked();
-  // 고르기 전에도 어느 폴더로 가는지 적혀 있고, 닫지 않고 견주어 본다.
+  // 고르기 전에도 어느 폴더로 가는지 적혀 있고, 닫지 않고 견주어 봄
   await expect(ways.getByRole('radio', { name: /^프로젝트별/ })).toHaveText('프로젝트별AI, 교육, 컨설팅');
   await ways.getByRole('radio', { name: /^월별/ }).click();
   await expect(section(page, '2026-10')).toBeVisible();
@@ -709,7 +709,7 @@ test('프로젝트별로 나누면 폴더와 이름을 한꺼번에 맞추고, �
     '컨설팅/컨설팅_계약서.pdf', '컨설팅/컨설팅_제안서.pptx', '컨설팅/컨설팅_회의록_20261105.hwp',
   ]);
 
-  // 다음에는 지난번에 고른 대로 시작하고, 거두면 처음으로 돌아간다.
+  // 다음에는 지난번에 고른 대로 시작하고, 거두면 처음으로 돌아감
   await tidy(app, '업무');
   await expect(way).toHaveText('정리법프로젝트별');
   await expect(page.locator('.tidy-foot p')).toHaveText('이미 가지런합니다');

@@ -1,11 +1,8 @@
-//! 제목 줄을 직접 그린 창이 Windows와 어긋나지 않게 한다.
-//!
-//! 하나는 최대화 버튼이다. Windows 11은 최대화 버튼에 마우스를 올리면 창을 나누어 놓을 자리들을 보여 준다. 마우스가 그 버튼 위에 있는지는
-//! 창에 물어서 아는데, 웹뷰가 창을 통째로 덮고 있어 물음이 창까지 오지 않는다. 그래서 버튼 위에 보이지 않는 작은 창을
-//! 놓고 거기서 답한다. 마우스도 이 창이 받으므로, 버튼은 여기서 알려 주는 대로 모습을 바꾸고 일을 한다.
-//!
-//! 다른 하나는 메뉴 키다. Alt나 F10만 눌렀다 떼면 Windows는 창의 메뉴에서 고르기를 기다린다. 이 앱의 창에는 보여 줄 메뉴가
-//! 없어 아무것도 나오지 않는데, 다음에 누르는 것은 그 메뉴가 가져가고, 키를 넘긴 웹뷰는 다 고를 때까지 멈춰 화면이 얼어붙는다.
+//! 제목 줄을 직접 그린 창이 Windows와 어긋나지 않게 함
+//! - 최대화 버튼: 웹뷰가 창을 덮고 있어 화면 나누기가 나오지 않음
+//!   버튼 위에 보이지 않는 작은 창을 놓고, 마우스도 여기서 받아 화면에 알려 줌
+//! - 메뉴 키: Alt나 F10만 누르면 Windows가 창의 메뉴에서 고르기를 기다림
+//!   보여 줄 메뉴가 없는데도 웹뷰가 멈춰 화면이 얼어붙으므로 막음
 
 use super::registry;
 use crate::model::{ButtonArea, MaxButton};
@@ -35,7 +32,8 @@ use windows::{
     },
 };
 
-/// Alt나 F10만 눌렀을 때 창의 메뉴로 들어가지 않게 한다. Alt+스페이스바로 여는 창 메뉴는 그대로 둔다. 그 창을 만든 스레드에서 부른다.
+/// Alt나 F10만 눌렀을 때 창의 메뉴로 들어가지 않게 함. 창을 만든 스레드에서 부름
+/// Alt+스페이스바로 여는 창 메뉴는 그대로 둠
 pub fn skip_menu_keys(window: isize) {
     unsafe extern "system" fn skip(
         window: HWND,
@@ -45,7 +43,7 @@ pub fn skip_menu_keys(window: isize) {
         _id: usize,
         _data: usize,
     ) -> LRESULT {
-        // 뒤의 네 자리는 Windows가 따로 쓴다. 함께 누른 글자가 있으면 `lparam`에 들어 있다.
+        // 뒤의 네 자리는 Windows가 따로 씀. 함께 누른 글자는 `lparam`에 들어 있음
         let command = wparam.0 as u32 & 0xFFF0;
         if message == WM_SYSCOMMAND && command == SC_KEYMENU && lparam.0 == 0 {
             return LRESULT(0);
@@ -63,7 +61,7 @@ struct Cover {
     tell: Box<dyn Fn(MaxButton)>,
 }
 
-/// 최대화 버튼에서 화면 나누기를 보여 주는 Windows인지. 그 전의 Windows에서는 버튼을 덮을 까닭이 없다.
+/// 최대화 버튼에서 화면 나누기를 보여 주는 Windows인지. 아니면 버튼을 덮을 까닭이 없음
 fn offers_layouts() -> bool {
     const WINDOWS_11: u32 = 22000;
     static OFFERS: LazyLock<bool> = LazyLock::new(|| {
@@ -74,14 +72,14 @@ fn offers_layouts() -> bool {
     *OFFERS
 }
 
-/// 창의 최대화 버튼을 덮는다. 이미 덮어 두었으면 자리만 고친다. 그 창을 만든 스레드에서 부른다.
+/// 창의 최대화 버튼을 덮음. 이미 덮어 두었으면 자리만 고침. 그 창을 만든 스레드에서 부름
 pub fn cover_maximize(owner: isize, area: ButtonArea, tell: impl Fn(MaxButton) + 'static) {
     if offers_layouts() {
         cover(HWND(owner as *mut _), area, tell);
     }
 }
 
-/// 창의 크기나 배율이 바뀌면 부른다. 버튼은 늘 오른쪽 끝에서 같은 만큼 떨어져 있다.
+/// 창의 크기나 배율이 바뀌면 부름. 버튼은 늘 오른쪽 끝에서 같은 만큼 떨어져 있음
 pub fn follow_maximize(owner: isize) {
     let owner = HWND(owner as *mut _);
     if let Some(window) = cover_of(owner) {
@@ -127,7 +125,7 @@ pub(super) fn cover(owner: HWND, area: ButtonArea, tell: impl Fn(MaxButton) + 's
             Some(owner),
             None,
             Some(program.into()),
-            // `WM_NCCREATE`에서 하나 더 잡아 두고, 창이 사라질 때 놓는다.
+            // `WM_NCCREATE`에서 하나 더 잡아 두고, 창이 사라질 때 놓음
             Some(Rc::as_ptr(&cover).cast()),
         )
     };
@@ -136,7 +134,7 @@ pub(super) fn cover(owner: HWND, area: ButtonArea, tell: impl Fn(MaxButton) + 's
     }
 }
 
-/// 웹뷰보다 위에, 버튼과 같은 자리에 놓는다.
+/// 웹뷰보다 위에, 버튼과 같은 자리에 놓음
 fn place(owner: HWND, window: HWND) {
     let Some(cover) = held(window) else { return };
     let area = cover.area.get();
@@ -153,7 +151,7 @@ fn place(owner: HWND, window: HWND) {
     }
 }
 
-/// 이 창이 들고 있는 것. 일하는 사이에 창이 사라져도 쓰던 것은 남도록 하나 더 잡는다.
+/// 이 창이 들고 있는 것. 일하는 사이에 창이 사라져도 쓰던 것은 남도록 하나 더 잡음
 fn held(window: HWND) -> Option<Rc<Cover>> {
     let cover = unsafe { GetWindowLongPtrW(window, GWLP_USERDATA) } as *const Cover;
     (!cover.is_null()).then(|| unsafe {
@@ -163,7 +161,7 @@ fn held(window: HWND) -> Option<Rc<Cover>> {
 }
 
 impl Cover {
-    /// 밖에 있던 마우스가 들어왔으면, 나갈 때 알려 달라고 한다. 움직이지 않고 바로 누르기도 한다.
+    /// 밖에 있던 마우스가 들어왔으면, 나갈 때 알려 달라고 함. 움직이지 않고 바로 누르기도 함
     fn enter(&self, window: HWND) {
         if self.now.get() == MaxButton::Away {
             let mut leave = TRACKMOUSEEVENT {
@@ -184,7 +182,7 @@ impl Cover {
     }
 }
 
-/// 창의 맨 위 가장자리는 버튼 위에서도 창의 크기를 바꾸는 데 쓴다. 화면을 꽉 채운 창에는 가장자리가 없다.
+/// 창의 맨 위 가장자리는 버튼 위에서도 크기를 바꾸는 데 씀. 꽉 채운 창에는 없음
 fn is_edge(window: HWND, y: i32) -> bool {
     let mut outside = RECT::default();
     unsafe {
@@ -215,14 +213,14 @@ unsafe extern "system" fn answer(window: HWND, message: u32, wparam: WPARAM, lpa
                 cover.turn(MaxButton::Away);
                 return LRESULT(0);
             }
-            // Windows에 넘기면 옛 모양의 버튼을 그 자리에 그린다.
+            // Windows에 넘기면 옛 모양의 버튼을 그 자리에 그림
             WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK => {
                 cover.enter(window);
                 cover.turn(MaxButton::Down);
                 return LRESULT(0);
             }
             WM_NCLBUTTONUP => {
-                // 다른 데서 누른 채 와서 뗀 것은 이 버튼을 누른 것이 아니다.
+                // 다른 데서 누른 채 와서 뗀 것은 이 버튼을 누른 것이 아님
                 if cover.now.get() == MaxButton::Down {
                     cover.turn(MaxButton::Click);
                     cover.now.set(MaxButton::Over);

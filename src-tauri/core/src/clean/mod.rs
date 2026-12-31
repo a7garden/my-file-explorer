@@ -1,6 +1,5 @@
-//! 디스크 정리. 지워도 되는 것과 살펴볼 내 파일을 찾는다. 지우는 일은 [`ops`](crate::ops)가 한다.
-//!
-//! 찾은 것마다 번호를 붙이고, 지울 때는 그 번호만 받는다. 화면이 다른 경로를 넣어도 들을 길이 없다.
+//! 디스크 정리. 지워도 되는 것과 살펴볼 내 파일을 찾음. 지우는 일은 [`ops`](crate::ops)가 함
+//! 찾은 것마다 번호를 붙이고 번호만 받아, 화면이 다른 경로를 넣을 수 없음
 
 mod own;
 mod places;
@@ -34,11 +33,11 @@ use std::{
 use CleanKind::*;
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
-/// 갈래 하나에 담는 수. 이보다 많으면 어차피 하나씩 볼 수 없다
+/// 갈래 하나에 담는 수. 이보다 많으면 어차피 하나씩 볼 수 없음
 const MOST: usize = 5000;
 /// 창 하나에서 함께 열어 둘 수 있는 수
 const AT_ONCE: usize = 2;
-/// 버린 지 이만큼 지난 것은 다시 찾지 않을 것으로 본다
+/// 버린 지 이만큼 지난 것은 다시 찾지 않을 것으로 봄
 const FORGOTTEN: i64 = 30 * DAY;
 
 pub type Scans = PerWindow<Scan>;
@@ -52,11 +51,11 @@ impl Default for Scans {
 /// 찾은 것이 무엇이고 어떻게 지우는지
 #[derive(Debug, Clone)]
 pub enum What {
-    /// 프로그램이 다시 만드는 것. 바로 지운다
+    /// 프로그램이 다시 만드는 것. 바로 지움
     Junk(Arc<Spot>),
-    /// 휴지통에 있는 것의 번호와 처음 보여 준 차례. 바로 비운다
+    /// 휴지통에 있는 것의 번호와 처음 보여 준 차례. 바로 비움
     Binned(Arc<Vec<(String, u32)>>),
-    /// 내 파일. 휴지통으로 옮긴다
+    /// 내 파일. 휴지통으로 옮김
     Mine(Arc<Mine>),
 }
 
@@ -66,7 +65,7 @@ struct Find {
     /// 마지막으로 달라진 차례
     turn: u32,
     gone: bool,
-    /// 다른 갈래에서 다시 알렸다. 파일이 그대로 있어도 여기에는 돌아오지 않는다
+    /// 다른 갈래에서 다시 알렸음. 파일이 그대로 있어도 여기에는 돌아오지 않음
     moved: bool,
 }
 
@@ -79,7 +78,7 @@ struct State {
 }
 
 impl State {
-    /// 번호를 붙이고, 달라졌다고 적는다.
+    /// 번호를 붙이고, 달라졌다고 적음
     fn add(&mut self, item: CleanItem, what: What) -> Option<u32> {
         let count = self.counts.entry(item.kind).or_default();
         if *count >= MOST {
@@ -103,11 +102,11 @@ impl State {
 struct Search {
     root: PathBuf,
     state: Mutex<State>,
-    /// 찾기를 다 마쳤다
+    /// 찾기를 다 마쳤음
     finished: Condvar,
     seen: AtomicU32,
     quit: AtomicBool,
-    /// 다시 살펴보는 일은 한 번에 하나씩만 한다
+    /// 다시 살펴보는 일은 한 번에 하나씩만 함
     rechecking: Mutex<()>,
 }
 
@@ -124,7 +123,7 @@ impl Search {
         }
     }
 
-    /// 뒤에서 `kinds`를 찾는다. 뜻밖의 것을 만나 멈추더라도, 화면이 끝없이 기다리지 않게 찾기를 마친다.
+    /// 뒤에서 `kinds`를 찾음. 뜻밖에 멈추더라도 찾기를 마쳐 화면이 끝없이 기다리지 않게 함
     fn hire(self: &Arc<Self>, kinds: &'static [CleanKind], work: impl FnOnce(&Self) + Send + 'static) {
         let search = self.clone();
         thread::spawn(move || {
@@ -171,7 +170,7 @@ impl Search {
         }
     }
 
-    /// 오래된 것과 요즘 것을 나눠 담는다. 요즘 것은 실수로 버렸을 수도 있어 골라 두지 않는다.
+    /// 오래된 것과 요즘 것을 나눠 담음. 요즘 것은 실수로 버렸을 수도 있어 골라 두지 않음
     fn look_in_bin(&self) {
         let before = now_ms() - FORGOTTEN;
         let (mut old, mut new) = ((Vec::new(), Measure::default()), (Vec::new(), Measure::default()));
@@ -188,7 +187,7 @@ impl Search {
             let (ids, sum) = if item.time_deleted * 1000 < before { &mut old } else { &mut new };
             ids.push(item.id.to_string_lossy().into_owned());
             sum.bytes += inside.bytes;
-            // 빈 폴더도 하나로 센다.
+            // 빈 폴더도 하나로 셈
             sum.files += inside.files.max(1);
         }
         self.tell_bin("버린 지 30일이 지난 것", true, old);
@@ -248,7 +247,7 @@ impl CleanItem {
     }
 }
 
-/// 한 디스크를 살펴보는 일. 놓으면 그만둔다.
+/// 한 디스크를 살펴보는 일. 놓으면 그만둠
 pub struct Scan(Arc<Search>);
 
 impl Drop for Scan {
@@ -286,7 +285,7 @@ impl Scan {
         &self.0.root
     }
 
-    /// `since` 뒤로 달라진 것. 다 찾을 때까지 기다리되 `patience`를 넘기지 않는다.
+    /// `since` 뒤로 달라진 것. 다 찾을 때까지 기다리되 `patience`를 넘기지 않음
     pub fn look(&self, since: u32, patience: Duration) -> CleanView {
         let until = Instant::now() + patience;
         let mut state = self.0.state.lock();
@@ -301,8 +300,8 @@ impl Scan {
         }
     }
 
-    /// 지우려고 고른 것. 이미 없는 것과 모르는 번호는 뺀다.
-    /// `seen`은 화면이 어디까지 가져갔는지다. 그 뒤에 휴지통에 들어온 것은 보여 준 적이 없어서 지우지 않는다.
+    /// 지우려고 고른 것. 이미 없는 것과 모르는 번호는 뺌
+    /// `seen`은 화면이 가져간 데까지. 그 뒤에 휴지통에 들어온 것은 보여 준 적이 없어 지우지 않음
     pub fn take(&self, ids: &[u32], seen: u32) -> Vec<What> {
         let state = self.0.state.lock();
         let ids: BTreeSet<u32> = ids.iter().copied().collect();
@@ -316,12 +315,12 @@ impl Scan {
         finds.filter(|find| !find.gone).map(shown).collect()
     }
 
-    /// 찾은 것이 아직 그대로인지 다시 본다. 켜져 있던 앱을 껐거나, 파일을 옮겼거나, 되돌렸을 때 부른다.
+    /// 찾은 것이 아직 그대로인지 다시 봄. 앱을 껐거나 파일을 옮겼거나 되돌렸을 때 부름
     pub fn recheck(&self) {
         self.look_again(&[]);
     }
 
-    /// `ids`를 지우고 난 다음에 얼마나 남았는지 다시 잰다.
+    /// `ids`를 지우고 난 다음에 얼마나 남았는지 다시 잼
     pub fn settle(&self, ids: &[u32]) {
         self.look_again(ids);
     }
@@ -387,7 +386,7 @@ impl Measure {
     }
 }
 
-/// 링크는 그것만 세고 따라가지 않는다.
+/// 링크는 그것만 세고 따라가지 않음
 pub fn measure(path: &Path, quit: &dyn Fn() -> bool) -> Measure {
     let mut out = Measure::default();
     let Ok(meta) = path.symlink_metadata() else { return out };
@@ -405,7 +404,7 @@ pub fn measure(path: &Path, quit: &dyn Fn() -> bool) -> Measure {
     out
 }
 
-/// 지우다 만 폴더는 앱 때문에 방금 바뀐 것으로 보인다. 하루를 기다리지 않고 이어서 지울 수 있게 `newest`로 되돌린다.
+/// 지우다 만 폴더의 날짜를 `newest`로 되돌림. 방금 바뀐 것으로 보이면 하루를 기다려야 함
 pub fn settle_dates(path: &Path, newest: i64) {
     let at = UNIX_EPOCH + Duration::from_millis(newest.max(0) as u64);
     let mut dirs = vec![path.to_path_buf()];

@@ -24,7 +24,7 @@ test('여러 폴더에서 모아 두었다가 한 번에 복사하고, 옮기고
   await app.row('다').click({ button: 'right' });
   await app.pick('다른 폴더로', '모아 두기');
   await expect(count(app)).toHaveText('2');
-  // 담은 것을 다시 누르면 뺀다. 담은 폴더의 안에 있는 것은 따로 담지 않는다.
+  // 담은 것을 다시 누르면 뺌. 담은 폴더의 안에 있는 것은 따로 담지 않음
   await page.keyboard.press('Control+b');
   await expect(count(app)).toHaveText('1');
   await expect.poll(() => marked(app)).toEqual([]);
@@ -35,7 +35,7 @@ test('여러 폴더에서 모아 두었다가 한 번에 복사하고, 옮기고
   await page.keyboard.press('Control+b');
   await expect(app.toast()).toContainText('모아 둔 폴더에 이미 들어 있습니다');
   await expect(count(app)).toHaveText('2');
-  // 담기만 했으므로 파일은 제자리에 있다.
+  // 담기만 했으므로 파일은 제자리에 있음
   expect([inside(app, 'A'), inside(app, 'B')]).toEqual([['가.txt', '나.txt'], ['다', '라.txt']]);
 
   await app.go(app.path('C'));
@@ -48,7 +48,7 @@ test('여러 폴더에서 모아 두었다가 한 번에 복사하고, 옮기고
   await page.keyboard.press('Control+z');
   await expect.poll(() => inside(app, 'C')).toEqual([]);
 
-  // 여러 개를 고르면 아래의 버튼으로 담는다. 그동안 모아 둔 것은 수만 남는다.
+  // 여러 개를 고르면 아래의 버튼으로 담음. 그동안 모아 둔 것은 수만 남음
   await app.go(app.path('A'));
   await app.all();
   await page.getByRole('toolbar', { name: '고른 항목' }).getByRole('button', { name: '모아 두기' }).click();
@@ -83,7 +83,7 @@ test('모아 둔 것을 펼쳐 하나씩 빼거나 비우고, 이름이 바뀌�
   await expect.poll(lines).toEqual([['가.txt', 'A'], ['나.txt', 'A'], ['다.txt', 'B'], ['라.txt', 'B']]);
   await sheet().locator('li').nth(1).getByRole('button', { name: '빼기' }).click();
   await expect(count(app)).toHaveText('3');
-  // 이름을 누르면 그 폴더에서 그 파일을 고른다.
+  // 이름을 누르면 그 폴더에서 그 파일을 고름
   await sheet().getByText('가.txt').click();
   await expect(sheet()).toHaveCount(0);
   await expect.poll(() => app.selected()).toEqual(['가.txt']);
@@ -106,7 +106,7 @@ test('모아 둔 것을 펼쳐 하나씩 빼거나 비우고, 이름이 바뀌�
   await expect(count(app)).toHaveText('3');
   expect([inside(app, 'A'), inside(app, 'B')]).toEqual([['나.txt', '새 이름.txt'], ['다.txt', '라.txt']]);
 
-  // 지운 것은 목록에서도 빠진다.
+  // 지운 것은 목록에서도 빠짐
   await app.go(app.path('B'));
   await app.row('다.txt').click();
   await page.keyboard.press('Delete');
@@ -139,7 +139,7 @@ test('끄는 동안 나오는 자리에 놓으면 담기고, 모아 둔 것을 �
   await app.drag(pill(app).getByRole('button', { name: '모아 둔 것' }), app.row('폴더'), { before: () => expect(label).toHaveText('2개 이동 · 폴더') });
   await expect.poll(() => inside(app, 'B/폴더')).toEqual(['가.txt', '나.txt']);
   await expect(pill(app)).toHaveCount(0);
-  // 끌고 난 뒤에 펼쳐지지 않는다.
+  // 끌고 난 뒤에 펼쳐지지 않음
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.keyboard.press('Control+z');
   await expect.poll(() => inside(app, 'A')).toEqual(['가.txt', '나.txt']);
@@ -154,7 +154,7 @@ test('넣을 수 없는 곳에서는 수만 보이고, 같은 이름이라 건�
   await page.keyboard.press('Control+b');
   await expect(count(app)).toHaveText('2');
   await page.keyboard.press('Escape');
-  // 이미 들어 있는 폴더로는 옮길 수 없고 복사는 할 수 있다.
+  // 이미 들어 있는 폴더로는 옮길 수 없고 복사는 할 수 있음
   await expect(pill(app).getByRole('button', { name: '여기로 옮기기' })).toBeDisabled();
   await expect(pill(app).getByRole('button', { name: '여기로 복사' })).toBeEnabled();
 
@@ -182,7 +182,7 @@ test('모아 둔 것은 모든 창이 함께 보고, 폴더를 골라 보낼 수
   await page.keyboard.press('Control+b');
   await expect(count(app)).toHaveText('1');
   await expect(count(app, other)).toHaveText('1');
-  // 홈에는 넣을 수 없으므로 폴더를 골라서 보낸다.
+  // 홈에는 넣을 수 없으므로 폴더를 골라서 보냄
   await pill(app, other).getByRole('button', { name: '모아 둔 것' }).click();
   await other.getByRole('button', { name: '폴더 골라 옮기기' }).click();
   await expect(other.getByRole('dialog')).toContainText('어디로 이동할까요?');

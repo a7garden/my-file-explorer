@@ -18,10 +18,10 @@ import { Facts } from './Facts';
 import type { ViewerProps } from './viewer';
 
 const textOf = ({ name }: Leaf) => name;
-/** 안으로 들인 너비와 자물쇠. styles/preview.css와 같다. */
+/** 안으로 들인 너비와 자물쇠. styles/preview.css와 같음 */
 const besideOf = ({ depth, locked }: Leaf) => depth * 24 + (locked ? 20 : 0);
 
-/** 압축 파일에 무엇이 들었는지. 파일로 풀어 놓지는 않는다. */
+/** 압축 파일에 무엇이 들었는지. 파일로 풀어 놓지는 않음 */
 export default function Archive({ entry, on, onReady, onTrouble }: ViewerProps) {
   const [place] = useState(() => placeIn<{ top: number }>(entry.path));
   const [contents, setContents] = useState<Contents | null>(null);

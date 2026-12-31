@@ -1,4 +1,4 @@
-/** 단으로 보기. 폴더의 안을 옆으로 이어 놓아, 드나들지 않고 여러 층을 한눈에 본다. */
+/** 단으로 보기. 폴더의 안을 옆으로 이어 놓아, 드나들지 않고 여러 층을 한눈에 봄 */
 
 import {
   Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject,
@@ -25,11 +25,11 @@ import { roomOf, useRoom } from './useSize';
 const NONE: Entry[] = [];
 const NO_COLUMNS: ListColumn[] = [];
 
-/** 이만큼 머물러야 그 폴더를 연다. 화살표로 지나가기만 한 폴더까지 읽지 않는다. */
+/** 이만큼 머물러야 그 폴더를 열기. 화살표로 지나가기만 한 폴더는 읽지 않음 */
 const REST = 120;
-/** 이만큼 지나도 다 읽지 못했으면, 앞의 폴더를 치우고 여는 중이라고 알린다. */
+/** 이만큼 지나도 다 읽지 못했으면, 앞의 폴더를 치우고 여는 중이라고 알림 */
 const LATE = 420;
-/** 단이 없어진 지 이만큼 안에 나온 단은 그 자리에서 바뀐 것으로 본다. */
+/** 단이 없어진 지 이만큼 안에 나온 단은 그 자리에서 바뀐 것으로 봄 */
 const SWAPS = 260;
 
 const steps = (pane: Pane) => lineOf(pane).join('\n');
@@ -48,7 +48,7 @@ export function Steps({ pane }: { pane: Pane }) {
   const gone = useRef(-Infinity);
   useLayoutEffect(() => void (before.current = paths));
 
-  /** 단이 옆으로 움직이는 사이에 두 번째를 누르면 다른 단에 떨어질 수 있다. 그래도 처음 누른 것을 두 번 누른 것이다. */
+  /** 단이 움직이는 사이에 두 번째 누름이 다른 단에 떨어져도 처음 누른 것을 두 번 누른 것 */
   const first = useRef({ time: 0, x: 0, y: 0, step: null as Element | null });
   const isStray = (event: PointerEvent | MouseEvent) => {
     const { time, x, y, step } = first.current;
@@ -87,8 +87,8 @@ interface RoomProps {
 }
 
 /**
- * 단이 놓이는 자리. 없어질 단은 제자리에서 흐려진다.
- * 여러 단이 함께 없어지면 하나씩 빠지며 나머지가 당겨지므로, 아무것도 빠지기 전에 옮겨 둔다. 그때를 아는 길은 이것뿐이다.
+ * 단이 놓이는 자리. 없어질 단은 제자리에서 흐려짐
+ * 여러 단이 하나씩 빠지며 나머지가 당겨지므로, 아무것도 빠지기 전에 옮겨 둠. 그때를 아는 길은 이것뿐
  */
 class Room extends Component<RoomProps> {
   override getSnapshotBeforeUpdate({ paths }: RoomProps) {
@@ -103,7 +103,7 @@ class Room extends Component<RoomProps> {
     return null;
   }
 
-  override componentDidUpdate() { /* 위의 것과 함께 있어야 한다. */ }
+  override componentDidUpdate() { /* 위의 것과 함께 있어야 함 */ }
 
   override render() {
     return <div ref={this.props.box} className="steps-room">{this.props.children}</div>;
@@ -120,7 +120,7 @@ function useListing(path: string, view: FolderView, query: string) {
   return { dir, shown, total: sorted.length };
 }
 
-/** 하나만 고른 폴더의 안을 보여 줄 마지막 단. 다 읽을 때까지는 앞의 것을 그대로 두어 단이 깜박이지 않는다. */
+/** 하나만 고른 폴더의 안을 보여 줄 마지막 단. 다 읽을 때까지 앞의 것을 두어 깜박이지 않음 */
 function usePeek(pane: Pane, path: string, entries: Entry[]): string | null {
   const target = useMemo(() => {
     const only = pane.selected.size === 1 ? entries.find((entry) => pane.selected.has(entry.path)) : undefined;
@@ -145,7 +145,7 @@ function usePeek(pane: Pane, path: string, entries: Entry[]): string | null {
   return peek;
 }
 
-/** 새 단이 나오면 보이게 옆으로 따라간다. 단이 없어질 때는 가만히 둔다. 보던 단이 튀면 누르려던 것을 놓친다. */
+/** 새 단이 나오면 옆으로 따라감. 단이 없어질 때는 가만히 둠. 튀면 누르려던 것을 놓침 */
 function useFollow(paths: string[], current: number) {
   const shelf = useRef<HTMLDivElement>(null);
   const room = useRef<HTMLDivElement>(null);
@@ -153,7 +153,7 @@ function useFollow(paths: string[], current: number) {
   /** 단마다 놓였던 자리와, 그때의 너비 */
   const last = useRef<{ places: Map<string, number>; width: number } | null>(null);
 
-  // 지금 보이는 데까지는 단이 없어져도 자리를 비워 둔다.
+  // 지금 보이는 데까지는 단이 없어져도 자리를 비워 둠
   const hold = useCallback(() => {
     room.current!.style.minWidth = `${Math.floor(shelf.current!.scrollLeft + roomOf(shelf.current!))}px`;
   }, []);
@@ -165,13 +165,13 @@ function useFollow(paths: string[], current: number) {
     const places = new Map(all.map((step, i) => [pathKey(paths[i]!), step.offsetLeft]));
     last.current = { places, width };
     if (before?.width !== width) hold();
-    // 왼쪽에 단이 더 나왔으면 보던 단이 제자리에 있게 옮긴 다음 따라간다.
+    // 왼쪽에 단이 더 나왔으면 보던 단이 제자리에 있게 옮긴 다음 따라감
     const kept = before && [...places].find(([key]) => before.places.has(key));
     if (kept) view.scrollLeft += kept[1] - before.places.get(kept[0])!;
     const [now, end] = [all[current]!, all.at(-1)!];
     const [from, right, inner] = [view.scrollLeft, end.offsetLeft + end.offsetWidth, roomOf(view)];
     const to = from > now.offsetLeft ? now.offsetLeft : right > from + inner ? Math.min(right - inner, now.offsetLeft) : from;
-    // 오른쪽 패널이 나오거나 창이 좁아진 것이면 바로 옮긴다. 패널과 함께 미끄러지는 모습은 lib/passage.ts가 보여 준다.
+    // 오른쪽 패널이 나오거나 창이 좁아졌으면 바로 옮김. 미끄러지는 모습은 lib/passage.ts가 맡음
     if (Math.abs(to - from) >= 1) view.scrollTo({ left: to, behavior: before?.width === width && !still() ? 'smooth' : 'instant' });
   }, [paths.join('\n'), current, width]);
 
@@ -179,7 +179,7 @@ function useFollow(paths: string[], current: number) {
 }
 
 const [NARROWEST, WIDEST] = [120, 640];
-/** 너비를 따로 맞춘 단. 앱을 켜 둔 동안 기억한다. */
+/** 너비를 따로 맞춘 단. 앱을 켜 둔 동안 기억함 */
 const widths = new Map<string, number>();
 /** 이름 말고 한 줄에 들어가는 것의 너비. 양쪽 여백, 아이콘, 화살표와 그 사이 */
 const AROUND = 88;
@@ -187,11 +187,11 @@ const AROUND = 88;
 interface StepProps {
   pane: Pane;
   path: string;
-  /** 보고 있는 폴더인지. 고르기와 키보드는 여기에만 있다. */
+  /** 보고 있는 폴더인지. 고르기와 키보드는 여기에만 있음 */
   current: boolean;
   /** 오른쪽 단이 이 가운데 어느 폴더의 안인지 */
   through: string | null;
-  /** 있던 단의 자리에 나오는 것인지. 그러면 옆에서 들어오지 않고 제자리에서 바뀐다. */
+  /** 있던 단의 자리에 나오는 것인지. 그러면 옆에서 들어오지 않고 제자리에서 바뀜 */
   swaps: boolean;
 }
 
@@ -204,7 +204,7 @@ function Step({ pane, path, current, through, swaps }: StepProps) {
   const [width, setWidth] = useState(() => widths.get(pathKey(path)) ?? core().settings.columnWidth);
   const box = useRef<HTMLDivElement>(null);
 
-  /** 앞으로 여는 단도 이 너비로 나온다. 이미 나와 있는 다른 단은 그대로다. */
+  /** 앞으로 여는 단도 이 너비로 나옴. 이미 나와 있는 다른 단은 그대로 */
   const settle = (wanted: number) => {
     widths.set(pathKey(path), wanted);
     setWidth(wanted);
@@ -215,7 +215,7 @@ function Step({ pane, path, current, through, swaps }: StepProps) {
     event.preventDefault();
     const [grip, from] = [event.currentTarget, event.clientX];
     let now = width;
-    // 끄는 동안에는 화면만 바꾸고, 놓으면 기억한다.
+    // 끄는 동안에는 화면만 바꾸고, 놓으면 기억함
     const start = box.current!.offsetWidth / textScale();
     const move = (e: globalThis.PointerEvent) => {
       now = within(start + (e.clientX - from) / textScale());

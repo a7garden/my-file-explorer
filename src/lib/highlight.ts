@@ -1,8 +1,8 @@
-/** 화면의 글을 하나로 이어 놓고 찾은 곳을 칠한다. 문서의 구조는 건드리지 않는다. */
+/** 화면의 글을 하나로 이어 놓고 찾은 곳을 칠함. 문서의 구조는 건드리지 않음 */
 
 const BLOCK = 'p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, dt, dd, summary, div';
 
-/** 여러 요소에 나뉘어 있는 글. 문단이 바뀌는 곳에는 줄바꿈을 넣어, 두 문단에 걸친 것을 찾지 않게 한다. */
+/** 여러 요소에 나뉘어 있는 글. 두 문단에 걸친 것을 찾지 않게 문단이 바뀌는 곳에 줄바꿈을 넣음 */
 export class TextMap {
   readonly text: string;
   private readonly nodes: Text[] = [];
@@ -42,7 +42,7 @@ export class TextMap {
   }
 }
 
-/** 찾은 곳은 `found`, 그 가운데 지금 보고 있는 것은 `found-now`로 칠한다. */
+/** 찾은 곳은 `found`, 그 가운데 지금 보고 있는 것은 `found-now`로 칠함 */
 export function paintFound(ranges: Range[], now: Range | null) {
   CSS.highlights.set('found', new Highlight(...ranges));
   if (now) {

@@ -11,7 +11,7 @@ import { Button, CheckRow, useLate } from '../parts';
 import { Cancel, Dialog } from './Dialog';
 import { MakePlace } from './MakeFile';
 
-/** 비밀 파일은 이만큼만 이름을 적는다. */
+/** 비밀 파일은 이만큼만 이름을 적음 */
 const MOST = 6;
 
 const add = (a: Amount, b: Amount | false): Amount => (b ? { files: a.files + b.files, size: a.size + b.size } : a);
@@ -22,7 +22,7 @@ export function BundleDialog(dialog: Open & { kind: 'bundle' }) {
   const late = useLate(plan === null);
   const cancel = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLButtonElement>(null);
-  // 살펴보는 동안에는 누를 수 있는 것이 ‘취소’뿐이어서 커서를 거기에 둔다. 다 보고도 그대로 두면 Enter가 창을 닫는다.
+  // 살펴보는 동안에는 ‘취소’에 커서를 둠. 다 보고도 그대로 두면 Enter가 창을 닫음
   useEffect(() => {
     if (plan && document.activeElement === cancel.current) main.current?.focus();
   }, [plan]);

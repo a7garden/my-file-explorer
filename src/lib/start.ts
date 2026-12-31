@@ -1,4 +1,4 @@
-/** 작은 미리보기에 쓸 파일의 앞부분. 모양만 보이면 되므로 조금만 읽는다. */
+/** 작은 미리보기에 쓸 파일의 앞부분. 모양만 보이면 되므로 조금만 읽음 */
 
 import { extOf } from './paths';
 
@@ -9,7 +9,7 @@ export function decodeStart(bytes: Uint8Array): string | null {
   if (a === 0xfe && b === 0xff) return new TextDecoder('utf-16be').decode(bytes);
   if (bytes.includes(0)) return null;
   try {
-    // 글자 가운데에서 잘렸을 수 있어, 뒤가 더 있는 것으로 읽는다.
+    // 글자 가운데에서 잘렸을 수 있어, 뒤가 더 있는 것으로 읽음
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: true });
   } catch {
     return new TextDecoder('euc-kr').decode(bytes);

@@ -1,5 +1,5 @@
-//! 암호화한 접속. 인증서는 Windows가 믿는 것이면 믿고, 아니면 사용자가 확인한 것만 믿는다.
-//! NAS와 사내 서버는 스스로 만든 인증서를 많이 쓴다.
+//! 암호화한 접속. 인증서는 Windows가 믿는 것이나 사용자가 확인한 것만 믿음
+//! NAS와 사내 서버는 스스로 만든 인증서를 많이 씀
 
 use crate::{
     error::{AppError, Result},
@@ -15,7 +15,7 @@ use rustls::{
 use sha2::{Digest, Sha256};
 use std::{fmt::Write, sync::Arc};
 
-/// 인증서의 지문. 브라우저가 보여 주는 것과 같은 모양이다.
+/// 인증서의 지문. 브라우저가 보여 주는 것과 같은 모양
 fn fingerprint(certificate: &CertificateDer) -> String {
     let mut text = String::new();
     for (index, byte) in Sha256::digest(certificate).iter().enumerate() {
@@ -29,7 +29,7 @@ fn fingerprint(certificate: &CertificateDer) -> String {
 pub struct Doubt(Mutex<Option<String>>);
 
 impl Doubt {
-    /// 믿을지 묻는다. 인증서 때문에 접속하지 못한 것이 아니면 받은 오류를 그대로 돌려준다.
+    /// 믿을지 물음. 인증서 때문에 접속하지 못한 것이 아니면 받은 오류를 그대로 돌려줌
     pub fn settle(&self, trust: Option<&str>, talk: &dyn super::Talk, error: AppError) -> Result<String> {
         let Some(fingerprint) = self.0.lock().take() else { return Err(error) };
         let shown = fingerprint.clone();
@@ -57,7 +57,7 @@ impl ServerCertVerifier for Checker {
         ocsp: &[u8],
         now: UnixTime,
     ) -> std::result::Result<ServerCertVerified, rustls::Error> {
-        // 확인한 인증서가 만료되었거나 이름이 달라도, 사용자가 바로 그 서버라고 한 것이다.
+        // 확인한 인증서가 만료되었거나 이름이 달라도, 사용자가 바로 그 서버라고 한 것
         let fingerprint = fingerprint(certificate);
         if self.trusted.as_ref() == Some(&fingerprint) {
             return Ok(ServerCertVerified::assertion());

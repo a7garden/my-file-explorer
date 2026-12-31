@@ -14,7 +14,7 @@ interface Props {
   problem: string | null;
 }
 
-/** 경로를 적거나 목록에서 골라 폴더를 정한다. 한 번 누르면 고르고, 두 번 누르면 들어간다. */
+/** 경로를 적거나 목록에서 골라 폴더를 정함. 한 번 누르면 고르고, 두 번 누르면 들어감 */
 export function FolderPicker({ value, onChange, problem }: Props) {
   const disks = useCore((state) => state.disks);
   const known = useCore((state) => state.known);
@@ -33,7 +33,7 @@ export function FolderPicker({ value, onChange, problem }: Props) {
     clearTimeout(timer.current);
     timer.current = window.setTimeout(async () => {
       if (!text.trim()) return setDir(null);
-      // 글자를 치는 동안에는 접속하지 않는다. 다 적고 누르면 그때 접속한다.
+      // 글자를 치는 동안에는 접속하지 않음. 다 적고 누르면 그때 접속함
       if (connectionOf(core(), text)?.live === false) return;
       const found = await host.resolve(text, null).catch(() => null);
       if (found?.kind === 'folder') setDir(found.path);
@@ -91,7 +91,7 @@ export function FolderPicker({ value, onChange, problem }: Props) {
   );
 }
 
-/** 적은 것이 실제로 있는 폴더인지 확인한다. 로그인을 그만두었으면 알릴 까닭도 없다. */
+/** 적은 것이 실제로 있는 폴더인지 확인함. 로그인을 그만두었으면 알릴 까닭도 없음 */
 export async function checkFolder(text: string): Promise<{ path: string } | { problem: string | null }> {
   if (!text.trim()) return { problem: '폴더를 골라 주세요' };
   const found = await host.resolve(text, null).catch((error) => (toAppError(error).code === 'cancelled' ? 'cancelled' : null));

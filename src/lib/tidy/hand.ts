@@ -1,8 +1,8 @@
-/** 손으로 고치기. 추천한 것 위에 덧적기만 하므로, 규칙을 바꿔도 남고 하나씩 거둘 수 있다. */
+/** 손으로 고치기. 추천한 것 위에 덧적기만 하므로, 규칙을 바꿔도 남고 하나씩 거둘 수 있음 */
 
 import type { Hand, Place, Target, Wish } from './plan';
 
-/** 이름으로 쓸 수 없으면 그 까닭. 핵심의 `validate_name`과 같은 말이다. */
+/** 이름으로 쓸 수 없으면 그 까닭. 핵심의 `validate_name`과 같은 말 */
 export function problemIn(name: string): string | null {
   if (!name.trim()) return '이름을 입력해 주세요';
   if (/[<>:"/\\|?*\x00-\x1f\x7f-\x9f]/.test(name)) return '이름에 \\ / : * ? " < > | 문자는 쓸 수 없습니다';
@@ -12,8 +12,8 @@ export function problemIn(name: string): string | null {
 }
 
 /**
- * 폴더에 그 이름을 쓸 수 없으면 그 까닭. 있던 폴더끼리는 이름이 같을 수 없다.
- * 새로 만들 폴더에 이미 있는 이름을 적는 것은 거기에 합치라는 뜻이라 막지 않는다.
+ * 폴더에 그 이름을 쓸 수 없으면 그 까닭. 있던 폴더끼리는 이름이 같을 수 없음
+ * 새로 만들 폴더에 이미 있는 이름을 적는 것은 거기에 합치라는 뜻
  */
 export function clashIn(places: readonly Place[], key: string, name: string): string | null {
   const same = (a: string, b: string) => a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase();
@@ -24,7 +24,7 @@ export function clashIn(places: readonly Place[], key: string, name: string): st
 
 const changed = (wish: Wish, hand: Partial<Hand>): Wish => ({ ...wish, hand: { ...wish.hand, ...hand } });
 
-/** `path`에 적어 둔 것. 어느 객체에나 있는 `constructor` 같은 이름의 파일도 있어서, 직접 적은 것인지 본다. */
+/** `path`에 적어 둔 것. `constructor` 같은 이름의 파일도 있어서 직접 적은 것인지 봄 */
 export const noted = <T>(record: Readonly<Record<string, T>>, path: string): T | undefined => (Object.hasOwn(record, path) ? record[path] : undefined);
 
 function without<T>(record: Readonly<Record<string, T>>, keys: readonly string[]): Readonly<Record<string, T>> {
@@ -38,22 +38,22 @@ function except(list: readonly string[], paths: readonly string[]): readonly str
   return list.some((path) => gone.has(path)) ? list.filter((path) => !gone.has(path)) : list;
 }
 
-/** 파일의 새 이름을 정한다. */
+/** 파일의 새 이름을 정함 */
 export const nameFile = (wish: Wish, path: string, name: string): Wish =>
   changed(wish, { names: { ...wish.hand.names, [path]: name }, out: except(wish.hand.out, [path]) });
 
-/** 다른 폴더로 보낸다. 빼 두었던 것이면 다시 넣는다. */
+/** 다른 폴더로 보냄. 빼 두었던 것이면 다시 넣음 */
 export const sendTo = (wish: Wish, paths: readonly string[], target: Target): Wish =>
   changed(wish, { places: { ...wish.hand.places, ...Object.fromEntries(paths.map((path) => [path, target])) }, out: except(wish.hand.out, paths) });
 
-/** 파일이나 있던 폴더를 빼 둔다. 정해 둔 이름과 자리도 거둔다. */
+/** 파일이나 있던 폴더를 빼 둠. 정해 둔 이름과 자리도 거둠 */
 export const leaveOut = (wish: Wish, paths: readonly string[]): Wish =>
   changed(wish, {
     names: without(wish.hand.names, paths), places: without(wish.hand.places, paths), folders: without(wish.hand.folders, paths),
     out: [...except(wish.hand.out, paths), ...paths],
   });
 
-/** 손댄 것을 거두고 처음 제안으로 돌아간다. 파일이면 경로를, 폴더면 열쇠를 넣는다. */
+/** 손댄 것을 거두고 처음 제안으로 돌아감. 파일이면 경로를, 폴더면 열쇠를 넣음 */
 export const suggestAgain = (wish: Wish, paths: readonly string[]): Wish =>
   changed(wish, {
     names: without(wish.hand.names, paths), places: without(wish.hand.places, paths), folders: without(wish.hand.folders, paths),
@@ -63,10 +63,10 @@ export const suggestAgain = (wish: Wish, paths: readonly string[]): Wish =>
 export const isTouched = ({ hand: { names, places, folders, out } }: Wish, path: string) =>
   [names, places, folders].some((record) => Object.hasOwn(record, path)) || out.includes(path);
 
-/** 폴더의 이름을 정한다. */
+/** 폴더의 이름을 정함 */
 export const nameFolder = (wish: Wish, key: string, name: string): Wish =>
   changed(wish, { folders: { ...wish.hand.folders, [key]: { ...wish.hand.folders[key], name } }, out: except(wish.hand.out, [key]) });
 
-/** 새 폴더에 넣으려던 것을 `into`로 보낸다. 빈 글자면 새 폴더를 만들지 않고 제자리에 둔다. */
+/** 새 폴더에 넣으려던 것을 `into`로 보냄. 빈 글자면 새 폴더를 만들지 않고 제자리에 둠 */
 export const mergeFolder = (wish: Wish, key: string, into: string): Wish =>
   changed(wish, { folders: { ...wish.hand.folders, [key]: { ...wish.hand.folders[key], into } } });

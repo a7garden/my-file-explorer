@@ -1,6 +1,6 @@
-/* 명세서의 기본 토큰. 다른 파일은 여기 있는 값만 쓴다. */
+/* 명세서의 기본 토큰. 다른 파일은 여기 있는 값만 씀 */
 
-/* 밝은 화면의 색. 문서의 종이와 엑셀의 칸은 어두운 화면에서도 밝게 두어, 그 문서를 쓰는 프로그램과 같게 보인다. */
+/* 밝은 화면의 색. 문서의 종이와 엑셀의 칸은 어두운 화면에서도 밝게 둠 */
 :root, .paper, .thumb-paper, .shot-paper, .shot-book, .cells {
   color-scheme: light;
   --bg-app: #F7F7F8;
@@ -40,7 +40,7 @@
   --shadow-lined: var(--shadow-lg); --shadow-raised: var(--shadow-sm);
 }
 
-/* 어두운 화면. 그림자가 보이지 않으므로 선으로 나눈다. `data-dark`는 state/theme.ts가 붙인다. */
+/* 어두운 화면. 그림자가 보이지 않아 선으로 나눔. `data-dark`는 state/theme.ts가 붙임 */
 :root[data-dark] {
   color-scheme: dark;
   --bg-app: #17171A;
@@ -59,7 +59,7 @@
   --scrim: rgba(0,0,0,0.5);
   --bg-track: rgba(255,255,255,0.13);
 
-  /* 짙은 색은 바탕에 묻히므로 조금 밝힌다. 그래도 흰 표시와는 3:1 넘게 차이 난다. */
+  /* 짙은 색은 바탕에 묻히므로 조금 밝힘. 그래도 흰 표시와는 3:1 넘게 차이 남 */
   --kind-word: #4470D6; --kind-sheet: #26925A; --kind-pdf: #D94747; --kind-image: #8566D6; --kind-video: #B257B0; --kind-code: #69758A;
   --kind-none: #3A3A41; --kind-none-line: #85858E;
 
@@ -70,7 +70,7 @@
 }
 
 :root {
-  /* 글자. 1rem이 10px이고 Windows의 글자 크기를 따라 함께 커진다. */
+  /* 글자. 1rem이 10px이고 Windows의 글자 크기를 따라 함께 커짐 */
   --font: "Pretendard Variable", "Pretendard", -apple-system, "SF Pro Text", "Inter", sans-serif;
   /* 명령과 코드처럼 글자마다 너비가 같아야 읽기 좋은 것 */
   --mono: "Cascadia Mono", Consolas, "D2Coding", var(--font), monospace;
@@ -90,14 +90,14 @@
   --ease-out: cubic-bezier(0.25, 0.5, 0.2, 1);
   --t-hover: 140ms; --t-menu: 200ms; --t-move: 260ms; --t-panel: 340ms;
 
-  /* 높이. 여백은 그대로 두고 글자 자리만 커진다. 괄호 안은 글자 크기 100%일 때 */
+  /* 높이. 여백은 그대로 두고 글자 자리만 커짐. 괄호 안은 글자 크기 100%일 때 */
   --h-control: calc(12px + 2rem);  /* 32px. 버튼, 입력칸, 목록의 줄 */
   --h-compact: calc(4px + 2rem);   /* 24px. 간단히 보기의 줄 */
   --h-menu: calc(8px + 2rem);      /* 28px */
   --h-title: calc(20px + 2rem);    /* 40px */
   --h-bar: calc(28px + 2rem);      /* 48px */
-  /* 끌어서 바꿀 수 있고, 글자를 키우면 함께 넓어진다. state/widths.ts가 창에 맞춰 다시 쓴다. */
-  --w-bar: 10px;                   /* 스크롤 막대. 오른쪽 여백 안에 늘 비워 두어, 막대가 생기고 없어져도 옆의 것이 밀리지 않는다 */
+  /* 끌어서 바꿀 수 있고, 글자를 키우면 함께 넓어짐. state/widths.ts가 창에 맞춰 다시 씀 */
+  --w-bar: 10px;                   /* 스크롤 막대. 오른쪽 여백 안에 늘 비워 두어 옆의 것이 밀리지 않음 */
   --w-side: 240px;
   --w-panel: 320px;
   --w-tuck: calc(var(--w-panel) - 8px);  /* 패널이 나오면 목록이 줄어드는 만큼 */

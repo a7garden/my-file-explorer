@@ -1,4 +1,4 @@
-/** 시험에서 쓰는, 아무렇게나 어질러진 폴더. 실패한 폴더는 씨앗으로 다시 만들어 볼 수 있다. */
+/** 시험에서 쓰는, 아무렇게나 어질러진 폴더. 실패한 폴더는 씨앗으로 다시 만들어 볼 수 있음 */
 
 import { apply, DAY, drawn, factsOf, filesIn, START, wish, type Tree } from './made';
 import { plan, type Wish } from './plan';
@@ -21,7 +21,7 @@ const LEADS = [null, null, '영수증', '하루 상사\n견 적 서\n작성일 2
 const EXTS = ['.hwp', '.pdf', '.docx', '.xlsx', '.pptx', '.jpg', '.PNG', '.txt', '.zip', '.mp4', '.psd', '.JPG', '.heic', '.mp3', '.exe', '.xyz'];
 export const FOLDERS = ['사진', '이미지', '문서', '새 폴더', '새 폴더 (2)', '카페 하루', '영수증', '2026-10', '2026-11', '기타', 'ㅇㅇ', '01_기획', '02 디자인', 'Photos', '카페 하루 (1)', '제주 여행', 'backup', '사진 (2)', '카페하루', '2026.10', '2026-10 (2)', '문서 - 복사본', '2026-11-01~05', '이전 판'];
 
-/** 사람이 어질러 놓은 것처럼 이름을 짓는다. */
+/** 사람이 어질러 놓은 것처럼 이름을 지음 */
 function messyName({ one, chance, upTo }: ReturnType<typeof dice>, mixed: boolean): string {
   const two = (n: number) => String(n).padStart(2, '0');
   const [month, day] = [two(9 + upTo(2)), two(1 + upTo(27))];
@@ -41,7 +41,7 @@ function messyName({ one, chance, upTo }: ReturnType<typeof dice>, mixed: boolea
   return `${chance(0.1) ? `${upTo(12)}. ` : ''}${name}${one(ENDS)}${one(EXTS)}`;
 }
 
-/** `mixed`면 낱말의 차례가 뒤섞인 이름도 있다. */
+/** `mixed`면 낱말의 차례가 뒤섞인 이름도 있음 */
 export function messy(seed: number, mixed = false): Tree {
   const roll = dice(seed);
   const all: Tree = new Map();
@@ -66,12 +66,12 @@ export function messy(seed: number, mixed = false): Tree {
   return all;
 }
 
-/** 씨앗마다 폴더 하나를 두 번 정리해 본다. 덮어쓰거나 잃는 파일이 없고, 두 번째에는 바꿀 것이 없어야 한다. */
+/** 씨앗마다 폴더 하나를 두 번 정리해 봄. 잃는 파일이 없고, 두 번째에는 바꿀 것이 없어야 함 */
 export function tidyTwice(from: number, to: number, wishes: Partial<Wish>[], mixed = false) {
   for (let seed = from; seed <= to; seed += 1) {
     const more = wishes[seed % wishes.length]!;
     const before = messy(seed, mixed);
-    // 이것저것 모이는 곳은 나누는 규칙이 조금 다르다.
+    // 이것저것 모이는 곳은 나누는 규칙이 조금 다름
     const name = seed % 3 ? undefined : '다운로드';
     const fail = (says: string, after?: Tree) => new Error(`${says}\n${seed} ${JSON.stringify(more)}\n${drawn(before)}${after ? `\n\n→\n${drawn(after)}` : ''}`);
     const first = plan(factsOf(before, name), wish(more));

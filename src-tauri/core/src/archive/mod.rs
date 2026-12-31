@@ -1,7 +1,5 @@
-//! 압축 파일을 읽고 만든다. 어디에 풀고 언제 멈출지는 `ops`가 정한다. 만드는 것은 zip뿐이다.
-//!
-//! 압축 파일에 적힌 것은 남이 적은 것이라 믿지 않는다. 푸는 자리를 벗어나는 이름은 버리고, 다른 곳으로 이어지는 링크는
-//! 만들지 않고, 적힌 크기보다 크게 풀리면 멈춘다.
+//! 압축 파일 읽기와 만들기(zip만). 어디에 풀고 언제 멈출지는 `ops`가 정함
+//! 안에 적힌 것은 믿지 않음. 밖을 가리키는 이름과 링크는 버리고, 적힌 크기를 넘으면 멈춤
 
 mod formats;
 pub mod names;
@@ -48,12 +46,12 @@ use zip::{
 pub struct Entry {
     /// 압축 파일에서의 차례
     pub at: usize,
-    /// 푸는 자리에서부터의 이름. 폴더마다 나눠 적는다
+    /// 푸는 자리에서부터의 이름. 폴더마다 나눠 적음
     pub parts: Vec<String>,
     pub is_dir: bool,
-    /// 풀었을 때의 크기. 목록에 적힌 것이라 다를 수도 있다
+    /// 풀었을 때의 크기. 목록에 적힌 것이라 다를 수도 있음
     pub size: u64,
-    /// 목록에 적힌 날짜. zip은 푼 다음에 더 자세한 것을 알려 준다
+    /// 목록에 적힌 날짜. zip은 푼 다음에 더 자세한 것을 알려 줌
     pub modified: Option<SystemTime>,
     pub is_locked: bool,
 }
@@ -73,12 +71,12 @@ pub struct Contents {
 pub enum Top<'a> {
     File(&'a str),
     Folder(&'a str),
-    /// 두 가지가 넘어서, 새 폴더를 만들어 담아야 한다
+    /// 두 가지가 넘어서, 새 폴더를 만들어 담아야 함
     Several,
 }
 
 impl Contents {
-    /// 다 풀어도 빠지는 것이 있는지. 손상되어 뒷부분을 읽지 못한 것도 그렇다
+    /// 다 풀어도 빠지는 것이 있는지. 손상되어 뒷부분을 읽지 못한 것도 그러함
     pub fn is_partial(&self) -> bool {
         !self.refused.is_empty() || self.links > 0
     }
@@ -92,12 +90,12 @@ impl Contents {
         self.entries.iter().filter(|entry| !entry.is_dir).count() as u64
     }
 
-    /// 풀 것이 하나도 없으면 `None`이다.
+    /// 풀 것이 하나도 없으면 `None`
     pub fn top(&self) -> Option<Top<'_>> {
         let first = self.entries.first()?;
         let name = first.parts[0].as_str();
         let is_folder = |entry: &Entry| entry.is_dir || entry.parts.len() > 1;
-        // Windows에서는 대문자와 소문자만 다른 이름이 같은 폴더를 가리킨다.
+        // Windows에서는 대문자와 소문자만 다른 이름이 같은 폴더를 가리킴
         let key = name.to_lowercase();
         let is_same = |entry: &Entry| entry.parts[0] == name || entry.parts[0].to_lowercase() == key;
         Some(match self.entries.as_slice() {
@@ -131,7 +129,7 @@ pub struct Package {
     path: PathBuf,
     stamp: Stamp,
     inner: Inner,
-    /// 이름까지 잠근 것을 연 비밀번호. 안에 든 것도 이것으로 푼다
+    /// 이름까지 잠근 것을 연 비밀번호. 안의 파일도 이것으로 풀림
     secret: Option<Secret>,
 }
 
@@ -140,12 +138,12 @@ enum Inner {
     Stream(Stream),
 }
 
-/// 그사이에 다른 파일로 바뀌었는지 알아보는 데 쓴다. 나눈 것이면 조각마다 하나씩이다.
+/// 그사이에 다른 파일로 바뀌었는지 알아보는 데 씀. 나눈 것이면 조각마다 하나씩
 pub type Stamp = Vec<(u64, Option<SystemTime>)>;
 
 pub fn stamp(path: &Path) -> Result<Stamp> {
     let meta = path.metadata().at(path)?;
-    // Windows에서는 폴더를 파일로 열면 권한이 없다고 한다.
+    // Windows에서는 폴더를 파일로 열면 권한이 없다고 함
     if meta.is_dir() {
         return Err(AppError::unsupported("압축 파일이 아닙니다").at(path));
     }
@@ -153,12 +151,12 @@ pub fn stamp(path: &Path) -> Result<Stamp> {
     let mut stamp = vec![of(meta)];
     let key = paths::key(path);
     let set = names::set_of(&key);
-    // 스스로 나눈 zip의 마지막 것은 이름이 보통 zip과 같다.
+    // 스스로 나눈 zip의 마지막 것은 이름이 보통 zip과 같음
     if set != key || key.ends_with(".zip") && path.with_extension("z01").exists() {
         let pieces =
             paths::items(path.parent().unwrap_or(path)).filter(|item| names::set_of(&paths::key(&item.path())) == set);
         stamp.extend(pieces.filter_map(|item| item.metadata().ok()).map(of));
-        // 폴더에 든 차례는 때마다 다를 수 있다.
+        // 폴더에 든 차례는 때마다 다를 수 있음
         stamp.sort_unstable();
     }
     Ok(stamp)
@@ -174,14 +172,14 @@ fn open_zip(mut source: Joined) -> Result<ZipArchive<Window>> {
     })
 }
 
-/// 압축 파일을 열고 종류를 본다. 이름이 아니라 안에 적힌 것으로 안다. zip이면 종류가 없다.
+/// 압축 파일을 열고 종류를 봄. 이름이 아니라 내용으로 판단. zip이면 종류가 없음
 fn look(path: &Path) -> Result<(Joined, Option<Kind>)> {
     let mut source = Joined::open(path).map_err(|trouble| blame(trouble).at(path))?;
     let kind = Kind::of(&mut source, &paths::file_name(path)).at(path)?;
     Ok((source, kind))
 }
 
-/// zip의 맨 뒤에 적힌 목록. zip이 아니거나 여러 개로 나눈 것이면 `None`이다. `most`보다 길면 읽지 않는다.
+/// zip의 맨 뒤에 적힌 목록. zip이 아니거나 나눈 것, `most`보다 긴 것이면 `None`
 pub fn plain_list(path: &Path, most: u64) -> Result<Option<Vec<u8>>> {
     let (mut source, kind) = look(path)?;
     if kind.is_some() || source.is_split() || source.may_lack() {
@@ -191,13 +189,13 @@ pub fn plain_list(path: &Path, most: u64) -> Result<Option<Vec<u8>>> {
     list.map(Some).ok_or_else(|| unknown().at(path))
 }
 
-/// 끝까지 풀어 보아야 무엇이 들었는지 아는데, 아직 보지 않은 것인지. 이런 것은 잠겨 있지 않다.
+/// 끝까지 풀어야 무엇이 들었는지 아는데, 아직 보지 않은 것인지
 pub fn is_unread(path: &Path) -> bool {
     let is_slow = look(path).is_ok_and(|(_, kind)| kind.is_some_and(Kind::is_slow));
     is_slow && stamp(path).is_ok_and(|stamp| recall(path, &stamp).is_none())
 }
 
-/// 다 풀어 보고 안 목록. 안을 보다가 하나씩 꺼낼 때마다 처음부터 다시 풀지 않게 한다.
+/// 다 풀어 보고 안 목록. 안을 보다가 하나씩 꺼낼 때마다 처음부터 다시 풀지 않게 함
 static READ: Mutex<Vec<(PathBuf, Stamp, Vec<Listed>)>> = Mutex::new(Vec::new());
 
 fn recall(path: &Path, stamp: &Stamp) -> Option<Vec<Listed>> {
@@ -220,7 +218,7 @@ fn remember(path: &Path, stamp: Stamp, list: &[Listed]) {
     }
 }
 
-/// tar에서 같은 이름을 뒤에 다시 적어 갈음한 것들의 차례. 풀면 앞의 것이 나중 것으로 덮인다.
+/// tar 안에 같은 이름이 여럿일 때, 나중 것으로 덮이는 앞의 것들
 fn replaced(list: &[Listed]) -> HashSet<usize> {
     let (mut names, mut old) = (HashSet::new(), HashSet::new());
     for (at, one) in list.iter().enumerate().rev().filter(|(_, one)| !one.is_dir) {
@@ -233,7 +231,7 @@ fn replaced(list: &[Listed]) -> HashSet<usize> {
     old
 }
 
-/// zip에 적힌 이름을 읽을 글자표를 정하고, 든 것을 차례대로 모은다.
+/// zip에 적힌 이름을 읽을 글자표를 정하고, 든 것을 차례대로 모음
 fn list_zip(archive: &ZipArchive<Window>) -> Contents {
     let mut charset = Charset::default();
     let entries = || (0..archive.len()).filter_map(|at| Some((at, archive.by_index_data(at).ok()?)));
@@ -249,7 +247,7 @@ fn list_zip(archive: &ZipArchive<Window>) -> Contents {
     for (at, entry) in entries() {
         let flags = entry.flags().as_u16();
         let name = charset.read(split::plain(entry.name_raw()), says_utf8(flags));
-        // 폴더의 이름 끝에 `/`를 적지 않고 폴더라는 표시만 해 두는 프로그램도 있다.
+        // 폴더의 이름 끝에 `/`를 적지 않고 폴더라는 표시만 해 두는 프로그램도 있음
         let is_marked = entry.size() == 0 && entry.unix_mode().is_some_and(|mode| mode & 0o170_000 == 0o040_000);
         contents.take(
             at,
@@ -259,7 +257,7 @@ fn list_zip(archive: &ZipArchive<Window>) -> Contents {
                 is_locked: entry.encrypted(),
                 size: entry.size(),
                 modified: entry.last_modified().and_then(local),
-                // 인증서로 잠그는 방식. 비밀번호가 있어도 풀 수 없다.
+                // 인증서로 잠그는 방식. 비밀번호가 있어도 풀 수 없음
                 refused: (flags & 0x40 != 0).then_some("이 앱이 아직 풀지 못하는 방식으로 잠근 파일입니다"),
                 name,
             },
@@ -269,14 +267,14 @@ fn list_zip(archive: &ZipArchive<Window>) -> Contents {
 }
 
 impl Contents {
-    /// 목록에 적힌 것 하나를 넣는다. 풀지 않을 것이면 따로 적어 둔다.
+    /// 목록에 적힌 것 하나를 넣음. 풀지 않을 것이면 따로 적어 둠
     fn take(&mut self, at: usize, listed: Listed) {
         let Listed { name, is_dir, is_link, is_locked, size, modified, refused } = listed;
         let parts = match names::parts(&name) {
             Ok(parts) => parts,
             Err(error) => return self.refused.push((name, error)),
         };
-        // 맥이 압축할 때 함께 넣는 것. Windows에서는 쓸 데가 없다.
+        // 맥이 압축할 때 함께 넣는 것. Windows에서는 쓸 데가 없음
         if parts.is_empty() || parts[0] == "__MACOSX" || !is_dir && parts.last().is_some_and(|p| p == ".DS_Store") {
             return;
         }
@@ -292,12 +290,12 @@ impl Contents {
 }
 
 impl Package {
-    /// 연다. 이름까지 잠근 것은 `secrets`에 맞는 비밀번호가 있어야 목록이라도 볼 수 있다.
+    /// 이름까지 잠근 것은 `secrets`에 맞는 비밀번호가 있어야 목록을 볼 수 있음
     pub fn open(path: &Path, secrets: &[Secret]) -> Result<(Self, Contents)> {
         Self::open_until(path, secrets, &|| false)
     }
 
-    /// 연다. 다 풀어 보아야 해서 오래 걸리면 `quit`가 참일 때 그만둔다.
+    /// 다 풀어 보아야 해서 오래 걸리면, `quit`가 참일 때 그만둠
     pub fn open_until(path: &Path, secrets: &[Secret], quit: &dyn Fn() -> bool) -> Result<(Self, Contents)> {
         let stamp = stamp(path)?;
         let (source, kind) = look(path)?;
@@ -314,14 +312,14 @@ impl Package {
         let mut is_damaged = false;
         for secret in [None].into_iter().chain(secrets.iter().map(Some)).filter(|_| !is_known) {
             found = kind.list(path, secret, quit).map(|list| (list, secret.cloned()));
-            // 비밀번호를 넣어도 틀린 것이면 손상된 것처럼 읽히기도 한다.
+            // 비밀번호를 넣어도 틀린 것이면 손상된 것처럼 읽히기도 함
             let is_wrong = |trouble: &Trouble| match trouble {
                 Trouble::Password => true,
                 Trouble::Damaged => secret.is_some(),
                 Trouble::Failed(_) => false,
             };
             if !found.as_ref().is_err_and(is_wrong) {
-                // 비밀번호 없이도 손상된 것으로 읽혔으면, 무엇을 넣어도 열리지 않는다.
+                // 비밀번호 없이도 손상된 것으로 읽혔으면, 무엇을 넣어도 열리지 않음
                 is_damaged = matches!(found, Err(Trouble::Damaged));
                 break;
             }
@@ -343,7 +341,7 @@ impl Package {
         Ok((Self { path: path.to_path_buf(), stamp, inner, secret }, contents))
     }
 
-    /// 읽다가 끊긴 다음에 다시 연다. 그사이에 다른 파일로 바뀌었으면 이어서 풀 수 없다.
+    /// 읽다가 끊긴 다음 다시 열기. 그사이에 다른 파일로 바뀌었으면 이어서 풀 수 없음
     pub fn reopen(&mut self) -> Result<()> {
         if stamp(&self.path)? != self.stamp {
             return Err(AppError::new(ErrorCode::Changed, "푸는 동안 압축 파일이 바뀌었습니다").at(&self.path));
@@ -355,7 +353,7 @@ impl Package {
         Ok(())
     }
 
-    /// 앞으로 이것들만 푼다. 앞에서부터 읽어야 하는 압축 파일에서 나머지를 건너뛰게 한다.
+    /// 앞으로 이것들만 풀기. 앞에서부터 읽는 형식에서 나머지를 건너뜀
     pub fn expect<'a>(&mut self, entries: impl Iterator<Item = &'a Entry>) {
         if let Inner::Stream(stream) = &mut self.inner {
             stream.expect(entries);
@@ -370,11 +368,10 @@ impl Package {
         }
     }
 
-    /// 잠긴 파일이 있으면 `secrets` 가운데 맞는 비밀번호를 찾는다. 잠긴 것이 없으면 `None`이다.
+    /// 잠긴 파일을 풀 비밀번호를 `secrets`에서 찾음. 잠긴 것이 없으면 `None`
     pub fn unlock(&mut self, contents: &Contents, secrets: &[Secret]) -> Result<Option<Key>> {
         let locked = contents.entries.iter().filter(|entry| entry.is_locked);
-        // 맞는지는 풀어 보아야 알 수 있다. zip은 가장 작은 것이 빠르고, 나머지는 맨 앞에 있는 것이 빠르다.
-        // 빈 파일로는 옛 방식에서 틀린 것을 다 가려내지 못한다.
+        // 맞는지는 풀어 보아야 알 수 있음. zip은 가장 작은 것, 나머지는 맨 앞의 것이 빠름
         let entry = if self.is_random() {
             locked.min_by_key(|entry| (entry.size == 0, entry.size))
         } else {
@@ -385,7 +382,7 @@ impl Package {
         for secret in known.iter().chain(secrets) {
             for is_old in [false, true] {
                 let key = Key { secret: secret.clone(), is_old };
-                // CP949로 적는 것은 zip뿐이다. alz는 라이브러리가 알아서 바꾼다.
+                // CP949로 적는 것은 zip뿐. alz는 라이브러리가 알아서 바꿈
                 if !(is_old && (secret.reveal().is_ascii() || !self.is_random())) && self.fits(entry, &key)? {
                     return Ok(Some(key));
                 }
@@ -395,7 +392,7 @@ impl Package {
     }
 
     fn fits(&mut self, entry: &Entry, key: &Key) -> Result<bool> {
-        /// 이만큼 풀릴 때까지 아무 문제가 없으면 맞는 비밀번호다.
+        /// 이만큼 풀릴 때까지 아무 문제가 없으면 맞는 비밀번호
         const ENOUGH: u64 = 64 << 20;
         let from_disk = |error: &io::Error| error.raw_os_error().is_some();
         let archive = match &mut self.inner {
@@ -413,7 +410,7 @@ impl Package {
                     Err(Trouble::Password) => Ok(false),
                     Err(Trouble::Damaged) => Ok(!stream.kind().hides_wrong_password()),
                     Err(Trouble::Failed(_)) if is_enough => Ok(true),
-                    // 모르는 방식처럼 비밀번호 탓이 아닌 것은 풀 때 까닭을 알린다.
+                    // 모르는 방식처럼 비밀번호 탓이 아닌 것은 풀 때 까닭을 알림
                     Err(Trouble::Failed(error)) if matches!(error.code, ErrorCode::Unsupported | ErrorCode::Other) => {
                         Ok(true)
                     }
@@ -429,10 +426,10 @@ impl Package {
             Ok(file) => file,
             Err(ZipError::InvalidPassword) => return Ok(false),
             Err(ZipError::Io(error)) if from_disk(&error) => return Err(error).at(&self.path),
-            // 풀 수 없는 방식이거나 손상되었다. 비밀번호 탓이 아니므로 풀 때 까닭을 알린다.
+            // 풀 수 없는 방식이거나 손상되었음. 비밀번호 탓이 아니므로 풀 때 까닭을 알림
             Err(_) => return Ok(true),
         };
-        // AES는 틀린 비밀번호를 여기까지 오기 전에 거의 다 가려낸다. 옛 방식은 256번에 한 번은 지나친다.
+        // AES는 틀린 비밀번호를 미리 가려냄. 옛 방식은 256번에 한 번은 놓침
         let is_aes = file.extra_data_fields().any(|field| matches!(field, ExtraField::AeXEncryption(_)));
         match io::copy(&mut (&mut file).take(ENOUGH), &mut io::sink()) {
             Ok(_) => Ok(true),
@@ -441,7 +438,6 @@ impl Package {
         }
     }
 
-    /// 적혀 있는 수정한 날짜
     pub fn modified(&mut self, entry: &Entry) -> Option<SystemTime> {
         match &mut self.inner {
             Inner::Zip { archive, .. } => archive.by_index_raw(entry.at).ok().as_ref().and_then(modified),
@@ -449,8 +445,7 @@ impl Package {
         }
     }
 
-    /// 파일 하나를 풀어 `out`에 적고, 적혀 있는 수정한 날짜를 돌려준다. `progress`에는 지금까지 푼 크기를 알리고,
-    /// `false`를 받으면 멈춘다.
+    /// 파일 하나를 풀어 `out`에 적고 수정한 날짜를 돌려줌. `progress`가 `false`면 멈춤
     pub fn unpack(
         &mut self,
         entry: &Entry,
@@ -481,7 +476,7 @@ impl Package {
                 Err(error) => return Err(broken(error.into())),
             };
             done += read as u64;
-            // 몇 바이트짜리라고 적어 두고 디스크를 가득 채우는 zip도 있다.
+            // 몇 바이트짜리라고 적어 두고 디스크를 가득 채우는 zip도 있음
             if done > entry.size {
                 return Err(damaged());
             }
@@ -498,7 +493,7 @@ impl Package {
     }
 }
 
-/// LZMA는 풀린 것을 통째로 들고 있어야 할 때가 있다. 자리가 없는데 시작하면 앱이 꺼지므로 먼저 본다.
+/// LZMA는 푼 것을 통째로 들고 있기도 함. 모자라면 앱이 꺼지므로 먼저 확인
 fn has_memory(zip: &ZipArchive<Window>, entry: &Entry) -> bool {
     let is_heavy = zip.by_index_data(entry.at).is_ok_and(|data| data.compression() == CompressionMethod::LZMA);
     !is_heavy || Vec::<u8>::new().try_reserve_exact(entry.size.min(u32::MAX.into()) as usize).is_ok()
@@ -520,7 +515,7 @@ pub fn unknown() -> AppError {
     AppError::other("압축 파일이 손상되었거나 이 앱이 모르는 형식이라 열 수 없습니다")
 }
 
-/// `WrongPassword`는 연결한 곳의 로그인이 틀린 것이라, 그것으로 알리면 엉뚱하게 로그인 창이 뜬다.
+/// `WrongPassword`로 알리면 연결한 곳의 로그인 창이 잘못 뜸
 fn wrong_password() -> AppError {
     AppError::new(ErrorCode::Locked, "비밀번호가 맞지 않습니다")
 }
@@ -533,11 +528,11 @@ fn needs_password(tried: &[Secret]) -> AppError {
     }
 }
 
-/// zip을 읽다가 난 문제. 디스크에서 읽지 못한 것과 내용이 잘못된 것을 나눈다.
+/// zip을 읽다가 난 문제. 디스크에서 읽지 못한 것과 내용이 잘못된 것을 나눔
 fn broken(error: ZipError) -> AppError {
     match error {
         ZipError::Io(error) if error.raw_os_error().is_some() => error.into(),
-        // 모르는 방식으로 압축한 것은 읽기 시작할 때에야 드러난다.
+        // 모르는 방식으로 압축한 것은 읽기 시작할 때에야 드러남
         ZipError::Io(error) if error.kind() == io::ErrorKind::Unsupported => {
             AppError::unsupported("이 앱이 아직 풀지 못하는 방식으로 압축한 파일입니다")
         }
@@ -546,7 +541,7 @@ fn broken(error: ZipError) -> AppError {
     }
 }
 
-/// 1970년부터의 시각으로 적은 것이 있으면 그것을, 없으면 압축한 곳의 시각을 쓴다.
+/// 1970년부터의 시각으로 적은 것이 있으면 그것을, 없으면 압축한 곳의 시각을 씀
 fn modified(file: &ZipFile<'_, Window>) -> Option<SystemTime> {
     let mut seconds = None;
     for field in file.extra_data_fields() {

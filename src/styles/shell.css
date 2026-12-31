@@ -1,4 +1,4 @@
-/* 창 밖에서 들어오려고 기다리는 것이 가로 스크롤을 만들지 않게 자른다. */
+/* 창 밖에서 들어오려고 기다리는 것이 가로 스크롤을 만들지 않게 자름 */
 .app {
   container: app / inline-size;
   position: relative;
@@ -18,9 +18,9 @@
   display: flex;
   min-width: 0;
 }
-/* 탭이 많아도 창을 잡고 옮길 자리는 남긴다. */
+/* 탭이 많아도 창을 잡고 옮길 자리는 남김 */
 .title-space { flex: 1 1 48px; min-width: 48px; }
-/* 입력 창이 떠 있어도 창을 옮기고, 내리고, 닫을 수 있게 막 위로 올린다. */
+/* 입력 창이 떠 있어도 창을 옮기고, 내리고, 닫을 수 있게 막 위로 올림 */
 :is(.title-space, .window-buttons) { position: relative; z-index: 56; pointer-events: auto; }
 
 .tabs {
@@ -62,13 +62,13 @@
 .tab-body { display: flex; align-items: center; gap: var(--s-8); height: 100%; padding: 0 4px 0 8px; font-size: var(--f-12); }
 .tab-body > .cut { flex: 1; }
 .tab .icon-button { opacity: 0; }
-/* 바로 감춘다. 새 탭이 들어와 좁아지는 탭에서는 ×가 옆으로 밀리면서 흐려진다. */
+/* 바로 감춤. 새 탭이 들어와 좁아지는 탭에서는 ×가 옆으로 밀리면서 흐려짐 */
 .tab:not(:hover, [aria-selected="true"]) .icon-button { transition: none; }
 .tab:hover .icon-button, .tab[aria-selected="true"] .icon-button, .tab .icon-button:focus-visible { opacity: 1; }
 @container tab (width < 9.6rem) { .tab .icon-button { display: none; } }
 @container tab (width < 5.6rem) { .tab-body > .cut { display: none; } }
 
-/* 탭 사이의 틈에 놓여 탭을 밀어내지 않는다. 맨 앞과 맨 뒤에서는 틈이 없으니 탭의 끝에 겹친다. */
+/* 탭 사이의 틈에 놓여 탭을 밀어내지 않음. 맨 앞과 맨 뒤에서는 탭의 끝에 겹침 */
 .tab-gap { position: relative; flex: none; width: 2px; height: 20px; margin: 0 -3px; border-radius: 1px; background: var(--accent); }
 .tab-gap:first-child, .tab-mark:first-child + .tab-gap { margin: 0 -6px 0 0; }
 .tab-gap:last-child { margin: 0 0 0 -6px; }
@@ -115,7 +115,10 @@
   background: var(--bg-surface);
   box-shadow: var(--shadow-sm);
 }
-/* 원격으로 접속했을 때처럼 그래픽 장치 없이 그리는 곳에서는, 미리 보는 것에 따라 깎아 낸 모서리가 까맣게 나온다. 깎는 대신 배경색으로 덮어 둥글게 보이게 한다. */
+/*
+ * 그래픽 장치 없이 그리는 곳에서는 깎아 낸 모서리가 까맣게 나오기도 함
+ * 깎는 대신 배경색으로 덮어 둥글게 보이게 함
+ */
 .main:has(> .preview) { border-radius: 0; }
 .main:has(> .preview)::after {
   content: '';
@@ -126,7 +129,7 @@
   box-shadow: 0 0 0 8px var(--bg-app);
   pointer-events: none;
 }
-/* 어두운 화면에서는 테두리도 둥근 모서리를 따라 긋는다. */
+/* 어두운 화면에서는 테두리도 둥근 모서리를 따라 그음 */
 :root[data-dark] .main:has(> .preview) { box-shadow: none; }
 :root[data-dark] .main:has(> .preview)::after { box-shadow: inset 0 0 0 1px var(--border), 0 0 0 8px var(--bg-app); }
 .split-zone {
@@ -145,7 +148,7 @@
 
 /* ── 양옆 패널의 너비를 바꾸는 선 ───────────────────────── */
 
-/* 스크롤 막대의 손잡이와는 겹치지 않게 패널의 바깥쪽으로 치우쳐 놓는다. */
+/* 스크롤 막대의 손잡이와는 겹치지 않게 패널의 바깥쪽으로 치우쳐 놓음 */
 .edge { position: relative; z-index: 4; width: 9px; cursor: col-resize; touch-action: none; }
 .edge[data-side="left"] { grid-area: 2 / 2; margin: 0 0 8px -3px; }
 .edge[data-side="right"] { position: absolute; inset: 0 auto 8px -2px; }
@@ -165,7 +168,7 @@
 
 /* ── 오른쪽 패널 ─────────────────────────────────────────── */
 
-/* 패널은 목록 옆에 비운 자리 위에 따로 떠 있다. 자리는 바로 비우고 메우며, 패널은 그 위를 미끄러진다. lib/passage.ts */
+/* 패널은 목록 옆에 비운 자리 위를 미끄러짐. 자리는 바로 비우고 메움. lib/passage.ts */
 .panel-slot { grid-area: 2 / 3; width: 8px; }
 .slab {
   position: absolute;
@@ -181,9 +184,9 @@
   .shell[data-panel] > .panel-slot { width: var(--w-panel); }
   .shell:not([data-panel]) > .slab { translate: var(--w-tuck); }
   .shell:is([data-panel], [data-moving]) > .slab { visibility: visible; }
-  /* 움직이는 동안에는 눌리지 않는다. 목록을 누르려던 것이 패널의 버튼에 떨어질 수 있다. */
+  /* 움직이는 동안에는 눌리지 않음. 목록을 누르려던 것이 패널의 버튼에 떨어질 수 있음 */
   .shell[data-moving] > .slab { pointer-events: none; }
-  /* 목록의 둥근 모서리는 아직 패널 밑에 있어서, 움직이는 동안에는 패널이 대신 그린다. */
+  /* 목록의 둥근 모서리는 아직 패널 밑에 있어서, 움직이는 동안에는 패널이 대신 그림 */
   .shell[data-moving] > .slab::before, .shell[data-moving] > .slab::after {
     --round: transparent calc(var(--radius-lg) - 0.5px), var(--bg-app) calc(var(--radius-lg) + 0.5px);
     content: "";
@@ -195,7 +198,7 @@
   .shell[data-moving] > .slab::before { top: 0; background: radial-gradient(circle at 0 100%, var(--round)); }
   .shell[data-moving] > .slab::after { bottom: 8px; background: radial-gradient(circle at 0 0, var(--round)); }
 
-  /* 목록 오른쪽의 여백도 패널과 함께 움직이며, 고른 줄의 바탕이 패널에 닿기 전에 끝나 보이게 한다. */
+  /* 목록 오른쪽의 여백도 패널과 함께 움직임. 고른 줄의 바탕이 패널에 닿기 전에 끝나 보임 */
   .shell[data-moving] :is(.pane-body, .tidy-body)::after {
     content: "";
     position: absolute;
@@ -205,7 +208,7 @@
     background: var(--bg-surface);
     pointer-events: none;
   }
-  /* 스크롤 막대의 손잡이. 길이와 자리는 lib/passage.ts가 잰다. */
+  /* 스크롤 막대의 손잡이. 길이와 자리는 lib/passage.ts가 잼 */
   .shell[data-moving] :is(.pane-body, .tidy-body)::before {
     content: "";
     position: absolute;
@@ -218,16 +221,16 @@
     background: var(--bg-active);
     pointer-events: none;
   }
-  /* 옆으로 이어지는 보기는 패널에 닿는 데까지 보인다. */
+  /* 옆으로 이어지는 보기는 패널에 닿는 데까지 보임 */
   .shell[data-moving] .pane-body:has(> .steps, > [data-mode="list"])::after { content: none; }
-  /* 경로는 앞쪽 버튼 밑에서 밀려 나오지 않고, 제 칸의 왼쪽 끝에서 나온다. */
+  /* 경로는 앞쪽 버튼 밑에서 밀려 나오지 않고, 제 칸의 왼쪽 끝에서 나옴 */
   .shell[data-moving] .path { clip-path: inset(-100vh -100vw -100vh 0); }
-  /* 들어가는 동안 긴 이름은 비켜나는 열 밑에서 드러난다. */
+  /* 들어가는 동안 긴 이름은 비켜나는 열 밑에서 드러남 */
   .shell[data-moving="out"] :is(.values, .aside) { --tint: transparent; background: linear-gradient(var(--tint), var(--tint)), var(--bg-surface); }
   .shell[data-moving="out"] .row:hover > :is(.values, .aside) { --tint: var(--bg-hover); }
   .shell[data-moving="out"] .row[aria-selected="true"] > :is(.values, .aside) { --tint: var(--accent-soft); }
 
-  /* 나오는 동안. 안에 든 것은 벌써 좁게 놓였고, 바탕은 아직 넓게 남아 패널이 그 위를 덮어 간다. */
+  /* 나오는 동안. 안에 든 것은 벌써 좁게 놓였고, 바탕은 넓게 남아 패널이 그 위를 덮어 감 */
   .shell[data-moving="in"] {
     > .main { margin-right: calc(-1 * var(--w-tuck)); padding-right: var(--w-tuck); }
     :is(.dock, .pane-body > .empty) { right: var(--w-tuck); }
@@ -248,7 +251,7 @@
 /* 너비가 바뀌면서 없어진 것이 흐려지는 자리. lib/motion.ts의 `fadeOut` */
 .leftovers { position: absolute; z-index: 10; inset: 0; pointer-events: none; }
 
-/* 창이 좁으면 접고, 버튼을 누르면 목록 위에 띄운다. 그 버튼을 가리지 않게 위쪽 막대 밑에서부터 놓는다. */
+/* 창이 좁으면 접고, 버튼을 누르면 목록 위에 띄움. 버튼을 가리지 않게 위쪽 막대 밑에 놓음 */
 @container app (width < 108rem) {
   .slab {
     z-index: 20;
@@ -277,17 +280,26 @@
   box-shadow: var(--shadow-sm);
 }
 .panel > h2 + .card { margin-top: var(--s-16); }
-/* 보여 주던 것이 이 폴더에서 없어졌다. */
+/* 보여 주던 것이 이 폴더에서 없어졌음 */
 .panel > * { transition: opacity var(--t-hover); }
 .panel[inert] > * { opacity: 0.4; }
 
-/* 이름을 누르면 디스크가 열린다. 카드의 어디를 눌러도 이름을 누른 것이다. */
+/* 이름을 누르면 디스크가 열림. 카드의 어디를 눌러도 이름을 누른 것 */
 .disk-card { position: relative; transition: box-shadow var(--t-hover), scale var(--t-hover); }
 .disk-card:hover { box-shadow: var(--shadow-md); }
 .disk-card:has(.disk-head > button:active) { scale: 0.99; }
 .disk-head > button { flex: 1; min-width: 0; text-align: left; }
 .disk-head > button::after { content: ""; position: absolute; inset: 0; }
-.disk-links { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 4px var(--s-16); width: fit-content; margin-top: var(--s-8); font-size: var(--f-12); }
+.disk-links {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--s-16);
+  width: fit-content;
+  margin-top: var(--s-8);
+  font-size: var(--f-12);
+}
 .disk-head { display: flex; align-items: center; gap: var(--s-8); min-height: 24px; font-weight: 500; }
 .disk-head > svg { color: var(--text-secondary); }
 .disk-left { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-8); margin-top: var(--s-4); }

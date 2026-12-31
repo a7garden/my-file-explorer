@@ -16,12 +16,12 @@ import { FindField } from './FindField';
 import { OpenWith } from './OpenWith';
 import { Stage } from './Stage';
 
-/** 작업 영역을 덮는 큰 미리보기. 아래의 목록은 그대로 있어서, 닫으면 보던 자리다. */
+/** 작업 영역을 덮는 큰 미리보기. 아래의 목록은 그대로 있어서, 닫으면 보던 자리 */
 export function Preview() {
   const now = useTabs(useShallow((state) => ({ pane: state.tabs.length ? activePane(state).id : '', path: previewed(state) })));
   const [shown, setShown] = useState({ ...now, rises: false });
   const box = useRef<HTMLElement>(null);
-  // 닫히는 동안에는 보던 것을 그대로 둔다. 탭을 바꾼 것이면 움직이지 않고 바로 바뀐다.
+  // 닫히는 동안에는 보던 것을 그대로 둠. 탭을 바꾼 것이면 움직이지 않고 바로 바뀜
   const same = now.pane === shown.pane;
   const closing = same && now.path === null && shown.path !== null;
   if (!closing && !(same && now.path === shown.path)) {
@@ -69,7 +69,7 @@ export function Preview() {
 function Frame({ path }: { path: string }) {
   const entry = useEntry(path);
   const parent = parentOf(path);
-  // 홈이나 찾은 결과에서 연 것도 고치면 알 수 있게, 들어 있는 폴더를 읽어 둔다.
+  // 홈이나 찾은 결과에서 연 것도 고치면 알 수 있게, 들어 있는 폴더를 읽어 둠
   const known = useDirs((state) => parent === null || state[pathKey(parent)] !== undefined);
   useEffect(() => {
     if (!known) void readDir(parent!);

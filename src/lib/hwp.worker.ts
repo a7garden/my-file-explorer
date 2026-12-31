@@ -1,4 +1,4 @@
-/** 한글 문서 하나를 맡는 작업자. 풀고, 쪽을 놓고, 그리는 일이 모두 여기서 일어나 그동안 화면이 멈추지 않는다. */
+/** 한글 문서 하나를 맡는 작업자. 풀고, 놓고, 그리는 일이 모두 여기서 일어나 화면이 멈추지 않음 */
 
 import init, { HwpDocument } from '@rhwp/core';
 import { place, type Placement } from './bitmap';
@@ -12,7 +12,7 @@ export type FromPage =
 export type ToPage =
   | { id: number; result: unknown }
   | { id: number; trouble: string }
-  /** 선으로 된 그림은 작업자가 풀 수 없어 화면에 맡긴다. */
+  /** 선으로 된 그림은 작업자가 풀 수 없어 화면에 맡김 */
   | { drawing: number; file: Uint8Array<ArrayBuffer>; placement: Placement };
 
 const send = (message: ToPage, transfer: Transferable[] = []) => self.postMessage(message, { transfer });
@@ -21,7 +21,7 @@ const send = (message: ToPage, transfer: Transferable[] = []) => self.postMessag
 
 const pen = new OffscreenCanvas(1, 1).getContext('2d')!;
 let penFont = '';
-/** 엔진은 글자의 너비를 스스로 재지 못해 이것을 부른다. */
+/** 엔진은 글자의 너비를 스스로 재지 못해 이것을 부름 */
 Object.assign(globalThis, {
   measureTextWidth(font: string, text: string): number {
     if (font !== penFont) pen.font = penFont = font;
@@ -32,7 +32,7 @@ Object.assign(globalThis, {
 // ── 문서에 든 그림 ────────────────────────────────────────────
 
 type Needed = [key: string, type: string, file: Uint8Array<ArrayBuffer>, placement: string];
-/** 쪽을 그리다가 아직 풀지 않은 그림을 만나면, 엔진은 그 그림들을 오류처럼 던진다. */
+/** 쪽을 그리다가 아직 풀지 않은 그림을 만나면, 엔진은 그 그림들을 오류처럼 던짐 */
 const isNeeded = (error: unknown): error is Needed[] =>
   Array.isArray(error) && error.length > 0 && error.every((one) => Array.isArray(one) && one.length === 4 && one[2] instanceof Uint8Array);
 
@@ -57,7 +57,7 @@ async function decode([, type, file, placement]: Needed): Promise<ImageBitmap | 
   }
 }
 
-/** 그리다가 그림이 필요하다고 하면 풀어 주고 처음부터 다시 그린다. */
+/** 그리다가 그림이 필요하다고 하면 풀어 주고 처음부터 다시 그림 */
 async function paint(page: number, canvas: OffscreenCanvas, scale: number) {
   const given = new Set<string>();
   for (;;) {
@@ -67,7 +67,7 @@ async function paint(page: number, canvas: OffscreenCanvas, scale: number) {
       if (!isNeeded(error) || error.some(([key]) => given.has(key))) throw error;
       for (const needed of error) {
         const picture = await decode(needed);
-        // 풀 수 없는 그림은 빈 채로 두고 나머지를 그린다.
+        // 풀 수 없는 그림은 빈 채로 두고 나머지를 그림
         const surface = new OffscreenCanvas(picture?.width ?? 1, picture?.height ?? 1);
         const context = surface.getContext('2d')!;
         if (picture) context.drawImage(picture, 0, 0);
@@ -84,14 +84,14 @@ async function paint(page: number, canvas: OffscreenCanvas, scale: number) {
 /** 엔진이 알려 주는 글 조각 */
 interface Piece {
   text: string;
-  /** 문서에 적힌 글자와 다르게 보이는 것. 글머리표나 특별한 기호가 그렇다. */
+  /** 문서에 적힌 글자와 다르게 보이는 것. 글머리표나 특별한 기호가 그러함 */
   displayText?: string;
   x: number;
   y: number;
   w: number;
   h: number;
   fontSize: number;
-  /** 아래는 어느 문단의 몇 번째 글자인지. 쪽 번호처럼 문단에 속하지 않은 것에는 없다. */
+  /** 아래는 어느 문단의 몇 번째 글자인지. 쪽 번호처럼 문단에 속하지 않은 것에는 없음 */
   charStart?: number;
   [place: string]: unknown;
 }
@@ -105,7 +105,7 @@ const paragraphOf = (piece: Piece) => `${PLACES.map((key) => piece[key]).join()}
 function endOf(a: Read, b: Read | undefined): Run['end'] {
   if (!b) return '\n';
   if (a.charStart === undefined || b.charStart === undefined || paragraphOf(a) !== paragraphOf(b)) return between(a, b);
-  // 이어진 글자이면 줄이 바뀌었어도 한 문단이다. 사이에 글자가 비면 수식이 끼어 있거나, 일부러 줄을 바꾼 것이다.
+  // 이어진 글자이면 줄이 바뀌었어도 한 문단. 사이가 비면 수식이 끼어 있거나 일부러 줄을 바꾼 것
   if (b.charStart <= a.charStart + Array.from(a.written).length) return '';
   return isBeside(a, b) ? ' ' : '\n';
 }
@@ -113,7 +113,7 @@ function endOf(a: Read, b: Read | undefined): Run['end'] {
 // ── 시키는 일 ─────────────────────────────────────────────────
 
 let doc: HwpDocument;
-/** 배포용 문서처럼 쪽을 나누어 놓지 못하는 것은 한꺼번에 놓는다. 암호가 걸린 문서도 이 길에서 까닭을 말한다. */
+/** 배포용 문서처럼 쪽을 나누어 놓지 못하는 것은 한꺼번에 놓음. 암호가 걸린 문서도 여기서 까닭을 말함 */
 function read(file: Uint8Array): HwpDocument {
   try {
     return HwpDocument.openForViewport(file);
@@ -125,7 +125,7 @@ function read(file: Uint8Array): HwpDocument {
 const advance = () => JSON.parse(doc.advanceViewportLayout(0, 1)) as { complete: boolean; readyPages: number };
 
 const ops = {
-  /** 첫 쪽까지만 놓는다. */
+  /** 첫 쪽까지만 놓음 */
   async open(engine: WebAssembly.Module, file: ArrayBuffer) {
     await init({ module_or_path: engine });
     doc = read(new Uint8Array(file));
@@ -135,7 +135,7 @@ const ops = {
     }
   },
 
-  /** 나머지 쪽을 모두 놓는다. 조금씩 나누어 놓으면 오히려 몇 배 느리고 메모리도 많이 쓴다. */
+  /** 나머지 쪽을 모두 놓음. 조금씩 나누어 놓으면 오히려 몇 배 느리고 메모리도 많이 씀 */
   rest() {
     doc.finishViewportLayout();
     return advance().readyPages;
@@ -165,14 +165,14 @@ const ops = {
 
   fonts(page: number): string[] {
     const { requiredFontFamilies } = JSON.parse(doc.getViewportPageFontFamilies(page)) as { requiredFontFamilies: string[] };
-    // 옛한글과 수식에 쓰려고 엔진이 지어낸 이름은 문서에 쓰인 글꼴이 아니다.
+    // 옛한글과 수식에 쓰려고 엔진이 지어낸 이름은 문서에 쓰인 글꼴이 아님
     return requiredFontFamilies.filter((name) => !name.startsWith('RHWP '));
   },
 
   outline(): Heading[] {
     const { outline } = JSON.parse(doc.getOutlineNavigation()) as { outline: { level: number; number: string; title: string; page: number }[] };
     const top = Math.min(...outline.map(({ level }) => level));
-    // 엔진은 여기서만 쪽을 1부터 센다.
+    // 엔진은 여기서만 쪽을 1부터 셈
     return outline.map(({ level, number, title, page }) => ({ title: `${number} ${title}`.trim(), depth: level - top, page: page - 1 }));
   },
 };

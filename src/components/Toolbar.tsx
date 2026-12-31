@@ -52,10 +52,10 @@ export function Toolbar({ pane, split }: { pane: Pane; split: boolean }) {
   );
 }
 
-/** 이만큼 누르고 있으면 목록이 나온다. */
+/** 이만큼 누르고 있으면 목록이 나옴 */
 const HOLDS = 450;
 
-/** 뒤로와 앞으로. 길게 누르거나 오른쪽 클릭하면 다녀온 곳의 목록이 나온다. 누른 채 목록까지 끌어가 놓아도 골라진다. */
+/** 뒤로와 앞으로. 길게 누르거나 오른쪽 클릭하면 다녀온 곳이 나옴. 누른 채 끌어가 놓아도 골라짐 */
 function StepButton({ pane, by }: { pane: Pane; by: -1 | 1 }) {
   const holding = useRef(0);
   const held = useRef(false);
@@ -92,7 +92,7 @@ function StepButton({ pane, by }: { pane: Pane; by: -1 | 1 }) {
   );
 }
 
-/** 보고 있는 폴더가 프로젝트일 때만 나온다. 앱으로 만들거나 보내기 좋게 묶는다. */
+/** 보고 있는 폴더가 프로젝트일 때만 나옴. 앱으로 만들거나 보내기 좋게 묶음 */
 function ProjectButton({ pane }: { pane: Pane }) {
   const project = useProject(folderOf(pane));
   const button = useMenuButton(pane, (at) => project && openProjectMenu(project, at));
@@ -104,7 +104,7 @@ function ProjectButton({ pane }: { pane: Pane }) {
   );
 }
 
-/** 휴지통에 무엇이 있을 때만 나온다. */
+/** 휴지통에 무엇이 있을 때만 나옴 */
 function EmptyButton() {
   const isEmpty = usePlaces((state) => !state.trash?.length);
   if (isEmpty) return null;
@@ -117,11 +117,14 @@ function EmptyButton() {
 
 function SearchField({ pane }: { pane: Pane }) {
   const { kind } = placeOf(pane);
-  const label = kind === 'home' ? '파일과 폴더 찾기' : kind === 'trash' ? '휴지통에서 찾기' : tidyOf(pane) !== undefined ? '바뀌는 이름에서 찾기' : cleanOf(pane) !== undefined ? '찾은 것에서 찾기' : '이 폴더에서 찾기';
+  const label = kind === 'home' ? '파일과 폴더 찾기'
+    : kind === 'trash' ? '휴지통에서 찾기'
+    : tidyOf(pane) !== undefined ? '바뀌는 이름에서 찾기'
+    : cleanOf(pane) !== undefined ? '찾은 것에서 찾기' : '이 폴더에서 찾기';
   const opened = useUi((state) => state.searching === pane.id);
   const input = useRef<HTMLInputElement>(null);
   const conditions = useMenuButton(pane, (at) => openAskMenu(pane.id, at));
-  /** 이름만으로 거르는 곳에는 고를 조건이 없다. */
+  /** 이름만으로 거르는 곳에는 고를 조건이 없음 */
   const asks = kind !== 'network' && !isWorking(pane);
   const chosen = useMemo(() => asks && read(pane.query).tokens.length > 0, [asks, pane.query]);
   const open = opened || pane.query !== '' || conditions['aria-expanded'];
@@ -130,7 +133,7 @@ function SearchField({ pane }: { pane: Pane }) {
     if (!opened) return;
     const field = input.current!;
     field.focus();
-    // 메뉴에서 고른 조건 뒤에 이어 적을 때는 적힌 것을 지우지 않는다.
+    // 메뉴에서 고른 조건 뒤에 이어 적을 때는 적힌 것을 지우지 않음
     if (field.value.endsWith(':')) field.setSelectionRange(field.value.length, field.value.length);
     else field.select();
   }, [opened]);
@@ -165,7 +168,7 @@ function SearchField({ pane }: { pane: Pane }) {
           }}
         />
         {pane.query !== '' && <IconButton icon={X} label="검색 지우기" small className="search-clear" onClick={close} />}
-        {/* 누르는 동안에도 찾기 칸에 글을 적던 자리가 그대로여야, 좁은 창에서 칸이 접히지 않는다. */}
+        {/* 누르는 동안에도 찾기 칸에 글을 적던 자리가 그대로여야, 좁은 창에서 칸이 접히지 않음 */}
         {asks && (
           <IconButton
             icon={SlidersHorizontal} label="찾기 조건" small className="search-ask" data-on={chosen || undefined}

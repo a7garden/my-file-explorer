@@ -1,4 +1,4 @@
-/** 바뀌는 것을 줄로 놓는다. 한 줄이 파일 하나이고, 정리한 뒤에 들어갈 폴더마다 모은다. */
+/** 바뀌는 것을 줄로 놓음. 한 줄이 파일 하나이고, 정리한 뒤에 들어갈 폴더마다 모음 */
 
 import type { KeptFolder } from '../../bindings/core';
 import { brief, count, quoted, withAnd } from '../format';
@@ -28,7 +28,7 @@ export interface Row {
 }
 
 export interface Section {
-  /** 갈 폴더의 열쇠이거나, 폴더(`#folders`), 휴지통(`#bin`), 그대로 두는 것(`#left`) */
+  /** 갈 폴더의 열쇠나 폴더(`#folders`), 휴지통(`#bin`), 그대로 두는 것(`#left`) */
   key: string;
   place: Place | null;
   title: string;
@@ -41,7 +41,7 @@ export interface Section {
 
 const inOrder = new WeakMap<Plan, Place[]>();
 
-/** 정리한 뒤의 폴더를 이름순으로. 폴더 바로 다음에 그 안의 폴더가 온다. */
+/** 정리한 뒤의 폴더를 이름순으로. 폴더 바로 다음에 그 안의 폴더가 옴 */
 export function treeOf(plan: Plan): Place[] {
   const before = inOrder.get(plan);
   if (before) return before;
@@ -115,7 +115,7 @@ function listOf(facts: Facts, plan: Plan, outs: readonly string[]): Section[] {
   const sections: Section[] = [];
   const add = (section: Omit<Section, 'was' | 'note'> & Partial<Section>) => section.rows.length > 0 && sections.push({ was: null, note: '', ...section });
 
-  // 어디로 가는지가 먼저 궁금하므로, 자리는 그대로이고 이름만 바뀌는 것은 탐색기에서처럼 폴더 다음에 놓는다.
+  // 어디로 가는지가 먼저 궁금하므로, 이름만 바뀌는 것은 탐색기에서처럼 폴더 다음에 놓음
   for (const place of [...places.filter(({ parent }) => parent !== null), ...places.filter(({ parent }) => parent === null)]) {
     const changes = place.items.flatMap((item) => plan.changes.get(item.at) ?? []);
     const isRoot = place.parent === null;
@@ -145,7 +145,7 @@ function listOf(facts: Facts, plan: Plan, outs: readonly string[]): Section[] {
     path, isDir: index === null, at: index, was: path.slice(path.lastIndexOf('/') + 1), from: '', name: null, note: LEFT[why], out: out.has(path),
   });
   const inScope = ({ file, at }: Item) => (file.folder === 0 || plan.scope !== 'here') && !plan.unpicked.has(at);
-  /** 빼 둔 폴더에 든 것인지. 그 폴더 한 줄이면 되고, 안의 것까지 늘어놓지 않는다. */
+  /** 빼 둔 폴더에 든 것인지. 그 폴더 한 줄이면 되고, 안의 것까지 늘어놓지 않음 */
   const isInside = (path: string) => outs.some((one) => path.startsWith(`${one}/`));
   add({
     key: '#left', place: null, title: '그대로 두는 것',
@@ -168,7 +168,7 @@ export function sift(sections: Section[], query: string): Section[] {
     .filter(({ rows }) => rows.length > 0);
 }
 
-/** 무엇이 얼마나 바뀌는지 가장 큰 것만 짧게. 나머지는 목록에 있다. 바뀔 것이 없으면 비어 있다. */
+/** 무엇이 얼마나 바뀌는지 가장 큰 것만 짧게. 바뀔 것이 없으면 비어 있음 */
 export function sayPlan({ changes, places, steps }: Plan): string[] {
   const all = [...changes.values()];
   const moved = all.filter((change) => change.moved && !change.same).length;
@@ -184,7 +184,7 @@ export function sayPlan({ changes, places, steps }: Plan): string[] {
   return lifted ? [`겹친 폴더 ${count(lifted)}개 합침`] : emptied ? [`빈 폴더 ${count(emptied)}개 삭제`] : [];
 }
 
-/** 파일이 어느 폴더로 가는지. 맨 바깥 폴더의 이름만 적고, 옮길 것이 없으면 비어 있다. */
+/** 파일이 어느 폴더로 가는지. 맨 바깥 폴더의 이름만 적고, 옮길 것이 없으면 비어 있음 */
 export function sayPlaces(plan: Plan): string {
   const at = new Map(plan.places.map((place) => [place.key, place]));
   const outer = (place: Place): Place => {

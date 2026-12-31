@@ -3,7 +3,10 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './app';
 
-/** 한글 입력기가 보내는 차례대로 친다. 쓰던 중에 다른 키를 누르면 이름을 가린 그 키, 굳은 글자, 제 이름을 되찾은 같은 키가 차례로 온다. */
+/**
+ * 한글 입력기가 보내는 차례대로 입력
+ * 조합 중에 다른 키를 누르면 가린 키, 굳은 글자, 제 이름을 찾은 키가 차례로 옴
+ */
 async function korean(page: Page) {
   const cdp = await page.context().newCDPSession(page);
   const write = (text: string) => cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
@@ -18,7 +21,7 @@ async function korean(page: Page) {
         await settle(letter);
       }
     },
-    /** 쓰던 글자를 백스페이스로 `left`까지 지운다. */
+    /** 쓰던 글자를 백스페이스로 `left`까지 지움 */
     async erase(left: string) {
       await down('Backspace');
       await write(left);
@@ -44,7 +47,7 @@ test('이름을 치다가 다른 것을 고르면 치던 글자를 잊고, 스�
     await page.keyboard.press('Escape');
     await expect(preview).toHaveCount(0);
   };
-  // 빈칸이 든 이름을 치는 중이면 스페이스바는 이름의 일부다.
+  // 빈칸이 든 이름을 치는 중이면 스페이스바는 이름의 일부
   await type('나무');
   await page.keyboard.press('Space');
   await type('그');
@@ -54,7 +57,7 @@ test('이름을 치다가 다른 것을 고르면 치던 글자를 잊고, 스�
   await page.keyboard.press('Space');
   await expect(preview).toContainText('다리 이야기');
   await close();
-  // 그런 이름이 없으면 찾아간 것을 바로 본다.
+  // 그런 이름이 없으면 찾아간 것을 바로 봄
   await type('감');
   await page.keyboard.press('Space');
   await expect(preview).toContainText('감자 이야기');
@@ -79,7 +82,7 @@ test('쓰던 한글이 굳으면서 한 번 더 들어와도 건너뛰거나 다
     await chosen('회의');
   };
 
-  // 같은 글자를 거듭 치면 하나씩 넘어간다.
+  // 같은 글자를 거듭 치면 하나씩 넘어감
   await write('ㄱ');
   await chosen('가지.txt');
   await settle('ㄱ');
@@ -113,7 +116,7 @@ test('쓰던 한글이 굳으면서 한 번 더 들어와도 건너뛰거나 다
   await page.keyboard.press('Escape');
   await home();
 
-  // 잘못 친 글자를 지워도 이전 폴더로 나가지 않고, 고르던 것을 지킨다.
+  // 잘못 친 글자를 지워도 이전 폴더로 나가지 않고, 고르던 것을 지킴
   await write('감');
   await chosen('감자.txt');
   await erase('가');
@@ -126,7 +129,7 @@ test('쓰던 한글이 굳으면서 한 번 더 들어와도 건너뛰거나 다
   await chosen('도라지.txt');
   await settle('도');
 
-  // 마우스로 다른 것을 고르거나 1초를 쉬어 끊긴 글자도 뒤늦게 들어올 수 있다.
+  // 마우스로 다른 것을 고르거나 1초를 쉬어 끊긴 글자도 뒤늦게 들어올 수 있음
   await home();
   await write('ㄱ');
   await app.row('도라지.txt').click();

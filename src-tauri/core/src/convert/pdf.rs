@@ -1,7 +1,5 @@
-//! 사진과 PDF 여러 개를 PDF 하나로 묶는다.
-//!
-//! 쪽만 옮기지 않고 링크, 목차, 적어 넣은 양식, 첨부한 파일, 켜고 끄는 층까지 함께 잇는다. 하나라도 빠질 것 같으면 묶지
-//! 않고 까닭을 알린다.
+//! 사진과 PDF 여러 개를 PDF 하나로 묶음. 링크, 목차, 양식, 첨부 파일, 층까지 함께 이음
+//! 하나라도 빠질 것 같으면 묶지 않고 까닭을 알림
 
 use super::{
     at_once,
@@ -22,22 +20,22 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// 나무처럼 이어진 목록을 따라 내려가는 깊이. 이보다 깊으면 잘못 만든 파일이다
+/// 나무처럼 이어진 목록을 따라 내려가는 깊이. 이보다 깊으면 잘못 만든 파일
 pub(super) const DEEPEST: usize = 64;
 
-/// 이보다 큰 PDF는 읽지도 만들지도 않는다. 통째로 들고 있어야 해서 컴퓨터가 느려지고, 4GB부터는 안의 자리를 적지도 못한다
+/// 이보다 큰 PDF는 다루지 않음. 통째로 들고 있어야 해서 느려지고, 4GB부터는 적지도 못함
 const MOST: u64 = 2 << 30;
 
 /// 쪽마다 따로 적지 않고 위에서 물려받을 수 있는 것
 const INHERITED: [&[u8]; 4] = [b"MediaBox", b"CropBox", b"Resources", b"Rotate"];
 
-/// PDF인지. 나머지는 사진으로 읽는다.
+/// PDF인지. 나머지는 사진으로 읽음
 fn is_pdf(path: &Path) -> bool {
     path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
 }
 
-/// `files`를 차례대로 이어 `to`에 적는다. 사진은 `turns`만큼 오른쪽으로 돌려 한 쪽에 `per`장씩 놓는다.
-/// 하나라도 묶을 수 없으면 적지 않고, 그 파일과 까닭을 돌려준다.
+/// `files`를 차례대로 이어 `to`에 적음. 사진은 `turns`만큼 오른쪽으로 돌려 한 쪽에 `per`장씩
+/// 하나라도 묶을 수 없으면 적지 않고, 그 파일과 까닭을 돌려줌
 pub fn merge(
     files: &[PathBuf],
     turns: &[u8],
@@ -48,7 +46,7 @@ pub fn merge(
     let documents = files.iter().filter(|path| is_pdf(path));
     let mut size: u64 = documents.map(|path| path.metadata().map_or(0, |meta| meta.len())).sum();
     fits(size)?;
-    // 사진만 묶을 때는 `IMG_0001` 같은 이름만 늘어놓게 되어 목차를 만들지 않는다.
+    // 사진만 묶을 때는 `IMG_0001` 같은 이름만 늘어놓게 되어 목차를 만들지 않음
     let has_titles = files.iter().any(|path| is_pdf(path));
     let (mut merged, mut failed) = (Merged::new(), Vec::new());
     // 다음 쪽에 놓으려고 모으는 사진과 그 이름
@@ -63,7 +61,7 @@ pub fn merge(
         let turn = |at: usize| turns.get(at).copied().unwrap_or(0);
         let list: Vec<_> = (at..at + count).map(|at| (files[at].as_path(), turn(at))).collect();
         at += count;
-        // 묶을 수 없는 것이 있으면, 또 무엇이 그런지만 마저 본다.
+        // 묶을 수 없는 것이 있으면, 또 무엇이 그런지만 마저 봄
         if is_pdf(list[0].0) {
             match open(list[0].0, "합칠 수 없습니다") {
                 Ok(document) if failed.is_empty() => {
@@ -93,7 +91,7 @@ pub fn merge(
         return Ok(failed);
     }
     merged.add_sheet(&mut sheet, per, has_titles);
-    // 적는 동안에는 멈출 수 없다. 멈추라고 한 것은 여기서 본다.
+    // 적는 동안에는 멈출 수 없음. 멈추라고 한 것은 여기서 봄
     if !progress(files.len().saturating_sub(1), 0) {
         return Err(AppError::cancelled());
     }
@@ -109,7 +107,7 @@ fn fits(size: u64) -> Result<()> {
     Ok(())
 }
 
-/// 묶을 수 없는 파일을 적어 둔다. 디스크가 빠졌으면 돌아온 다음에 처음부터 다시 한다.
+/// 묶을 수 없는 파일을 적어 둠. 디스크가 빠졌으면 돌아온 다음에 처음부터 다시 함
 fn fail(failed: &mut Vec<(PathBuf, AppError)>, path: &Path, error: AppError) -> Result<()> {
     if matches!(error.code, ErrorCode::Disconnected | ErrorCode::Cancelled) {
         return Err(error.at(path));
@@ -123,10 +121,10 @@ fn stem(path: &Path) -> String {
     paths::split_name(&paths::file_name(path), false).0.to_string()
 }
 
-/// 빠짐없이 읽은 문서. 다루면 안 되거나 다룰 수 없으면 `cannot`으로 끝나는 까닭을 돌려준다.
+/// 빠짐없이 읽은 문서. 다룰 수 없으면 `cannot`으로 끝나는 까닭을 돌려줌
 pub(super) fn open(path: &Path, cannot: &str) -> Result<Document> {
     let because = |why: &str| AppError::unsupported(format!("{why} {cannot}"));
-    // 읽지 못하는 까닭이 파일의 내용인지 디스크인지 가린다.
+    // 읽지 못하는 까닭이 파일의 내용인지 디스크인지 가림
     let file = File::open(path)?;
     if file.metadata()?.len() > MOST {
         return Err(because("2GB가 넘어"));
@@ -135,7 +133,7 @@ pub(super) fn open(path: &Path, cannot: &str) -> Result<Document> {
         lopdf::Error::IO(error) if error.raw_os_error().is_some() => error.into(),
         _ => AppError::unsupported("손상되었거나 PDF가 아니라서 읽을 수 없습니다"),
     })?;
-    // 잠금을 풀었으면 이 표시가 지워진다.
+    // 잠금을 풀었으면 이 표시가 지워짐
     if document.trailer.has(b"Encrypt") {
         return Err(because("암호가 걸려 있어"));
     }
@@ -157,7 +155,7 @@ pub(super) fn open(path: &Path, cannot: &str) -> Result<Document> {
     Ok(document)
 }
 
-/// 빠뜨리지 않고 다 읽었는지. 손상된 파일은 읽을 수 있는 데까지만 읽혀서, 그대로 합치면 쪽이나 글이 말없이 사라진다.
+/// 빠뜨리지 않고 다 읽었는지. 손상된 파일은 말없이 일부만 읽힘
 fn is_whole(document: &Document) -> bool {
     let is_listed = |id: &ObjectId| {
         let entry = document.reference_table.get(id.0);
@@ -170,10 +168,10 @@ fn is_whole(document: &Document) -> bool {
             continue;
         }
         match document.objects.get(&id) {
-            // 목록에는 있는데 읽지 못했다. 목록에도 없는 것은 원래 없는 것이다.
+            // 목록에는 있는데 읽지 못했음. 목록에도 없는 것은 원래 없는 것
             None if is_listed(&id) => return false,
             None => {}
-            // 어디까지인지 적혀 있지 않아 내용을 읽지 못했다.
+            // 어디까지인지 적혀 있지 않아 내용을 읽지 못했음
             Some(Object::Stream(stream)) if stream.content.is_empty() && stream.start_position.is_some() => {
                 return false
             }
@@ -183,7 +181,7 @@ fn is_whole(document: &Document) -> bool {
     let pages: Vec<&Dictionary> = document.page_iter().filter_map(|page| document.get_dictionary(page).ok()).collect();
     let tree = document.catalog().ok().and_then(|catalog| dict(document, catalog, b"Pages"));
     let count = tree.and_then(|tree| document.dereference(tree.get(b"Count").ok()?).ok()?.1.as_i64().ok());
-    // 잠긴 것을 잘못 풀면 알아볼 수 없는 것이 된다.
+    // 잠긴 것을 잘못 풀면 알아볼 수 없는 것이 됨
     let is_open = |page: &&Dictionary| {
         let contents = match page.get(b"Contents") {
             Ok(Object::Array(list)) => list.iter().collect(),
@@ -191,7 +189,7 @@ fn is_whole(document: &Document) -> bool {
             Err(_) => Vec::new(),
         };
         contents.into_iter().filter_map(|one| document.dereference(one).ok()?.1.as_stream().ok()).all(|stream| {
-            // 누른 글은 늘 정해진 두 바이트로 시작한다.
+            // 누른 글은 늘 정해진 두 바이트로 시작함
             let starts_right =
                 matches!(stream.content[..], [a, b, ..] if a & 15 == 8 && (u16::from(a) << 8 | u16::from(b)) % 31 == 0);
             starts_right || !stream.filters().is_ok_and(|filters| filters == [b"FlateDecode"])
@@ -213,7 +211,7 @@ pub(super) fn references(object: &Object, found: &mut Vec<ObjectId>) {
     }
 }
 
-/// 안에 든 것까지 모두 돌아본다.
+/// 안에 든 것까지 모두 돌아봄
 fn walk(object: &mut Object, look: &mut dyn FnMut(&mut Object)) {
     look(object);
     match object {
@@ -224,7 +222,7 @@ fn walk(object: &mut Object, look: &mut dyn FnMut(&mut Object)) {
     }
 }
 
-/// 가리키는 것까지 따라가 사전을 얻는다.
+/// 가리키는 것까지 따라가 사전을 얻음
 pub(super) fn dict<'a>(document: &'a Document, of: &'a Dictionary, key: &[u8]) -> Option<&'a Dictionary> {
     document.dereference(of.get(key).ok()?).ok()?.1.as_dict().ok()
 }
@@ -240,7 +238,7 @@ fn names(document: &Document, tree: &Dictionary) -> Vec<(Vec<u8>, Object)> {
     found
 }
 
-/// `seen`은 이미 본 가지. 자기를 다시 가리키는 나무도 있다.
+/// `seen`은 이미 본 가지. 자기를 다시 가리키는 나무도 있음
 fn gather(
     document: &Document,
     tree: &Dictionary,
@@ -265,7 +263,7 @@ fn gather(
     }
 }
 
-/// 문서에서 이름을 붙여 둔 자리. 합치면 이름이 겹칠 수 있어, 이름 대신 자리를 바로 적는다.
+/// 문서에서 이름을 붙여 둔 자리. 합치면 이름이 겹칠 수 있어, 이름 대신 자리를 바로 적음
 fn places(document: &Document) -> HashMap<Vec<u8>, Object> {
     let Ok(catalog) = document.catalog() else { return HashMap::new() };
     let mut found = Vec::new();
@@ -283,7 +281,7 @@ fn places(document: &Document) -> HashMap<Vec<u8>, Object> {
     found.into_iter().filter_map(|(name, object)| Some((name, Object::Array(place(&object)?)))).collect()
 }
 
-/// 이름으로 가리킨 링크와 목차를 자리로 바꾼다.
+/// 이름으로 가리킨 링크와 목차를 자리로 바꿈
 pub(super) fn name_to_place(document: &mut Document) {
     let places = places(document);
     if places.is_empty() {
@@ -308,7 +306,7 @@ pub(super) fn name_to_place(document: &mut Document) {
     document.objects.values_mut().for_each(|object| walk(object, &mut fix));
 }
 
-/// 쪽이 위에서 물려받는 것을 쪽마다 적는다. 다른 자리로 옮겨도 크기와 방향이 그대로다.
+/// 쪽이 위에서 물려받는 것을 쪽마다 적음. 다른 자리로 옮겨도 크기와 방향이 그대로
 pub(super) fn settle(document: &mut Document, pages: &[ObjectId]) {
     for &page in pages {
         let found = INHERITED.map(|key| inherited(document, page, key));
@@ -323,7 +321,7 @@ pub(super) fn settle(document: &mut Document, pages: &[ObjectId]) {
     }
 }
 
-/// 목차의 줄들을 `parent` 아래에 차례대로 잇는다.
+/// 목차의 줄들을 `parent` 아래에 차례대로 이음
 pub(super) fn chain(document: &mut Document, lines: &[ObjectId], parent: ObjectId) {
     for (at, id) in lines.iter().enumerate() {
         let Ok(line) = document.get_dictionary_mut(*id) else { continue };
@@ -344,7 +342,7 @@ pub(super) struct Merged {
     /// 파일마다 하나씩인 쪽 묶음
     parts: Vec<Object>,
     pages: usize,
-    /// 목차와 그 맨 윗줄. 이름을 준 파일마다 한 줄씩이다
+    /// 목차와 그 맨 윗줄. 이름을 준 파일마다 한 줄씩
     outlines: ObjectId,
     chapters: Vec<ObjectId>,
     fields: Vec<Object>,
@@ -384,7 +382,7 @@ impl Merged {
         }
     }
 
-    /// 모아 둔 사진으로 한 쪽을 만든다.
+    /// 모아 둔 사진으로 한 쪽을 만듦
     fn add_sheet(&mut self, sheet: &mut Vec<(Photo, String)>, per: usize, has_titles: bool) {
         if sheet.is_empty() {
             return;
@@ -394,7 +392,7 @@ impl Merged {
         self.add(photos::page(photos, per), has_titles.then(|| names.join(", ")));
     }
 
-    /// 문서를 뒤에 잇는다. `title`을 주면 목차에 그 줄을 더하고, 문서의 목차를 그 아래에 둔다.
+    /// 문서를 뒤에 이음. `title`을 주면 목차에 그 줄을 더하고 문서의 목차를 그 아래에 둠
     pub(super) fn add(&mut self, mut document: Document, title: Option<String>) {
         name_to_place(&mut document);
         let pages: Vec<ObjectId> = document.page_iter().collect();
@@ -433,7 +431,7 @@ impl Merged {
         self.add_layers(&catalog);
     }
 
-    /// 문서에 든 것을 모두 새 번호로 옮긴다. 옛 번호와 새 번호를 돌려준다.
+    /// 문서에 든 것을 모두 새 번호로 옮김. 옛 번호와 새 번호를 돌려줌
     fn take_in(&mut self, document: &mut Document) -> HashMap<ObjectId, ObjectId> {
         let objects = std::mem::take(&mut document.objects);
         let start = self.document.max_id + 1;
@@ -442,7 +440,7 @@ impl Merged {
         self.document.max_id += objects.len() as u32;
         let mut renumber = |object: &mut Object| {
             if let Object::Reference(id) = object {
-                // 없는 것을 가리키면 비워 둔다. 그대로 두면 다른 문서의 것을 가리키게 된다.
+                // 없는 것을 가리키면 비워 둠. 그대로 두면 다른 문서의 것을 가리키게 됨
                 *object = ids.get(id).map_or(Object::Null, |id| Object::Reference(*id));
             }
         };
@@ -456,7 +454,7 @@ impl Merged {
         ids
     }
 
-    /// 목차를 잇는다.
+    /// 목차를 이음
     fn add_chapter(&mut self, catalog: &Dictionary, title: Option<String>, first: ObjectId) {
         let tops =
             dict(&self.document, catalog, b"Outlines").map(|root| lines(&self.document, root)).unwrap_or_default();
@@ -469,7 +467,7 @@ impl Merged {
         if let (Some(&from), Some(&to)) = (tops.first(), tops.last()) {
             line.set("First", from);
             line.set("Last", to);
-            // 접어 둔다. 음수는 펼치면 보일 줄의 수다.
+            // 접어 둠. 음수는 펼치면 보일 줄의 수
             line.set("Count", -(tops.len() as i64));
             chain(&mut self.document, &tops, chapter);
         }
@@ -477,14 +475,14 @@ impl Merged {
         self.chapters.push(chapter);
     }
 
-    /// 적어 넣은 양식을 잇는다. 칸의 이름이 같으면 한쪽에 적은 것이 다른 쪽에도 나오므로 이름을 바꾼다.
+    /// 적어 넣은 양식 잇기. 이름이 같은 칸은 함께 바뀌므로 이름을 바꿈
     fn add_form(&mut self, catalog: &Dictionary) {
         let Some(form) = dict(&self.document, catalog, b"AcroForm").cloned() else { return };
         let fields = array(&self.document, &form, b"Fields").cloned().unwrap_or_default();
         for field in fields {
             let Ok(id) = field.as_reference() else { continue };
             let Ok(dict) = self.document.get_dictionary(id) else { continue };
-            // 서명은 문서 전체를 확인하는 것이라 합치면 맞지 않게 된다. 도장의 모양은 쪽에 남는다.
+            // 서명은 문서 전체를 확인하는 것이라 합치면 맞지 않게 됨. 도장의 모양은 쪽에 남음
             if dict.get(b"FT").and_then(Object::as_name).is_ok_and(|kind| kind == b"Sig") {
                 self.unsign(id);
                 continue;
@@ -504,7 +502,7 @@ impl Merged {
             self.fields.push(field);
             self.unsign(id);
         }
-        // 글꼴과 기본 모양은 앞의 문서 것을 두고, 거기에 없는 것만 더한다.
+        // 글꼴과 기본 모양은 앞의 문서 것을 두고, 거기에 없는 것만 더함
         for key in [&b"DA"[..], b"Q", b"NeedAppearances"] {
             if let (false, Ok(value)) = (self.form.has(key), form.get(key)) {
                 self.form.set(key, value.clone());
@@ -523,7 +521,7 @@ impl Merged {
         self.form.set("DR", shared);
     }
 
-    /// 이 칸과 그 아래에 묶인 칸에서 서명을 지운다.
+    /// 이 칸과 그 아래에 묶인 칸에서 서명을 지움
     fn unsign(&mut self, top: ObjectId) {
         let (mut seen, mut next) = (HashSet::new(), vec![top]);
         while let Some(id) = next.pop() {
@@ -541,7 +539,7 @@ impl Merged {
     fn add_files(&mut self, catalog: &Dictionary) {
         let tree = dict(&self.document, catalog, b"Names").and_then(|all| dict(&self.document, all, b"EmbeddedFiles"));
         let found = tree.map(|tree| names(&self.document, tree)).unwrap_or_default();
-        // 이름 나무는 이름의 차례대로 적어야 한다. 앞에 번호를 붙여 문서끼리 겹치지 않게 한다.
+        // 이름 나무는 이름의 차례대로 적어야 함. 앞에 번호를 붙여 문서끼리 겹치지 않게 함
         let part = self.parts.len();
         self.attached.extend(found.into_iter().map(|(name, file)| {
             let mut key = format!("{part:05} ").into_bytes();
@@ -573,7 +571,7 @@ impl Merged {
         self.layers.locked.extend(locked);
     }
 
-    /// `to`에 적고, 적은 것을 다시 읽어 빠진 쪽이 없는지 본다.
+    /// `to`에 적고, 적은 것을 다시 읽어 빠진 쪽이 없는지 봄
     pub(super) fn write(self, to: &Path) -> Result<()> {
         let pages = self.pages;
         let mut document = self.finish();
@@ -627,20 +625,20 @@ impl Merged {
         }
         let catalog = document.add_object(catalog);
         document.trailer.set("Root", catalog);
-        // 옛 목록처럼 이제 아무도 가리키지 않는 것은 빼고 적는다.
+        // 옛 목록처럼 이제 아무도 가리키지 않는 것은 빼고 적음
         document.prune_objects();
         document
     }
 }
 
-/// 읽으면서 쪽의 목록만 남긴다. 쪽에 놓인 것까지 들고 있으면 파일 크기의 두 배만큼 메모리를 쓴다.
+/// 읽으면서 쪽의 목록만 남김. 다 들고 있으면 파일 크기의 두 배만큼 메모리를 씀
 fn only_pages(id: ObjectId, object: &mut Object) -> Option<(ObjectId, Object)> {
-    // 목록도 묶어서 눌러 둔 것 안에 들어 있다.
+    // 목록도 묶어서 눌러 둔 것 안에 들어 있음
     let is_content = object.as_stream().is_ok_and(|stream| !stream.dict.has_type(b"ObjStm"));
     (!is_content).then(|| (id, object.clone()))
 }
 
-/// `이름 (2)`. 두 바이트로 적은 이름이면 붙이는 글자도 두 바이트로 적는다.
+/// `이름 (2)`. 두 바이트로 적은 이름이면 붙이는 글자도 두 바이트로 적음
 fn numbered(name: &[u8], number: usize) -> Vec<u8> {
     let more = format!(" ({number})");
     let mut made = name.to_vec();
@@ -652,7 +650,7 @@ fn numbered(name: &[u8], number: usize) -> Vec<u8> {
     made
 }
 
-/// 쪽에 적혀 있지 않으면 그 위에서 찾는다.
+/// 쪽에 적혀 있지 않으면 그 위에서 찾음
 fn inherited(document: &Document, page: ObjectId, key: &[u8]) -> Option<Object> {
     let mut now = document.get_dictionary(page).ok()?;
     for _ in 0..DEEPEST {
@@ -672,7 +670,7 @@ pub(super) fn lines(document: &Document, root: &Dictionary) -> Vec<ObjectId> {
     let mut next = root.get(b"First").and_then(Object::as_reference).ok();
     while let Some(id) = next {
         let Ok(line) = document.get_dictionary(id) else { break };
-        // 제 뒤를 다시 가리키는 잘못된 파일에서 끝없이 돌지 않게 한다.
+        // 제 뒤를 다시 가리키는 잘못된 파일에서 끝없이 돌지 않게 함
         let turn = found.len();
         if found.contains_key(&id) {
             break;
@@ -691,7 +689,7 @@ pub mod tests {
     use crate::convert::picture::tests::sample;
     use lopdf::{EncryptionState, EncryptionVersion};
 
-    /// 쪽마다 제 글을 적은 문서. 크기와 돌린 방향은 쪽이 아니라 위에 적는다.
+    /// 쪽마다 제 글을 적은 문서. 크기와 돌린 방향은 쪽이 아니라 위에 적음
     pub struct Book {
         pub document: Document,
         pub pages: Vec<ObjectId>,
@@ -727,7 +725,7 @@ pub mod tests {
         Book { document, pages, root }
     }
 
-    /// 쪽마다 글을 적은 PDF를 `path`에 만든다.
+    /// 쪽마다 글을 적은 PDF를 `path`에 만듦
     pub fn write_book(path: &Path, texts: &[&str]) {
         book(texts).document.save(path).unwrap();
     }
@@ -802,7 +800,7 @@ pub mod tests {
         let (root, a, b) =
             (first.document.new_object_id(), first.document.new_object_id(), first.document.new_object_id());
         let page = first.pages[1];
-        // 하나는 자리를 바로 적고, 하나는 이름으로 적었다.
+        // 하나는 자리를 바로 적고, 하나는 이름으로 적었음
         let lines = [
             (root, dictionary! { "Type" => "Outlines", "First" => a, "Last" => b, "Count" => 2 }),
             (
@@ -843,7 +841,7 @@ pub mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let linked = |word: &str| {
             let mut book = book(&[word, "end"]);
-            // 두 문서가 같은 이름을 다른 자리에 붙여 두었다.
+            // 두 문서가 같은 이름을 다른 자리에 붙여 두었음
             let last = book.pages[1];
             book.catalog().set("Dests", dictionary! { "end" => vec![last.into(), "Fit".into()] });
             let jump = dictionary! { "S" => "GoTo", "D" => "end" };
@@ -877,7 +875,7 @@ pub mod tests {
             field("name", "Tx", Object::string_literal("Kim")),
             field("sign", "Sig", dictionary! { "Type" => "Sig" }.into()),
         ];
-        // 자기를 다시 가리켜도 끝난다.
+        // 자기를 다시 가리켜도 끝남
         let all = [kids[0], kids[1], group].map(Object::from).to_vec();
         signed
             .document
@@ -895,7 +893,7 @@ pub mod tests {
         assert_eq!([0, 1].map(has_value), [true, false]);
     }
 
-    /// 가지마다 자기를 두 번씩 다시 가리키면, 그대로 따라가서는 끝나지 않는다.
+    /// 가지마다 자기를 두 번씩 다시 가리키면, 그대로 따라가서는 끝나지 않음
     #[test]
     fn names_that_point_back_to_themselves_end() {
         let tmp = tempfile::tempdir().unwrap();
@@ -962,7 +960,7 @@ pub mod tests {
             })
             .collect();
         assert_eq!(names, [b"Kim", b"Lee"]);
-        // 서명은 합치면 맞지 않게 되므로, 확인됐다고 나오지 않게 뺀다.
+        // 서명은 합치면 맞지 않게 되므로, 확인됐다고 나오지 않게 뺌
         let is_signed = |object: &Object| {
             object.as_dict().is_ok_and(|dict| {
                 dict.get(b"FT").and_then(Object::as_name).is_ok_and(|kind| kind == b"Sig") && dict.has(b"V")
@@ -1033,7 +1031,7 @@ pub mod tests {
         assert_eq!(failed, expected.map(|(name, code)| (name.to_string(), code)));
         assert!(!tmp.path().join("합침").exists());
 
-        // 열 때 암호를 묻지 않고 고치는 것도 막지 않았으면 합친다. 만든 것에는 암호가 없다.
+        // 열 때 암호를 묻지 않고 고치는 것도 막지 않았으면 합침. 만든 것에는 암호가 없음
         let mut open = book(&["four"]);
         lock(&mut open, "", Permissions::all());
         let (made, failed) = join(tmp.path(), &[good, open.save(tmp.path(), "열림.pdf")]);
@@ -1078,14 +1076,14 @@ pub mod tests {
             std::fs::write(&path, bytes).unwrap();
             join(tmp.path(), std::slice::from_ref(&path)).1.pop().map(|(_, error)| error.code)
         };
-        // 쪽 하나를 읽을 수 없다. 내용의 길이가 적혀 있지 않다. 적힌 것보다 쪽이 모자라다.
+        // 쪽 하나를 읽을 수 없음. 내용의 길이가 적혀 있지 않음. 적힌 것보다 쪽이 모자람
         assert_eq!(broken("/Type/Page/", ")Type/Page/"), Some(ErrorCode::Unsupported));
         assert_eq!(broken("/Length", "/Lengte"), Some(ErrorCode::Unsupported));
         assert_eq!(broken("/Count 2", "/Count 3"), Some(ErrorCode::Unsupported));
         assert_eq!(broken("/Count 2", "/Count 2"), None);
     }
 
-    /// 사진을 쪽마다 몇 장 놓았는지. PDF에서 온 쪽은 0이다
+    /// 사진을 쪽마다 몇 장 놓았는지. PDF에서 온 쪽은 0
     fn photos_on(document: &Document) -> Vec<usize> {
         let on = |page| {
             let list = dict(document, document.get_dictionary(page).unwrap(), b"Resources").unwrap();
@@ -1113,14 +1111,14 @@ pub mod tests {
             let root = dict(made, made.catalog().unwrap(), b"Outlines");
             root.map(|root| lines_of(made, root).into_iter().map(title).collect()).unwrap_or_default()
         };
-        // PDF를 만나면 덜 찬 쪽도 거기에서 끝난다.
+        // PDF를 만나면 덜 찬 쪽도 거기에서 끝남
         let (made, failed) = join_with(tmp.path(), &files, &[], 2);
         assert!(failed.is_empty(), "{failed:?}");
         assert_eq!(photos_on(&made), [2, 1, 0, 0, 1]);
         assert_eq!(titles(&made), ["앞면, 뒷면", "통장", "신청서", "도장"]);
         let (made, _) = join(tmp.path(), &files);
         assert_eq!(photos_on(&made), [1, 1, 1, 0, 0, 1]);
-        // 사진뿐이면 이름만 늘어선 목차를 만들지 않는다.
+        // 사진뿐이면 이름만 늘어선 목차를 만들지 않음
         let (made, _) = join_with(tmp.path(), &files[..3], &[0, 1], 4);
         assert_eq!((photos_on(&made), titles(&made)), (vec![3], Vec::new()));
     }

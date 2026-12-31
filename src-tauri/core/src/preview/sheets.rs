@@ -1,7 +1,6 @@
-//! 엑셀 파일에서 시트의 이름과 값만 꺼낸다.
-//!
-//! 서식까지 그리는 일은 화면의 엔진이 한다. 칸이 너무 많거나, 엔진이 모르는 형식(xlsb)이거나, 엔진이 그리지 못한 것만 여기로 온다.
-//! 값은 CSV로 적어 [`Table`](super::table::Table)에 넘긴다. 빈 줄과 빈 칸도 자리를 지켜서 줄 번호와 열 이름이 엑셀과 같다.
+//! 엑셀 파일에서 시트의 이름과 값만 꺼냄
+//! 칸이 너무 많거나 화면의 엔진이 그리지 못하는 것만 여기로 옴
+//! 값은 CSV로 적어 [`Table`](super::table::Table)에 넘김. 빈 줄과 빈 칸도 자리를 지켜 줄 번호가 엑셀과 같음
 
 use super::{markup, text};
 use crate::{
@@ -21,11 +20,11 @@ use zip::ZipArchive;
 
 /// 화면의 엔진이 한 시트에서 그릴 수 있는 칸 수
 const MOST_CELLS: u64 = 250_000;
-/// 값만 적은 것이 이보다 크면 보여 주지 않는다.
+/// 값만 적은 것이 이보다 크면 보여 주지 않음
 const MOST_BYTES: usize = 1 << 30;
-/// 압축을 풀면 이보다 커진다고 적힌 파일은 열지 않는다. 글자 목록을 통째로 들고 있어야 해서 메모리가 모자랄 수 있다.
+/// 풀면 이보다 커진다고 적힌 파일은 열지 않음. 글자 목록을 통째로 들고 있어 메모리가 모자랄 수 있음
 const MOST_INFLATED: u128 = 4 << 30;
-/// 엑셀에서 쓸 수 있는 줄과 열 수. 이보다 멀리 있다고 적힌 칸은 버린다.
+/// 엑셀에서 쓸 수 있는 줄과 열 수. 이보다 멀리 있다고 적힌 칸은 버림
 pub const MOST_ROWS: u32 = 1 << 20;
 pub const MOST_COLUMNS: u32 = 1 << 14;
 
@@ -35,7 +34,7 @@ enum Book {
     Xlsx(Xlsx<BufReader<File>>),
     Xlsb(Xlsb<BufReader<File>>),
     Xls(Xls<BufReader<File>>),
-    /// 웹에서 ‘엑셀로 받기’를 하면 HTML이나 XML을 이름만 xls로 바꾸어 주는 곳이 많다. 엑셀은 이런 것도 연다
+    /// 웹의 ‘엑셀로 받기’는 HTML이나 XML을 이름만 xls로 바꾸어 주기도 함. 엑셀에서는 그대로 열림
     Markup(Vec<markup::Sheet>),
 }
 
@@ -47,12 +46,12 @@ fn locked() -> AppError {
     AppError::new(ErrorCode::Locked, "암호가 걸린 문서입니다")
 }
 
-/// 압축을 풀었을 때의 크기. 파일에 적힌 대로다
+/// 압축을 풀었을 때의 크기. 파일에 적힌 대로
 fn inflated(path: &Path) -> Option<u128> {
     ZipArchive::new(BufReader::new(File::open(path).ok()?)).ok()?.decompressed_size()
 }
 
-/// 확장자는 틀릴 수 있어 파일의 첫머리를 보고 연다.
+/// 확장자는 틀릴 수 있어 파일의 첫머리를 보고 열기
 fn open(path: &Path) -> Result<Book> {
     let mut start = [0; 4];
     let read = File::open(path).at(path)?.read(&mut start).at(path)?;
@@ -67,7 +66,7 @@ fn open(path: &Path) -> Result<Book> {
                 Err(_) => Err(broken(error)),
             },
         },
-        // 암호를 건 xlsx도 겉은 옛 형식이다.
+        // 암호를 건 xlsx도 겉은 옛 형식
         b"\xD0\xCF\x11\xE0" => match open_workbook::<Xls<_>, _>(path) {
             Ok(book) => Ok(Book::Xls(book)),
             Err(XlsError::Password) => Err(locked()),
@@ -98,7 +97,7 @@ impl Book {
     fn is_large(&mut self, name: &str) -> bool {
         let Self::Xlsx(book) = self else { return false };
         let Ok(mut cells) = book.worksheet_cells_reader(name) else { return false };
-        // 쓰인 범위는 파일이 적어 둔 것이라 믿을 수 없다. 열 전체에 서식을 주면 빈 칸까지 넣어 적기도 해서, 넓다고 하면 세어 본다.
+        // 적어 둔 범위는 믿을 수 없음. 열 전체에 서식을 주면 빈 칸까지 적기도 해서, 넓으면 세어 봄
         if (2..=MOST_CELLS).contains(&cells.dimensions().len()) {
             return false;
         }
@@ -113,7 +112,7 @@ impl Book {
     }
 }
 
-/// 파일에 든 시트. 숨긴 것도 차례를 지키게 함께 준다.
+/// 파일에 든 시트. 숨긴 것도 차례를 지키게 함께 줌
 pub fn list(path: &Path, cancelled: Cancelled) -> Result<Vec<SheetInfo>> {
     let mut book = open(path)?;
     let sheets = book.sheets();
@@ -127,7 +126,7 @@ pub fn list(path: &Path, cancelled: Cancelled) -> Result<Vec<SheetInfo>> {
     Ok(out)
 }
 
-/// 보이는 첫 시트에서 처음 나오는 글. 숫자만 있는 칸은 건너뛴다.
+/// 보이는 첫 시트에서 처음 나오는 글. 숫자만 있는 칸은 건너뜀
 pub fn first_text(path: &Path) -> Result<Option<String>> {
     let mut book = open(path)?;
     let Some((name, _)) = book.sheets().into_iter().find(|(_, hidden)| !hidden) else { return Ok(None) };
@@ -156,10 +155,10 @@ pub fn first_text(path: &Path) -> Result<Option<String>> {
     })
 }
 
-/// 보이는 시트의 칸을 하나씩 `found`에 보인다. `found`가 참을 돌려주면 거기서 그만두고 참을 돌려준다.
+/// 보이는 시트의 칸을 하나씩 `found`에 보임. 참을 돌려주면 그만두고 참을 돌려줌
 pub fn any_cell(path: &Path, cancelled: Cancelled, found: &mut dyn FnMut(&str) -> bool) -> Result<bool> {
     let mut book = open(path)?;
-    // 그만두라고 하면 큰 시트의 가운데에서도 멈춘다.
+    // 그만두라고 하면 큰 시트의 가운데에서도 멈춤
     let mut fits = |value: &Data| cancelled() || !matches!(value, Data::Empty) && found(&written(value));
     for (at, (name, hidden)) in book.sheets().into_iter().enumerate() {
         if cancelled() {
@@ -216,7 +215,7 @@ pub fn values(path: &Path, sheet: u32, cancelled: Cancelled) -> Result<Vec<u8>> 
     if let Some(bytes) = in_order.at(path)? {
         return Ok(bytes);
     }
-    // 칸이 뒤섞여 적힌 시트는 통째로 읽어 다시 늘어놓는다.
+    // 칸이 뒤섞여 적힌 시트는 통째로 읽어 다시 늘어놓음
     let range = match &mut book {
         Book::Xlsx(book) => book.worksheet_range(&name).map_err(broken),
         Book::Xlsb(book) => book.worksheet_range(&name).map_err(broken),
@@ -231,7 +230,7 @@ pub fn values(path: &Path, sheet: u32, cancelled: Cancelled) -> Result<Vec<u8>> 
     Ok(write_all(next, cancelled).at(path)?.unwrap_or_default())
 }
 
-/// 칸을 하나씩 받아 끝까지 적는다. 왼쪽 위부터 차례대로 오지 않으면 `None`
+/// 칸을 하나씩 받아 끝까지 적음. 왼쪽 위부터 차례대로 오지 않으면 `None`
 fn write_all(
     mut next: impl FnMut() -> Result<Option<((u32, u32), Data)>>,
     cancelled: Cancelled,
@@ -249,7 +248,7 @@ fn write_all(
     Ok(Some(lines.end()))
 }
 
-/// 칸을 왼쪽 위부터 하나씩 받아 CSV로 적는다.
+/// 칸을 왼쪽 위부터 하나씩 받아 CSV로 적음
 #[derive(Default)]
 struct Lines {
     out: Vec<u8>,
@@ -259,7 +258,7 @@ struct Lines {
 }
 
 impl Lines {
-    /// 이미 지나간 자리이면 적지 않고 거짓을 돌려준다.
+    /// 이미 지나간 자리이면 적지 않고 거짓을 돌려줌
     fn put(&mut self, (row, column): (u32, u32), text: &str) -> Result<bool> {
         if text.is_empty() || row >= MOST_ROWS || column >= MOST_COLUMNS {
             return Ok(true);
@@ -287,7 +286,7 @@ impl Lines {
     }
 
     fn end_row(&mut self) {
-        // 아무것도 없는 줄은 줄로 세지 않으므로, 빈 칸 하나가 있다고 적는다.
+        // 아무것도 없는 줄은 줄로 세지 않으므로, 빈 칸 하나가 있다고 적음
         if self.column.take().is_none() {
             self.out.extend(b"\"\"");
         }
@@ -303,7 +302,7 @@ impl Lines {
     }
 }
 
-/// 서식을 뺀 값. 날짜는 숫자로 적혀 있어 날짜로 되돌린다.
+/// 서식을 뺀 값. 날짜는 숫자로 적혀 있어 날짜로 되돌림
 fn written(value: &Data) -> String {
     match value {
         Data::Empty => String::new(),
@@ -316,7 +315,7 @@ fn written(value: &Data) -> String {
     }
 }
 
-/// 엑셀처럼 15자리까지만 적는다. 0.1과 0.2를 더한 값은 0.30000000000000004로 적혀 있다.
+/// 엑셀처럼 15자리까지만 적음. 0.1 + 0.2는 0.30000000000000004로 적혀 있음
 fn plain(number: f64) -> String {
     let short = format!("{number:.14e}").parse::<f64>().unwrap_or(number);
     if short == 0.0 {
@@ -417,7 +416,7 @@ mod tests {
         assert_eq!(read(&path, 0), wanted);
         assert_eq!(read(&path, 2), "");
 
-        // 확장자가 틀려도 내용을 보고 연다.
+        // 확장자가 틀려도 내용을 보고 열기
         for (name, bytes, wanted) in [
             (
                 "옛것.xls",
@@ -466,7 +465,7 @@ mod tests {
             Table::open(&path, &TableOptions { sheet: Some(sheet), header, ..Default::default() }, &|| false)
         };
         let table = open(0, None).unwrap();
-        // 첫 줄이 표의 이름이라 제목으로 보지 않는다.
+        // 첫 줄이 표의 이름이라 제목으로 보지 않음
         assert!(!table.info().header);
         assert_eq!(table.info().rows, 6);
         let rows = table.rows(3, 2).unwrap();
@@ -521,7 +520,7 @@ mod tests {
             assert_ne!(list(&path, &|| false).unwrap_err().code, ErrorCode::Locked);
         }
         for bytes in [old!("sales.xls").as_slice(), old!("sales.xlsb")] {
-            // 어디에서 잘리거나 바뀌어도 멈추지 않는다.
+            // 어디에서 잘리거나 바뀌어도 멈추지 않음
             for at in (0..bytes.len()).step_by(97) {
                 let _ = fs::write(&path, &bytes[..at]).map(|()| list(&path, &|| false));
                 let mut bytes = bytes.to_vec();

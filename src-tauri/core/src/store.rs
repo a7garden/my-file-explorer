@@ -1,4 +1,4 @@
-//! 즐겨찾기, 기록, 설정을 이 컴퓨터에만 저장한다(SQLite).
+//! 즐겨찾기, 기록, 설정을 이 컴퓨터에만 저장함(SQLite)
 
 use crate::{
     error::Result,
@@ -19,7 +19,7 @@ const RECENT_MAX: i64 = 1000;
 /// 기억해 두는 찾은 말의 수
 const SEARCHED_MAX: i64 = 10;
 
-/// 버전마다 한 번씩 차례로 실행한다. 이미 배포한 줄은 고치지 않고 뒤에 더한다.
+/// 버전마다 한 번씩 차례로 실행함. 이미 배포한 줄은 고치지 않고 뒤에 더함
 const MIGRATIONS: &[&str] = &[
     "
     CREATE TABLE favorites (
@@ -40,7 +40,7 @@ const MIGRATIONS: &[&str] = &[
     CREATE TABLE windows (label TEXT PRIMARY KEY, state TEXT NOT NULL, position INTEGER NOT NULL);
     CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 ",
-    // 비밀번호는 여기에 두지 않는다. Windows 자격 증명 관리자에 맡긴다.
+    // 비밀번호는 여기에 두지 않음. Windows 자격 증명 관리자에 맡김
     "
     CREATE TABLE connections (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -54,7 +54,7 @@ const MIGRATIONS: &[&str] = &[
         position INTEGER NOT NULL
     );
 ",
-    // 사용자가 실행해도 된다고 한 빌드 명령. `created`는 그 프로젝트 폴더를 만든 때다.
+    // 사용자가 실행해도 된다고 한 빌드 명령. `created`는 그 프로젝트 폴더를 만든 때
     "
     CREATE TABLE allowed_builds (
         path_key TEXT NOT NULL,
@@ -64,7 +64,7 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (path_key, command)
     );
 ",
-    // 즐겨찾기에 둔 검색. `root`가 비어 있으면 컴퓨터 전체에서 찾는다.
+    // 즐겨찾기에 둔 검색. `root`가 비어 있으면 컴퓨터 전체에서 찾음
     "
     CREATE TABLE searches (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -74,7 +74,7 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE TABLE searched (text TEXT PRIMARY KEY, at INTEGER NOT NULL);
 ",
-    // 폴더마다 지난번에 쓴 정리법. 무엇이 적혀 있는지는 화면만 안다.
+    // 폴더마다 지난번에 쓴 정리법. 내용은 화면이 정함
     "
     CREATE TABLE tidy_wishes (path_key TEXT PRIMARY KEY, wish TEXT NOT NULL);
 ",
@@ -91,7 +91,7 @@ pub fn now_ms() -> i64 {
 
 pub struct Store(Mutex<Connection>);
 
-/// 해제한 즐겨찾기. 되돌릴 때 같은 자리에 넣는다.
+/// 해제한 즐겨찾기. 되돌릴 때 같은 자리에 넣음
 #[derive(Debug, Clone, PartialEq)]
 pub struct RemovedFavorite {
     pub path: PathBuf,
@@ -113,7 +113,7 @@ pub struct Registered {
     pub read_only: bool,
     /// SSH 키 파일
     pub key_file: Option<PathBuf>,
-    /// 믿기로 한 서버의 지문이나 인증서. 서버가 달라지면 다시 묻는다
+    /// 믿기로 한 서버의 지문이나 인증서. 서버가 달라지면 다시 물음
     pub trust: Option<String>,
 }
 
@@ -123,7 +123,7 @@ pub struct Visit {
     pub last: i64,
 }
 
-/// 빈 이름은 없는 것으로 본다.
+/// 빈 이름은 없는 것으로 봄
 fn trimmed(label: &str) -> Option<&str> {
     Some(label.trim()).filter(|label| !label.is_empty())
 }
@@ -143,7 +143,7 @@ impl Store {
             std::fs::create_dir_all(dir)?;
         }
         match Self::with(Connection::open(file)?) {
-            // 앱이 켜지지 않는 것보다 새로 시작하는 편이 낫다. 깨진 파일은 옆에 남겨 둔다.
+            // 앱이 켜지지 않는 것보다 새로 시작하는 편이 나음. 깨진 파일은 옆에 남겨 둠
             Err(_) if is_broken(file) => {
                 std::fs::rename(file, file.with_extension("broken.db"))?;
                 for end in ["db-wal", "db-shm"] {
@@ -160,7 +160,7 @@ impl Store {
     }
 
     fn with(mut db: Connection) -> Result<Self> {
-        // 앱이 갑자기 꺼져도 파일이 깨지지 않게 한다.
+        // 앱이 갑자기 꺼져도 파일이 깨지지 않게 함
         db.pragma_update(None, "journal_mode", "WAL")?;
         db.pragma_update(None, "synchronous", "NORMAL")?;
         db.busy_timeout(std::time::Duration::from_secs(3))?;
@@ -176,13 +176,13 @@ impl Store {
         Ok(store)
     }
 
-    /// 앱을 닫을 때 부른다. 바뀐 것을 따로 적어 두던 파일(`-wal`)을 본래 파일에 합치고 비운다. 그러지 않으면 몇 MB가 늘 남고,
-    /// 청소 프로그램이 그 파일만 지웠을 때 요즘 바꾼 즐겨찾기와 설정이 사라진다.
+    /// 앱을 닫을 때 부름. 바뀐 것을 적어 두던 파일(`-wal`)을 본래 파일에 합치고 비움
+    /// 그대로 두면 청소 프로그램이 그 파일만 지웠을 때 요즘 바꾼 즐겨찾기와 설정이 사라짐
     pub fn settle(&self) -> Result<()> {
         Ok(self.0.lock().query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?)
     }
 
-    /// 보관 기간이 지난 기록을 지운다.
+    /// 보관 기간이 지난 기록을 지움
     pub fn prune(&self, now: i64) -> Result<()> {
         let db = self.0.lock();
         db.execute("DELETE FROM visits WHERE at < ?1", [now - VISIT_DAYS * DAY_MS])?;
@@ -214,7 +214,7 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// 이미 있으면 아무것도 하지 않고 `false`를 돌려준다.
+    /// 이미 있으면 아무것도 하지 않고 `false`를 돌려줌
     pub fn add_favorite(&self, path: &Path, is_dir: bool, label: Option<&str>, at: Option<i64>) -> Result<bool> {
         let mut db = self.0.lock();
         let tx = db.transaction()?;
@@ -262,7 +262,7 @@ impl Store {
         Ok(db.query_row("SELECT id FROM favorites WHERE path_key = ?1", [paths::key(path)], |r| r.get(0)).optional()?)
     }
 
-    /// 빈 이름을 넣으면 실제 이름으로 돌아간다.
+    /// 빈 이름을 넣으면 실제 이름으로 돌아감
     pub fn rename_favorite(&self, id: i64, label: &str) -> Result<()> {
         self.0.lock().execute("UPDATE favorites SET label = ?2 WHERE id = ?1", params![id, trimmed(label)])?;
         Ok(())
@@ -290,7 +290,7 @@ impl Store {
         Ok(())
     }
 
-    /// 폴더가 옮겨졌거나 이름이 바뀌었을 때 가리키는 곳만 바꾼다. 안에 든 폴더도 함께 바뀐다.
+    /// 폴더가 옮겨졌거나 이름이 바뀌었을 때 가리키는 곳만 바꿈. 안에 든 폴더도 함께 바뀜
     pub fn relocate(&self, from: &Path, to: &Path) -> Result<bool> {
         let mut db = self.0.lock();
         let tx = db.transaction()?;
@@ -302,7 +302,7 @@ impl Store {
         let mut changed = false;
         for (id, path) in rows {
             let Some(moved) = paths::rebase(Path::new(&path), from, to) else { continue };
-            // 새 위치가 이미 등록되어 있으면 하나만 남긴다.
+            // 새 위치가 이미 등록되어 있으면 하나만 남김
             let taken: bool = tx.query_row(
                 "SELECT EXISTS (SELECT 1 FROM favorites WHERE path_key = ?1 AND id <> ?2)",
                 params![paths::key(&moved), id],
@@ -367,7 +367,7 @@ impl Store {
         Ok(true)
     }
 
-    /// 빈 이름을 넣으면 찾는 말로 돌아간다.
+    /// 빈 이름을 넣으면 찾는 말로 돌아감
     pub fn rename_search(&self, id: i64, label: &str) -> Result<()> {
         self.0.lock().execute("UPDATE searches SET label = ?2 WHERE id = ?1", params![id, trimmed(label)])?;
         Ok(())
@@ -378,7 +378,7 @@ impl Store {
         Ok(())
     }
 
-    /// 찾은 말을 기억한다. 오래된 것부터 잊는다.
+    /// 찾은 말을 기억함. 오래된 것부터 잊음
     pub fn add_searched(&self, text: &str, now: i64) -> Result<()> {
         let db = self.0.lock();
         db.execute("INSERT OR REPLACE INTO searched (text, at) VALUES (?1, ?2)", params![text, now])?;
@@ -417,7 +417,7 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// 맨 아래에 더하고 번호를 돌려준다. `new`의 번호는 쓰지 않는다.
+    /// 맨 아래에 더하고 번호를 돌려줌. `new`의 번호는 쓰지 않음
     pub fn add_connection(&self, new: &Registered) -> Result<i64> {
         let db = self.0.lock();
         db.execute(
@@ -438,7 +438,7 @@ impl Store {
         Ok(db.last_insert_rowid())
     }
 
-    /// 차례만 두고 모두 새로 적는다.
+    /// 차례만 두고 모두 새로 적음
     pub fn set_connection(&self, now: &Registered) -> Result<()> {
         self.0.lock().execute(
             "UPDATE connections SET path_key = ?2, path = ?3, label = ?4, user = ?5, guest = ?6, saved = ?7, read_only = ?8,
@@ -478,7 +478,7 @@ impl Store {
         Ok(())
     }
 
-    /// 30일 안에 연 폴더. 많이 연 순서, 같으면 최근에 연 순서.
+    /// 30일 안에 연 폴더. 많이 연 순서, 같으면 최근에 연 순서
     pub fn visits(&self, now: i64) -> Result<Vec<Visit>> {
         let db = self.0.lock();
         let mut query = db.prepare(
@@ -512,7 +512,7 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// 목록에서만 뺀다. 그 뒤에 다시 쓴 파일은 다시 나타난다.
+    /// 목록에서만 뺌. 그 뒤에 다시 쓴 파일은 다시 나타남
     pub fn hide_recent(&self, path: &Path, now: i64) -> Result<()> {
         self.0.lock().execute(
             "INSERT OR REPLACE INTO recent_hidden (path_key, at) VALUES (?1, ?2)",
@@ -613,7 +613,7 @@ impl Store {
 
     // ── 보기 방식과 설정 ──────────────────────────────────────
 
-    /// 예전 버전이 남긴 값을 읽지 못하면 그 폴더는 기본 보기로 돌아간다.
+    /// 예전 버전이 남긴 값을 읽지 못하면 그 폴더는 기본 보기로 돌아감
     pub fn folder_views(&self) -> Result<FolderViews> {
         let db = self.0.lock();
         let mut query = db.prepare("SELECT path_key, view FROM folder_views")?;
@@ -622,7 +622,7 @@ impl Store {
         let default = read_settings(&db)?.default_view;
         let read = |text: &str| {
             let value: serde_json::Value = serde_json::from_str(text).ok()?;
-            // 0.3까지는 바꾼 것이 하나여도 보기를 통째로 적었다.
+            // 0.3까지는 바꾼 것이 하나여도 보기를 통째로 적었음
             if value.get("sort").is_some() {
                 return Some(ViewChange::between(&default, serde_json::from_value(value).ok()?));
             }
@@ -631,7 +631,7 @@ impl Store {
         Ok(rows.into_iter().filter_map(|(key, view)| Some((key, read(&view)?))).collect())
     }
 
-    /// 바꾼 것이 하나도 없으면 지워서 다시 위 폴더를 따르게 한다.
+    /// 바꾼 것이 하나도 없으면 지워서 다시 위 폴더를 따르게 함
     pub fn set_folder_view(&self, path: &Path, view: &ViewChange) -> Result<()> {
         if *view == ViewChange::default() {
             self.0.lock().execute("DELETE FROM folder_views WHERE path_key = ?1", [paths::key(path)])?;
@@ -656,7 +656,7 @@ impl Store {
             .optional()?)
     }
 
-    /// `None`이면 잊는다.
+    /// `None`이면 잊음
     pub fn set_tidy_wish(&self, path: &Path, wish: Option<&str>) -> Result<()> {
         let db = self.0.lock();
         match wish {
@@ -676,7 +676,7 @@ impl Store {
         write(&self.0.lock(), "settings", &serde_json::to_string(settings)?)
     }
 
-    /// 저장된 설정에서 일부만 바꾼다. 읽고 쓰는 사이에 다른 것이 끼어들어 서로 덮어쓰지 않는다.
+    /// 저장된 설정에서 일부만 바꿈. 읽고 쓰는 사이에 다른 것이 끼어들어 서로 덮어쓰지 않음
     pub fn change_settings(&self, change: impl FnOnce(&mut Settings)) -> Result<Settings> {
         let db = self.0.lock();
         let mut settings = read_settings(&db)?;
@@ -709,7 +709,7 @@ impl Store {
         Ok(out)
     }
 
-    /// 나중에 적은 창이 뒤로 간다. `windows()`의 맨 끝이 마지막에 쓰던 창이다.
+    /// 나중에 적은 창이 뒤로 감. `windows()`의 맨 끝이 마지막에 쓰던 창
     pub fn save_window(&self, label: &str, state: &serde_json::Value) -> Result<()> {
         self.0.lock().execute(
             "INSERT INTO windows (label, state, position)
@@ -742,7 +742,7 @@ fn write(db: &Connection, key: &str, value: &str) -> Result<()> {
 
 fn read_settings(db: &Connection) -> Result<Settings> {
     let mut settings: Settings = read(db, "settings")?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    // 예전 버전에서 저장한 설정에는 ‘연결’ 구역이 없다. 즐겨찾기 바로 아래에 둔다.
+    // 예전 버전에서 저장한 설정에는 ‘연결’ 구역이 없음. 즐겨찾기 바로 아래에 둠
     let has = |id| settings.sidebar.iter().position(|section| section.id == id);
     if has(SidebarSectionId::Connections).is_none() {
         let at = has(SidebarSectionId::Favorites).map_or(0, |favorites| favorites + 1);
@@ -828,7 +828,7 @@ mod tests {
         assert!(aside() > 0);
         store.settle().unwrap();
         assert_eq!(aside(), 0);
-        // 곁의 파일 없이 본래 파일만 있어도 그대로다.
+        // 곁의 파일 없이 본래 파일만 있어도 그대로
         let alone = tmp.path().join("옮긴 것.db");
         std::fs::copy(&file, &alone).unwrap();
         assert_eq!(names(&Store::open(&alone).unwrap()), ["가"]);
@@ -870,7 +870,7 @@ mod tests {
             store.searches().unwrap().saved.into_iter().map(|saved| (saved.name, saved.root)).collect()
         };
         let moved = Some(paths::display(&there.join("여행")));
-        assert_eq!(shown(&store), [("종류:사진".into(), moved.clone()), ("종류:사진".into(), None)]);
+        assert_eq!(shown(&store), [("종류:사진".into(), moved), ("종류:사진".into(), None)]);
         let id = store.searches().unwrap().saved[0].id;
         store.rename_search(id, " 여행 사진 ").unwrap();
         assert_eq!(shown(&store)[0].0, "여행 사진");
@@ -962,7 +962,7 @@ mod tests {
         let store = Store::in_memory().unwrap();
         let tree = ViewChange { mode: Some(ViewMode::Tree), ..ViewChange::default() };
         store.set_folder_view(&dir("가"), &tree).unwrap();
-        // 0.3에서는 정렬만 바꿔도 보기를 통째로 적어 두었다.
+        // 0.3에서는 정렬만 바꿔도 보기를 통째로 적어 두었음
         let mut whole = FolderView { sort: SortKey::Size, descending: true, ..FolderView::default() };
         let old = |name: &str, view: &FolderView| {
             let row = [paths::key(&dir(name)), serde_json::to_string(view).unwrap()];
@@ -979,7 +979,7 @@ mod tests {
         assert_eq!(of("나"), ViewChange { order: order.clone(), ..ViewChange::default() });
         assert_eq!(of("다"), ViewChange { mode: Some(ViewMode::Large), order, columns: Some(whole.columns) });
 
-        // 바꾼 것을 모두 되돌리면 적어 둔 것도 없어진다.
+        // 바꾼 것을 모두 되돌리면 적어 둔 것도 없어짐
         store.set_folder_view(&dir("가"), &ViewChange::default()).unwrap();
         assert!(!store.folder_views().unwrap().contains_key(&paths::key(&dir("가"))));
     }

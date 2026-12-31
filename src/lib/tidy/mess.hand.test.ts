@@ -6,7 +6,7 @@ import { dice, FOLDERS, messy, SUBJECTS } from './mess';
 import { FIRST_WISH, plan, type Hand, type Plan, type Wish } from './plan';
 import { rowsOf } from './rows';
 
-/** 손으로 고친 것과 어긋난 데가 있으면 알려 준다. */
+/** 손으로 고친 것과 어긋난 데가 있으면 알려 줌 */
 function broken(before: Tree, made: Plan, facts: ReturnType<typeof factsOf>, { names, places, folders, out }: Hand): string | null {
   if (filesIn(apply(before, made.steps)) !== filesIn(before) - made.steps.copies.length) return '잃은 파일이 있다';
   const at = new Map(facts.paths.map((path, index) => [path, index]));

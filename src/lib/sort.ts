@@ -4,7 +4,7 @@ import type { Entry, FolderView, SortKey } from '../bindings/core';
 import { daysAgo } from './format';
 import { kindOf } from './kinds';
 
-/** 숫자, 영어, 한글 순. `2`가 `10`보다 앞에 온다. */
+/** 숫자, 영어, 한글 순. `2`가 `10`보다 앞에 옴 */
 const byName = new Intl.Collator(['en', 'ko'], { numeric: true, sensitivity: 'base' });
 
 export const compareNames = (a: string, b: string) => byName.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
@@ -13,8 +13,8 @@ export const compareNames = (a: string, b: string) => byName.compare(a, b) || (a
 const places = new WeakMap<Entry, number>();
 
 /**
- * 이름 차례로 놓는다. 이름을 견주는 일이 정렬에서 가장 오래 걸리므로, 지난번에 알아낸 차례에서 시작한다.
- * 그러면 새로 생긴 것과 이름이 바뀐 것만 자리를 찾으면 된다. 이름이 같은 것끼리는 자리의 수도 같다.
+ * 이름 차례로 놓음. 이름을 견주는 일이 가장 오래 걸려 지난번에 알아낸 차례에서 시작함
+ * 새로 생긴 것과 이름이 바뀐 것만 자리를 찾음. 이름이 같은 것끼리는 자리의 수도 같음
  */
 function placed(entries: readonly Entry[]) {
   const list = entries.map((entry) => ({ entry, name: entry.name.normalize('NFC'), place: places.get(entry) ?? Infinity }));
@@ -28,7 +28,7 @@ function placed(entries: readonly Entry[]) {
   return list;
 }
 
-/** 종류의 이름마다 차례를 매긴다. 항목마다 이름을 견주지 않고 수로 견준다. */
+/** 종류의 이름마다 차례를 매김. 항목마다 이름을 견주지 않고 수로 견줌 */
 function kindPlaces(entries: readonly Entry[]): (entry: Entry) => number {
   const labels = [...new Set(entries.map((entry) => kindOf(entry).label))].sort(compareNames);
   const at = new Map(labels.map((label, i) => [label, i]));
@@ -36,8 +36,8 @@ function kindPlaces(entries: readonly Entry[]): (entry: Entry) => number {
 }
 
 /**
- * 이름과 종류로 놓을 때는 폴더가 먼저 온다. 날짜와 크기로 놓을 때는 고른 차례가 먼저라, 폴더도 파일과 섞는다.
- * 폴더의 크기까지 센 것(`counted`)이 아니면 폴더는 빈 파일보다 작은 것으로 친다. 값이 같으면 이름 차례다.
+ * 이름과 종류로 놓을 때는 폴더가 먼저. 날짜와 크기는 고른 차례가 먼저라 폴더도 파일과 섞음
+ * 크기를 센 것(`counted`)이 아니면 폴더는 빈 파일보다 작은 것으로 침. 값이 같으면 이름 차례
  */
 export function sortEntries(entries: readonly Entry[], key: SortKey, descending: boolean, counted = false): Entry[] {
   const sign = descending ? -1 : 1;
@@ -67,7 +67,7 @@ export const isVisible = (entry: Entry, { showHidden, showProtected }: Shown) =>
 
 const arranged = new WeakMap<Entry[], { by: string; entries: Entry[] }>();
 
-/** 보일 것만 남겨 차례대로 놓는다. 폴더를 많이 펼쳐 두었어도 달라진 폴더만 다시 놓는다. */
+/** 보일 것만 남겨 차례대로 놓음. 폴더를 많이 펼쳐 두었어도 달라진 폴더만 다시 놓음 */
 export function arrange(source: Entry[], { sort, descending }: Pick<FolderView, 'sort' | 'descending'>, shown: Shown): Entry[] {
   const by = `${sort} ${descending} ${shown.showHidden} ${shown.showProtected} ${shown.counted}`;
   const before = arranged.get(source);
@@ -79,15 +79,15 @@ export function arrange(source: Entry[], { sort, descending }: Pick<FolderView, 
 
 export interface Group {
   label: string;
-  /** 목록에 나올 것. 접어 둔 묶음이면 비어 있다. */
+  /** 목록에 나올 것. 접어 둔 묶음이면 비어 있음 */
   entries: Entry[];
-  /** 이 묶음에 든 수. 트리에서 펼친 폴더의 안은 세지 않는다. */
+  /** 이 묶음에 든 수. 트리에서 펼친 폴더의 안은 세지 않음 */
   size: number;
 }
 
 export const oneGroup = (entries: Entry[], label = ''): Group => ({ label, entries, size: entries.length });
 
-/** 접어 둔 묶음은 제목만 남긴다. */
+/** 접어 둔 묶음은 제목만 남김 */
 export const shutGroups = (groups: Group[], shut: ReadonlySet<string>): Group[] =>
   shut.size ? groups.map((group) => (shut.has(group.label) ? { ...group, entries: [] } : group)) : groups;
 
@@ -121,7 +121,7 @@ function groupOf(entry: Entry, key: SortKey, now: number): [number, string] {
       const first = entry.name.normalize('NFC')[0] ?? '';
       const code = first.charCodeAt(0) - 0xac00;
       if (code >= 0 && code < 11172) {
-        // 된소리는 예사소리와 함께 묶는다. ㄲ → ㄱ
+        // 된소리는 예사소리와 함께 묶음. ㄲ → ㄱ
         const lead = 'ㄱㄱㄴㄷㄷㄹㅁㅂㅂㅅㅅㅇㅈㅈㅊㅋㅌㅍㅎ'[Math.floor(code / 588)]!;
         return [100 + lead.charCodeAt(0), lead];
       }

@@ -7,7 +7,7 @@ import { connectionOf, core, trail } from './core';
 import { readDir } from './dirs';
 import { watchExpanded } from './tabs';
 
-/** 열쇠는 사이드바의 어느 항목 아래인지까지 담는다. 같은 폴더가 즐겨찾기와 디스크 양쪽에 있을 수 있다. */
+/** 열쇠에 사이드바의 어느 항목 아래인지도 담음. 같은 폴더가 즐겨찾기와 디스크 양쪽에 있을 수 있음 */
 export const useTree = create<{ open: Record<string, string> }>()(() => ({ open: {} }));
 
 const change = (open: Record<string, string>) => {
@@ -19,10 +19,10 @@ export function setExpanded(key: string, path: string, expanded: boolean) {
   const { open } = useTree.getState();
   if (expanded) {
     change({ ...open, [key]: path });
-    // 사용자가 펼친 것이므로 등록한 주소면 접속한다.
+    // 사용자가 펼친 것이므로 등록한 주소면 접속함
     void readDir(path, false, false);
   } else {
-    // 접으면 그 아래에서 펼친 것도 함께 접는다.
+    // 접으면 그 아래에서 펼친 것도 함께 접음
     change(Object.fromEntries(Object.entries(open).filter(([other]) => other !== key && !other.startsWith(`${key}>`))));
   }
 }
@@ -42,7 +42,7 @@ function keysTo(path: string): { key: string; path: string }[] {
   });
 }
 
-/** 디스크나 연결한 주소부터 이 폴더까지 차례로 펼친다. 압축 파일은 트리에 없으므로 그 앞까지만 펼친다. */
+/** 디스크나 연결한 주소부터 이 폴더까지 차례로 펼침. 압축 파일은 트리에 없어 그 앞까지만 */
 export function expandTo(path: string) {
   const archive = archiveAt(path);
   const list = keysTo(archive === null ? path : (parentOf(archive) ?? archive));

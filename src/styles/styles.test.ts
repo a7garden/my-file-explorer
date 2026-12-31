@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
-/** 이름 하나만으로 모양을 정한 곳. `.a .b`처럼 어디 안에 있을 때만 정한 것은 빼고 센다. */
+/** 이름 하나만으로 모양을 정한 곳. `.a .b`처럼 어디 안에 있을 때만 정한 것은 뺌 */
 function ownNames(css: string): Set<string> {
   const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
   const names = [...plain.matchAll(/(?:^|[{};])\s*([^{};@]+)\{/g)].flatMap(([, selectors]) =>
@@ -13,7 +13,7 @@ const sheets = readdirSync(import.meta.dirname).filter((name) => name.endsWith('
 
 it('서로 다른 화면이 같은 이름을 쓰지 않는다', () => {
   const owners = new Map<string, string[]>();
-  // tokens.css는 모양이 아니라, 어디에서 밝은 색을 쓰는지만 정한다.
+  // tokens.css는 모양이 아니라, 어디에서 밝은 색을 쓰는지만 정함
   for (const [file, css] of sheets.filter(([name]) => name !== 'tokens.css')) {
     for (const name of ownNames(css)) owners.set(name, [...(owners.get(name) ?? []), file]);
   }
@@ -22,6 +22,6 @@ it('서로 다른 화면이 같은 이름을 쓰지 않는다', () => {
 });
 
 it('뒤를 흐리게 비추지 않는다', () => {
-  // 원격으로 쓰는 컴퓨터는 화면을 CPU로 그린다. 거기에서는 이것 하나로 움직임이 모두 끊긴다.
+  // 원격으로 쓰는 컴퓨터는 화면을 CPU로 그림. 거기에서는 이것 하나로 움직임이 모두 끊김
   expect(sheets.filter(([, css]) => /backdrop-filter/.test(css)).map(([name]) => name)).toEqual([]);
 });

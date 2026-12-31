@@ -1,4 +1,4 @@
-//! 서버가 이름을 적은 방식. 대부분 UTF-8이고, 오래된 서버는 한글을 CP949로 적는다.
+//! 서버가 이름을 적은 방식. 대부분 UTF-8이고, 오래된 서버는 한글을 CP949로 적음
 
 use super::spot::BACKSLASH;
 use encoding_rs::EUC_KR;
@@ -8,12 +8,12 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-/// 받은 이름을 그대로 다시 보낼 수 있게 기억해 둔다.
+/// 받은 이름을 그대로 다시 보낼 수 있게 기억해 둠
 #[derive(Default)]
 pub struct Names {
     /// UTF-8이 아니었던 이름마다 받은 그대로의 바이트
     raw: Mutex<HashMap<String, Vec<u8>>>,
-    /// UTF-8을 쓴다고 알린 서버. 새로 짓는 이름도 UTF-8로 적는다
+    /// UTF-8을 쓴다고 알린 서버. 새로 짓는 이름도 UTF-8로 적음
     pub is_modern: AtomicBool,
     is_korean: AtomicBool,
 }

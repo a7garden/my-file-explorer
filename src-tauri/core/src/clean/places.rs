@@ -1,6 +1,5 @@
-//! 지워도 되는 것이 놓이는 자리. 프로그램이 다시 만들거나 다시 내려받을 수 있는 것만 적는다.
-//!
-//! 설정, 로그인 정보, 대화 기록이 든 폴더는 적지 않는다. 같은 폴더 안에 있어도 캐시 폴더의 이름만 하나씩 집는다.
+//! 지워도 되는 것이 놓이는 자리. 프로그램이 다시 만들거나 내려받을 수 있는 것만 적음
+//! 설정, 로그인 정보, 대화 기록이 든 폴더는 빼고 캐시 폴더만 하나씩 집음
 
 use super::{measure, Piece, DAY};
 use crate::{
@@ -11,7 +10,7 @@ use crate::{
 };
 use std::path::{Path, PathBuf};
 
-/// 크롬과 같은 엔진을 쓰는 프로그램이 프로필마다 두는 캐시. 로그인 정보는 `Network`에, 저장한 것은 `Local Storage`에 있다.
+/// 크롬과 같은 엔진을 쓰는 프로그램의 캐시. 로그인 정보와 저장한 것은 다른 폴더에 있음
 const CHROMIUM: [&str; 8] = [
     "Cache",
     "Code Cache",
@@ -59,7 +58,7 @@ enum Base {
 }
 use Base::*;
 
-/// (이름, 자리들, 쓰는 동안 놓지 않는 파일). 자리 끝의 `*`는 그 안에 든 폴더마다라는 뜻이다.
+/// (이름, 자리들, 쓰는 동안 놓지 않는 파일). 끝의 `*`는 그 안의 폴더마다라는 뜻
 type Row = (&'static str, Base, &'static [&'static str], &'static [&'static str]);
 
 const APPS: [Row; 3] = [
@@ -97,8 +96,7 @@ const REPORTS: [Row; 2] = [
     ),
 ];
 
-/// Maven의 `.m2`는 넣지 않는다. 직접 만들어 넣은 것이 섞여 있어, 지우면 다시 내려받을 수 없다.
-/// pnpm의 저장소도 넣지 않는다. 프로젝트들과 같은 파일을 나눠 쓰고 있어서 지워도 자리가 나지 않는다.
+/// Maven의 `.m2`에는 직접 넣은 것이 섞여 있고, pnpm의 저장소는 지워도 자리가 나지 않아 뺌
 const TOOLS: [Row; 12] = [
     ("npm", Local, &["npm-cache/_cacache", "npm-cache/_npx", "npm-cache/_logs"], &[]),
     ("Yarn", Local, &["Yarn/Cache", "Yarn/Berry/cache"], &[]),
@@ -129,7 +127,7 @@ const TOOLS: [Row; 12] = [
 enum Way {
     /// 적어 둔 것을 통째로
     Whole,
-    /// 적어 둔 폴더는 남기고, 그 안에 든 것을 하나씩. 폴더가 없으면 곤란해하는 프로그램이 있다
+    /// 폴더는 남기고 안에 든 것만 하나씩. 폴더가 없으면 곤란해하는 프로그램이 있음
     Inside,
 }
 
@@ -140,7 +138,7 @@ pub struct Spot {
     /// 어디에 있는지 보여 줄 때 여는 자리
     pub home: PathBuf,
     paths: Vec<PathBuf>,
-    /// 다른 프로그램이 이 가운데 하나라도 쓰고 있으면 지우지 않는다
+    /// 다른 프로그램이 이 가운데 하나라도 쓰고 있으면 지우지 않음
     pub guards: Vec<PathBuf>,
     way: Way,
     /// 누가 쓰고 있는지 알 수 없어서, 하루가 지난 것만 지울지
@@ -148,7 +146,7 @@ pub struct Spot {
 }
 
 impl Spot {
-    /// 지금 지워도 되는 덩어리. 볼 때마다 다시 잰다.
+    /// 지금 지워도 되는 덩어리. 볼 때마다 다시 잼
     pub fn pieces(&self, quit: &dyn Fn() -> bool) -> Vec<Piece> {
         let inside = |dir: &PathBuf| paths::items(dir).map(|item| item.path());
         let paths: Vec<PathBuf> = match self.way {
@@ -166,7 +164,7 @@ impl Spot {
     }
 }
 
-/// `base`에서 `inside`까지 링크를 하나도 거치지 않는 폴더. 다른 곳으로 옮겨 놓고 이어 둔 것은 건드리지 않는다.
+/// `base`에서 `inside`까지 링크를 거치지 않는 폴더. 옮겨 놓고 이어 둔 것은 건드리지 않음
 fn plain(base: &Path, inside: &str) -> Option<PathBuf> {
     let mut at = base.to_path_buf();
     for part in inside.split('/') {
@@ -186,7 +184,7 @@ fn children(dir: &Path) -> Vec<(String, PathBuf)> {
     out
 }
 
-/// 있는 파일만. `inside`는 `/`로 나눠 적는다.
+/// 있는 파일만. `inside`는 `/`로 나눠 적음
 fn files(base: &Path, inside: &[&str]) -> Vec<PathBuf> {
     let path = |inside: &&str| inside.split('/').fold(base.to_path_buf(), |at, part| at.join(part));
     inside.iter().map(path).filter(|path| path.is_file()).collect()
@@ -196,7 +194,7 @@ fn is_chromium(dir: &Path) -> bool {
     ["Cache/Cache_Data", "Code Cache", "GPUCache"].iter().any(|inside| plain(dir, inside).is_some())
 }
 
-/// `home`에 사용자 정보를 두는 프로그램의 캐시. 사용자마다, 따로 떼어 놓은 창마다 폴더가 있다.
+/// `home`에 사용자 정보를 두는 프로그램의 캐시. 사용자와 떼어 놓은 창마다 폴더가 있음
 fn chromium(name: &str, home: PathBuf) -> Spot {
     let is_profile = |name: &str| name == "Default" || name.starts_with("Profile ");
     let people = children(&home).into_iter().filter(|(name, _)| is_profile(name));
@@ -208,7 +206,7 @@ fn chromium(name: &str, home: PathBuf) -> Spot {
     Spot { name: name.to_string(), home, paths, guards, way: Way::Whole, aged: false }
 }
 
-/// 지워도 되는 것을 갈래의 차례대로 준다. 있는 것만 담고, 크기는 아직 재지 않는다.
+/// 지워도 되는 것을 갈래의 차례대로 줌. 있는 것만 담고, 크기는 아직 재지 않음
 pub fn spots(data: &DataPlaces) -> impl Iterator<Item = (CleanKind, Vec<Spot>)> + '_ {
     const KINDS: [CleanKind; 5] =
         [CleanKind::Temp, CleanKind::Browser, CleanKind::App, CleanKind::Report, CleanKind::Tool];
@@ -233,7 +231,7 @@ fn listed(data: &DataPlaces, rows: &[Row], way: Way) -> Vec<Spot> {
             Profile => &data.profile,
         };
         let mut paths: Vec<PathBuf> = inside.iter().filter_map(|inside| plain(base, inside)).collect();
-        // Windows는 대소문자를 가리지 않아 같은 폴더를 두 번 찾기도 한다.
+        // Windows는 대소문자를 가리지 않아 같은 폴더를 두 번 찾기도 함
         paths.dedup_by(|a, b| paths::same(a, b));
         let home = paths.first().unwrap_or(base).clone();
         Spot { name: name.to_string(), home, paths, guards: files(base, held), way, aged: false }
@@ -241,7 +239,7 @@ fn listed(data: &DataPlaces, rows: &[Row], way: Way) -> Vec<Spot> {
     rows.iter().map(row).collect()
 }
 
-/// 캐시만 `Local`에 두고 나머지는 `Roaming`에 두는 브라우저도 있다.
+/// 캐시만 `Local`에 두고 나머지는 `Roaming`에 두는 브라우저도 있음
 fn browser_homes(data: &DataPlaces) -> Vec<(&'static str, PathBuf)> {
     let both = |&(name, inside): &(&'static str, &str)| {
         [&data.local, &data.roaming]
@@ -252,7 +250,7 @@ fn browser_homes(data: &DataPlaces) -> Vec<(&'static str, PathBuf)> {
     BROWSERS.iter().flat_map(both).collect()
 }
 
-/// 이름이 같으면 한 프로그램의 것이다. 하나로 묶는다.
+/// 이름이 같으면 한 프로그램의 것. 하나로 묶음
 fn put(out: &mut Vec<Spot>, new: Spot) {
     match out.iter_mut().find(|spot| spot.name == new.name) {
         Some(spot) => {
@@ -284,12 +282,12 @@ fn browsers(data: &DataPlaces) -> Vec<Spot> {
 fn apps(data: &DataPlaces) -> Vec<Spot> {
     let taken = browser_homes(data);
     let mut out: Vec<Spot> = Vec::new();
-    // 이 앱과 브라우저의 것은 안쪽도 보지 않게, 이미 담은 것으로 친다.
+    // 이 앱과 브라우저의 것은 안쪽도 보지 않게, 이미 담은 것으로 침
     let mut add = |name: &str, dir: &Path| {
         if name == OURS || taken.iter().any(|(_, browser)| paths::is_inside(dir, browser)) {
             return true;
         }
-        // Edge로 화면을 그리는 앱은 한 겹 안에 둔다.
+        // Edge로 화면을 그리는 앱은 한 겹 안에 둠
         let home = plain(dir, "EBWebView").unwrap_or_else(|| dir.to_path_buf());
         let called = CALLED.iter().find(|(folder, _)| *folder == name).map_or(name, |(_, called)| called);
         let spot = chromium(called, home);
@@ -322,7 +320,7 @@ fn apps(data: &DataPlaces) -> Vec<Spot> {
     out
 }
 
-/// 임시 폴더에 든 것은 하나씩, 앱마다 나뉜 것은 하나로 묶는다.
+/// 임시 폴더에 든 것은 하나씩, 앱마다 나뉜 것은 하나로 묶음
 fn leftovers(data: &DataPlaces) -> Vec<Spot> {
     let spot = |name: &str, home: PathBuf, paths, way| Spot {
         name: name.to_string(),
@@ -333,7 +331,7 @@ fn leftovers(data: &DataPlaces) -> Vec<Spot> {
         aged: true,
     };
     let mut out = Vec::new();
-    // 임시 폴더를 엉뚱한 곳으로 정해 둔 컴퓨터에서 남의 것을 지우지 않는다.
+    // 임시 폴더를 엉뚱한 곳으로 정해 둔 컴퓨터에서 남의 것을 지우지 않음
     let named = matches!(paths::file_name(&data.temp).to_lowercase().as_str(), "temp" | "tmp");
     if named && !paths::is_root(&data.temp) && !paths::is_inside(&data.profile, &data.temp) {
         for item in paths::items(&data.temp).filter(|item| item.file_type().is_ok_and(|kind| !kind.is_symlink())) {
