@@ -410,10 +410,10 @@ export function sample(change: Partial<Boot> = {}, answers: Answers = {}): Core 
       return (FILES[key(text.slice(0, at))] ?? []).filter((e) => e.isDir && e.name.toLowerCase().startsWith(text.slice(at + 1).toLowerCase())).map((e) => e.path);
     },
     frequent_folders: () => [
-      { path: SITE, name: '홈페이지 리뉴얼', favorite: true, missing: false, newFiles: 3, lastChanged: ago(12) },
-      { path: `${HOME}\\Downloads`, name: '다운로드', favorite: true, missing: false, newFiles: 1, lastChanged: ago(50) },
-      { path: `${HOME}\\Documents`, name: '문서', favorite: true, missing: false, newFiles: 0, lastChanged: day(1, 17) },
-      { path: `${HOME}\\Projects\\블로그`, name: '블로그', favorite: false, missing: false, newFiles: 0, lastChanged: day(5) },
+      { path: SITE, name: '홈페이지 리뉴얼', missing: false, newFiles: 3, lastChanged: ago(12) },
+      { path: `${HOME}\\Downloads`, name: '다운로드', missing: false, newFiles: 1, lastChanged: ago(50) },
+      { path: `${HOME}\\Documents`, name: '문서', missing: false, newFiles: 0, lastChanged: day(1, 17) },
+      { path: `${HOME}\\Projects\\블로그`, name: '블로그', missing: false, newFiles: 0, lastChanged: day(5) },
     ],
     visited_folders: ({ shown }: { shown: string[] }): VisitedFolder[] => {
       const opened = [

@@ -445,7 +445,7 @@ isCut: boolean, };
  */
 export type FolderView = { mode: ViewMode, sort: SortKey, descending: boolean, group: SortKey | null, columns: Array<Column>, };
 
-export type FrequentFolder = { path: string, name: string, favorite: boolean, missing: boolean, 
+export type FrequentFolder = { path: string, name: string, missing: boolean, 
 /**
  * 마지막으로 연 뒤에 새로 생긴 파일 수
  */

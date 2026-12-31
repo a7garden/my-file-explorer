@@ -141,21 +141,21 @@ pub fn frequent(store: &Store, now: i64, peek: &dyn Fn(&Path) -> Peek) -> Result
     let visited = visits.iter().filter_map(|visit| {
         let key = paths::key(&visit.path);
         match by_key.get(&key) {
-            Some(favorite) => Some((visit.path.clone(), favorite.name.clone(), true)),
+            Some(favorite) => Some((visit.path.clone(), favorite.name.clone())),
             None if visit.count >= SUGGEST_AFTER && present(&visit.path) => {
-                Some((visit.path.clone(), paths::file_name(&visit.path), false))
+                Some((visit.path.clone(), paths::file_name(&visit.path)))
             }
             None => None,
         }
     });
-    let rest = favorites.iter().map(|f| (PathBuf::from(&f.path), f.name.clone(), true));
+    let rest = favorites.iter().map(|f| (PathBuf::from(&f.path), f.name.clone()));
 
     let mut seen = HashSet::new();
     let folders: Vec<_> =
-        visited.chain(rest).filter(|(path, ..)| seen.insert(paths::key(path))).take(FREQUENT).collect();
+        visited.chain(rest).filter(|(path, _)| seen.insert(paths::key(path))).take(FREQUENT).collect();
     Ok(folders
         .into_iter()
-        .map(|(path, name, favorite)| {
+        .map(|(path, name)| {
             let now_open = peek(&path) == Peek::Now;
             let missing = now_open && !present(&path);
             let since = last_visit.get(&paths::key(&path)).copied();
@@ -168,7 +168,7 @@ pub fn frequent(store: &Store, now: i64, peek: &dyn Fn(&Path) -> Peek) -> Result
                 }
                 last_changed = last_changed.max(Some(millis(meta.modified())));
             }
-            FrequentFolder { path: paths::display(&path), name, favorite, missing, new_files, last_changed }
+            FrequentFolder { path: paths::display(&path), name, missing, new_files, last_changed }
         })
         .collect())
 }
@@ -232,9 +232,8 @@ mod tests {
         }
         assert_eq!(frequent(&store, now_ms()).unwrap().len(), 1);
         store.add_visit(&blog, now_ms() - 900).unwrap();
-        let folders = frequent(&store, now_ms()).unwrap();
-        assert_eq!((folders[0].name.as_str(), folders[0].favorite), ("블로그", false));
-        assert_eq!((folders[1].name.as_str(), folders[1].favorite), ("문서", true));
+        let names: Vec<_> = frequent(&store, now_ms()).unwrap().into_iter().map(|folder| folder.name).collect();
+        assert_eq!(names, ["블로그", "문서"]);
     }
 
     #[test]
