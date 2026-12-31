@@ -123,6 +123,32 @@ export const sameShape = (a: Layout, b: Layout) =>
 export const stripSize = (layout: Layout, index: number) =>
   layout.sideways ? layout.width : layout.strips[index]?.count ? layout.row : layout.head;
 
+/** 선택 영역에서 맞닿는 변과 오목한 모서리 */
+export function selectionJoins(layout: Layout, strip: number, offset: number, selected: (index: number) => boolean) {
+  const { strips, sideways } = layout;
+  const has = (dx: number, dy: number) => {
+    const across = sideways ? dx : dy;
+    const at = offset + (sideways ? dy : dx);
+    const next = strips[strip + across];
+    if (!next || at < 0 || at >= next.count) return false;
+    // 가로 목록은 새 그룹의 제목이 첫 열에 들어감
+    if (sideways && across && (across > 0 ? next.label : strips[strip]!.label)) return false;
+    return selected(next.from + at);
+  };
+  const top = has(0, -1), right = has(1, 0), bottom = has(0, 1), left = has(-1, 0);
+  const joins = [];
+  if (top) joins.push('top');
+  if (right) joins.push('right');
+  if (bottom) joins.push('bottom');
+  if (left) joins.push('left');
+  // 마지막 줄에는 빈 칸이 없을 수 있어 오목한 모서리는 옆 항목에서 채움
+  if (top && !left && has(-1, -1)) joins.push('tl');
+  if (top && !right && has(1, -1)) joins.push('tr');
+  if (bottom && !left && has(-1, 1)) joins.push('bl');
+  if (bottom && !right && has(1, 1)) joins.push('br');
+  return joins.join(' ') || undefined;
+}
+
 /** 이 항목이 든 묶음 */
 export function stripOf(layout: Layout, index: number): number {
   let [low, high] = [0, layout.strips.length - 1];

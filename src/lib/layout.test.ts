@@ -1,11 +1,40 @@
 import { describe, expect, it } from 'vitest';
 import type { Entry } from '../bindings/core';
-import { boxOf, inArea, makeLayout, stepFrom, stripOf, type Layout } from './layout';
+import { boxOf, inArea, makeLayout, selectionJoins, stepFrom, stripOf, type Layout } from './layout';
 import { oneGroup, shutGroups } from './sort';
 
 const group = (label: string, count: number) => oneGroup(Array.from({ length: count }, () => ({}) as Entry), label);
 const room = { width: 700, height: 320, scale: 1, compact: false };
 const starts = (layout: Layout) => (at: number) => layout.starts[at]!;
+
+describe('여러 파일의 선택 영역', () => {
+  const grid = makeLayout('large', [group('', 8)], { ...room, width: 500 });
+  const all = () => true;
+
+  it('가운데는 네 변을 잇고 마지막 줄의 빈자리 쪽은 오목하게 잇는다', () => {
+    expect(selectionJoins(grid, 0, 0, all)).toBe('right bottom');
+    expect(selectionJoins(grid, 1, 1, all)).toBe('top right bottom left');
+    expect(selectionJoins(grid, 2, 1, all)).toBe('top left tr');
+  });
+
+  it('대각선과 줄바꿈으로만 이어진 두 칸은 붙이지 않는다', () => {
+    expect(selectionJoins(grid, 0, 2, (at) => [2, 3, 4].includes(at))).toBeUndefined();
+    expect(selectionJoins(grid, 1, 0, (at) => [2, 3].includes(at))).toBeUndefined();
+  });
+
+  it('자세히 보기에서 연속 선택만 잇고 제목을 건너뛰지 않는다', () => {
+    const layout = makeLayout('details', [group('오늘', 3), group('어제', 1)], room);
+    expect(selectionJoins(layout, 2, 0, all)).toBe('top bottom');
+    expect(selectionJoins(layout, 3, 0, all)).toBe('top');
+    expect(selectionJoins(layout, 5, 0, all)).toBeUndefined();
+  });
+
+  it('가로 목록은 같은 그룹 안에서만 옆 열과 잇는다', () => {
+    const layout = makeLayout('list', [group('오늘', 4), group('어제', 2)], { ...room, height: 96 });
+    expect(selectionJoins(layout, 1, 0, all)).toBe('bottom left');
+    expect(selectionJoins(layout, 2, 0, all)).toBe('bottom');
+  });
+});
 
 describe('목록의 자리', () => {
   it('자세히 보기는 한 줄에 하나다', () => {
