@@ -259,6 +259,9 @@
 /* 이름을 고치는 줄의 안내는 아랫줄 위로 나옴 */
 .tidy-row:has(.tidy-field) { z-index: 1; }
 .tidy-row[aria-selected="true"] { background: var(--accent-soft); }
+/* 이어서 고른 줄은 파일 목록처럼 한 덩어리로 보임 */
+.tidy-row[aria-selected="true"]:has(+ [aria-selected="true"]) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.tidy-row[aria-selected="true"] + [aria-selected="true"] { border-top-left-radius: 0; border-top-right-radius: 0; }
 .tidy-list:focus-visible .tidy-row[data-cursor] { box-shadow: inset 0 0 0 2px var(--accent); }
 .tidy-to {
   display: flex;
