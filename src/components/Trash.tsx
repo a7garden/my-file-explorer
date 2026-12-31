@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { offerRestore } from '../actions';
 import type { Entry, FolderView, TrashEntry } from '../bindings/core';
 import { filterOf, fits } from '../lib/asked';
 import { fileSize, fullDate, when } from '../lib/format';
@@ -49,7 +50,7 @@ export function Trash({ pane }: { pane: Pane }) {
           <FileList
             pane={pane} groups={groups} view={view} columns={columns} dir={null} ready
             onSort={(sort) => setOrder((before) => ({ sort, descending: before.sort === sort ? !before.descending : false }))}
-            onOpen={() => {}}
+            onOpen={offerRestore}
             onMenu={(at) => openTrashMenu(items.filter((item) => pane.selected.has(item.id)), total, at)}
           />
         )}

@@ -185,8 +185,8 @@ export const linksText = (links: number) => `링크 ${count(links)}개는 뺐습
 export const broughtText = (paths: readonly string[]) =>
   `${paths.length === 1 ? quoted(brief(nameOf(paths[0]!)), object) : `따로 저장한 ${count(paths.length)}개를`} 다운로드로 옮겼습니다`;
 
-/** 끝난 뒤의 알림. ‘3개 항목을 휴지통으로 옮겼습니다’ */
-export function finished(job: Job): string {
+/** 끝난 뒤의 알림. ‘3개 항목을 휴지통으로 옮겼습니다’. `skips`는 같은 이름이라 건너뛴 수 */
+export function finished(job: Job, skips = 0): string {
   const verb = VERB[job.kind][1];
   if (job.cleaned && (job.phase !== 'cancelled' || job.cleaned.freed || job.cleaned.moved)) return doneText(job.cleaned);
   if (isPlain(job) && job.kind !== 'clean') return verb;
@@ -194,12 +194,12 @@ export function finished(job: Job): string {
   // 모두 건너뛰었거나, 잘라낸 것을 있던 폴더에 도로 붙여넣었음
   if (['copy', 'move', 'unpack', 'takeOut'].includes(job.kind) && !job.results.length && !job.links) return '바뀐 것이 없습니다';
   if (job.kind === 'tidy') return `‘${brief(job.firstName)}’ 폴더를 ${verb}`;
-  const without = job.links ? ` · ${linksText(job.links)}` : '';
+  const without = [job.links ? linksText(job.links) : '', skips ? `${count(skips)}개는 건너뛰었습니다` : ''].map((text) => text && ` · ${text}`).join('');
   if (job.kind === 'merge' || job.kind === 'extract') return `${quoted(brief(nameOf(job.results[0] ?? '')), object)} ${verb}`;
   const isOne = ['bundle', 'pack'].includes(job.kind) || (job.kind === 'convert' && job.count === 1);
   if (isOne) return `${quoted(brief(nameOf(job.results[0] ?? '')), toward)} ${verb}${without}`;
   const what = job.count === 1 ? `‘${brief(job.firstName)}’` : `${count(job.count)}개`;
   if (job.kind === 'unpack') return `${what}의 ${verb}${without}`;
   if (job.kind === 'convert') return `사진 ${count(job.count)}장을 ${verb}`;
-  return `${what} 항목을 ${verb}`;
+  return `${what} 항목을 ${verb}${without}`;
 }

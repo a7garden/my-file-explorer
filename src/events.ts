@@ -1,6 +1,6 @@
 /** 핵심이 보내는 알림을 화면의 상태에 옮김 */
 
-import { onClipboard, selectWhenListed, showFolder, undo } from './actions';
+import { onClipboard, selectWhenListed, showFolder, skipped, undo } from './actions';
 import type { CoreEvent, EditedFile, Job, MaxButton } from './bindings/core';
 import { onBuilt, showResults, sinceNow, type Since } from './build';
 import { stripIndex, useDrag } from './drag';
@@ -44,7 +44,7 @@ function showFailures({ id, kind }: Job) {
 
 /** 이 창에서 시작한 일이 끝났음. 새로 생긴 항목을 골라 주고 알린 다음 목록에서 치움 */
 function finishJobs(jobs: Job[]) {
-  for (const seen of [handled, begun]) for (const id of seen.keys()) if (!jobs.some((job) => job.id === id)) seen.delete(id);
+  for (const seen of [handled, begun, skipped]) for (const id of seen.keys()) if (!jobs.some((job) => job.id === id)) seen.delete(id);
   for (const job of jobs) {
     if (job.window !== core().window) continue;
     const over = job.phase === 'done' || job.phase === 'cancelled';
@@ -73,7 +73,7 @@ function finishJobs(jobs: Job[]) {
       const undoes = canUndo && job.phase === 'done' ? { label: '실행 취소', run: undo, undoes: job.id } : undefined;
       // 묶은 파일은 프로젝트의 바깥에 생기고 압축은 다른 폴더에 풀기도 해서, 보이지 않으면 데려다줌
       const goes = ['bundle', 'unpack', 'takeOut', 'pack', 'convert', 'merge', 'extract'].includes(job.kind) && job.results.length > 0 && !isInView(job);
-      notify(finished(job), goes ? { label: '폴더에서 보기', run: () => showResults(job) } : undoes);
+      notify(finished(job, skipped.get(job.id)), goes ? { label: '폴더에서 보기', run: () => showResults(job) } : undoes);
     }
     selectResults(job);
     if (job.kind === 'trash' || job.kind === 'delete' || job.kind === 'move') void dropGone(begun.get(job.id)!.chosen);

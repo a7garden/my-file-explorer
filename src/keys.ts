@@ -232,7 +232,9 @@ function previewMenu() {
 
 async function open() {
   const entries = act.selectedEntries(pane());
-  if (entries.length && !isTrash()) await act.openEntries(pane().id, entries);
+  if (!entries.length) return;
+  if (isTrash()) act.offerRestore(entries);
+  else await act.openEntries(pane().id, entries);
 }
 
 function remove(forever: boolean) {
