@@ -10,7 +10,7 @@ import type { Sight } from '../lib/anchor';
 import type { Widths } from '../lib/columns';
 import { drift, glide } from '../lib/glide';
 import { kindOf } from '../lib/kinds';
-import { boxOf, EDGE, frameOf, inArea, layOut, stepFrom, stripOf, stripSize, type Box, type Layout, type Strip } from '../lib/layout';
+import { boxOf, EDGE, frameOf, inArea, layOut, selectionJoins, stepFrom, stripOf, stripSize, type Box, type Layout, type Strip } from '../lib/layout';
 import { fontOf } from '../lib/measure';
 import { MOVE, usePassing, useSoftChange } from '../lib/motion';
 import { onServer, outermost, pathKey } from '../lib/paths';
@@ -681,6 +681,7 @@ interface StripProps {
 const StripView = memo(function StripView(props: StripProps) {
   const { layout, index, start, across, under, roof, entries, nodes, step, pane, columns, label, cut, shelved, renaming, checkbox } = props;
   const strip = layout.strips[index]!;
+  const selected = (at: number) => (step?.current ?? true) && pane.selected.has(entries[at]!.path);
   const inside = (
     <>
       {strip.label !== null && <GroupTitle {...strip} />}
@@ -693,7 +694,8 @@ const StripView = memo(function StripView(props: StripProps) {
           mode={layout.mode}
           columns={columns}
           label={label}
-          selected={(step?.current ?? true) && pane.selected.has(entry.path)}
+          selected={selected(strip.from + i)}
+          joins={pane.selected.size > 1 && selected(strip.from + i) ? selectionJoins(layout, index, i, selected) : undefined}
           cursor={(step?.current ?? true) && pane.cursor === entry.path}
           cut={cut.size > 0 && cut.has(pathKey(entry.path))}
           shelved={shelved.size > 0 && shelved.has(pathKey(entry.path))}

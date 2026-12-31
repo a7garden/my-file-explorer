@@ -47,6 +47,7 @@ interface Props {
   columns: ListColumn[];
   label: LabelFit;
   selected: boolean;
+  joins?: string;
   cursor: boolean;
   cut: boolean;
   /** 모아 두었는지 */
@@ -154,6 +155,7 @@ export const FileRow = memo(function FileRow(props: Props) {
       className="row"
       role={tree ? 'treeitem' : 'option'}
       aria-selected={selected}
+      data-joins={props.joins}
       aria-level={tree ? (node?.depth ?? 0) + 1 : undefined}
       aria-expanded={tree && entry.isDir ? node?.open === true : undefined}
       data-i={index}

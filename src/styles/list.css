@@ -106,6 +106,28 @@
 .row:hover { background: var(--bg-hover); }
 /* 고른 표시는 누르는 즉시 나옴 */
 .row[aria-selected="true"] { background: var(--accent-soft); transition-duration: 0s; }
+.row[data-joins~="top"] { border-top-left-radius: 0; border-top-right-radius: 0; }
+.row[data-joins~="right"] { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.row[data-joins~="bottom"] { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.row[data-joins~="left"] { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+/* 선택색이 겹치지 않도록 옆 칸의 오목한 모서리만 채움 */
+.row[data-joins~="tl"] { --join-tl: var(--accent-soft); }
+.row[data-joins~="tr"] { --join-tr: var(--accent-soft); }
+.row[data-joins~="bl"] { --join-bl: var(--accent-soft); }
+.row[data-joins~="br"] { --join-br: var(--accent-soft); }
+.row:is([data-joins~="tl"], [data-joins~="tr"], [data-joins~="bl"], [data-joins~="br"])::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(-1 * var(--radius-sm));
+  pointer-events: none;
+  background:
+    radial-gradient(circle at left bottom, transparent calc(var(--radius-sm) - .5px), var(--join-tl, transparent) calc(var(--radius-sm) + .5px)) left top,
+    radial-gradient(circle at right bottom, transparent calc(var(--radius-sm) - .5px), var(--join-tr, transparent) calc(var(--radius-sm) + .5px)) right top,
+    radial-gradient(circle at left top, transparent calc(var(--radius-sm) - .5px), var(--join-bl, transparent) calc(var(--radius-sm) + .5px)) left bottom,
+    radial-gradient(circle at right top, transparent calc(var(--radius-sm) - .5px), var(--join-br, transparent) calc(var(--radius-sm) + .5px)) right bottom;
+  background-size: var(--radius-sm) var(--radius-sm);
+  background-repeat: no-repeat;
+}
 .row[aria-selected="true"] :is(svg, .cell) { color: var(--text-primary); }
 .list[data-keys] .row[data-cursor]::after {
   content: "";
