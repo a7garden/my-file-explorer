@@ -9,7 +9,7 @@ import { FOLDER, kindOf, type KindGroup } from '../lib/kinds';
 import { usePassing, useSoftChange } from '../lib/motion';
 import { nameOf } from '../lib/paths';
 import { openFrequentMenu, openRecentMenu } from '../menus';
-import { useCore } from '../state/core';
+import { isFavorite, useCore } from '../state/core';
 import { refreshHome, usePlaces } from '../state/places';
 import { grow, useScale } from '../state/scale';
 import { registerList } from '../state/shown';
@@ -192,6 +192,7 @@ function RecentRow({ pane, item, index }: { pane: Pane; item: RecentItem; index:
 }
 
 function FolderCard({ pane, item }: { pane: Pane; item: FrequentFolder }) {
+  const favorite = useCore((state) => isFavorite(state, item.path));
   const place = folder(item.path);
   const news = [item.newFiles > 0 && `새 파일 ${item.newFiles}개`, item.lastChanged && when(item.lastChanged)].filter(Boolean).join(' · ');
   return (
@@ -212,7 +213,13 @@ function FolderCard({ pane, item }: { pane: Pane; item: FrequentFolder }) {
           <small className="cut">{item.missing ? '폴더를 찾을 수 없습니다' : news || '비어 있음'}</small>
         </span>
       </button>
-      {!item.favorite && <IconButton icon={Star} label="즐겨찾기 등록" onClick={() => void act.addFavorite(item.path)} />}
+      <IconButton
+        icon={Star}
+        className="star"
+        aria-pressed={favorite}
+        label={favorite ? '즐겨찾기 해제' : '즐겨찾기 등록'}
+        onClick={() => act.toggleFavorite(item.path)}
+      />
     </div>
   );
 }
