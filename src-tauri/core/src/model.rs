@@ -194,7 +194,6 @@ pub struct Address {
 pub struct FrequentFolder {
     pub path: String,
     pub name: String,
-    pub favorite: bool,
     pub missing: bool,
     /// 마지막으로 연 뒤에 새로 생긴 파일 수
     pub new_files: u32,

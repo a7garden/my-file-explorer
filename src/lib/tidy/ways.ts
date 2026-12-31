@@ -1,8 +1,9 @@
 /** 정리법. 나누는 방법을 하나만 고르면 어울리는 이름의 짜임까지 함께 켜짐 */
 
+import type { TidyLook } from '../../bindings/core';
 import type { Form } from './forms';
-import type { Item } from './items';
-import { ALBUM, isShot, type Split } from './place';
+import { itemsOf } from './items';
+import { ALBUM, conventionOf, isShot, type Split } from './place';
 import type { Wish } from './plan';
 
 interface Way {
@@ -16,6 +17,7 @@ interface Way {
 /** 고르는 곳에 놓는 차례대로 */
 export const WAYS: Record<Split, Way> = {
   auto: { label: '알아서', folders: '있던 폴더에 넣고, 모이는 것만 새 폴더로', forms: [] },
+  habit: { label: '하던 대로', folders: '이 폴더를 나눠 온 방법 그대로', forms: [] },
   use: { label: '문서 종류별', folders: '계약서, 회의록, 보고서처럼', forms: [] },
   section: { label: '프로젝트별', folders: '이름 맨 앞에 적은 프로젝트마다', forms: ['lead'] },
   topic: { label: '주제별', folders: '이름에 되풀이되는 말마다', forms: [] },
@@ -27,12 +29,17 @@ export const WAYS: Record<Split, Way> = {
   keep: { label: '이름만 맞추기', folders: '폴더는 그대로', forms: [] },
 };
 
-/** 다른 정리법과 겹쳐서, 말로 부탁했을 때만 고르는 곳에 나오는 것 */
-const ASKED: readonly Split[] = ['topic', 'date'];
+/** 늘 놓지는 않는 정리법과 그것을 놓을 때. ‘주제별’과 ‘날짜별’은 다른 것과 겹쳐, 말로 부탁했을 때만 나옴 */
+const OFFERED: Partial<Record<Split, (look: TidyLook) => boolean>> = {
+  habit: (look) => conventionOf(look) !== 'auto',
+  event: (look) => itemsOf(look).filter((item) => !item.left && isShot(item)).length >= ALBUM,
+  topic: () => false,
+  date: () => false,
+};
 
-/** 고르는 곳에 놓을 정리법. ‘찍은 날끼리’는 사진이 많을 때만 나옴 */
-export const waysFor = (items: readonly Item[], now: Split): Split[] =>
-  (Object.keys(WAYS) as Split[]).filter((split) => split === now || (!ASKED.includes(split) && (split !== 'event' || items.filter((item) => !item.left && isShot(item)).length >= ALBUM)));
+/** 고르는 곳에 놓을 정리법. 지금 고른 것은 늘 나옴 */
+export const waysFor = (look: TidyLook, now: Split): Split[] =>
+  (Object.keys(WAYS) as Split[]).filter((split) => split === now || (OFFERED[split]?.(look) ?? true));
 
 /**
  * 고른 것만 정리하게 함. 폴더도 골랐으면(`deeper`) 그 안까지 보고, `only`가 null이면 모두 정리함

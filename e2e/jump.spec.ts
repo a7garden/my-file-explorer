@@ -173,7 +173,7 @@ test('이름으로 명령을 부르고, 고른 파일에 하는 일은 그 파�
   // 옮길 폴더는 옮긴다는 말까지 쳐야 나옴
   await page.keyboard.press('Control+k');
   await input(page).fill('다운');
-  await expect.poll(() => names(page)).toEqual(['다운로드', '이 폴더에서 ‘다운’ 찾기', '컴퓨터 전체에서 ‘다운’ 찾기']);
+  await expect.poll(() => names(page)).toEqual(['다운로드', '새로 만들기: 마크다운 문서', '이 폴더에서 ‘다운’ 찾기', '컴퓨터 전체에서 ‘다운’ 찾기']);
   await input(page).fill('이동 다운');
   const move = box(page).getByRole('option').first();
   await expect(move).toContainText('이동: 다운로드');

@@ -392,6 +392,14 @@ test('같은 이름을 묻는 동안 다른 일의 소식이 와도, 묻던 이�
   await expect.poll(() => calls(page, 'decide')).toMatchObject([{ decisions: [{ id: 1, choice: 'replace' }, { id: 2, choice: 'replace' }] }]);
 });
 
+test('같은 이름을 건너뛰고 마치면, 알림에 건너뛴 수도 적는다', async ({ page }) => {
+  const copying = { kind: 'copy', count: 3, firstName: '일정.xlsx' } as const;
+  const { core } = await open(page, { ...at(SITE), jobs: [job({ ...copying, phase: 'needsDecision', conflicts: [conflict(1, '일정.xlsx')] })] });
+  await page.getByRole('dialog').getByRole('button', { name: '건너뛰기' }).click();
+  core.emit({ type: 'jobs', data: [job({ ...copying, phase: 'done', filesDone: 2, results: [`${SITE}\\메모.txt`] })] });
+  await expect(page.locator('.toast')).toContainText('3개 항목을 복사했습니다 · 1개는 건너뛰었습니다');
+});
+
 const inProject = async (page: Page, item: string) => {
   await page.getByRole('button', { name: '프로젝트', exact: true }).click();
   await page.locator('.menu-item', { hasText: item }).first().click();
@@ -796,6 +804,18 @@ test('폴더를 고르는 창에서도 휴대폰과 네트워크로 들어간다
   await item('가족 사진').click();
   await dialog.getByRole('button', { name: '등록', exact: true }).click();
   await expect.poll(() => calls(page, 'add_favorite')).toMatchObject([{ path: `${NAS}\\가족 사진` }]);
+});
+
+test('휴지통에 든 것을 두 번 누르거나 Enter를 누르면, 복원한 다음에 열 수 있다고 알린다', async ({ page }) => {
+  await open(page, { tabs: { tabs: [{ panes: [{ visits: [{ place: { kind: 'trash' }, order: null, scroll: 0, selected: [], cursor: null }], at: 0 }], focus: 0, pinned: false }], active: 0 } });
+  const toast = page.locator('.toast');
+  await row(page, '지난 시안.png').dblclick();
+  await expect(toast).toContainText('복원한 다음에 열 수 있습니다');
+  await toast.getByRole('button', { name: '복원' }).click();
+  await expect.poll(() => calls(page, 'restore')).toHaveLength(1);
+  await expect(toast).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(toast).toContainText('복원한 다음에 열 수 있습니다');
 });
 
 test('휴지통에 있는 것은 끌어서 꺼내지 않는다', async ({ page }) => {

@@ -1,6 +1,6 @@
 /** 사용자가 시키는 일. 메뉴, 단축키, 버튼, 끌어 놓기가 모두 여기를 거침 */
 
-import type { Clipboard, Connection, Entry, SavedSearch, TransferMode } from './bindings/core';
+import type { Clipboard, Connection, Decision, Entry, SavedSearch, TransferMode } from './bindings/core';
 import { turnInside } from './lib/asked';
 import { brief, object, quoted } from './lib/format';
 import { host, nextId, toAppError } from './lib/host';
@@ -30,6 +30,19 @@ const paneById = (id: string) => useTabs.getState().panes[id];
 export function selectedEntries(pane: Pane): Entry[] {
   return shownList(pane.id)?.entries.filter((entry) => pane.selected.has(entry.path)) ?? [];
 }
+
+/** 일마다 같은 이름이라 건너뛴 수. 마친 뒤의 알림에 적음 */
+export const skipped = new Map<number, number>();
+export function decide(job: number, decisions: Decision[]) {
+  const skips = decisions.filter(({ choice }) => choice === 'skip').length;
+  if (skips) skipped.set(job, (skipped.get(job) ?? 0) + skips);
+  void host.decide(job, decisions).catch(report);
+}
+
+/** 휴지통에 든 것을 열려고 할 때 */
+export const offerRestore = (items: Entry[]) => void notify('복원한 다음에 열 수 있습니다', {
+  label: '복원', run: () => void host.restore(items.map(({ path }) => path)).catch(report),
+});
 
 export const undo = () => void host.undo().catch(report);
 export const redo = () => void host.redo().catch(report);

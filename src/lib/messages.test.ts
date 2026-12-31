@@ -18,6 +18,12 @@ describe('일을 마친 뒤의 말', () => {
     expect(finished(job({ kind: 'undo', results: [] }))).toBe('실행을 취소했습니다');
   });
 
+  it('몇 개만 건너뛰었으면 그 수를 덧붙인다', () => {
+    expect(finished(job({ kind: 'copy', count: 3 }), 1)).toBe('3개 항목을 복사했습니다 · 1개는 건너뛰었습니다');
+    expect(finished(job({ links: 2 }), 1)).toBe('‘견적서.zip’의 압축을 풀었습니다 · 링크 2개는 뺐습니다 · 1개는 건너뛰었습니다');
+    expect(finished(job({ kind: 'move', results: [] }), 1)).toBe('바뀐 것이 없습니다');
+  });
+
   it('다 하지 못했으면 몇 개를 무엇하지 못했는지 적는다', () => {
     expect(notDone(job({ kind: 'copy', ...failed('locked', 'notFound') }))).toBe('2개를 복사하지 못했습니다');
     expect(notDone(job({ kind: 'restore', ...failed('notInBin') }))).toBe('1개를 복원하지 못했습니다');

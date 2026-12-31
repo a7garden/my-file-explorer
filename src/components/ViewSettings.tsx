@@ -21,7 +21,7 @@ const familiesFor = (pane: Pane) =>
 
 /**
  * 지금의 보기를 보여 주고, 누르면 바꾸는 판이 나옴
- * 정리하는 화면에서는 끄기만(`off`) 함. 없애면 찾기 칸이 옆으로 밀림
+ * 보기가 하나뿐인 곳에서는 끄기만(`off`) 함. 없애면 찾기 칸이 옆으로 밀림
  */
 export function ViewButton({ pane, off }: { pane: Pane; off: boolean }) {
   const open = useUi((state) => state.viewing === pane.id) && !off;

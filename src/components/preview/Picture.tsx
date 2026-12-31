@@ -150,7 +150,7 @@ export function Picture({ entry, on, onReady, onTrouble }: ViewerProps) {
         <Pill label="배율">
           <IconButton icon={Minus} label="축소" keys="−" onClick={() => step(-1)} />
           <button
-            type="button" className="pill-label" aria-haspopup="menu" data-wide={view ? undefined : ''}
+            type="button" className="pill-label" aria-haspopup="menu" data-wide=""
             onClick={(event) => openMenu(under(event.currentTarget), menu(
               { label: '화면에 맞춤', checked: view === null, keys: 'Ctrl+0', run: reset },
               '-',

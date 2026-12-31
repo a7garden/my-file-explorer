@@ -21,8 +21,6 @@ use windows::{
     },
 };
 
-const TEXT: &str = ".txt";
-
 #[derive(Clone)]
 enum Source {
     Empty,
@@ -31,7 +29,7 @@ enum Source {
     File(PathBuf),
 }
 
-/// 텍스트 문서가 맨 앞이고 나머지는 이름순
+/// 텍스트 문서와 마크다운 문서가 먼저, 나머지는 이름순
 pub fn new_templates() -> Vec<NewTemplate> {
     registered().iter().map(|(template, _)| template.clone()).collect()
 }
@@ -39,9 +37,11 @@ pub fn new_templates() -> Vec<NewTemplate> {
 fn registered() -> &'static [(NewTemplate, Source)] {
     static LIST: OnceLock<Vec<(NewTemplate, Source)>> = OnceLock::new();
     LIST.get_or_init(|| {
+        let defaults = crate::platform::empty_templates();
         let mut list: Vec<(NewTemplate, Source)> = extensions()
             .into_iter()
-            .filter(|ext| ext != TEXT && ext != ".lnk" && ext != ".library-ms")
+            .filter(|ext| ext != ".lnk" && ext != ".library-ms")
+            .filter(|ext| !defaults.iter().any(|t| t.ext.eq_ignore_ascii_case(ext)))
             .filter_map(|ext| {
                 let source = source(&ext)?;
                 let name = associated(&HSTRING::from(&ext), ASSOCSTR_FRIENDLYDOCNAME)?;
@@ -50,8 +50,8 @@ fn registered() -> &'static [(NewTemplate, Source)] {
             .collect();
         list.sort_by(|a, b| a.0.name.cmp(&b.0.name));
         list.dedup_by(|a, b| a.0.name == b.0.name);
-        list.insert(0, (NewTemplate { ext: TEXT.into(), name: "텍스트 문서".into() }, Source::Empty));
-        list
+        list.retain(|(template, _)| !defaults.iter().any(|t| t.name == template.name));
+        defaults.into_iter().map(|t| (t, Source::Empty)).chain(list).collect()
     })
 }
 

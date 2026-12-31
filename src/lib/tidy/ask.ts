@@ -220,8 +220,11 @@ const SAMPLES: [RegExp, Style['shape']][] = [
 
 /** 이름 규칙을 그대로 적은 모양. ‘20261203_제목으로 지어 줘’, ‘제목_날짜로’ */
 function patterned(text: string): Heard | null {
-  const rest = text.replace(/^(?:파일 ?)?이름(?:은|을|도)? /, '').replace(new RegExp(` ?(?:${CHANGE}|지어|짓기)$`), '').replace(/(?: ?(?:모양|형식|규칙))? ?(?:으로|로|처럼|대로)?$/, '');
-  if (/^(?:원래 ?)?(?:쓰던|적던|하던)$/.test(rest)) return found({ set: { usual: true } });
+  const named = /^(?:파일 ?)?이름(?:은|을|도)? /;
+  const rest = text.replace(named, '').replace(new RegExp(` ?(?:${CHANGE}|지어|짓기)$`), '').replace(/(?: ?(?:모양|형식|규칙))? ?(?:으로|로|처럼|대로)?$/, '');
+  // ‘이름은’ 없이 ‘하던 대로’라고만 하면 폴더를 나누는 말
+  const isNaming = named.test(text) && /^(?:(?:지금까지|원래|늘) ?)?하던$|^(?:지금(?: ?까지)?|평소)$/.test(rest);
+  if (isNaming || /^(?:원래 ?)?(?:쓰던|적던)$/.test(rest)) return found({ set: { usual: true } });
   const [, front, before, after, back] = /^(?:(.+)([ _-])(?:제목|이름|파일명)|(?:제목|이름|파일명)([ _-])(.+))$/.exec(rest) ?? [];
   const day = front ?? back;
   const shape = SAMPLES.find(([re]) => day && new RegExp(`^(?:${re.source})$`, 'i').test(day))?.[1];
@@ -277,7 +280,8 @@ const SPLITS: [RegExp, Split][] = [
   [new RegExp(`(?:(?:파일|문서)의? ?)?(?:확장자|형식|유형|타입|포맷)${BY}|파일 ?종류${BY}`), 'kind'], [new RegExp(`(?:(?:문서|서류)의? ?)?(?:종류|쓰임|용도)${BY}`), 'use'],
   [/(?:월|달|개월)(?:별|마다)(?:로)?|매월|매달/, 'month'], [/(?:연도|년도|년|해|연)(?:별|마다)(?:로)?|매년/, 'year'],
   [/(?:행사|이벤트|여행|사건)(?:별|마다)(?:로)?|(?:(?:이어서|같은 ?날) ?)?찍은 ?(?:것|날)?(?:끼리|마다|별로?)/, 'event'],
-  [/(?:날짜|일자|시기|시간)(?:별|순|대로|마다|에 ?따라)(?:로|으로)?/, 'date'], [/(?:주제|내용|과목|일)(?:별|마다)(?:로)?/, 'topic'], [/알아서|추천(?:대로|해)?|이름별(?:로)?|비슷한 ?것끼리/, 'auto'],
+  [/(?:날짜|일자|시기|시간)(?:별|순|대로|마다|에 ?따라)(?:로|으로)?/, 'date'], [/(?:주제|내용|과목|일)(?:별|마다)(?:로)?/, 'topic'],
+  [/(?:(?:지금까지|전에|원래|늘|평소) ?)?(?:하던|나누던|정리하던|나눠 ?온) ?대로|(?:지금(?: ?까지)?|평소) ?(?:처럼|대로)|관례(?:대로|로)?/, 'habit'], [/알아서|추천(?:대로|해)?|이름별(?:로)?|비슷한 ?것끼리/, 'auto'],
 ];
 
 function divided(text: string): Heard | null {
@@ -287,6 +291,8 @@ function divided(text: string): Heard | null {
     const match = re.exec(text);
     if (!match) continue;
     const [head, tail] = [text.slice(0, match.index).trim(), text.slice(match.index + match[0].length).trim()];
+    // ‘이름은 지금처럼’은 나누는 말이 아님
+    if (split === 'habit' && head.includes('이름')) return null;
     if (!isFiller(tail.replace(new RegExp(`(?:${SPLIT})$`), '').trim())) return null;
     // 행사마다 나누는 것은 사진뿐
     if (isFiller(head) || (split === 'event' && /^(?:사진|동영상|영상|사진(?:이랑|과|하고) ?(?:동)?영상)(?:들)?(?:은|는|을|를)?$/.test(head))) return found({ set: { split } });
@@ -520,7 +526,7 @@ export function sayAsk(ask: Ask): string {
 
 function saySplit(split: Split): string {
   switch (split) {
-    case 'auto': return '알아서 나누기';
+    case 'auto': case 'habit': return `${WAYS[split].label} 나누기`;
     case 'event': return '사진은 찍은 날끼리 나누기';
     case 'keep': return '폴더는 그대로 두고 이름만 맞추기';
     default: return `${WAYS[split].label}로 나누기`;

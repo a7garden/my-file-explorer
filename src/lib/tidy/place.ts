@@ -1,8 +1,9 @@
 /** 파일마다 들어갈 폴더를 정함. 있던 폴더를 먼저 쓰고, 모자란 것만 새로 만듦 */
 
+import type { TidyLook } from '../../bindings/core';
 import { quoted, toward } from '../format';
 import { dayAtNumber, dayNumber, findDay, writeDay, writeSpan, type DateShape, type Day } from './dates';
-import { gather, matcherOf, readSpot, type Item, type Spot } from './items';
+import { gather, matcherOf, readSpot, spotsOf, type Item, type Spot } from './items';
 import type { Style } from './names';
 import { isOlderFolder } from './older';
 import { isSectioned, partsIn, sectionOf, sectionsIn, tellingIn, type Section } from './sections';
@@ -16,8 +17,9 @@ import { commonOf, formatOf, groupName, keyOf, kindsIn, speakersOf, speaksOf, sp
  * - `event`: 사진을 많이 찍은 날끼리, 나머지는 `auto`처럼
  * - `topic`: `auto`와 같지만 쓰임보다 무엇에 관한 것인지를 먼저 봄
  * - `section`: 이름의 맨 앞에 되풀이해 적은 프로젝트로, 나머지는 `topic`처럼
+ * - `habit`: 하던 대로. 있던 폴더를 보고 이 가운데 하나로 정함(`conventionOf`)
  */
-export type Split = 'auto' | 'use' | 'section' | 'topic' | 'month' | 'year' | 'date' | 'kind' | 'event' | 'keep';
+export type Split = 'auto' | 'habit' | 'use' | 'section' | 'topic' | 'month' | 'year' | 'date' | 'kind' | 'event' | 'keep';
 
 export const isByDate = (split: Split): split is 'date' | 'month' | 'year' => split === 'date' || split === 'month' || split === 'year';
 
@@ -142,6 +144,17 @@ export function monthShape(spots: Spot[]): DateShape | null {
   const votes = new Map<DateShape, number>();
   for (const { day, copied } of spots) if (!copied && day?.month && day.shape && day.shape !== 'year') votes.set(day.shape, (votes.get(day.shape) ?? 0) + 1);
   return votes.size ? [...votes].reduce((a, b) => (b[1] > a[1] ? b : a))[0] : null;
+}
+
+/** 있던 폴더들을 무엇으로 나눠 왔는지. 둘 이상이고 반이 넘는 방법이 없으면 `auto` */
+export function conventionOf(look: TidyLook): Split {
+  const tops = spotsOf(look).filter(({ path, label, vague, copied }, index) =>
+    path && !path.includes('/') && look.folders[index]!.kept === null && !vague && !copied && !isOlderFolder(label, ''));
+  const habit = habitOf(tops);
+  if (habit) return habit.month ? 'month' : 'year';
+  const ways = tops.map((spot) =>
+    (spot.kinds.length ? 'use' : spot.group || spot.format ? 'kind' : isTopical(spot) && !spot.span && spot.words.length ? 'section' : null));
+  return (['use', 'kind', 'section'] as const).find((way) => ways.filter((one) => one === way).length > Math.max(1, tops.length / 2)) ?? 'auto';
 }
 
 export function place(items: Item[], spots: Spot[], asked: Asked): { to: Map<Item, string>; fresh: Fresh[] } {

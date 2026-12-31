@@ -9,7 +9,7 @@ import { noted, problemIn } from './hand';
 import { datedAs, gather, isGiven, isSpoken, matesIn, relead, reworded, itemsOf, matcherOf, readSpot, respelled, spotsOf, titled, type Item, type Spot } from './items';
 import { FORBIDDEN, mend, PLAIN, readName, styleOf, type Style } from './names';
 import { isOlderFolder, editionsOf } from './older';
-import { describe, folderShape, homesIn, isByDate, isByWords, isShot, monthShape, NEARLY_ALL, place, type Fresh, type Split } from './place';
+import { conventionOf, describe, folderShape, homesIn, isByDate, isByWords, isShot, monthShape, NEARLY_ALL, place, type Fresh, type Split } from './place';
 import { isRule, isStill, rename, shotAt, spelled, stampOf, swapped, type Rule, type Why } from './rename';
 import { led, sectionHere, sectionIn } from './sections';
 import { isMixed, keyOf, spellOf, useOfFormat, type Spell } from './topics';
@@ -99,6 +99,8 @@ export interface Change {
 }
 
 export interface Plan {
+  /** 따른 정리법. ‘하던 대로’였으면 있던 폴더를 보고 정한 것 */
+  split: Split;
   style: Style;
   scope: Scope;
   /** 파일의 번호 차례대로 */
@@ -1003,7 +1005,7 @@ class Draft {
       else if (by && by !== 'hand' && by !== 'nested' && name !== was) add(by);
     });
     return {
-      style: this.style, scope: this.scope, items: this.items, outside: new Set([...this.outside].map(({ at }) => at)),
+      split: this.wish.split, style: this.style, scope: this.scope, items: this.items, outside: new Set([...this.outside].map(({ at }) => at)),
       unpicked: new Set([...this.unpicked].map(({ at }) => at)),
       places, homes: this.keys, changes, counts, steps,
     };
@@ -1058,8 +1060,9 @@ function nestedNow({ look }: Facts, { off, hand, only }: Wish): Set<number> {
 const isSameStyle = (a: Style, b: Style) => a.shape === b.shape && a.place === b.place && a.gap === b.gap && a.inner === b.inner;
 
 export function plan(facts: Facts, asked: Wish): Plan {
+  const split = asked.split === 'habit' ? conventionOf(facts.look) : asked.split;
   // 이름을 그대로 두기로 했으면 고른 짜임도, 붙일 날짜도 쓰지 않음
-  const wish: Wish = isStill(asked.off) ? { ...asked, forms: [], stamp: false } : asked;
+  const wish: Wish = { ...asked, split, ...(isStill(asked.off) && { forms: [], stamp: false }) };
   let style = styleIn(itemsOf(facts.look), wish);
   for (let turn = 0; turn < 4; turn += 1) {
     const made = drafted(facts, wish, style);

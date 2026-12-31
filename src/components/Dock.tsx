@@ -19,7 +19,7 @@ import { openDialog, report, under, useUi } from '../state/ui';
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { Fold } from './Fold';
-import { Bar, Button, IconButton, Name, useElapsed } from './parts';
+import { Bar, Button, IconButton, Name, Slip, useElapsed } from './parts';
 import { Shelf, ShelfZone } from './Shelf';
 import { useOutside } from './useOutside';
 
@@ -114,9 +114,13 @@ interface LineProps {
 
 const JobLine = ({ job, more }: LineProps) => (job.build ? <BuildLine job={job} build={job.build} more={more} /> : <FileLine job={job} more={more} />);
 
-const More = ({ more }: { more: number }) => more !== 0 && (
-  <Button kind="plain" onClick={() => useUi.setState({ jobsOpen: more > 0 })}>{more > 0 ? `외 ${more}건` : '접기'}</Button>
-);
+/** 다른 작업을 펴고 접는 버튼. 들고 날 때 옆으로 펴지고 접혀, 남은 시간이 한 번에 밀리지 않음 */
+function More({ more }: { more: number }) {
+  const last = useRef(0);
+  if (more) last.current = more;
+  const label = last.current > 0 ? `외 ${last.current}건` : '접기';
+  return <Slip open={more !== 0}>{last.current !== 0 && <Button kind="plain" onClick={() => useUi.setState({ jobsOpen: more > 0 })}>{label}</Button>}</Slip>;
+}
 
 const dismiss = ({ id }: Job) => void host.dismissJob(id);
 

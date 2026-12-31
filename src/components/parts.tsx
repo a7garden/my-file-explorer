@@ -164,6 +164,11 @@ export function Segmented<T extends string>({ value, options, onChange, label, c
   );
 }
 
+/** 옆으로 접히는 자리. 접는 동안 안의 글자는 줄지 않고 잘려 나감 */
+export const Slip = ({ open, children }: { open: boolean; children: ReactNode }) => (
+  <span className="slip" data-shut={open ? undefined : ''} inert={!open}><span><span>{children}</span></span></span>
+);
+
 type Level = 'low' | 'full' | undefined;
 export const LEVELS = { low: '여유 적음', full: '공간 부족' };
 

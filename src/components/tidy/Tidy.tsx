@@ -1,11 +1,12 @@
 /** 폴더 정리. 어떤 파일이 어디로 가서 무슨 이름이 되는지 먼저 보여 줌. 누르기 전에는 바꾸지 않음 */
 
 import { ChevronDown, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
-import { useEffect, useMemo, useRef, type ReactNode, type Ref } from 'react';
+import { useEffect, useMemo, useRef, type Ref } from 'react';
 import type { Untidy } from '../../bindings/core';
 import { count } from '../../lib/format';
 import type { MenuEntry } from '../../lib/menu';
 import { explainFolder } from '../../lib/messages';
+import { useSoftWidth } from '../../lib/motion';
 import { SCOPE_SAYS } from '../../lib/tidy/ask';
 import type { Scope } from '../../lib/tidy/plan';
 import { isIdle, rowsOf, sayPlan, type Section } from '../../lib/tidy/rows';
@@ -146,9 +147,10 @@ const reach = (root: string, scope: Scope) => wishFor(root, (now) => ({ ...now, 
 
 const SHORT: Record<Scope, string> = { here: '흩어진 파일만', names: '하위 폴더 이름까지', all: '하위 폴더까지 모두' };
 
-function Drop({ pane, label, onOpen, children }: { pane: Pane; label: string; onOpen: (at: At) => void; children: ReactNode }) {
+function Drop({ pane, label, onOpen, children }: { pane: Pane; label: string; onOpen: (at: At) => void; children: string }) {
   const button = useMenuButton(pane, onOpen, true);
-  return <button type="button" className="tidy-drop" aria-label={`${label}, ${children}`} {...button}>{children}<ChevronDown size={14} strokeWidth={1.5} /></button>;
+  const wide = useSoftWidth<HTMLButtonElement>(children);
+  return <button ref={wide} type="button" className="tidy-drop" aria-label={`${label}, ${children}`} {...button}>{children}<ChevronDown size={14} strokeWidth={1.5} /></button>;
 }
 
 /** 바뀌는 것이 하나도 없거나, 찾은 것이 없을 때 */

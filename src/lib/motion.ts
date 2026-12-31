@@ -263,16 +263,27 @@ export interface Slide {
   go: (wait?: number) => void;
 }
 
+interface SlideOptions {
+  /** 안에 든 것만큼만 넓은 줄인지. 그러면 줄의 끝도 함께 움직임 */
+  hugs?: boolean;
+  /** 이어진 글인지. 새로 나온 것도 뒤의 것과, 맨 뒤면 앞의 것과 함께 와서 서로 겹치지 않음 */
+  joined?: boolean;
+  /** 다 바뀐 너비로 맞춰야 하는 일. 움직이기 시작하면 너비가 아직 옛것 */
+  settle?: () => void;
+  time?: number;
+}
+
 /**
  * 차례가 바뀌거나 사이에 무엇이 들어오면 남은 것들이 늘어선 쪽(`way`)으로 미끄러짐
  * `order`가 달라질 때만 잼. 패널이 쓰는 `transform`과 겹치지 않게 `translate`로 옮김
- * `settle`은 다 바뀐 너비로 맞춰야 하는 일. 움직이기 시작하면 너비가 아직 옛것
  */
-export function useSlide(container: RefObject<HTMLElement | null>, items: string, way: 'x' | 'y', order: string, settle?: () => void): Slide {
+export function useSlide(
+  container: RefObject<HTMLElement | null>, items: string, way: 'x' | 'y', order: string, { hugs, joined, settle, time = MOVE }: SlideOptions = {},
+): Slide {
   const last = useRef(order);
   const running = useRef<(Animation | null)[]>([]);
   const before = useRef<{ at: Map<Element, DOMRect>; width: number } | null>(null);
-  const all = () => [...(container.current?.querySelectorAll<HTMLElement>(items) ?? [])];
+  const all = () => [...(container.current?.querySelectorAll<HTMLElement>(items) ?? [])].filter((element) => element.getClientRects().length > 0);
   const widthOf = () => container.current?.getBoundingClientRect().width ?? 0;
   const hold = () => {
     before.current ??= { at: new Map(all().map((element) => [element, element.getBoundingClientRect()])), width: widthOf() };
@@ -290,7 +301,7 @@ export function useSlide(container: RefObject<HTMLElement | null>, items: string
     for (const animation of running.current) animation?.cancel();
     running.current = [];
     const slide = (element: Element | null, frames: Keyframe[]) => {
-      const animation = play(element, frames);
+      const animation = play(element, frames, time);
       if (wait) animation?.effect!.updateTiming({ delay: wait, fill: 'backwards' });
       running.current.push(animation);
     };
@@ -298,22 +309,48 @@ export function useSlide(container: RefObject<HTMLElement | null>, items: string
     // 재는 것을 모두 마친 다음에 움직여야 화면을 여러 번 다시 계산하지 않음
     const width = widthOf();
     const moves = all().map((element) => ({ element, from: old.at.get(element), to: element.getBoundingClientRect() }));
-    for (const { element, from, to } of moves) {
-      const by = from ? from[way] - to[way] : 0;
-      if (!from && fades) slide(element, [{ opacity: 0 }, { opacity: 1 }]);
-      else if (Math.abs(by) > 0.5) slide(element, [{ translate: way === 'x' ? `${by}px` : `0 ${by}px` }, { translate: 'none' }]);
-    }
-    if (way === 'y' || !old.width || Math.abs(width - old.width) < 1) return;
+    const isOld = ({ from }: (typeof moves)[number]) => from !== undefined;
+    moves.forEach(({ element, from }, i) => {
+      const along = from || !joined ? moves[i] : moves.slice(i).find(isOld) ?? moves.findLast(isOld);
+      const by = along?.from ? along.from[way] - along.to[way] : 0;
+      const moved = Math.abs(by) > 0.5 && { translate: way === 'x' ? `${by}px` : `0 ${by}px` };
+      if (from ? moved : fades) slide(element, [{ ...moved, ...(!from && { opacity: 0 }) }, {}]);
+    });
+    const folded = moves.some(({ to }) => to.top > moves[0]!.to.bottom);
+    if (!hugs || !old.width || Math.abs(width - old.width) < 1 || folded) return;
     // 줄의 길이가 바뀌면 끝도 함께 움직여 옆에 붙은 것이 따라옴. 안의 것은 다 바뀐 다음의 너비로 둠
-    slide(container.current, [{ width: `${old.width}px` }, { width: `${width}px` }]);
+    const line = { flexWrap: 'nowrap' };
+    slide(container.current, [{ ...line, width: `${old.width}px` }, { ...line, width: `${width}px` }]);
     for (const { element, to } of moves) {
       const kept = { width: `${to.width}px`, flexShrink: 0 };
       slide(element, [kept, kept]);
     }
   };
-  useLayoutEffect(() => move(true), [order]);
+  // 놓인 다음에 한 번 더 맞추는 것이 있어, 그것까지 끝난 다음 그리기 전에 잼
+  useLayoutEffect(() => queueMicrotask(() => move(true)), [order]);
   // 사이에 들고 난 것은 그것을 그린 부품이 따로 움직임
   return { hold, go: (wait) => move(false, wait) };
+}
+
+/** 적힌 말(`text`)이 바뀌면 너비가 이어서 달라져, 옆의 것이 한 번에 밀리지 않음 */
+export function useSoftWidth<T extends HTMLElement>(text: string): RefObject<T | null> {
+  const element = useRef<T>(null);
+  const last = useRef(text);
+  const from = useRef(0);
+  const running = useRef<Animation | null>(null);
+  if (last.current !== text) {
+    last.current = text;
+    from.current = element.current?.getBoundingClientRect().width ?? 0;
+  }
+  useLayoutEffect(() => {
+    if (!from.current) return;
+    running.current?.cancel();
+    const { width } = element.current!.getBoundingClientRect();
+    const kept = { flexShrink: 0, overflow: 'clip', whiteSpace: 'nowrap' };
+    running.current = play(element.current, [{ ...kept, width: `${from.current}px` }, { ...kept, width: `${width}px` }]);
+    from.current = 0;
+  }, [text]);
+  return element;
 }
 
 /** 고른 것의 바탕이 놓일 자리. 처음에는 바로, 그다음부터 미끄러짐. `rows`면 위아래로도 옮김 */

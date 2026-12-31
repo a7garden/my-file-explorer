@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { decide } from '../../actions';
 import type { Conflict, ConflictChoice, FileBrief, Job } from '../../bindings/core';
 import { count, fileSize, fullDate } from '../../lib/format';
 import { host } from '../../lib/host';
@@ -22,7 +23,7 @@ export function Conflicts({ job }: { job: Job }) {
   const allowed = (conflict: Conflict, choice: ConflictChoice) => (choice === 'replace' && !conflict.canReplace ? 'keepBoth' : choice);
   const choiceOf = (conflict: Conflict) => allowed(conflict, each[conflict.id] ?? all);
   const answer = (choose: (conflict: Conflict) => ConflictChoice) =>
-    void host.decide(job.id, conflicts.map((conflict) => ({ id: conflict.id, choice: choose(conflict) }))).catch(report);
+    decide(job.id, conflicts.map((conflict) => ({ id: conflict.id, choice: choose(conflict) })));
   const cancel = () => void host.cancelJob(job.id).catch(report);
   const [only] = conflicts;
 

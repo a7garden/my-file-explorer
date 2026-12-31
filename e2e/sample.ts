@@ -410,10 +410,10 @@ export function sample(change: Partial<Boot> = {}, answers: Answers = {}): Core 
       return (FILES[key(text.slice(0, at))] ?? []).filter((e) => e.isDir && e.name.toLowerCase().startsWith(text.slice(at + 1).toLowerCase())).map((e) => e.path);
     },
     frequent_folders: () => [
-      { path: SITE, name: '홈페이지 리뉴얼', favorite: true, missing: false, newFiles: 3, lastChanged: ago(12) },
-      { path: `${HOME}\\Downloads`, name: '다운로드', favorite: true, missing: false, newFiles: 1, lastChanged: ago(50) },
-      { path: `${HOME}\\Documents`, name: '문서', favorite: true, missing: false, newFiles: 0, lastChanged: day(1, 17) },
-      { path: `${HOME}\\Projects\\블로그`, name: '블로그', favorite: false, missing: false, newFiles: 0, lastChanged: day(5) },
+      { path: SITE, name: '홈페이지 리뉴얼', missing: false, newFiles: 3, lastChanged: ago(12) },
+      { path: `${HOME}\\Downloads`, name: '다운로드', missing: false, newFiles: 1, lastChanged: ago(50) },
+      { path: `${HOME}\\Documents`, name: '문서', missing: false, newFiles: 0, lastChanged: day(1, 17) },
+      { path: `${HOME}\\Projects\\블로그`, name: '블로그', missing: false, newFiles: 0, lastChanged: day(5) },
     ],
     visited_folders: ({ shown }: { shown: string[] }): VisitedFolder[] => {
       const opened = [
@@ -454,7 +454,7 @@ export function sample(change: Partial<Boot> = {}, answers: Answers = {}): Core 
       return { default: name ? { id: name, name } : null, others: [{ id: 'n', name: '메모장' }, { id: 'v', name: 'Visual Studio Code' }] };
     },
     move_targets: () => ['D:\\백업', `${SITE}\\코드`],
-    new_templates: () => [{ ext: '.txt', name: '텍스트 문서' }, { ext: '.hwp', name: '한글 문서' }, { ext: '.docx', name: 'Microsoft Word 문서' }],
+    new_templates: () => [{ ext: '.txt', name: '텍스트 문서' }, { ext: '.md', name: '마크다운 문서' }, { ext: '.hwp', name: '한글 문서' }, { ext: '.docx', name: 'Microsoft Word 문서' }],
     survey_look: ({ dir }: { dir: string }) => surveyOf(dir),
     tidy_look: () => untidyOf(),
     tidy_details: ({ paths }: { paths: string[] }): TidyDetail[] => paths.map((path) => ({ taken: null, filmed: null, title: path === '문서1.docx' ? LONG : null, lead: null })),

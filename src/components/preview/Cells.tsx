@@ -1,5 +1,4 @@
 import { XlsxSheetViewer, type Worksheet, type XlsxSelectionState, type XlsxWorkbook } from '@silurus/ooxml/xlsx';
-import { Copy } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { copyText } from '../../actions';
 import { blockAt, copyOf, countOf, holds, moved, spotsOf, totalOf, writtenIn, type Spot, type Total, type Written } from '../../lib/cells';
@@ -12,9 +11,8 @@ import { nextZoom } from '../../lib/preview';
 import { forms } from '../../lib/search';
 import { columnName } from '../../lib/table';
 import { useAsViewer, type Hits } from '../../state/preview';
-import { IconButton } from '../parts';
 import type { Place, Tab } from './Book';
-import { Pill, Zooms } from './Pill';
+import { Pill, Tally, tally, Zooms } from './Pill';
 import { tellMissing } from './viewer';
 
 const [LEAST, MOST] = [0.25, 4];
@@ -215,6 +213,8 @@ export function Cells({ book, tabs, sheet, name, place, on, skips, turn, onGo, o
     const timer = setTimeout(() => setTotal(totalOf(chosen!, model!, textOf)), 60);
     return () => clearTimeout(timer);
   }, [chosen, model]);
+  // 다 센 다음에 한 번만 나옴
+  const says = cells > 1 && total ? tally(cells, total) : [];
   const copy = async () => void copyText(await copyOf(chosen!, model!, textOf), `${count(cells)}칸을 복사했습니다`);
 
   // ── 찾기
@@ -360,20 +360,8 @@ export function Cells({ book, tabs, sheet, name, place, on, skips, turn, onGo, o
         }}
       />
       {on && (
-        <Pill label="고른 칸과 배율">
-          {cells > 1 && (
-            <>
-              {total && total.count > 0 ? (
-                <>
-                  <span className="pill-fact">개수 {count(total.count)}</span>
-                  <span className="pill-fact">합계 {total.sum}</span>
-                  <span className="pill-fact">평균 {total.average}</span>
-                </>
-              ) : <span className="pill-fact">{`${count(cells)}칸 선택`}</span>}
-              <IconButton icon={Copy} label="복사" keys="Ctrl+C" onClick={() => void copy()} />
-              <hr />
-            </>
-          )}
+        <Pill label="고른 칸과 배율" says={says}>
+          {says.length > 0 && <><Tally says={says} onCopy={() => void copy()} /><hr /></>}
           <Zooms scale={scale} least={LEAST} most={MOST} onZoom={(next) => viewer!.setScale(next ?? 1)} />
         </Pill>
       )}

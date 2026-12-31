@@ -13,7 +13,7 @@ import { fadeOut, PANEL, PASS, play, type Gone } from './motion';
 const PARTS: readonly (readonly [selector: string, at: number])[] = [
   ['.slab, .home > *', 0],
   ['.toolbar > :not(.path), .values, .aside, .tidy-tools > .icon-button, .tidy-foot > button, .clean-over > button', 1],
-  ['.crumbs > *, .star, .survey > *, .status > *, .columns > .column, .values > .cell, .step, .folder-card, .home-start > *, .home-head > *, .recent > small, .tidy-say, .tidy-asks > button, .tidy-heads > :last-child, .tidy-card, .tidy-cap, .tidy-arrow, .tidy-place, .tidy-to, .clean-bar, .clean-legend > li, .clean-size, .clean-note', 0],
+  ['.crumbs > *, .path-room > .star, .survey > *, .status > *, .columns > .column, .values > .cell, .step, .folder-card, .home-start > *, .home-head > *, .recent > small, .tidy-say, .tidy-asks > button, .tidy-heads > :last-child, .tidy-card, .tidy-cap, .tidy-arrow, .tidy-place, .tidy-to, .clean-bar, .clean-legend > li, .clean-size, .clean-note', 0],
   ['.tidy-place > .icon-button, .tidy-note, .tidy-acts', 1],
   ['.dock > *, .empty > *, .list:is([data-mode="medium"], [data-mode="large"], [data-mode="extraLarge"]) .row', 0.5],
   ['.list:is([data-mode="small"], [data-mode="tiles"]) .row', 0],

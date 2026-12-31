@@ -4,7 +4,7 @@ import { connectTo, openTyped, toggleFavorite, type TypedProblem } from '../acti
 import { watchDrag } from '../drag';
 import { host, toAppError } from '../lib/host';
 import { explain } from '../lib/messages';
-import { rollAway } from '../lib/motion';
+import { PANEL, rollAway, useSlide } from '../lib/motion';
 import { separator, serverOf } from '../lib/paths';
 import { archiveAt } from '../state/archives';
 import { core, isFavorite, trail, useCore } from '../state/core';
@@ -44,14 +44,14 @@ function fit(names: string[], room: number, scale: number): Fit {
   return { count, dots: count < names.length && room - dots >= Math.min(last, 60 * scale) };
 }
 
-export function PathBar({ pane }: { pane: Pane }) {
+export function PathBar({ pane, split }: { pane: Pane; split: boolean }) {
   const typing = useUi((state) => state.typingPath === pane.id);
   const place = placeOf(pane);
   const path = pathOf(pane);
   if (typing) return <div className="path"><PathField pane={pane} start={path ?? ''} /></div>;
   return (
     <div className="path">
-      {path !== null && <Crumbs pane={pane} path={path} />}
+      {path !== null && <Crumbs pane={pane} path={path} split={split} />}
       {place.kind === 'trash' && <div className="crumbs"><button type="button" aria-current="page">휴지통</button></div>}
     </div>
   );
@@ -62,24 +62,28 @@ const typePath = (pane: Pane) => {
   useUi.setState({ typingPath: pane.id });
 };
 
-function Crumbs({ pane, path }: { pane: Pane; path: string }) {
+function Crumbs({ pane, path, split }: { pane: Pane; path: string; split: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const star = useRef<HTMLButtonElement>(null);
   const { width } = useRoom(ref, true);
   const scale = useScale((state) => state.value);
   const favorite = useCore((state) => isFavorite(state, path));
   const [fonts, setFonts] = useState(0);
+  const [beside, setBeside] = useState(0);
   const names = useCore((state) => trail(state, path).map((crumb) => crumb.name).join('\n'));
   const all = useMemo(() => trail(core(), path), [path, names]);
-  const [{ count, dots }, setFit] = useState<Fit>({ count: 1, dots: false });
-
+  // 그리고 나서 맞추면 앞의 이름이 빠졌다가 다시 나와 깜빡임
+  const { count, dots } = useMemo<Fit>(
+    () => (width ? fit(all.map((crumb) => crumb.name), width - beside, scale) : { count: 1, dots: false }),
+    [all, width, beside, scale, fonts],
+  );
   useEffect(() => void document.fonts.ready.then(() => setFonts(1)), []);
-  useLayoutEffect(() => {
-    if (!width) return;
-    // 좁은 창에는 별이 없어 그 자리까지 씀
-    const next = fit(all.map((crumb) => crumb.name), width - (star.current?.offsetWidth ?? 0), scale);
-    setFit((before) => (before.count === next.count && before.dots === next.dots ? before : next));
-  }, [all, width, scale, fonts]);
+  // 좁은 창에는 별이 없어 그 자리까지 씀
+  useLayoutEffect(() => setBeside(star.current?.offsetWidth ?? 0));
+  // 목록이 들어오는 만큼, 나란히 보기를 켜고 끄면 칸이 움직이는 만큼 걸려 미끄러짐
+  const order = `${path}|${split}`;
+  useSlide(ref, '.crumbs > *', 'x', order, { joined: true, time: PANEL });
+  useSlide(ref, '.star', 'x', order, { time: PANEL });
 
   return (
     <div ref={ref} className="path-room">

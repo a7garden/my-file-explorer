@@ -2,7 +2,7 @@ import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Package, Pan
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { emptyTrash, togglePanel } from '../actions';
 import { read } from '../lib/asked';
-import { fadeAway } from '../lib/motion';
+import { fadeAway, PANEL, useSlide } from '../lib/motion';
 import { KINDS } from '../lib/projects';
 import { openAskMenu, openMoreMenu, openProjectMenu, openVisitsMenu } from '../menus';
 import { usePlaces } from '../state/places';
@@ -32,20 +32,22 @@ export function useMenuButton(pane: Pane, open: (at: At) => void, start = false)
 
 export function Toolbar({ pane, split }: { pane: Pane; split: boolean }) {
   const place = placeOf(pane);
-  const isFolder = folderOf(pane) !== null;
   const more = useMenuButton(pane, (at) => void openMoreMenu(pane.id, at));
+  // 나란히 보면 줄어든 칸의 끝까지, 하나로 합치면 넓어지는 칸을 따라감
+  const bar = useRef<HTMLDivElement>(null);
+  useSlide(bar, ':scope > :not(.path)', 'x', String(split), { time: PANEL });
   return (
-    <div className="toolbar" onPointerDown={() => focusPane(pane.id)}>
+    <div ref={bar} className="toolbar" onPointerDown={() => focusPane(pane.id)}>
       <StepButton pane={pane} by={-1} />
       <StepButton pane={pane} by={1} />
       {place.kind !== 'home' && (
         <IconButton icon={ArrowUp} label="상위 폴더" keys="Alt+↑" disabled={parentPlace(pane) === null} onClick={() => goUp(pane.id)} />
       )}
-      <PathBar pane={pane} />
+      <PathBar pane={pane} split={split} />
       <ProjectButton pane={pane} />
       {place.kind === 'trash' && <EmptyButton />}
       <SearchField pane={pane} />
-      {isFolder && <ViewButton pane={pane} off={isWorking(pane)} />}
+      <ViewButton pane={pane} off={folderOf(pane) === null || isWorking(pane)} />
       <IconButton icon={Ellipsis} label="더보기" {...more} />
       {!split && <IconButton icon={PanelRight} label="오른쪽 패널" className="panel-open" onClick={togglePanel} />}
     </div>
