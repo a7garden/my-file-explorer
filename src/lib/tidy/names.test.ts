@@ -99,7 +99,7 @@ test('카메라와 메신저, 화면 캡처가 지은 이름을 알아본다', (
 });
 
 test('뜻 없는 이름을 알아본다', () => {
-  const blank = ['문서1.docx', '새 텍스트 문서 (2).txt', '새 Microsoft Word 문서.docx', '제목 없음.hwp', '통합 문서1.xlsx', '프레젠테이션1.pptx', 'Untitled-1.psd',
+  const blank = ['문서1.docx', '새 텍스트 문서 (2).txt', '새 마크다운 문서.md', '새 Microsoft Word 문서.docx', '제목 없음.hwp', '통합 문서1.xlsx', '프레젠테이션1.pptx', 'Untitled-1.psd',
     'Document1.docx', 'download.pdf', 'ㅁㄴㅇㄹ.txt', 'ㅇㅇ.hwp', 'asdf.txt', 'd41d8cd98f00b204e9800998ecf8427e.jpg', '3f2504e0-4f89-11d3-9a0c-0305e82c3301.pdf',
     '1701585753123.jpg', 'unnamed.jpg', 'ㅋㅋㅋ.png', '첨부파일1.pdf'];
   for (const name of blank) expect(read(name).blank, name).toBe(true);

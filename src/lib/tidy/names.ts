@@ -265,7 +265,7 @@ function madeBy(rest: string, dated: boolean, isMedia: boolean): Name['made'] {
 }
 
 const BLANK = new Set(`
-  문서 새문서 빈문서 새텍스트문서 새워드문서 새엑셀문서 새한글문서 새한컴오피스한글문서 새microsoftword문서 새microsoftexcel워크시트
+  문서 새문서 빈문서 새텍스트문서 새마크다운문서 새워드문서 새엑셀문서 새한글문서 새한컴오피스한글문서 새microsoftword문서 새microsoftexcel워크시트
   새microsoftpowerpoint프레젠테이션 새microsoftpowerpoint프리젠테이션 새한컴오피스한셀통합문서 새한컴오피스한쇼프레젠테이션 새서식있는텍스트
   새비트맵이미지 새압축zip폴더 통합문서 새통합문서 새워크시트 프레젠테이션 새프레젠테이션 프리젠테이션 제목없음 제목없는문서 제목없는프레젠테이션
   제목없는스프레드시트 무제 이름없음 파일 새파일 첨부 첨부파일 다운로드 임시 임시파일 테스트 연습 스캔 그림 이미지 사진 녹음 새로운녹음 음성 동영상 비디오
