@@ -16,6 +16,8 @@ const PIXELS = 96 / 72;
 /** 이보다 작으면 한 번에 다 읽는다. */
 const WHOLE = 2 * 1024 * 1024;
 const PIECE = 256 * 1024;
+/** 풀어 둔 그림을 들고 있을 쪽의 수. 스캔한 쪽은 그림이 커서, 지나간 쪽까지 들고 있으면 넘기는 만큼 메모리가 늘어난다. */
+const WARM = 6;
 
 /** 엔진은 처음 볼 때 띄워 계속 쓴다. */
 let engine: PDFWorker | null = null;
@@ -58,6 +60,8 @@ class Pdf implements Paged {
   readonly progress: Progress;
   readonly watch = () => () => {};
   private readonly texts = new Map<number, Promise<Letters>>();
+  /** 방금 그려서, 배율을 바꾸면 바로 다시 그릴 수 있는 쪽. 오래된 것이 앞에 온다. */
+  private readonly warm = new Set<PDFPageProxy>();
 
   constructor(private readonly document: PDFDocumentProxy) {
     this.progress = { count: document.numPages, done: true, edition: 0 };
@@ -89,7 +93,18 @@ class Pdf implements Paged {
       await task.promise;
     } finally {
       signal.removeEventListener('abort', cancel);
+      this.cool(page);
     }
+  }
+
+  /** 엔진은 쪽을 그리며 푼 그림을 놓으라고 할 때까지 들고 있다. */
+  private cool(page: PDFPageProxy) {
+    this.warm.delete(page);
+    this.warm.add(page);
+    if (this.warm.size <= WARM) return;
+    const [oldest] = this.warm;
+    this.warm.delete(oldest!);
+    oldest!.cleanup();
   }
 
   letters(index: number): Promise<Letters> {

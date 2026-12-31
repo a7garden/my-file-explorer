@@ -91,6 +91,8 @@ pub fn configure<R: Runtime>(builder: Builder<R>, data_dir: Option<PathBuf>, fol
                 None => (app.path().app_data_dir()?, app.path().app_local_data_dir()?),
             };
             App::start(app.handle(), &dir, &taken)?;
+            #[cfg(windows)]
+            windows::trim_browser(app.handle());
             windows::restore(app.handle(), folder.as_deref())?;
             #[cfg(windows)]
             windows::clear_old_browser(app.handle());
@@ -107,6 +109,7 @@ pub fn on_event<R: Runtime>(handle: &AppHandle<R>, event: &RunEvent) {
                 app.connections.close();
                 app.archives.close();
                 app.holds.close();
+                let _ = app.store.settle();
             });
         }
         _ => return,

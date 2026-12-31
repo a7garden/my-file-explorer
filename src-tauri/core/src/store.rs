@@ -176,6 +176,12 @@ impl Store {
         Ok(store)
     }
 
+    /// 앱을 닫을 때 부른다. 바뀐 것을 따로 적어 두던 파일(`-wal`)을 본래 파일에 합치고 비운다. 그러지 않으면 몇 MB가 늘 남고,
+    /// 청소 프로그램이 그 파일만 지웠을 때 요즘 바꾼 즐겨찾기와 설정이 사라진다.
+    pub fn settle(&self) -> Result<()> {
+        Ok(self.0.lock().query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?)
+    }
+
     /// 보관 기간이 지난 기록을 지운다.
     pub fn prune(&self, now: i64) -> Result<()> {
         let db = self.0.lock();
@@ -810,6 +816,22 @@ mod tests {
         assert!(store.add_favorite(&dir("가"), true, None, None).unwrap());
         assert!(!store.add_favorite(&dir("가"), true, None, None).unwrap());
         assert_eq!(names(&store), ["가"]);
+    }
+
+    #[test]
+    fn closing_leaves_everything_in_one_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("explorer.db");
+        let aside = || std::fs::metadata(file.with_extension("db-wal")).map_or(0, |about| about.len());
+        let store = Store::open(&file).unwrap();
+        store.add_favorite(&dir("가"), true, None, None).unwrap();
+        assert!(aside() > 0);
+        store.settle().unwrap();
+        assert_eq!(aside(), 0);
+        // 곁의 파일 없이 본래 파일만 있어도 그대로다.
+        let alone = tmp.path().join("옮긴 것.db");
+        std::fs::copy(&file, &alone).unwrap();
+        assert_eq!(names(&Store::open(&alone).unwrap()), ["가"]);
     }
 
     #[test]

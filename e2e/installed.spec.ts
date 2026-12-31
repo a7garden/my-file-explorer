@@ -1187,6 +1187,25 @@ if (previous) {
     }
   });
 
+  if (WINDOWS) test('끄면 기록이 한 파일에 모이고, 화면 엔진이 쌓아 둔 것은 다시 켤 때 비운다', async ({ app }) => {
+    const local = join(LOCALAPPDATA, 'kr.my-file-explorer');
+    const compiled = join(local, 'web/EBWebView/Default/Code Cache/wasm');
+    await app.start();
+    await app.stop();
+    const aside = statSync(join(DATA, 'explorer.db-wal'), { throwIfNoEntry: false });
+    expect(aside?.size ?? 0).toBe(0);
+    // 여러 날 쓴 것처럼 쌓아 둔다. 앞에 켠 것이 폴더를 놓을 때까지는 비우지 못하므로, 옮길 수 있을 때까지 기다린다.
+    mkdirSync(compiled, { recursive: true });
+    const old = join(compiled, 'old');
+    writeFileSync(old, Buffer.alloc(90 << 20));
+    const moved = `${compiled} 2`;
+    await expect(() => renameSync(compiled, moved)).toPass({ timeout: 30_000 });
+    await expect(() => renameSync(moved, compiled)).toPass({ timeout: 30_000 });
+    await app.start();
+    expect(existsSync(old)).toBe(false);
+    await expect.poll(() => existsSync(join(local, 'EBWebView')), { timeout: 30_000 }).toBe(false);
+  });
+
   // 물어볼 주소는 배포할 때 넣는다.
   if (WINDOWS) test('새 버전이 있는지 GitHub에 물어본다', async ({ app }) => {
     await app.start();

@@ -1,7 +1,7 @@
 /** 사진의 형식과 크기를 고르는 창과, 사진과 PDF를 하나로 묶을 차례를 정하는 창 */
 
 import { ChevronDown, ChevronUp, RotateCw } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { isLocked } from '../../actions';
 import type { Entry, PictureFormat } from '../../bindings/core';
 import { convertPictures } from '../../convert';
@@ -74,6 +74,7 @@ export function MergeDialog(dialog: Open & { kind: 'merge' }) {
   const { title, body, action } = mergeWords(order, photos);
   const at = (place: 'name' | 'dest') => (problem?.at === place ? problem.text : null);
   const isTouched = typed !== null || per !== 1 || Object.keys(turns).length > 0 || order.some(({ path }, i) => path !== paths[i]);
+  const turn = useCallback((path: string) => setTurns((before) => ({ ...before, [path]: (before[path] ?? 0) + 1 })), []);
 
   const submit = async () => {
     if (busy) return;
@@ -96,7 +97,7 @@ export function MergeDialog(dialog: Open & { kind: 'merge' }) {
       title={title} body={body} start={first} keep={isTouched || busy} onSubmit={() => void submit()}
       footer={<><Cancel /><Button type="submit" kind="primary" disabled={busy}>{action}</Button></>}
     >
-      <Order entries={order} turns={turns} onMove={setOrder} onTurn={(path) => setTurns({ ...turns, [path]: (turns[path] ?? 0) + 1 })} />
+      <Order entries={order} turns={turns} onMove={setOrder} onTurn={turn} />
       {photos > 1 && (
         <div className="setting">
           <div>한 쪽에 놓을 사진</div>
@@ -121,7 +122,7 @@ interface OrderProps {
 }
 
 /** 끌거나 화살표를 눌러 차례를 바꾸는 목록. 바뀐 자리가 바로 보인다. */
-function Order({ entries, turns, onMove, onTurn }: OrderProps) {
+const Order = memo(function Order({ entries, turns, onMove, onTurn }: OrderProps) {
   const list = useRef<HTMLUListElement>(null);
   const [held, setHeld] = useState<string | null>(null);
   /** 방금 옮긴 것과 누른 버튼. 자리를 옮기면 버튼이 포커스를 잃는다. */
@@ -133,6 +134,9 @@ function Order({ entries, turns, onMove, onTurn }: OrderProps) {
     moved.current = { path: entry.path, button };
     onMove([...rest.slice(0, to), entry, ...rest.slice(to)]);
   };
+  const latest = useRef(move);
+  latest.current = move;
+  const press = useCallback((from: number, to: number, button: string) => latest.current(from, to, button), []);
   useLayoutEffect(() => {
     if (!moved.current) return;
     const { path, button } = moved.current;
@@ -161,25 +165,47 @@ function Order({ entries, turns, onMove, onTurn }: OrderProps) {
       onPointerUp={drop} onPointerCancel={drop} onLostPointerCapture={drop}
     >
       {entries.map((entry, i) => (
-        <li key={entry.path} data-held={entry.path === held || undefined}>
-          {entries.length > 1 && <small>{i + 1}</small>}
-          <Turned entry={entry} turns={turns[entry.path] ?? 0} list={list} />
-          <Name text={entry.name} />
-          {isPhoto(entry.name) && <IconButton icon={RotateCw} label="오른쪽으로 돌리기" small onClick={() => onTurn(entry.path)} />}
-          {entries.length > 1 && (
-            <>
-              <IconButton icon={ChevronUp} label={UP} small aria-disabled={i === 0} onClick={() => move(i, i - 1, UP)} />
-              <IconButton icon={ChevronDown} label={DOWN} small aria-disabled={i === entries.length - 1} onClick={() => move(i, i + 1, DOWN)} />
-            </>
-          )}
-        </li>
+        <OrderRow
+          key={entry.path} {...{ entry, list, onTurn }} at={i} last={entries.length - 1} turns={turns[entry.path] ?? 0} held={entry.path === held}
+          onPress={press}
+        />
       ))}
     </ul>
   );
-}
+});
 
 const UP = '위로';
 const DOWN = '아래로';
+
+interface OrderRowProps {
+  entry: Entry;
+  /** 몇 번째 줄인지. 0부터 센다. */
+  at: number;
+  last: number;
+  turns: number;
+  held: boolean;
+  list: RefObject<HTMLElement | null>;
+  onPress: (from: number, to: number, button: string) => void;
+  onTurn: (path: string) => void;
+}
+
+/** 차례 한 줄. 수백 장을 묶을 때 이름을 적거나 하나를 옮길 때마다 모두 다시 그리지 않게, 바뀐 줄만 그린다. */
+const OrderRow = memo(function OrderRow({ entry, at, last, turns, held, list, onPress, onTurn }: OrderRowProps) {
+  return (
+    <li data-held={held || undefined}>
+      {last > 0 && <small>{at + 1}</small>}
+      <Turned entry={entry} turns={turns} list={list} />
+      <Name text={entry.name} />
+      {isPhoto(entry.name) && <IconButton icon={RotateCw} label="오른쪽으로 돌리기" small onClick={() => onTurn(entry.path)} />}
+      {last > 0 && (
+        <>
+          <IconButton icon={ChevronUp} label={UP} small aria-disabled={at === 0} onClick={() => onPress(at, at - 1, UP)} />
+          <IconButton icon={ChevronDown} label={DOWN} small aria-disabled={at === last} onClick={() => onPress(at, at + 1, DOWN)} />
+        </>
+      )}
+    </li>
+  );
+});
 
 /** 돌린 대로 보이는 작은 그림. 수백 장을 골랐을 때 모두 읽지 않게, 목록에서 보일 때가 되어야 그린다. */
 function Turned({ entry, turns, list }: { entry: Entry; turns: number; list: RefObject<HTMLElement | null> }) {

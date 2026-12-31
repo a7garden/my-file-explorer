@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test';
 import { rmSync, writeFileSync } from 'node:fs';
 import { copied, expect, found, look, search, shown, test } from './app';
-import { pdf, png, video, wav, zip } from './made';
-import { LONGS, PHOTOS } from './sample';
+import { grayOf, pdf, png, video, wav, zip } from './made';
+import { LONG, LONGS, PHOTOS } from './sample';
+import { Raw } from './shim';
 import { at, calls, open, row } from './windows';
 
 const facts = (page: Page) => shown(page).locator('.facts').first();
@@ -482,6 +483,38 @@ test('오른쪽 패널에 첫 쪽이 보이고, 누르면 크게 열린다', asy
     await app.menu('파일 정보').click();
     await expect(info).toBeVisible({ visible });
   }
+});
+
+test('스캔한 PDF를 넘겨 보면, 지나간 쪽의 그림은 놓아준다', async ({ page }) => {
+  // 엔진이 풀어 둔 그림을 놓을 때마다 센다.
+  await page.addInitScript(() => {
+    const { close } = ImageBitmap.prototype;
+    Object.assign(window, { __freed: 0 });
+    ImageBitmap.prototype.close = function () {
+      (window as unknown as { __freed: number }).__freed += 1;
+      close.call(this);
+    };
+  });
+  const count = 16;
+  const scan = pdf(Array.from({ length: count }, (_, i) => `${i + 1}쪽`), { scanned: true });
+  const { errors } = await open(page, at(LONGS), {
+    preview_bytes: ({ from, to }: { from: number; to: number }) => new Raw(scan.subarray(from, to).toString('base64')),
+  });
+  await row(page, `${LONG}.pdf`).click();
+  await page.keyboard.press('Space');
+  const pill = page.locator('.pill');
+  for (let i = 2; i <= count; i++) {
+    await pill.getByRole('button', { name: '다음 쪽' }).click();
+    await expect(page.locator(`.paper[aria-label="${i}쪽"] canvas`)).toBeVisible();
+  }
+  // 방금 본 몇 쪽은 배율을 바꿀 때 바로 다시 그리려고 남겨 둔다.
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __freed: number }).__freed)).toBeGreaterThanOrEqual(count - 7);
+  // 놓아준 쪽도 돌아가면 다시 그린다.
+  await page.keyboard.press('Home');
+  const middle = await page.locator('.paper[aria-label="1쪽"] canvas').evaluate((canvas: HTMLCanvasElement) =>
+    canvas.getContext('2d')!.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[0]!);
+  expect(Math.abs(middle - grayOf(0))).toBeLessThanOrEqual(2);
+  expect(errors).toEqual([]);
 });
 
 test('큰 파일은 묻고 나서 읽고, 다른 컴퓨터의 것은 얼마나 내려받는지 알린다', async ({ page }) => {

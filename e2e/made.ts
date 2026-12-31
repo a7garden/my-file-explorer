@@ -14,22 +14,29 @@ interface PdfOptions {
   /** 목차의 제목과 쪽. 0부터 센다. */
   outline?: [title: string, page: number][];
   locked?: boolean;
+  /** 스캔한 것처럼 쪽마다 바탕에 그림을 한 장씩 깐다. 쪽마다 회색의 밝기가 `grayOf`만큼이다. */
+  scanned?: boolean;
 }
+
+export const grayOf = (page: number) => 100 + page * 6;
 
 const utf16 = (text: string) => `<${Buffer.from(text, 'utf16le').swap16().toString('hex')}>`;
 
 /** 쪽마다 적을 글. 글꼴은 넣지 않아서, 여는 쪽이 한글 글꼴을 대신 찾아야 한다. */
-export function pdf(pages: string[], { outline = [], locked = false }: PdfOptions = {}): Buffer {
+export function pdf(pages: string[], { outline = [], locked = false, scanned = false }: PdfOptions = {}): Buffer {
   const last = 3 + pages.length * 2;
+  /** 쪽에 깔 그림의 번호. 나머지를 다 적은 다음에 온다. */
+  const back = (page: number) => last + (outline.length && outline.length + 1) + 1 + page;
   const objects = [
     `<< /Type /Catalog /Pages 2 0 R ${outline.length ? `/Outlines ${last + 1} 0 R` : ''} >>`,
     `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${4 + i * 2} 0 R`).join(' ')}] >>`,
     '<< /Type /Font /Subtype /Type0 /BaseFont /HYSMyeongJo-Medium /Encoding /UniKS-UCS2-H /DescendantFonts [<< /Type /Font /Subtype /CIDFontType0'
       + ' /BaseFont /HYSMyeongJo-Medium /CIDSystemInfo << /Registry (Adobe) /Ordering (Korea1) /Supplement 1 >> /DW 1000 >>] >>',
     ...pages.flatMap((text, i) => {
-      const content = `BT /F 20 Tf 60 760 Td 30 TL ${text.split('\n').map((line) => `${utf16(line)} Tj T*`).join(' ')} ET`;
+      const content = `${scanned ? 'q 595 0 0 842 0 0 cm /P Do Q ' : ''}BT /F 20 Tf 60 760 Td 30 TL ${text.split('\n').map((line) => `${utf16(line)} Tj T*`).join(' ')} ET`;
       return [
-        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`,
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F 3 0 R >>${scanned ? ` /XObject << /P ${back(i)} 0 R >>` : ''} >>`
+          + ` /Contents ${5 + i * 2} 0 R >>`,
         `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
       ];
     }),
@@ -40,6 +47,13 @@ export function pdf(pages: string[], { outline = [], locked = false }: PdfOption
       `<< /Title ${utf16(`\uFEFF${title}`)} /Parent ${last + 1} 0 R /Dest [${4 + page * 2} 0 R /Fit]`
       + `${i ? ` /Prev ${last + 1 + i} 0 R` : ''}${i < outline.length - 1 ? ` /Next ${last + 3 + i} 0 R` : ''} >>`,
     ));
+  }
+  if (scanned) {
+    objects.push(...pages.map((_, i) => {
+      const picture = deflateSync(Buffer.alloc(300 * 420, grayOf(i))).toString('latin1');
+      return '<< /Type /XObject /Subtype /Image /Width 300 /Height 420 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode'
+        + ` /Length ${picture.length} >>\nstream\n${picture}\nendstream`;
+    }));
   }
   let file = '%PDF-1.7\n';
   const starts = objects.map((body, i) => {

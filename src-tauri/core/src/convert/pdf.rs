@@ -12,7 +12,9 @@ use crate::{
     error::{AppError, ErrorCode, Result},
     paths,
 };
-use lopdf::{dictionary, text_string, xref::XrefEntry, Dictionary, Document, Object, ObjectId, Permissions, Stream};
+use lopdf::{
+    dictionary, text_string, xref::XrefEntry, Dictionary, Document, LoadOptions, Object, ObjectId, Permissions, Stream,
+};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs::File,
@@ -22,6 +24,9 @@ use std::{
 
 /// 나무처럼 이어진 목록을 따라 내려가는 깊이. 이보다 깊으면 잘못 만든 파일이다
 pub(super) const DEEPEST: usize = 64;
+
+/// 이보다 큰 PDF는 읽지도 만들지도 않는다. 통째로 들고 있어야 해서 컴퓨터가 느려지고, 4GB부터는 안의 자리를 적지도 못한다
+const MOST: u64 = 2 << 30;
 
 /// 쪽마다 따로 적지 않고 위에서 물려받을 수 있는 것
 const INHERITED: [&[u8]; 4] = [b"MediaBox", b"CropBox", b"Resources", b"Rotate"];
@@ -40,6 +45,9 @@ pub fn merge(
     to: &Path,
     progress: Progress,
 ) -> Result<Vec<(PathBuf, AppError)>> {
+    let documents = files.iter().filter(|path| is_pdf(path));
+    let mut size: u64 = documents.map(|path| path.metadata().map_or(0, |meta| meta.len())).sum();
+    fits(size)?;
     // 사진만 묶을 때는 `IMG_0001` 같은 이름만 늘어놓게 되어 목차를 만들지 않는다.
     let has_titles = files.iter().any(|path| is_pdf(path));
     let (mut merged, mut failed) = (Merged::new(), Vec::new());
@@ -71,6 +79,8 @@ pub fn merge(
         for (&(path, _), read) in list.iter().zip(read) {
             for photo in read.or_else(|error| fail(&mut failed, path, error).map(|()| Vec::new()))? {
                 if failed.is_empty() {
+                    size += photo.weight();
+                    fits(size)?;
                     sheet.push((photo, stem(path)));
                 }
                 if sheet.len() >= per {
@@ -89,6 +99,14 @@ pub fn merge(
     }
     merged.write(to)?;
     Ok(failed)
+}
+
+/// 만들 PDF가 다룰 수 있는 크기인지
+fn fits(size: u64) -> Result<()> {
+    if size > MOST {
+        return Err(AppError::unsupported("만들 PDF가 2GB를 넘습니다. 나누어 만들어 주세요"));
+    }
+    Ok(())
 }
 
 /// 묶을 수 없는 파일을 적어 둔다. 디스크가 빠졌으면 돌아온 다음에 처음부터 다시 한다.
@@ -110,6 +128,9 @@ pub(super) fn open(path: &Path, cannot: &str) -> Result<Document> {
     let because = |why: &str| AppError::unsupported(format!("{why} {cannot}"));
     // 읽지 못하는 까닭이 파일의 내용인지 디스크인지 가린다.
     let file = File::open(path)?;
+    if file.metadata()?.len() > MOST {
+        return Err(because("2GB가 넘어"));
+    }
     let document = Document::load_from(file).map_err(|error| match error {
         lopdf::Error::IO(error) if error.raw_os_error().is_some() => error.into(),
         _ => AppError::unsupported("손상되었거나 PDF가 아니라서 읽을 수 없습니다"),
@@ -561,7 +582,8 @@ impl Merged {
         out.flush()?;
         out.get_ref().sync_all()?;
         drop(document);
-        if !Document::load(to).is_ok_and(|made| made.page_iter().count() == pages) {
+        let made = Document::load_with_options(to, LoadOptions::with_filter(only_pages));
+        if !made.is_ok_and(|made| made.page_iter().count() == pages) {
             return Err(AppError::other("만든 문서가 온전하지 않아 남기지 않았습니다"));
         }
         Ok(())
@@ -609,6 +631,13 @@ impl Merged {
         document.prune_objects();
         document
     }
+}
+
+/// 읽으면서 쪽의 목록만 남긴다. 쪽에 놓인 것까지 들고 있으면 파일 크기의 두 배만큼 메모리를 쓴다.
+fn only_pages(id: ObjectId, object: &mut Object) -> Option<(ObjectId, Object)> {
+    // 목록도 묶어서 눌러 둔 것 안에 들어 있다.
+    let is_content = object.as_stream().is_ok_and(|stream| !stream.dict.has_type(b"ObjStm"));
+    (!is_content).then(|| (id, object.clone()))
 }
 
 /// `이름 (2)`. 두 바이트로 적은 이름이면 붙이는 글자도 두 바이트로 적는다.
@@ -1010,6 +1039,32 @@ pub mod tests {
         let (made, failed) = join(tmp.path(), &[good, open.save(tmp.path(), "열림.pdf")]);
         assert!(failed.is_empty() && !made.is_encrypted());
         assert_eq!([1, 2].map(|page| text(&made, page)), ["one", "four"]);
+    }
+
+    #[test]
+    fn what_is_too_big_to_hold_is_refused_before_reading() {
+        let tmp = tempfile::tempdir().unwrap();
+        let small = book(&["one"]).save(tmp.path(), "가.pdf");
+        let huge = tmp.path().join("나.pdf");
+        File::create(&huge).unwrap().set_len(MOST).unwrap();
+        let to = tmp.path().join("합침");
+        let error = merge(&[small, huge.clone()], &[], 1, &to, &mut |_, _| true).unwrap_err();
+        assert_eq!(error.message, "만들 PDF가 2GB를 넘습니다. 나누어 만들어 주세요");
+        assert!(!to.exists());
+        File::options().write(true).open(&huge).unwrap().set_len(MOST + 1).unwrap();
+        assert_eq!(open(&huge, "합칠 수 없습니다").unwrap_err().message, "2GB가 넘어 합칠 수 없습니다");
+    }
+
+    #[test]
+    fn checking_what_was_made_holds_only_its_pages() {
+        let tmp = tempfile::tempdir().unwrap();
+        let files = ["가.pdf", "나.pdf"].map(|name| book(&["one", "two"]).save(tmp.path(), name));
+        assert_eq!(join(tmp.path(), &files).1.len(), 0);
+        let made = tmp.path().join("합침");
+        let picked = Document::load_with_options(made, LoadOptions::with_filter(only_pages)).unwrap();
+        assert_eq!(picked.page_iter().count(), 4);
+        let mut held = picked.objects.values().filter_map(|object| object.as_stream().ok());
+        assert!(held.all(|stream| stream.dict.has_type(b"ObjStm")));
     }
 
     #[test]

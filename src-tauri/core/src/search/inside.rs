@@ -5,6 +5,7 @@
 use crate::preview::{markup, sheets, text, words};
 use encoding_rs::UTF_16LE;
 use flate2::read::DeflateDecoder;
+use lopdf::{Document, LoadOptions, Object, ObjectId};
 use std::{
     fs::File,
     io::{BufReader, Read},
@@ -166,12 +167,28 @@ fn open_text(xml: &str) -> String {
     out
 }
 
+/// 그림은 버리면서 읽는다. 글을 찾는 데는 쓰지 않는데, 들고 있으면 스캔한 파일은 크기의 두 배만큼 메모리를 쓴다.
+fn open_pdf(path: &Path) -> Option<Document> {
+    let file = Document::load_with_options(path, LoadOptions::with_filter(no_pictures)).ok()?;
+    if file.page_iter().next().is_some() || file.trailer.has(b"Encrypt") {
+        return Some(file);
+    }
+    // 쪽의 목록이 망가진 파일은 모두 읽을 때만 고쳐서 읽어 준다.
+    Document::load(path).ok()
+}
+
+fn no_pictures(id: ObjectId, object: &mut Object) -> Option<(ObjectId, Object)> {
+    let kind = object.as_stream().and_then(|stream| stream.dict.get(b"Subtype")).and_then(Object::as_name);
+    let is_picture = kind.is_ok_and(|kind| kind == b"Image");
+    (!is_picture).then(|| (id, object.clone()))
+}
+
 /// PDF의 첫 쪽에 적힌 글. 스캔해서 그림뿐이거나 `most`보다 큰 파일이면 없다.
 pub fn first_page(path: &Path, most: u64) -> Option<String> {
     if path.metadata().ok()?.len() > most {
         return None;
     }
-    let file = lopdf::Document::load(path).ok()?;
+    let file = open_pdf(path)?;
     let page = file.get_pages().into_keys().next()?;
     let text: String = file.extract_text_chunks_with_limit(&[page], MOST_PAGE).into_iter().flatten().collect();
     Some(text).filter(|text| !text.trim().is_empty())
@@ -181,7 +198,7 @@ fn pdf(path: &Path, wanted: &Needle, cancelled: Cancelled) -> Option<bool> {
     if path.metadata().ok()?.len() > MOST_PDF {
         return None;
     }
-    let file = lopdf::Document::load(path).ok()?;
+    let file = open_pdf(path)?;
     let mut tail = String::new();
     let pages: Vec<u32> = file.get_pages().into_keys().collect();
     for pages in pages.chunks(PAGES) {
@@ -414,6 +431,45 @@ mod tests {
         // 한 번에 읽는 쪽이 갈리는 자리에 걸친 말
         assert!(has(&path, "book page 17") || has(&path, "bookpage 17"));
         assert!(!has(&path, "page 41"));
+    }
+
+    #[test]
+    fn pictures_in_a_pdf_are_not_held() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("스캔.pdf");
+        let mut book = crate::convert::pdf::tests::book(&["scanned page"]);
+        for kind in ["Image", "Form"] {
+            let dict = lopdf::dictionary! { "Type" => "XObject", "Subtype" => kind };
+            let id = book.document.add_object(lopdf::Stream::new(dict, vec![7; 1000]));
+            book.catalog().set(kind, id);
+        }
+        book.document.save(&path).unwrap();
+        let kinds = |file: &Document| {
+            let streams = file.objects.values().filter_map(|object| object.as_stream().ok());
+            streams.filter_map(|one| Some(one.dict.get(b"Subtype").ok()?.as_name().ok()?.to_vec())).collect::<Vec<_>>()
+        };
+        assert_eq!(kinds(&Document::load(&path).unwrap()).len(), 2);
+        assert_eq!(kinds(&open_pdf(&path).unwrap()), [b"Form"]);
+        assert!(has(&path, "scanned page"));
+    }
+
+    #[test]
+    fn a_pdf_whose_list_points_to_the_wrong_places_is_still_read() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("어긋남.pdf");
+        crate::convert::pdf::tests::write_book(&path, &["first page", "second page"]);
+        let whole = fs::read(&path).unwrap();
+        // 머리말 뒤에 한 줄이 끼어들어, 목록에 적힌 자리가 모두 그만큼 어긋난다.
+        let after = whole.iter().position(|&byte| byte == b'\n').unwrap() + 1;
+        let end = whole.windows(9).rposition(|part| part == b"startxref").unwrap();
+        let line = b"% a line that came in later\n";
+        let at: usize = String::from_utf8_lossy(&whole[end + 9..]).split_whitespace().next().unwrap().parse().unwrap();
+        let tail = format!("startxref\n{}\n%%EOF", at + line.len());
+        fs::write(&path, [&whole[..after], line, &whole[after..end], tail.as_bytes()].concat()).unwrap();
+        let picked = Document::load_with_options(&path, LoadOptions::with_filter(no_pictures)).unwrap();
+        assert_eq!(picked.page_iter().count(), 0, "걸러 읽으면 고쳐 주지 않는다");
+        assert!(has(&path, "second page"));
+        assert_eq!(first_page(&path, MOST_PDF).unwrap().trim(), "first page");
     }
 
     #[test]

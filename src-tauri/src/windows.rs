@@ -51,6 +51,12 @@ const BROWSER_DATA: &str = "web";
 /// 앞 버전에서 쓰던 폴더
 #[cfg(windows)]
 const OLD_BROWSER_DATA: &str = "EBWebView";
+/// WebView2가 문서 엔진을 컴파일해 두는 곳. `BROWSER_DATA` 안에 있다
+#[cfg(windows)]
+const COMPILED: &str = "EBWebView/Default/Code Cache/wasm";
+/// 컴파일해 둔 것이 이보다 쌓이면 비운다. 엔진마다 한 벌씩이면 40MB쯤이라, 그보다 넉넉해야 켤 때마다 비우고 다시 만들지 않는다
+#[cfg(windows)]
+const COMPILED_MOST: u64 = 80 * 1024 * 1024;
 
 /// 창을 내려 둔 지 이만큼 지나면 쉬게 한다. 잠깐 내렸다 올릴 때는 그대로 둔다.
 const REST_AFTER: Duration = Duration::from_secs(60);
@@ -133,6 +139,20 @@ fn builder<'a, R: Runtime>(handle: &'a AppHandle<R>, label: &str) -> Result<Webv
         .additional_browser_args(BROWSER_ARGS)
         .data_directory(handle.path().app_local_data_dir().map_err(error)?.join(BROWSER_DATA));
     Ok(builder)
+}
+
+/// WebView2가 컴파일해 둔 것이 너무 쌓였으면 비운다. 문서 엔진을 쓰는 동안 더 빠르게 다시 컴파일한 것을 새로 적으면서 앞의 것을 지우지
+/// 않아서, 며칠이면 100MB를 넘는다. 창을 만들기 전에 불러야 하고, 앞의 WebView2가 아직 쓰는 중이면 다음에 켤 때 비운다.
+#[cfg(windows)]
+pub fn trim_browser<R: Runtime>(handle: &AppHandle<R>) {
+    let Ok(dir) = handle.path().app_local_data_dir() else { return };
+    let compiled = dir.join(BROWSER_DATA).join(COMPILED);
+    let files = std::fs::read_dir(&compiled).into_iter().flatten().flatten();
+    let size: u64 = files.filter_map(|file| file.metadata().ok()).map(|about| about.len()).sum();
+    if size > COMPILED_MOST {
+        // 켜는 동안에는 자리만 옮긴다. 지우는 것은 `clear_old_browser`가 뒤에서 한다.
+        let _ = std::fs::rename(compiled, dir.join(OLD_BROWSER_DATA));
+    }
 }
 
 /// 앞 버전의 WebView2가 쓰던 폴더를 치운다. 임시로 받아 둔 화면뿐이라 잃는 것이 없다. 아직 쓰는 중이면 다음에 켤 때 치운다.

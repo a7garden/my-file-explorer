@@ -56,6 +56,11 @@ impl Photo {
         Self { about, data, profile: None, size: (width, height), turn }
     }
 
+    /// 눌러 놓은 크기. PDF에도 이만큼 들어간다
+    pub fn weight(&self) -> u64 {
+        self.data.len() as u64
+    }
+
     /// 바로 세웠을 때의 가로와 세로
     fn upright(&self) -> (f32, f32) {
         let (width, height) = (self.size.0 as f32, self.size.1 as f32);
